@@ -142,19 +142,19 @@ def load_context(db: Session, on: Optional[date] = None) -> Optional[Context]:
 class SeasonData:
     ctx: Context
     confirmed: dict[tuple[int, int], Submission]  # (player_id, week_id)
-    drafts: set[tuple[int, int]]  # uploaded but not confirmed
+    drafts: dict[tuple[int, int], int]  # uploaded but not confirmed -> submission id
     summary: scoring.SeasonSummary
 
 
 def load_season(db: Session, ctx: Context) -> SeasonData:
     week_ids = [w.id for w in ctx.weeks]
     confirmed: dict[tuple[int, int], Submission] = {}
-    drafts: set[tuple[int, int]] = set()
+    drafts: dict[tuple[int, int], int] = {}
     for sub in db.scalars(select(Submission).where(Submission.week_id.in_(week_ids))):
         if sub.confirmed_at is not None:
             confirmed[(sub.player_id, sub.week_id)] = sub
         else:
-            drafts.add((sub.player_id, sub.week_id))
+            drafts[(sub.player_id, sub.week_id)] = sub.id
     start = {p.id: Decimal(p.start_equity) for p in ctx.players}
     ends = {
         p.id: [
@@ -177,7 +177,7 @@ class TradeView:
 class PlayerWeek:
     player: Player
     submission: Optional[Submission]
-    has_draft: bool
+    draft_id: Optional[int]  # an upload still waiting to be confirmed
     ret: scoring.WeekReturn
     stats: Optional[scoring.WeekStats]
     trades: list[TradeView]
@@ -220,7 +220,7 @@ def week_detail(db: Session, data: SeasonData, week: Week) -> WeekDetail:
         players.append(PlayerWeek(
             player=player,
             submission=sub,
-            has_draft=(player.id, week.id) in data.drafts,
+            draft_id=data.drafts.get((player.id, week.id)),
             ret=season.chain[index],
             stats=stats,
             trades=views,
@@ -543,6 +543,7 @@ def build_draft(submission: Submission, week: Week) -> Draft:
     rows: list[RowResult] = []
     notes: list[str] = []
     equity: Optional[FieldResult] = None
+    histories: list[tuple[int, int, extraction.ImageResult]] = []
     unread = history_seen = 0
     for number, capture in enumerate(captures, 1):
         passes = {e.pass_no: e.raw_json for e in capture.extractions}
@@ -570,13 +571,22 @@ def build_draft(submission: Submission, week: Week) -> Draft:
                     # An empty cell under a printed Commission header means none was charged.
                     row.fields["commission"] = FieldResult(ZERO, AGREED, None, [], commission.confidence)
             rows.extend(result.rows)
-            if result.cut_off_bottom or result.cut_off_top:
-                edge = "top and bottom edges" if result.cut_off_top and result.cut_off_bottom else (
-                    "bottom edge" if result.cut_off_bottom else "top edge")
-                notes.append(
-                    f"Capture {number}: the table continues past the {edge}. "
-                    "Check that another capture overlaps it, or orders may be missing."
-                )
+            histories.append((number, capture.id, result))
+
+    # A table cut off at an edge only matters when no other capture continues it:
+    # overlapping scroll screenshots are cut off by design.
+    for number, capture_id, result in histories:
+        others = [row for row in rows if row.capture_ids != [capture_id]]
+        uncovered = [
+            edge for edge, is_cut, row in (
+                ("top", result.cut_off_top, result.rows[0]), ("bottom", result.cut_off_bottom, result.rows[-1]),
+            ) if is_cut and not any(checks.same_order(row, other) for other in others)
+        ]
+        if uncovered:
+            notes.append(
+                f"Capture {number}: the table continues past the {' and '.join(uncovered)} edge and no other "
+                "capture overlaps it there, so orders may be missing. Add a screenshot that overlaps."
+            )
 
     rows, merged = checks.dedupe_rows(rows)
     included, excluded = [], []
@@ -638,13 +648,13 @@ def equity_status(draft: Draft, entered: Decimal) -> tuple[str, str]:
     if reading is None:
         return "unverified", "No Account Summary capture was recognised."
     if reading.flagged:
-        seen = " / ".join(format_value(c) for c in reading.candidates) or "nothing readable"
+        seen = " / ".join(format_money(c) for c in reading.candidates) or "nothing readable"
         return "unreadable", f"The Account Summary could not be read reliably (readings: {seen})."
     if reading.value == entered:
-        return "verified", f"Matches the Account Summary capture ({format_value(reading.value)})."
+        return "verified", f"Matches the Account Summary capture ({format_money(reading.value)})."
     return "differs", (
-        f"The Account Summary capture shows {format_value(reading.value)}, "
-        f"but {format_value(entered)} was entered."
+        f"The Account Summary capture shows {format_money(reading.value)}, "
+        f"but {format_money(entered)} was entered."
     )
 
 
@@ -661,6 +671,12 @@ def format_value(value: Any) -> str:
     if isinstance(value, datetime):
         return value.isoformat(sep=" ", timespec="seconds")
     return str(value).replace("T", " ") if isinstance(value, str) and _looks_iso(value) else str(value)
+
+
+def format_money(value: Decimal) -> str:
+    """Two decimals when that loses nothing (100244.0000 -> 100244.00), else the full value."""
+    cents = value.quantize(Decimal("0.01"))
+    return format(cents if cents == value else value.normalize(), "f")
 
 
 def _looks_iso(text: str) -> bool:
@@ -732,7 +748,9 @@ def build_confirm_view(
                 flagged=result.flagged,
                 ok=bool(form is not None and form.get(cell_name + ".ok")),
                 reason=reason,
-                candidates=[format_value(c) for c in result.candidates] if result.flagged else [],
+                # Offer readings to pick from only when there is a real choice to make.
+                candidates=[format_value(c) for c in result.candidates]
+                if result.flagged and (result.value is None or len(result.candidates) > 1) else [],
                 error=errors.get(cell_name, ""),
             ))
             flagged_total += result.flagged
@@ -754,7 +772,7 @@ def build_confirm_view(
     equity_flagged = status in ("differs", "unreadable")
     equity = Cell(
         name="end_equity", field="end_equity",
-        value=form.get("end_equity", "") if form is not None else format_value(Decimal(entered)),
+        value=form.get("end_equity", "") if form is not None else format_money(Decimal(entered)),
         flagged=equity_flagged,
         ok=bool(form is not None and form.get("end_equity.ok")),
         reason=message,

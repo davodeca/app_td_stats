@@ -20,7 +20,11 @@ def get_engine() -> Engine:
     url = normalise_database_url(get_settings().database_url)
     # pool_pre_ping: free Postgres hosts (Neon) suspend when idle and drop
     # connections; a ping before use turns that into a reconnect, not a 500.
-    return create_engine(url, pool_pre_ping=True, pool_size=3, max_overflow=2)
+    # connect_timeout: an unreachable database must fail in seconds with a clear
+    # error, not leave every request hanging.
+    return create_engine(
+        url, pool_pre_ping=True, pool_size=3, max_overflow=2, connect_args={"connect_timeout": 15}
+    )
 
 
 @lru_cache

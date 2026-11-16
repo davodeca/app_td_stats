@@ -6,7 +6,7 @@
   <h1 class="page-title">Week {{ detail.number }}</h1>
   <span class="page-meta">{{ fmt.week_range(detail.week.week_start, detail.week.week_end) }}</span>
   {% if detail.winner %}
-  <span class="page-meta">{{ detail.winner.name }} leads by {{ fmt.signed(detail.margin, ' pts') }}</span>
+  <span class="page-meta">{{ detail.winner.name }} leads by {{ fmt.money(detail.margin) }} pts</span>
   {% elif detail.decided %}
   <span class="page-meta">Level: no winner this week</span>
   {% endif %}

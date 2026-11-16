@@ -9,11 +9,13 @@
 {%- endmacro %}
 
 {% macro pips(outcomes) -%}
-<span class="pips" role="img" aria-label="Past weeks: {% for o in outcomes %}{{ o or 'no data' }}{% if not loop.last %}, {% endif %}{% endfor %}">
+{% if outcomes -%}
+<span class="pips" role="img" aria-label="Weeks so far: {% for o in outcomes %}{{ o or 'no data' }}{% if not loop.last %}, {% endif %}{% endfor %}">
   {%- for outcome in outcomes -%}
   <span class="pip{% if outcome %} pip-{{ outcome }}{% endif %}" title="Week {{ loop.index }}: {{ outcome or 'no data' }}"></span>
   {%- endfor -%}
 </span>
+{%- endif %}
 {%- endmacro %}
 
 {% macro sparkline(history, label) -%}
@@ -68,9 +70,9 @@
       <div><dt>Commission{{ partial(pw.stats, 'total_commission') }}</dt><dd>{{ fmt.money(pw.stats.total_commission) }}</dd></div>
       <div><dt>Most traded</dt><dd>{{ pw.stats.most_traded_symbol or fmt.DASH }}</dd></div>
     </dl>
-    {% elif pw.has_draft %}
+    {% elif pw.draft_id %}
     <p class="waiting-line dim">{{ pw.player.name }} has uploaded captures but not confirmed them yet.
-      <a class="link" href="/submit?player={{ pw.player.id }}&amp;week={{ detail.week.week_start }}">Finish confirming</a></p>
+      <a class="link" href="/submit/{{ pw.draft_id }}/confirm">Finish confirming</a></p>
     {% else %}
     <p class="waiting-line dim">Waiting for {{ pw.player.name }}: upload the History tab and the Account Summary, then confirm.
       <a class="link" href="/submit?player={{ pw.player.id }}&amp;week={{ detail.week.week_start }}">Submit</a></p>

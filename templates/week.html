@@ -6,7 +6,7 @@
   <h1 class="page-title">Week {{ detail.number }}</h1>
   <span class="page-meta">{{ fmt.week_range(detail.week.week_start, detail.week.week_end) }}</span>
   {% if detail.winner %}
-  <span class="page-meta">{{ detail.winner.name }} won by {{ fmt.signed(detail.margin, ' pts') }}</span>
+  <span class="page-meta">{{ detail.winner.name }} won by {{ fmt.money(detail.margin) }} pts</span>
   {% elif detail.decided %}
   <span class="page-meta">Level: no winner</span>
   {% else %}
@@ -26,15 +26,21 @@
       {% set checks = pw.submission.checks or {} %}
       {% set rec = checks.get('reconciliation') %}
       <div>
+        {# These figures were stored when the player confirmed; nothing is recomputed here. #}
+        {% if rec %}
+        {% set fees = fmt.sign_class(rec.opening_commission) != 'zero' %}
         {% if pw.submission.reconciled %}
-        <p>Reconciled. Closed-trade P&amp;L <span class="mono">{{ fmt.signed(pw.stats.closed_pnl) }}</span>
-          explains the equity change <span class="mono">{{ fmt.signed(pw.ret.end_equity - pw.ret.start_equity) }}</span>.</p>
+        <p>Reconciled. Closed-trade P&amp;L <span class="mono">{{ fmt.signed(rec.closed_pnl) }}</span>{% if fees %},
+          less <span class="mono">{{ fmt.money(rec.opening_commission) }}</span> commission on opening fills,{% endif %}
+          accounts for the equity change of <span class="mono">{{ fmt.signed(rec.equity_change) }}</span>.</p>
         {% else %}
         <p>{{ gap_badge(pw.submission) }}
           Gap of <span class="mono">{{ fmt.money(pw.submission.reconcile_gap|abs) }}</span> unexplained:
-          closed-trade P&amp;L is <span class="mono">{{ fmt.signed(pw.stats.closed_pnl) }}</span> but equity changed by
-          <span class="mono">{{ fmt.signed(pw.ret.end_equity - pw.ret.start_equity) }}</span>.
+          closed-trade P&amp;L is <span class="mono">{{ fmt.signed(rec.closed_pnl) }}</span>{% if fees %}
+          (less <span class="mono">{{ fmt.money(rec.opening_commission) }}</span> commission on opening fills){% endif %}
+          but equity changed by <span class="mono">{{ fmt.signed(rec.equity_change) }}</span>.
           Likely a misread number, or trades scrolled past and never captured.</p>
+        {% endif %}
         {% endif %}
         {% set eq = checks.get('equity') %}
         {% if eq %}<p class="dim">End equity: {{ eq.message }}</p>{% endif %}

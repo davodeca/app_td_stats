@@ -200,18 +200,15 @@ def history(request: Request, db: Session = Depends(get_db)):
 def submit_form(request: Request, base: dict, db: Session, *, errors=(), values=None, status_code=200):
     ctx = base["ctx"]
     weeks = list(reversed(ctx.weeks[-2:]))  # this week, and last week for a late submission
+    waiting = base["data"].drafts
     drafts = [
-        (player, week) for week in weeks for player in ctx.players
-        if (player.id, week.id) in base["data"].drafts
+        (player, week, waiting[(player.id, week.id)]) for week in weeks for player in ctx.players
+        if (player.id, week.id) in waiting
     ]
-    draft_ids = {
-        (s.player_id, s.week_id): s.id
-        for s in db.query(Submission).filter(Submission.week_id.in_([w.id for w in weeks]))
-    }
     settings = get_settings()
     return render(request, "submit.html", {
         "shell": base, "weeks": weeks, "errors": list(errors), "values": values or {},
-        "drafts": [(p, w, draft_ids[(p.id, w.id)]) for p, w in drafts],
+        "drafts": drafts,
         "calls_left": services.calls_remaining(db), "calls_cap": settings.gemini_daily_cap,
         "max_images": settings.max_images_per_submission,
         "max_seconds": settings.max_video_frames // settings.video_fps,

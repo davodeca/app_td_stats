@@ -78,6 +78,7 @@ def test_view_marks_exactly_the_uncertain_cells(draft, submission):
     assert view.flagged_total == 2
     by_name = {cell.name: cell for row in view.rows for cell in row.cells}
     assert by_name["r0.qty"].value == "100"  # agreed reading offered for confirmation
+    assert by_name["r0.qty"].candidates == []  # nothing to choose between
     assert by_name["r2.fill_price"].value == ""  # disagreement: nothing is pre-filled
     assert by_name["r2.fill_price"].candidates == ["415.25", "415.26"]
     assert by_name["r2.fill_price"].numeric
@@ -169,6 +170,22 @@ def test_missing_account_summary_is_stated_not_hidden():
     assert draft.equity is None
     assert services.equity_status(draft, D("100244.00"))[0] == "unverified"
     assert any("No Account Summary" in note for note in draft.notes)
+
+
+def test_cut_off_edges_are_reported_only_where_no_capture_overlaps(draft):
+    # history_1 is cut off at the bottom and history_2 at the top, but they share
+    # two rows, so nothing can have been lost between them.
+    assert not any("continues past" in note for note in draft.notes)
+
+    alone = make_submission(stems=("history_1", "account_summary"))
+    notes = services.build_draft(alone, alone.week).notes
+    assert any("continues past the bottom edge" in note and "orders may be missing" in note for note in notes)
+
+
+def test_stored_equity_is_shown_the_way_it_was_typed(draft, submission):
+    submission.end_equity = D("100244.0000")  # as it comes back from a NUMERIC(20, 4) column
+    assert services.build_confirm_view(draft, submission).equity.value == "100244.00"
+    assert services.format_money(D("0.1250")) == "0.125"
 
 
 def test_capture_missing_a_pass_blocks_the_draft():
