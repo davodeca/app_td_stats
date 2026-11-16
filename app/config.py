@@ -67,8 +67,10 @@ def get_settings() -> Settings:
     return Settings(
         database_url=os.getenv("DATABASE_URL", ""),
         gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
-        gemini_model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip(),
-        gemini_daily_cap=_int("GEMINI_DAILY_CAP", 40),
+        # No default model: Flash model ids are retired too often for a guess to be safe.
+        gemini_model=os.getenv("GEMINI_MODEL", "").strip(),
+        # Free Flash tiers have been as low as 20 requests per day; stay under that.
+        gemini_daily_cap=_int("GEMINI_DAILY_CAP", 18),
         storage_backend=os.getenv("STORAGE_BACKEND", "local").strip().lower(),
         storage_local_dir=Path(os.getenv("STORAGE_LOCAL_DIR", str(BASE_DIR / "storage"))),
         s3_endpoint_url=os.getenv("S3_ENDPOINT_URL", "").strip(),
@@ -77,7 +79,8 @@ def get_settings() -> Settings:
         s3_secret_access_key=os.getenv("S3_SECRET_ACCESS_KEY", "").strip(),
         s3_region=os.getenv("S3_REGION", "auto").strip(),
         app_timezone=os.getenv("APP_TIMEZONE", "UTC").strip() or "UTC",
-        max_images_per_submission=_int("MAX_IMAGES_PER_SUBMISSION", 12),
+        # Two model calls per image, so 8 images fit inside the default daily cap.
+        max_images_per_submission=_int("MAX_IMAGES_PER_SUBMISSION", 8),
         max_video_frames=_int("MAX_VIDEO_FRAMES", 120),
         video_fps=_int("VIDEO_FPS", 2),
         max_upload_mb=_int("MAX_UPLOAD_MB", 60),

@@ -29,9 +29,15 @@ class GeminiClient:
         self.model = model
         self._http = http or httpx.Client(timeout=timeout)
 
+    @property
+    def ready(self) -> bool:
+        """Both the key and the model name are configured."""
+        return bool(self.api_key and self.model)
+
     def _generate(self, body: dict) -> str:
-        if not self.api_key:
-            raise GeminiError("not_configured", "GEMINI_API_KEY is not set on the server.")
+        if not self.ready:
+            missing = "GEMINI_API_KEY" if not self.api_key else "GEMINI_MODEL"
+            raise GeminiError("not_configured", f"{missing} is not set on the server.")
         url = f"{API_ROOT}/models/{self.model}:generateContent"
         try:
             response = self._http.post(url, json=body, headers={"x-goog-api-key": self.api_key})

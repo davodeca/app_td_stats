@@ -64,10 +64,15 @@ REASON_TEXT = {
 
 
 class SubmissionError(Exception):
-    """One or more user-facing problems. Each message says what to do next."""
+    """One or more user-facing problems. Each message says what to do next.
 
-    def __init__(self, messages: str | Sequence[str]):
+    `saved` is True when the captures were stored but reading them did not
+    finish, so the page must not claim that nothing was submitted.
+    """
+
+    def __init__(self, messages: str | Sequence[str], saved: bool = False):
         self.messages = [messages] if isinstance(messages, str) else list(messages)
+        self.saved = saved
         super().__init__(" ".join(self.messages))
 
 
@@ -445,9 +450,10 @@ def ingest_submission(
     cache = cached_extractions(db, {p.sha256 for p in readable})
     needed = sum(2 - len(cache.get(sha, {})) for sha in {p.sha256 for p in readable})
     if needed:
-        if gemini is None or not gemini.api_key:
+        if gemini is None or not gemini.ready:
             raise SubmissionError(
-                "The server has no GEMINI_API_KEY, so captures cannot be read. Nothing was saved."
+                "The server's Gemini settings are incomplete (GEMINI_API_KEY and GEMINI_MODEL), "
+                "so captures cannot be read. Nothing was saved."
             )
         remaining = calls_remaining(db, settings)
         if needed > remaining:
@@ -504,7 +510,7 @@ def ingest_submission(
                     raise SubmissionError([
                         f"{exc} Reading stopped at image {position} of {len(readable)}.",
                         f"{hint} Images already read are cached and will not be read twice.",
-                    ]) from exc
+                    ], saved=True) from exc
                 cache.setdefault(item.sha256, {})[pass_no] = hit
             db.add(Extraction(capture_id=item.capture.id, pass_no=pass_no, raw_json=hit[0], model=hit[1]))
             db.commit()
@@ -1050,8 +1056,8 @@ def generate_week_review(db: Session, gemini: Optional[GeminiClient], detail: We
     """Generate and store a review. Returns (review, problem); the page works either way."""
     if not detail.decided:
         return None, "The review is available once every player has confirmed this week."
-    if gemini is None or not gemini.api_key:
-        return None, "The review is unavailable: the server has no Gemini key."
+    if gemini is None or not gemini.ready:
+        return None, "The review is unavailable: the server's Gemini settings are incomplete."
     if calls_remaining(db) < 1:
         return None, "The review is unavailable: today's model budget is used up."
     try:

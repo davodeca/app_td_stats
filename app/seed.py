@@ -26,11 +26,16 @@ def main() -> None:
     parser.add_argument("--equity", default=os.getenv("SEED_START_EQUITY", "100000"))
     parser.add_argument("--battle", default=os.getenv("SEED_BATTLE", "TradeBattle"))
     parser.add_argument("--season", default=os.getenv("SEED_SEASON", "Season 1"))
+    parser.add_argument("--if-empty", action="store_true",
+                        help="do nothing when a battle already exists (used at server start)")
     args = parser.parse_args()
     equity = Decimal(args.equity)
 
     with new_session() as db:
         battle = db.scalar(select(Battle).order_by(Battle.id))
+        if battle is not None and args.if_empty:
+            print("already seeded; nothing changed")
+            return
         if battle is None:
             battle = Battle(name=args.battle)
             ruleset = Ruleset(

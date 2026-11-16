@@ -8,12 +8,16 @@
 
 {% if errors %}
 <div class="notice notice-error" role="alert">
+  {% if saved %}
+  <p class="notice-title">Your captures were saved, but reading them did not finish. Your earlier submission for this week, if any, is no longer confirmed.</p>
+  {% else %}
   <p class="notice-title">Nothing was submitted. Fix {{ 'this' if errors|length == 1 else 'these' }} and try again:</p>
+  {% endif %}
   <ul>{% for message in errors %}<li>{{ message }}</li>{% endfor %}</ul>
 </div>
 {% endif %}
 {% if key_missing %}
-<div class="notice"><p>The server has no Gemini key yet, so new captures cannot be read. See DEPLOY.md.</p></div>
+<div class="notice"><p>The server's Gemini key or model name is not set yet, so new captures cannot be read. See DEPLOY.md.</p></div>
 {% endif %}
 {% for player, week, submission_id in drafts %}
 <div class="notice pc-{{ fmt.player_token(player.accent_color) }}">

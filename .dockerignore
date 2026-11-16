@@ -1,0 +1,12 @@
+.git
+.env
+.env.*
+venv
+__pycache__
+*.pyc
+.pytest_cache
+.pgdata
+storage
+tmp
+tests
+PROMPT.md

@@ -197,7 +197,7 @@ def history(request: Request, db: Session = Depends(get_db)):
 # Submit and confirm
 # ---------------------------------------------------------------------------
 
-def submit_form(request: Request, base: dict, db: Session, *, errors=(), values=None, status_code=200):
+def submit_form(request: Request, base: dict, db: Session, *, errors=(), saved=False, values=None, status_code=200):
     ctx = base["ctx"]
     weeks = list(reversed(ctx.weeks[-2:]))  # this week, and last week for a late submission
     waiting = base["data"].drafts
@@ -207,12 +207,12 @@ def submit_form(request: Request, base: dict, db: Session, *, errors=(), values=
     ]
     settings = get_settings()
     return render(request, "submit.html", {
-        "shell": base, "weeks": weeks, "errors": list(errors), "values": values or {},
+        "shell": base, "weeks": weeks, "errors": list(errors), "saved": saved, "values": values or {},
         "drafts": drafts,
         "calls_left": services.calls_remaining(db), "calls_cap": settings.gemini_daily_cap,
         "max_images": settings.max_images_per_submission,
         "max_seconds": settings.max_video_frames // settings.video_fps,
-        "key_missing": not settings.gemini_api_key,
+        "key_missing": not (settings.gemini_api_key and settings.gemini_model),
         "title": "Submit",
     }, status_code=status_code)
 
@@ -270,7 +270,9 @@ def submit_upload(
         )
     except services.SubmissionError as exc:
         db.rollback()
-        return submit_form(request, shell(db), db, errors=exc.messages, values=values, status_code=400)
+        status = 503 if exc.saved else 400  # saved: the model was unavailable, not the player's fault
+        return submit_form(request, shell(db), db, errors=exc.messages, saved=exc.saved, values=values,
+                           status_code=status)
     return RedirectResponse(f"/submit/{submission.id}/confirm", status_code=303)
 
 

@@ -1,6 +1,6 @@
 # Development and test only. Not installed in the deployed image.
 -r requirements.txt
-pytest
-# A real PostgreSQL server shipped as a wheel, used by scripts/dev_postgres.py
-# so local development runs against Postgres without a system install.
-pgserver
+pytest==9.2.0
+# PostgreSQL binaries shipped as a wheel, used by scripts/dev_postgres.py so
+# local development runs against a real Postgres without a system install.
+pgserver==0.1.4

@@ -1,0 +1,168 @@
+# TradeBattle
+
+A private weekly paper-trading competition for two friends. Both trade on
+TradingView's paper account. Each week they upload screenshots (or a screen
+recording) of their order history and account summary; the app reads the
+numbers, checks them against each other, scores the week, keeps a season table
+and can write a short review of how each of them traded.
+
+TradingView has no API, so the numbers arrive as pictures. The app is built to
+catch its own misreadings rather than to look confident: an uncertain number is
+shown to the player to confirm, and a week whose trades do not add up to the
+equity change says so on the scoreboard.
+
+## Install on an iPhone
+
+1. Open the app's address in **Safari**.
+2. Tap **Share**, then **Add to Home Screen**.
+
+## How a week works
+
+1. In TradingView, screenshot the **History** tab of the trading panel (column
+   headers visible; overlap the screenshots if the list is long) and the
+   **Account Summary**.
+2. On **Submit**: pick your name, type your end-of-week equity, choose the files.
+3. Check the table the app read against your screenshots. Cells it is unsure
+   about are marked; confirm or correct each one, then save.
+4. When both players have saved, the week has a winner. **Generate review** on
+   the week page writes the AI review.
+
+## How wrong numbers get caught
+
+| Stage | What it does | Where |
+|---|---|---|
+| Quality gate | Rejects images under 700px, camera photos of a screen, and images with no table, each with the fix | `app/quality.py` |
+| Recordings | ffmpeg samples 2 frames/second; near-duplicate frames are dropped by a perceptual hash | `app/video.py` |
+| Extraction | Gemini Flash in JSON-schema mode at temperature 0. Numbers are transcribed as text; the model computes nothing | `app/extraction.py`, `app/gemini.py` |
+| Two passes | Every image is read twice, independently. A field is accepted only if both readings match and both are at least 90% confident. Otherwise it is flagged; a winner is never picked automatically | `extraction.compare_passes` |
+| Cross-checks | In Python: P&L column vs arithmetic (1%), closed P&L vs equity change (2%), sanity bounds, duplicates across overlapping captures | `app/checks.py` |
+| Confirmation | Nothing reaches the `trades` table until the player has confirmed every flagged cell. The server enforces this, not just the button | `services.parse_confirmation` |
+| Provenance | Every value records whether it came from model agreement, a confirmed uncertain reading, or was typed by hand. The other player sees this on the week page | `trades.field_sources` |
+
+## Run it locally (Windows)
+
+```
+venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+venv\Scripts\python.exe scripts\dev_postgres.py
+copy .env.example .env
+venv\Scripts\python.exe -m alembic upgrade head
+venv\Scripts\python.exe -m app.seed --player2 "Their name"
+venv\Scripts\python.exe -m uvicorn app.main:app --port 8000
+```
+
+`scripts\dev_postgres.py` starts a real PostgreSQL from the `pgserver` wheel on
+`127.0.0.1:54329` (data in `.pgdata\`, nothing installed system-wide) and prints
+the `DATABASE_URL` that `.env.example` already contains. Stop it with
+`scripts\dev_postgres.py --stop`. ffmpeg must be on PATH (or set `FFMPEG_BIN`).
+Set `PYTHONIOENCODING=utf-8` before running anything that prints.
+
+To read real captures you also need `GEMINI_API_KEY` and `GEMINI_MODEL` in `.env`.
+
+## Tests and the end-to-end run
+
+```
+venv\Scripts\python.exe -m pytest -q
+venv\Scripts\python.exe scripts\e2e_sample.py
+```
+
+The tests need no database and no network. `scripts\e2e_sample.py` drives the
+real app over HTTP against the local database with a sample week for both
+players. By default the Gemini transport replays recorded readings, so it costs
+nothing; `--live` calls the real API. Fixtures are synthetic TradingView
+captures drawn by `tests/sample.py`, plus the model readings for them, some
+deliberately wrong.
+
+## Layout
+
+```
+app/            config, db, models, storage, quality, video, gemini,
+                extraction, checks, scoring, review, services, present, main
+templates/      Jinja2 pages          static/     app.css, app.js, sw.js, manifest, icons
+migrations/     Alembic               scripts/    dev database, icons, e2e run, start.sh
+tests/          pytest + fixtures     Dockerfile, render.yaml, DEPLOY.md, ROADMAP.md
+```
+
+`extraction`, `checks`, `scoring` and `review` are plain functions with no web
+or database imports. The scorer reads only fill rows (`symbol, side, qty,
+fill_price, commission, pnl, closing_time`), so another data source can insert
+into `trades` without touching it.
+
+## Decisions and deviations from the spec
+
+`PROMPT.md` is the build specification. Where it left a choice open, or two
+parts pulled in different directions, this is what was done and why.
+
+**Where sections conflicted (the earlier section wins)**
+
+- **Section 3 data model vs section 4 "store every check result" and "record per
+  field".** Section 3 has no column for either. Three columns were added and
+  nothing was renamed or removed: `submissions.checks`, `trades.field_sources`,
+  `trades.flags`.
+- **Section 3 `accent_color` vs section 8 "no colours outside this set" and "no
+  inline styles".** The column exists and drives every page, as section 3
+  requires, but it stores a token key (`p1`, `p2`) instead of a hex value. A hex
+  value from the database could only reach the page through an inline style.
+- **Section 4 "max 120 frames per submission" vs "images capped per submission"
+  under the API budget.** 120 is the cap on *sampled* frames (60 seconds at
+  2 fps), enforced before extraction. The number of images actually sent to the
+  model is capped separately by `MAX_IMAGES_PER_SUBMISSION` (default 8, two
+  calls each), because 120 frames would be 240 calls.
+- **Section 8 "one stylesheet link" and "one stylesheet, static/app.css".** The
+  font import lives inside `app.css`, so every page has exactly one stylesheet
+  link.
+
+**Choices the spec left open**
+
+- **Second pass reads a resampled copy.** Two identical requests at temperature 0
+  tend to repeat the same misread. Pass 2 sends the image upscaled 1.5x with a
+  "second reader" preamble; the rules and schema are identical.
+- **Numbers are strings in the schema.** A JSON number can be silently rounded;
+  a string cannot. Python parses them, and refuses ambiguous shapes such as
+  `1,5` rather than guessing.
+- **Photo of a screen.** Camera EXIF (exposure time, focal length) means reject.
+  No EXIF but photo-like noise means warn and allow.
+- **Reconciliation.** `closed P&L - commission on fills that only opened a
+  position` is compared with the equity change. With zero commission this is the
+  spec's formula exactly; with commission it avoids a false gap from a number
+  that was read correctly.
+- **`start_of_week_equity` after a skipped week** is the last confirmed
+  `end_equity`, not the starting equity.
+- **Cumulative return** is compounded (latest equity against starting equity),
+  which is what the weekly chain multiplies out to. It is not the sum of weekly
+  percentages.
+- **`trade_count`** counts filled orders. Win rate and averages are over fills
+  that closed a position.
+- **Sanity violations (check 3) block saving** with the reason; a P&L mismatch or
+  a reconciliation gap can be saved after an explicit "save anyway", and then
+  shows as a badge.
+- **Uploading again for the same week** replaces the earlier captures and clears
+  the confirmation. Identical files are served from the SHA-256 cache.
+- **Daily call counter** follows Pacific time, when Google's quota resets.
+- **`GEMINI_MODEL` has no default.** Flash model ids are retired often; a stale
+  default would fail in production with a confusing error.
+- **Capture storage** is one S3-compatible backend (`boto3`), which covers both
+  Cloudflare R2 and Supabase Storage.
+- **Local Postgres** comes from the `pgserver` wheel because this machine had no
+  PostgreSQL or Docker and the spec forbids SQLite.
+- **Python 3.11** is the uv-managed CPython 3.11.15; the system Python is 3.14.
+
+## Known limits
+
+- **No real TradingView capture has been read.** No Gemini key was available
+  during the build, so the live model call, its prompt and its schema are
+  untested against the real API. Everything downstream of the model is tested.
+  Run `scripts\e2e_sample.py --live` once a key is set.
+- **The fixtures are synthetic.** The real History tab on a phone may lay out
+  columns differently. Missing columns are flagged for the player, not guessed.
+- **Not built or deployed.** The Dockerfile and `render.yaml` were written but
+  not run: there is no Docker on the build machine. The S3 backend was not
+  exercised against a real bucket.
+- **Not viewed in a browser.** The spec forbids opening one on this machine.
+  Pages were verified by reading their HTML over curl; layout at 360px follows
+  from the CSS but has not been seen.
+- **Second player's name.** The seed uses "Player 2" until you run
+  `python -m app.seed --player2 "Name"` (or set `SEED_PLAYER_2` before first start).
+- **Resubmitting an earlier week** does not re-run the reconciliation of later
+  weeks that started from its equity.
+- **Open positions at week end** move equity without a closed trade, so they
+  show as a gap. The week page lists them.

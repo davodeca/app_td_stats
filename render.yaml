@@ -1,0 +1,41 @@
+# Render Blueprint for the TradeBattle web service (free plan, Docker runtime).
+# The database and the capture bucket are external; see DEPLOY.md.
+# Values marked `sync: false` are secrets: Render asks for them in the dashboard
+# and they are never stored in this file.
+services:
+  - type: web
+    name: tradebattle
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        sync: false
+      - key: GEMINI_DAILY_CAP
+        value: "18"
+      - key: STORAGE_BACKEND
+        value: s3
+      - key: S3_ENDPOINT_URL
+        sync: false
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false
+      - key: S3_REGION
+        value: auto
+      - key: APP_TIMEZONE
+        value: UTC
+      - key: SEED_PLAYER_1
+        value: David
+      - key: SEED_PLAYER_2
+        sync: false
+      - key: SEED_START_EQUITY
+        value: "100000"

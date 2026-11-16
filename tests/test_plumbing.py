@@ -77,6 +77,17 @@ def test_no_key_means_no_request():
     assert caught.value.kind == "not_configured"
 
 
+def test_no_model_name_means_no_request_either():
+    def forbidden(request):
+        raise AssertionError("a request was sent without a model name")
+
+    client = GeminiClient("test-key", "", http=httpx.Client(transport=httpx.MockTransport(forbidden)))
+    assert not client.ready
+    with pytest.raises(GeminiError) as caught:
+        client.text("hello")
+    assert caught.value.kind == "not_configured" and "GEMINI_MODEL" in str(caught.value)
+
+
 def test_the_two_passes_are_independent_requests(fixtures):
     data = (fixtures / "history_1.png").read_bytes()
     item = services.Prepared("image", services.sha256_hex(data), data, "image/png", None,
