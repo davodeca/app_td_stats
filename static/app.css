@@ -309,6 +309,10 @@ body {
 .table a { text-underline-offset: 3px; }
 .streak-cell { display: flex; align-items: center; gap: 10px; }
 
+/* Status page: the detail column is prose and may wrap. */
+.status-table .status-detail { font-family: var(--sans); white-space: normal; min-width: 22ch; }
+.status-fix { display: block; color: var(--text-dim); padding-top: 2px; }
+
 /* Provenance marks on trade cells: which numbers a person typed. */
 .src-human { text-decoration: underline dotted var(--text); text-underline-offset: 4px; cursor: help; }
 .src-confirmed { text-decoration: underline dotted var(--text-dim); text-underline-offset: 4px; cursor: help; }

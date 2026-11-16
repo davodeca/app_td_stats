@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import time
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -12,11 +13,12 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import extraction, present, services
-from .config import BASE_DIR, get_settings
+from . import doctor, extraction, jobs, present, services
+from .config import BASE_DIR, ConfigError, get_settings
 from .db import get_db
 from .gemini import GeminiClient
 from .models import Capture, Player, Submission, Week
@@ -65,6 +67,15 @@ def get_gemini() -> Optional[GeminiClient]:
 
 def storage_dependency() -> Storage:
     return get_storage()
+
+
+def storage_problem() -> str:
+    """Why captures cannot be stored right now, or an empty string. Contacts nothing."""
+    try:
+        get_storage()
+    except ConfigError as exc:
+        return str(exc)
+    return ""
 
 
 # ---------------------------------------------------------------------------
@@ -197,7 +208,7 @@ def history(request: Request, db: Session = Depends(get_db)):
 # Submit and confirm
 # ---------------------------------------------------------------------------
 
-def submit_form(request: Request, base: dict, db: Session, *, errors=(), saved=False, values=None, status_code=200):
+def submit_form(request: Request, base: dict, db: Session, *, errors=(), values=None, status_code=200):
     ctx = base["ctx"]
     weeks = list(reversed(ctx.weeks[-2:]))  # this week, and last week for a late submission
     waiting = base["data"].drafts
@@ -207,12 +218,13 @@ def submit_form(request: Request, base: dict, db: Session, *, errors=(), saved=F
     ]
     settings = get_settings()
     return render(request, "submit.html", {
-        "shell": base, "weeks": weeks, "errors": list(errors), "saved": saved, "values": values or {},
+        "shell": base, "weeks": weeks, "errors": list(errors), "values": values or {},
         "drafts": drafts,
         "calls_left": services.calls_remaining(db), "calls_cap": settings.gemini_daily_cap,
         "max_images": settings.max_images_per_submission,
         "max_seconds": settings.max_video_frames // settings.video_fps,
         "key_missing": not (settings.gemini_api_key and settings.gemini_model),
+        "storage_problem": storage_problem(),
         "title": "Submit",
     }, status_code=status_code)
 
@@ -234,13 +246,18 @@ def submit_upload(
     notes: str = Form(""),
     files: list[UploadFile] = File(default=[]),
     db: Session = Depends(get_db),
-    storage: Storage = Depends(storage_dependency),
     gemini: Optional[GeminiClient] = Depends(get_gemini),
 ):
     base = shell(db)
     if base is None:
         return not_seeded(request)
     ctx = base["ctx"]
+    try:
+        storage = get_storage()
+    except ConfigError as exc:
+        return submit_form(request, base, db, errors=[
+            f"Capture storage is not set up on the server ({exc}). Nothing was saved. See the Status page.",
+        ], status_code=503)
     values = {"player_id": player_id, "week_start": week_start, "end_equity": end_equity, "notes": notes}
     errors = []
     player = next((p for p in ctx.players if str(p.id) == player_id), None)
@@ -265,22 +282,51 @@ def submit_upload(
     if errors:
         return submit_form(request, base, db, errors=errors, values=values, status_code=400)
     try:
-        submission, warnings = services.ingest_submission(
+        submission = services.store_submission(
             db, storage, gemini, player=player, week=week, end_equity=equity, notes=notes.strip(), uploads=uploads,
         )
     except services.SubmissionError as exc:
         db.rollback()
-        status = 503 if exc.saved else 400  # saved: the model was unavailable, not the player's fault
-        return submit_form(request, shell(db), db, errors=exc.messages, saved=exc.saved, values=values,
-                           status_code=status)
+        return submit_form(request, shell(db), db, errors=exc.messages, values=values, status_code=400)
+    # The captures are stored. Reading them is slow, so it happens in the
+    # background while the confirmation page shows progress.
+    if not services.reading_progress(submission).finished:
+        jobs.start_reading(submission.id, storage, gemini)
     return RedirectResponse(f"/submit/{submission.id}/confirm", status_code=303)
 
 
-def load_draft(db: Session, submission_id: int):
+def load_submission(db: Session, submission_id: int) -> Submission:
     submission = db.get(Submission, submission_id)
     if submission is None:
         raise HTTPException(404, "That submission does not exist.")
+    return submission
+
+
+def load_draft(db: Session, submission_id: int):
+    submission = load_submission(db, submission_id)
     return submission, services.build_draft(submission, submission.week)
+
+
+def reading_page(request: Request, base: dict, submission: Submission, progress: services.ReadingProgress):
+    return render(request, "reading.html", {
+        "shell": base, "submission": submission, "progress": progress,
+        "refresh": 3 if progress.state == "running" else None,
+        "week_number": services.week_number(base["ctx"].season, submission.week),
+        "title": "Reading captures",
+    })
+
+
+@app.post("/submit/{submission_id}/read")
+def read_again(
+    submission_id: int, db: Session = Depends(get_db), gemini: Optional[GeminiClient] = Depends(get_gemini),
+):
+    """Read whatever is still unread. Only ever started by the player pressing the button."""
+    submission = load_submission(db, submission_id)
+    if submission.confirmed_at is None and not jobs.is_running(submission.id):
+        if not services.reading_progress(submission, job_alive=False).finished:
+            services.set_reading(db, submission, "running")
+            jobs.start_reading(submission.id, get_storage(), gemini)
+    return RedirectResponse(f"/submit/{submission.id}/confirm", status_code=303)
 
 
 def confirm_page(request, base, submission, draft, view, *, evaluation=None, needs_ack=False, errors=None, status_code=200):
@@ -300,9 +346,13 @@ def confirm_get(request: Request, submission_id: int, db: Session = Depends(get_
     base = shell(db)
     if base is None:
         return not_seeded(request)
-    submission, draft = load_draft(db, submission_id)
+    submission = load_submission(db, submission_id)
     if submission.confirmed_at is not None:
         return RedirectResponse(f"/week/{submission.week.week_start}", status_code=303)
+    progress = services.reading_progress(submission, job_alive=jobs.is_running(submission.id))
+    if not progress.finished:
+        return reading_page(request, base, submission, progress)
+    draft = services.build_draft(submission, submission.week)
     view = services.build_confirm_view(draft, submission)
     evaluation = None
     if view.flagged_total == 0 and not draft.unread:
@@ -323,9 +373,10 @@ def _confirm_post(request: Request, submission_id: int, form: dict, db: Session)
     submission, draft = load_draft(db, submission_id)
     if submission.confirmed_at is not None:
         return RedirectResponse(f"/week/{submission.week.week_start}", status_code=303)
+    progress = services.reading_progress(submission, job_alive=jobs.is_running(submission.id))
+    if not progress.finished:
+        return reading_page(request, base, submission, progress)
     parsed = services.parse_confirmation(draft, form, submission.week)
-    if draft.unread:
-        parsed.errors["_form"] = "Some captures have not been read yet. Upload the same files again first."
     if parsed.errors:
         view = services.build_confirm_view(draft, submission, form, parsed.errors)
         return confirm_page(request, base, submission, draft, view, errors=parsed.errors, status_code=400)
@@ -358,6 +409,68 @@ def capture_file(capture_id: int, db: Session = Depends(get_db), storage: Storag
 
 
 # ---------------------------------------------------------------------------
+# Status: is everything the app depends on wired up?
+# ---------------------------------------------------------------------------
+
+_status_cache: dict = {"at": 0.0, "checks": None}
+STATUS_CACHE_SECONDS = 60  # the checks write to the bucket and call Google; do not repeat them on every reload
+
+
+def status_checks() -> list[doctor.Check]:
+    now = time.monotonic()
+    if _status_cache["checks"] is None or now - _status_cache["at"] > STATUS_CACHE_SECONDS:
+        _status_cache["checks"] = doctor.run_checks(contact=True)
+        _status_cache["at"] = now
+    return _status_cache["checks"]
+
+
+def status_response(request: Request, db: Session, extra: Optional[doctor.Check] = None):
+    checks = list(status_checks())
+    if extra is not None:
+        checks.append(extra)
+    try:  # this page must render even when the database is the thing that is broken
+        base = shell(db)
+        used = services.calls_used(db)
+    except Exception:
+        db.rollback()
+        base, used = None, None
+    settings = get_settings()
+    return render(request, "status.html", {
+        "shell": base, "checks": checks, "calls_used": used, "calls_cap": settings.gemini_daily_cap,
+        "all_ok": all(check.status == doctor.OK for check in checks),
+        "any_failed": any(check.status == doctor.FAIL for check in checks),
+        "gemini_ready": bool(settings.gemini_api_key and settings.gemini_model),
+        "title": "Status",
+    })
+
+
+@app.get("/status", response_class=HTMLResponse)
+def status_page(request: Request, db: Session = Depends(get_db)):
+    return status_response(request, db)
+
+
+@app.post("/status/model-test", response_class=HTMLResponse)
+def status_model_test(
+    request: Request, db: Session = Depends(get_db), gemini: Optional[GeminiClient] = Depends(get_gemini),
+):
+    """One real read of a built-in test image. Costs one model call, so it is a button, never automatic."""
+    name = "Model read test"
+    if gemini is None or not gemini.ready:
+        result = doctor.Check(name, doctor.FAIL, "The Gemini key or model name is not set.", "See DEPLOY.md step 3.")
+    else:
+        try:
+            if services.calls_remaining(db) < 1:
+                result = doctor.Check(name, doctor.WARN, "Today's model budget is used up.", "Try again after midnight Pacific time.")
+            else:
+                services.record_call(db)
+                result = doctor.model_test(gemini)
+        except DBAPIError:
+            db.rollback()
+            result = doctor.Check(name, doctor.FAIL, "The database did not answer, so the call could not be counted.")
+    return status_response(request, db, extra=result)
+
+
+# ---------------------------------------------------------------------------
 # PWA plumbing and errors
 # ---------------------------------------------------------------------------
 
@@ -381,6 +494,24 @@ def favicon():
 @app.get("/apple-touch-icon.png")
 def apple_touch_icon():
     return FileResponse(STATIC_DIR / "icons" / "icon-180.png", media_type="image/png")
+
+
+@app.exception_handler(DBAPIError)
+def database_unavailable(request: Request, exc: DBAPIError):
+    """The database did not answer: say so plainly instead of a bare 500."""
+    return render(request, "error.html", {
+        "shell": None, "title": "Database unavailable", "show_status": True,
+        "message": "The database did not answer. A free database goes to sleep when idle and can take a few "
+                   "seconds to wake, so reload the page. If it keeps happening, the Status page says what is wrong.",
+    }, status_code=503)
+
+
+@app.exception_handler(ConfigError)
+def not_configured(request: Request, exc: ConfigError):
+    return render(request, "error.html", {
+        "shell": None, "title": "Setup is not finished", "show_status": True,
+        "message": f"The server is missing a setting: {exc}",
+    }, status_code=503)
 
 
 @app.exception_handler(StarletteHTTPException)

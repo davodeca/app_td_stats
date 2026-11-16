@@ -17,6 +17,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="/static/app.css?v={{ asset_version }}">
 <script src="/static/app.js?v={{ asset_version }}" defer></script>
+{% block head %}{% endblock %}
 </head>
 <body>
 <header class="topbar">
@@ -65,6 +66,7 @@
     <a href="/"{% if nav == 'week' %} aria-current="page"{% endif %}>This week</a>
     <a href="/submit"{% if nav == 'submit' %} aria-current="page"{% endif %}>Submit</a>
     <a href="/history"{% if nav == 'history' %} aria-current="page"{% endif %}>History</a>
+    <a href="/status"{% if nav == 'status' %} aria-current="page"{% endif %}>Status</a>
   </nav>
   <main>
   {% block content %}{% endblock %}

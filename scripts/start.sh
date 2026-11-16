@@ -1,9 +1,13 @@
 #!/bin/sh
 # Start command for the deployed service (the Procfile equivalent).
-#   1. apply database migrations (safe to repeat: does nothing when up to date)
-#   2. create the battle, season and players if the database is empty
-#   3. serve
+#   1. preflight: stop with a one-line reason if the database is unusable,
+#      and list anything else that is not configured yet
+#   2. apply database migrations (safe to repeat: does nothing when up to date)
+#   3. create the battle, season and players if the database is empty;
+#      otherwise apply any SEED_* names that were changed
+#   4. serve, as a single process (background reading jobs live in it)
 set -e
+python -m app.doctor --startup
 python -m alembic upgrade head
-python -m app.seed --if-empty
-exec python -m uvicorn app.main:app --host 0.0.0.0 --port "${PORT:-10000}" --proxy-headers --forwarded-allow-ips="*"
+python -m app.seed
+exec python -m uvicorn app.main:app --host 0.0.0.0 --port "${PORT:-10000}" --workers 1 --proxy-headers --forwarded-allow-ips="*"

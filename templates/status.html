@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% set nav = 'status' %}
+{% block content %}
+<div class="page-head">
+  <h1 class="page-title">Status</h1>
+  <span class="page-meta">
+    {% if all_ok %}everything is wired up{% elif any_failed %}setup is not finished{% else %}working, with warnings{% endif %}
+  </span>
+  {% if calls_used is not none %}<span class="page-meta">{{ calls_used }} of {{ calls_cap }} model calls used today</span>{% endif %}
+</div>
+
+<div class="table-scroll">
+  <table class="table status-table">
+    <thead>
+      <tr><th scope="col">Check</th><th scope="col">Result</th><th scope="col">Detail</th></tr>
+    </thead>
+    <tbody>
+      {% for check in checks %}
+      <tr>
+        <td>{{ check.name }}</td>
+        <td><span class="{{ 'pos' if check.status == 'ok' else 'neg' if check.status == 'fail' else 'dim' }}">{{ 'ok' if check.status == 'ok' else 'failed' if check.status == 'fail' else 'warning' }}</span></td>
+        <td class="status-detail">{{ check.detail }}{% if check.fix and check.status != 'ok' %}<span class="status-fix">Fix: {{ check.fix }}</span>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<p class="legend">These checks contact the database, the capture bucket and Google, and are refreshed at most once a minute.
+  No secret value is ever shown here, only whether it is set and whether the service behind it answered.</p>
+
+<section class="section" aria-labelledby="model-test-title">
+  <div class="section-head"><h2 class="label" id="model-test-title">Model read test</h2></div>
+  <p class="prose">Sends a small built-in test table to the model and compares what comes back with what the image shows.
+    It proves the key, the model name and the extraction request work together, before a real submission depends on them.
+    It uses one model call.</p>
+  <form class="confirm-bar" method="post" action="/status/model-test">
+    <button class="btn" type="submit"{% if not gemini_ready %} disabled{% endif %}>Run the read test</button>
+  </form>
+</section>
+{% endblock %}

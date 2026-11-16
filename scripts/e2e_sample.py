@@ -1,4 +1,4 @@
-"""End-to-end run on sample captures: upload -> extract -> confirm -> trades in the database.
+"""End-to-end run on sample captures: upload -> read -> confirm -> trades in the database.
 
 Drives the real application over HTTP (in-process), against the database in
 DATABASE_URL and the configured capture storage. Everything is real except,
@@ -8,9 +8,9 @@ the run costs nothing and needs no key. The replayed second reading of the
 first screenshot is deliberately uncertain (one disagreement, one low
 confidence), so the confirmation gate is exercised too.
 
-    venv\\Scripts\\python.exe scripts\\e2e_sample.py                      full run
-    venv\\Scripts\\python.exe scripts\\e2e_sample.py --stop-after-upload  leave a draft to look at
-    venv\\Scripts\\python.exe scripts\\e2e_sample.py --live               call the real Gemini API
+    python scripts/e2e_sample.py                      full run; exits 1 if a result is wrong
+    python scripts/e2e_sample.py --stop-after-upload  leave a draft to look at
+    python scripts/e2e_sample.py --live               call the real Gemini API
 
 It writes a sample week for both seeded players, so it refuses to run against
 anything but a local database unless --force is given.
@@ -18,9 +18,10 @@ anything but a local database unless --force is given.
 from __future__ import annotations
 
 import argparse
-import io
+import base64
 import json
 import sys
+import time
 import warnings
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -37,7 +38,7 @@ from app.config import get_settings  # noqa: E402
 from app.db import new_session  # noqa: E402
 from app.gemini import GeminiClient  # noqa: E402
 from app.main import app, get_gemini  # noqa: E402
-from app.models import ApiUsage, Extraction, Submission, Trade  # noqa: E402
+from app.models import ApiUsage, Submission, Trade  # noqa: E402
 from tests import sample  # noqa: E402
 
 REPLAY_MODEL = "fixture-replay (no model was called)"
@@ -45,6 +46,13 @@ REPLAY_REVIEW = (
     "This text is a fixture returned by the replay transport in scripts/e2e_sample.py. "
     "No model was called, so it says nothing about the week."
 )
+problems: list[str] = []
+
+
+def expect(condition: bool, what: str) -> None:
+    if not condition:
+        problems.append(what)
+        print(f"  !! expected: {what}")
 
 
 def png(image) -> bytes:
@@ -52,7 +60,7 @@ def png(image) -> bytes:
 
 
 def build_samples(monday):
-    """(filename, bytes, pass-1 reading, pass-2 reading) for each player's captures."""
+    """(filename, image, pass-1 reading, pass-2 reading) for each player's captures."""
     orders = sample.DAVID_ORDERS
     first, second = orders[:5], orders[3:]
     reading_1 = sample.history_reading(first, monday, cut_off_bottom=True)
@@ -85,7 +93,6 @@ def replay_client(samples) -> GeminiClient:
         readings[services.sha256_hex(quality.second_pass_png(image))] = second
 
     def handler(request: httpx.Request) -> httpx.Response:
-        import base64
         body = json.loads(request.content)
         parts = body["contents"][0]["parts"]
         if "inline_data" in parts[0]:
@@ -110,12 +117,13 @@ def truth_for(orders, monday) -> dict:
     return table
 
 
-def calls_today() -> int:
+def calls_counted() -> int:
     with new_session() as db:
         return db.scalar(select(func.coalesce(func.sum(ApiUsage.calls), 0))) or 0
 
 
 def upload(client, player, week_start, samples, end_equity) -> int:
+    """Upload a player's captures and wait until the background reading has finished."""
     files = [("files", (name, png(image), "image/png")) for name, image, _, _ in samples]
     response = client.post("/submit", files=files, data={
         "player_id": str(player.id), "week_start": str(week_start), "end_equity": end_equity,
@@ -123,7 +131,24 @@ def upload(client, player, week_start, samples, end_equity) -> int:
     })
     if response.status_code != 303:
         raise SystemExit(f"upload for {player.name} failed: HTTP {response.status_code}\n{response.text[:1500]}")
-    return int(response.headers["location"].split("/")[2])
+    submission_id = int(response.headers["location"].split("/")[2])
+    wait_for_reading(client, submission_id)
+    return submission_id
+
+
+def wait_for_reading(client, submission_id: int, timeout: float = 600.0) -> None:
+    deadline = time.monotonic() + timeout
+    while True:
+        page = client.get(f"/submit/{submission_id}/confirm")
+        if 'data-reading="running"' not in page.text:
+            break
+        if time.monotonic() > deadline:
+            raise SystemExit("the captures were still being read after 10 minutes")
+        time.sleep(0.25)
+    if "data-reading=" in page.text:
+        with new_session() as db:
+            progress = services.reading_progress(db.get(Submission, submission_id), job_alive=False)
+        raise SystemExit(f"reading did not finish ({progress.done} of {progress.total}): {progress.error}")
 
 
 def confirmation_form(submission_id: int, truth: dict) -> tuple[dict, dict, int]:
@@ -166,10 +191,11 @@ def main() -> None:
         first_player, second_player = ctx.players[0], ctx.players[1]
         monday = ctx.current.week_start
     david_samples, rival_samples = build_samples(monday)
+    replay = not args.live
 
     if args.live:
-        if not settings.gemini_api_key:
-            raise SystemExit("--live needs GEMINI_API_KEY.")
+        if not (settings.gemini_api_key and settings.gemini_model):
+            raise SystemExit("--live needs GEMINI_API_KEY and GEMINI_MODEL.")
         print(f"model: {settings.gemini_model} (live)")
     else:
         app.dependency_overrides[get_gemini] = lambda: replay_client(david_samples + rival_samples)
@@ -178,40 +204,46 @@ def main() -> None:
     print(f"week: {monday} .. {ctx.current.week_end}")
 
     # --- player 1: three captures, two of them overlapping scroll screenshots
-    before = calls_today()
+    before = calls_counted()
     david_id = upload(client, first_player, monday, david_samples, sample.DAVID_END_EQUITY)
-    print(f"{first_player.name}: uploaded 3 captures -> submission {david_id}, model calls used: {calls_today() - before}")
+    print(f"{first_player.name}: uploaded 3 captures -> submission {david_id}, model calls used: {calls_counted() - before}")
     page = client.get(f"/submit/{david_id}/confirm")
     untouched, resolved, flagged = confirmation_form(david_id, truth_for(sample.DAVID_ORDERS, monday))
     print(f"{first_player.name}: GET confirm page -> {page.status_code}; cells flagged for review: {flagged}")
+    expect(page.status_code == 200, "confirm page returns 200")
+    if replay:
+        expect(flagged == 2, "exactly the two uncertain cells are flagged")
     if args.stop_after_upload:
         print(f"stopped after upload; draft is at /submit/{david_id}/confirm")
-        return
+        sys.exit(1 if problems else 0)
     if flagged:
         refused = client.post(f"/submit/{david_id}/confirm", data=untouched)
         with new_session() as db:
             rows = db.scalar(select(func.count()).select_from(Trade).where(Trade.submission_id == david_id))
         print(f"{first_player.name}: POST without confirming flagged cells -> {refused.status_code}; trades written: {rows}")
+        expect(refused.status_code == 400 and rows == 0, "an unconfirmed flagged cell is refused and writes no trades")
     saved = client.post(f"/submit/{david_id}/confirm", data=resolved)
     print(f"{first_player.name}: POST with flagged cells resolved -> {saved.status_code} {saved.headers.get('location', '')}")
+    expect(saved.status_code == 303, "confirming saves and redirects to the week")
 
     # --- same files again: served from the SHA-256 cache, no model calls
-    before = calls_today()
-    with new_session() as db:
-        extraction_rows = db.scalar(select(func.count()).select_from(Extraction))
+    before = calls_counted()
     david_id = upload(client, first_player, monday, david_samples, sample.DAVID_END_EQUITY)
     _, resolved, _ = confirmation_form(david_id, truth_for(sample.DAVID_ORDERS, monday))
     again = client.post(f"/submit/{david_id}/confirm", data=resolved)
-    print(f"{first_player.name}: resubmitted the same 3 files -> model calls used: {calls_today() - before}; "
+    cached_calls = calls_counted() - before
+    print(f"{first_player.name}: resubmitted the same 3 files -> model calls used: {cached_calls}; "
           f"confirm -> {again.status_code}")
+    expect(cached_calls == 0 and again.status_code == 303, "resubmitting identical files costs no model calls")
 
     # --- player 2
-    before = calls_today()
+    before = calls_counted()
     rival_id = upload(client, second_player, monday, rival_samples, sample.RIVAL_END_EQUITY)
     _, resolved, flagged = confirmation_form(rival_id, truth_for(sample.RIVAL_ORDERS, monday))
     saved = client.post(f"/submit/{rival_id}/confirm", data=resolved)
-    print(f"{second_player.name}: uploaded 2 captures, model calls used: {calls_today() - before}, "
+    print(f"{second_player.name}: uploaded 2 captures, model calls used: {calls_counted() - before}, "
           f"flagged: {flagged}, confirm -> {saved.status_code}")
+    expect(saved.status_code == 303, "the second player's week saves")
 
     review = client.post(f"/week/{monday}/review")
     print(f"review: POST -> {review.status_code} {review.headers.get('location', '')}")
@@ -221,10 +253,13 @@ def main() -> None:
         ctx = services.load_context(db)
         data = services.load_season(db, ctx)
         detail = services.week_detail(db, data, ctx.current)
-        total = db.scalar(select(func.count()).select_from(Trade))
-        print(f"trades table: {total} rows in total")
+        total = db.scalar(select(func.count()).select_from(Trade).where(Trade.week_id == ctx.current.id))
+        print(f"trades table: {total} rows for this week")
         for pw in detail.players:
             sub = pw.submission
+            if sub is None:
+                expect(False, f"{pw.player.name} has a confirmed submission")
+                continue
             human = sum(1 for tv in pw.trades if tv.trade.human_edited)
             print(
                 f"  {pw.player.name}: {len(pw.trades)} trades, return {pw.ret.return_pct:+.4f}%, "
@@ -232,12 +267,23 @@ def main() -> None:
                 f"closed P&L {pw.stats.closed_pnl:.2f}, hand-edited trades {human}, "
                 f"duplicates merged {sub.checks['duplicates_merged']}, equity check: {sub.checks['equity']['status']}"
             )
+            expect(sub.reconciled, f"{pw.player.name}'s week reconciles")
         winner = detail.winner.name if detail.winner else "none"
         margin = "n/a" if detail.margin is None else f"{detail.margin:.4f}"
         print(f"week decided={detail.decided}, winner={winner}, margin={margin} points")
         print(f"model calls counted today: {services.calls_used(db)} of {settings.gemini_daily_cap}")
-    for path in ("/", f"/week/{monday}", "/history", "/submit"):
-        print(f"GET {path} -> {client.get(path).status_code}")
+        expect(total == 8, "8 trade rows (6 + 2) for the week")
+        expect(detail.decided and detail.winner is not None and detail.winner.id == first_player.id,
+               "the week is decided and the first player wins it")
+    for path in ("/", f"/week/{monday}", "/history", "/submit", "/status"):
+        code = client.get(path).status_code
+        print(f"GET {path} -> {code}")
+        expect(code == 200, f"GET {path} returns 200")
+
+    if problems:
+        print(f"\nFAILED: {len(problems)} expectation(s) not met")
+        sys.exit(1)
+    print("\nOK: every expectation met")
 
 
 if __name__ == "__main__":

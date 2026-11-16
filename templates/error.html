@@ -1,5 +1,9 @@
 {% extends "base.html" %}
 {% block content %}
 <div class="page-head"><h1 class="page-title">{{ title }}</h1></div>
-<p class="prose">{{ message }} <a class="link" href="/">Back to this week</a></p>
+<p class="prose">{{ message }}</p>
+<p class="prose">
+  <a class="link" href="/">Back to this week</a>
+  {% if show_status %}&middot; <a class="link" href="/status">Status page</a>{% endif %}
+</p>
 {% endblock %}

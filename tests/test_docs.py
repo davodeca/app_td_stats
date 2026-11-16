@@ -21,9 +21,9 @@ def test_roadmap_holds_spec_section_11_verbatim():
 
 
 def test_every_setting_the_app_reads_is_documented():
-    config = text_of("app/config.py") + text_of("app/seed.py")
-    used = set(re.findall(r'(?:getenv|_int)\("([A-Z0-9_]+)"', config))
-    assert {"DATABASE_URL", "GEMINI_API_KEY", "GEMINI_MODEL", "STORAGE_BACKEND"} <= used
+    used = set(re.findall(r'(?:getenv|_int)\("([A-Z0-9_]+)"', text_of("app/config.py")))
+    used |= set(re.findall(r'"(SEED_[A-Z0-9_]+)"', text_of("app/seed.py")))
+    assert {"DATABASE_URL", "GEMINI_API_KEY", "GEMINI_MODEL", "STORAGE_BACKEND", "SEED_PLAYER_2"} <= used
     deploy, example = text_of("DEPLOY.md"), text_of(".env.example")
     for name in sorted(used - {"STORAGE_LOCAL_DIR"}):  # local-only setting
         assert f"`{name}`" in deploy, f"{name} is missing from DEPLOY.md"

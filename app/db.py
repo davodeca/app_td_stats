@@ -22,8 +22,13 @@ def get_engine() -> Engine:
     # connections; a ping before use turns that into a reconnect, not a 500.
     # connect_timeout: an unreachable database must fail in seconds with a clear
     # error, not leave every request hanging.
+    # prepare_threshold=None: no server-side prepared statements. Neon and
+    # Supabase hand out *pooled* connection strings (PgBouncer, transaction
+    # mode) by default, where prepared statements fail at random with
+    # "prepared statement does not exist". Off, both pooled and direct URLs work.
     return create_engine(
-        url, pool_pre_ping=True, pool_size=3, max_overflow=2, connect_args={"connect_timeout": 15}
+        url, pool_pre_ping=True, pool_size=3, max_overflow=2,
+        connect_args={"connect_timeout": 15, "prepare_threshold": None},
     )
 
 

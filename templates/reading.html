@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% set nav = 'submit' %}
+{% set token = fmt.player_token(submission.player.accent_color) %}
+{# While the job runs the page reloads itself; no script is needed for that. #}
+{% block head %}{% if refresh %}<meta http-equiv="refresh" content="{{ refresh }}">{% endif %}{% endblock %}
+{% block content %}
+<div class="page-head pc-{{ token }}">
+  <h1 class="page-title">Reading <span class="h2h-name">{{ submission.player.name }}</span>'s captures</h1>
+  <span class="page-meta">Week {{ week_number }} &middot; {{ fmt.week_range(submission.week.week_start, submission.week.week_end) }}</span>
+</div>
+
+{% if progress.state == 'running' %}
+<div class="notice" role="status" data-reading="running">
+  <p class="notice-title"><span class="mono">{{ progress.done }} of {{ progress.total }}</span> readings done</p>
+  <p>Each capture is read twice, independently. This page updates by itself; you can also leave and come back
+    from <a class="link" href="/submit">Submit</a>.</p>
+  {% if progress.note %}<p class="dim">{{ progress.note }}</p>{% endif %}
+</div>
+{% else %}
+<div class="notice notice-error" role="alert" data-reading="{{ progress.state }}">
+  <p class="notice-title">Reading stopped at <span class="mono">{{ progress.done }} of {{ progress.total }}</span></p>
+  <p>{{ progress.error }}</p>
+</div>
+<form class="confirm-bar" method="post" action="/submit/{{ submission.id }}/read">
+  <button class="btn btn-primary" type="submit">Read the rest</button>
+  <a class="link" href="/submit?player={{ submission.player.id }}&amp;week={{ submission.week.week_start }}">Upload different captures</a>
+  <a class="link" href="/status">Status page</a>
+</form>
+{% endif %}
+{% endblock %}

@@ -8,16 +8,17 @@
 
 {% if errors %}
 <div class="notice notice-error" role="alert">
-  {% if saved %}
-  <p class="notice-title">Your captures were saved, but reading them did not finish. Your earlier submission for this week, if any, is no longer confirmed.</p>
-  {% else %}
   <p class="notice-title">Nothing was submitted. Fix {{ 'this' if errors|length == 1 else 'these' }} and try again:</p>
-  {% endif %}
   <ul>{% for message in errors %}<li>{{ message }}</li>{% endfor %}</ul>
 </div>
 {% endif %}
 {% if key_missing %}
-<div class="notice"><p>The server's Gemini key or model name is not set yet, so new captures cannot be read. See DEPLOY.md.</p></div>
+<div class="notice"><p>The server's Gemini key or model name is not set yet, so new captures cannot be read.
+  The <a class="link" href="/status">Status page</a> shows what is missing.</p></div>
+{% endif %}
+{% if storage_problem %}
+<div class="notice"><p>Capture storage is not set up yet, so uploads cannot be saved ({{ storage_problem }}).
+  The <a class="link" href="/status">Status page</a> shows what is missing.</p></div>
 {% endif %}
 {% for player, week, submission_id in drafts %}
 <div class="notice pc-{{ fmt.player_token(player.accent_color) }}">
@@ -73,7 +74,7 @@
       <label class="label" for="notes">Notes (optional)</label>
       <textarea id="notes" name="notes" maxlength="500">{{ values.get('notes', '') }}</textarea>
     </div>
-    <p class="field-hint">Uploading again for the same week replaces what you sent before, and it has to be confirmed again. Reading the captures can take up to a minute.</p>
+    <p class="field-hint">Uploading again for the same week replaces what you sent before, and it has to be confirmed again. After the upload you will see the captures being read; that can take a minute or two.</p>
     <div><button class="btn btn-primary" type="submit">Upload and read captures</button></div>
   </form>
 </section>

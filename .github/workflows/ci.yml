@@ -1,0 +1,112 @@
+# Proves, on every push, the parts of a deploy that cannot be checked on a
+# Windows machine without Docker: the test suite on Linux, the Docker image
+# building, and that image starting the way Render starts it (migrate, seed,
+# serve on $PORT) against a real PostgreSQL.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Tests on Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Install dependencies
+        run: pip install -r requirements.txt pytest==9.2.0
+      - name: Run the test suite
+        run: python -m pytest -q
+
+  image:
+    name: Build the image and boot it like Render
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      # A throwaway database that exists only for this job.
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the Docker image
+        run: docker build -t tradebattle .
+
+      - name: Start the container the way Render does
+        run: |
+          docker run -d --name app --network host \
+            -e PORT=10000 -e DATABASE_URL="$DATABASE_URL" \
+            -e STORAGE_BACKEND=local -e SEED_PLAYER_1=David -e SEED_PLAYER_2=Rival \
+            tradebattle
+          for attempt in $(seq 1 45); do
+            if curl -fsS http://127.0.0.1:10000/healthz > /dev/null; then echo "up after $attempt tries"; break; fi
+            sleep 2
+          done
+          docker logs app
+          curl -fsS http://127.0.0.1:10000/healthz
+
+      - name: Every page answers 200
+        run: |
+          failed=0
+          for path in / /submit /history /status /manifest.json /sw.js /static/app.css /static/app.js /favicon.ico /apple-touch-icon.png; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:10000$path")
+            echo "$code $path"
+            [ "$code" = "200" ] || failed=1
+          done
+          exit $failed
+
+      - name: ffmpeg, HEIC support and the preflight work inside the image
+        run: |
+          docker exec app ffmpeg -version | head -n 1
+          docker exec app python -c "import pillow_heif, psycopg, boto3, numpy; print('imports ok')"
+          docker exec app python -m app.doctor --startup
+
+      - name: The container is not root and comes back after a restart
+        run: |
+          test "$(docker exec app id -u)" != "0"
+          docker restart app
+          for attempt in $(seq 1 45); do
+            if curl -fsS http://127.0.0.1:10000/healthz > /dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS -o /dev/null http://127.0.0.1:10000/
+          docker logs --tail 12 app
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: End-to-end sample week against the database the container migrated
+        run: |
+          pip install -r requirements.txt
+          STORAGE_BACKEND=local python scripts/e2e_sample.py

@@ -6,15 +6,16 @@ here imports FastAPI, so the same functions can be driven from a script.
 from __future__ import annotations
 
 import hashlib
+import io
 import tempfile
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Mapping, Optional, Sequence
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from PIL import Image
+from PIL import Image, ImageOps
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
@@ -64,15 +65,11 @@ REASON_TEXT = {
 
 
 class SubmissionError(Exception):
-    """One or more user-facing problems. Each message says what to do next.
+    """One or more user-facing problems with an upload. Nothing was saved.
+    Each message says what to do next."""
 
-    `saved` is True when the captures were stored but reading them did not
-    finish, so the page must not claim that nothing was submitted.
-    """
-
-    def __init__(self, messages: str | Sequence[str], saved: bool = False):
+    def __init__(self, messages: str | Sequence[str]):
         self.messages = [messages] if isinstance(messages, str) else list(messages)
-        self.saved = saved
         super().__init__(" ".join(self.messages))
 
 
@@ -81,7 +78,12 @@ class SubmissionError(Exception):
 # ---------------------------------------------------------------------------
 
 def app_tz() -> ZoneInfo:
-    return ZoneInfo(get_settings().app_timezone)
+    """The timezone the week runs in. A misspelt APP_TIMEZONE falls back to UTC
+    (and is reported on the Status page) rather than breaking every page."""
+    try:
+        return ZoneInfo(get_settings().app_timezone)
+    except (ZoneInfoNotFoundError, ValueError):
+        return ZoneInfo("UTC")
 
 
 def today() -> date:
@@ -432,14 +434,19 @@ def run_pass(gemini: GeminiClient, item: Prepared, pass_no: int) -> dict:
     )
 
 
-def ingest_submission(
+def store_submission(
     db: Session, storage: Storage, gemini: Optional[GeminiClient], *,
     player: Player, week: Week, end_equity: Decimal, notes: str, uploads: Sequence[Upload],
     settings: Optional[Settings] = None,
-) -> tuple[Submission, list[str]]:
-    """Gate, store and read a player's captures for a week. Returns the draft submission.
+) -> Submission:
+    """Gate and store a player's captures for a week. Returns the draft submission.
 
-    Nothing is written to `trades` here: that only happens in confirm_submission.
+    This is the fast half of a submission and runs inside the upload request.
+    The slow half, asking the model to read each capture, is read_captures(),
+    which the web layer runs in the background so a phone never waits on one
+    long request. Readings of identical files are copied from the cache here.
+
+    Nothing is written to `trades`: that only happens in confirm_submission.
     Uploading again for the same week replaces the earlier captures and clears
     the earlier confirmation.
     """
@@ -453,7 +460,7 @@ def ingest_submission(
         if gemini is None or not gemini.ready:
             raise SubmissionError(
                 "The server's Gemini settings are incomplete (GEMINI_API_KEY and GEMINI_MODEL), "
-                "so captures cannot be read. Nothing was saved."
+                "so captures cannot be read. Nothing was saved. The Status page shows what is missing."
             )
         remaining = calls_remaining(db, settings)
         if needed > remaining:
@@ -466,55 +473,188 @@ def ingest_submission(
     submission = db.scalar(
         select(Submission).where(Submission.player_id == player.id, Submission.week_id == week.id)
     )
+    replaced: list[str] = []
     if submission is None:
         submission = Submission(player_id=player.id, week_id=week.id, end_equity=end_equity, notes=notes)
         db.add(submission)
     else:
-        for capture in submission.captures:
-            try:
-                storage.delete(capture.stored_path)
-            except StorageError:
-                pass  # an orphaned file is harmless; a failed resubmission is not
+        replaced = [capture.stored_path for capture in submission.captures]
         submission.trades.clear()
         submission.captures.clear()
         submission.end_equity, submission.notes = end_equity, notes
         submission.submitted_at = utcnow()
         submission.confirmed_at = None
         submission.reconciled, submission.reconcile_gap = False, None
-    # Quality-gate warnings are kept with the draft so the confirmation page can show them.
-    submission.checks = {"upload_warnings": warnings} if warnings else None
     db.flush()
 
-    for item in prepared:
-        frame = "" if item.frame_index is None else f"_f{item.frame_index:04d}"
-        key = f"sub{submission.id}/{item.sha256[:24]}{frame}{EXT_BY_MIME[item.mime_type]}"
-        storage.put(key, item.data, item.mime_type)
-        item.capture = Capture(kind=item.kind, stored_path=key, sha256=item.sha256, frame_index=item.frame_index)
-        submission.captures.append(item.capture)
+    try:
+        for item in prepared:
+            frame = "" if item.frame_index is None else f"_f{item.frame_index:04d}"
+            key = f"sub{submission.id}/{item.sha256[:24]}{frame}{EXT_BY_MIME[item.mime_type]}"
+            storage.put(key, item.data, item.mime_type)
+            item.capture = Capture(kind=item.kind, stored_path=key, sha256=item.sha256, frame_index=item.frame_index)
+            submission.captures.append(item.capture)
+    except StorageError as exc:
+        db.rollback()  # the earlier submission, if any, stays exactly as it was
+        raise SubmissionError(f"{exc} Nothing was saved.") from exc
+    for item in readable:
+        for pass_no, (raw, model) in sorted(cache.get(item.sha256, {}).items()):
+            item.capture.extractions.append(Extraction(pass_no=pass_no, raw_json=raw, model=model))
+    # Quality-gate warnings are kept with the draft so the confirmation page can show them.
+    submission.checks = {
+        "upload_warnings": warnings,
+        "reading": _reading_state("running" if needed else "done"),
+    }
+    db.commit()
+    kept = {capture.stored_path for capture in submission.captures}
+    for key in replaced:
+        if key not in kept:
+            try:
+                storage.delete(key)
+            except StorageError:
+                pass  # an orphaned file is harmless; a failed resubmission is not
+    return submission
+
+
+# ---------------------------------------------------------------------------
+# Reading: the two model passes per capture, run in the background
+# ---------------------------------------------------------------------------
+
+READING_STALE_SECONDS = 240  # no sign of life for this long means the job died
+
+
+def _reading_state(state: str, error: str = "", note: str = "") -> dict:
+    return {"state": state, "error": error, "note": note, "updated_at": utcnow().isoformat()}
+
+
+def set_reading(db: Session, submission: Submission, state: str, error: str = "", note: str = "") -> None:
+    """Record how the reading job is doing. Also serves as its heartbeat."""
+    checks = dict(submission.checks or {})
+    checks["reading"] = _reading_state(state, error, note)
+    submission.checks = checks
     db.commit()
 
-    for position, item in enumerate(readable, 1):
-        for pass_no in (1, 2):
-            hit = cache.get(item.sha256, {}).get(pass_no)
+
+@dataclass
+class ReadingProgress:
+    state: str  # "running" | "done" | "failed" | "stalled"
+    done: int  # model passes stored
+    total: int  # model passes needed: two per capture
+    error: str = ""
+    note: str = ""
+
+    @property
+    def finished(self) -> bool:
+        return self.state == "done"
+
+
+def reading_progress(submission: Submission, job_alive: Optional[bool] = None) -> ReadingProgress:
+    """Where a submission's reading stands, judged from what is actually stored.
+
+    `job_alive` is what the web process knows about its own background job. A
+    job marked running that this process is not running (the server restarted)
+    is reported as stalled, so the player is offered a retry instead of a page
+    that waits forever.
+    """
+    captures = [c for c in submission.captures if c.is_extractable]
+    total = 2 * len(captures)
+    done = sum(min(2, len(c.extractions)) for c in captures)
+    recorded = (submission.checks or {}).get("reading") or {}
+    state = recorded.get("state") or ("done" if done == total else "failed")
+    if done == total and state != "running":
+        state = "done"
+    elif state == "done":
+        state = "failed"  # marked done but passes are missing: never show a half-read table
+    if state == "running":
+        try:
+            age = (utcnow() - datetime.fromisoformat(recorded.get("updated_at", ""))).total_seconds()
+        except (TypeError, ValueError):
+            age = READING_STALE_SECONDS + 1
+        if age > READING_STALE_SECONDS or job_alive is False:
+            state = "stalled"
+    error = recorded.get("error", "")
+    if state == "stalled":
+        error = "Reading stopped before it finished (the server restarted or went to sleep)."
+    elif state == "failed" and not error:
+        error = "Some captures have not been read yet."
+    return ReadingProgress(state, done, total, error, recorded.get("note", "") if state == "running" else "")
+
+
+def load_capture(storage: Storage, capture: Capture) -> Prepared:
+    """Fetch a stored capture back as something a model pass can read."""
+    data = storage.get(capture.stored_path)
+    mime = MIME_BY_EXT.get(Path(capture.stored_path).suffix, "image/png")
+    with Image.open(io.BytesIO(data)) as opened:
+        image = ImageOps.exif_transpose(opened).convert("RGB")
+    return Prepared(capture.kind, capture.sha256, data, mime, capture.frame_index, image, capture.stored_path, capture)
+
+
+def read_captures(
+    db: Session, storage: Storage, gemini: Optional[GeminiClient], submission_id: int,
+    settings: Optional[Settings] = None,
+) -> ReadingProgress:
+    """Run every missing model pass for a stored submission.
+
+    Safe to call again after a failure: passes already stored are skipped, so a
+    retry only costs the calls that are still missing. Every pass is committed
+    as soon as it arrives. Never raises for a model or storage problem; the
+    outcome is recorded on the submission for the confirmation page to show.
+    """
+    settings = settings or get_settings()
+    submission = db.get(Submission, submission_id)
+    if submission is None:
+        return ReadingProgress("failed", 0, 0, "That submission no longer exists.")
+    captures = [c for c in submission.captures if c.is_extractable]
+    missing = [
+        (capture, pass_no) for capture in captures for pass_no in (1, 2)
+        if pass_no not in {e.pass_no for e in capture.extractions}
+    ]
+    if not missing:
+        set_reading(db, submission, "done")
+        return reading_progress(submission)
+    if gemini is None or not gemini.ready:
+        set_reading(db, submission, "failed", "The server's Gemini settings are incomplete. See the Status page.")
+        return reading_progress(submission)
+
+    def waiting(seconds: float, reason: str) -> None:
+        set_reading(db, submission, "running", note=f"Waiting about {round(seconds)} seconds for {reason}.")
+
+    gemini.on_wait = waiting
+    set_reading(db, submission, "running")
+    loaded: dict[int, Prepared] = {}
+    try:
+        for capture, pass_no in missing:
+            hit = cached_extractions(db, {capture.sha256}).get(capture.sha256, {}).get(pass_no)
             if hit is None:
-                try:
-                    record_call(db)
-                    hit = (run_pass(gemini, item, pass_no), gemini.model)
-                except GeminiError as exc:
-                    db.commit()
-                    hint = (
-                        "Wait a minute and upload the same files again."
-                        if exc.kind in ("rate_limited", "network")
-                        else "Check the server's Gemini settings, then upload the same files again."
+                if calls_remaining(db, settings) < 1:
+                    raise GeminiError(
+                        "quota_exhausted",
+                        f"Today's budget of {settings.gemini_daily_cap} model calls is used up. "
+                        "It resets at midnight Pacific time.",
                     )
-                    raise SubmissionError([
-                        f"{exc} Reading stopped at image {position} of {len(readable)}.",
-                        f"{hint} Images already read are cached and will not be read twice.",
-                    ], saved=True) from exc
-                cache.setdefault(item.sha256, {})[pass_no] = hit
-            db.add(Extraction(capture_id=item.capture.id, pass_no=pass_no, raw_json=hit[0], model=hit[1]))
-            db.commit()
-    return submission, warnings
+                if capture.id not in loaded:
+                    loaded[capture.id] = load_capture(storage, capture)
+                record_call(db)
+                hit = (run_pass(gemini, loaded[capture.id], pass_no), gemini.model)
+            capture.extractions.append(Extraction(pass_no=pass_no, raw_json=hit[0], model=hit[1]))
+            set_reading(db, submission, "running")  # commits the pass and refreshes the heartbeat
+    except (GeminiError, StorageError) as exc:
+        db.rollback()
+        advice = {
+            "rate_limited": "Wait a minute, then press the button to read the rest.",
+            "network": "Wait a minute, then press the button to read the rest.",
+            "quota_exhausted": "Come back after the reset and press the button to read the rest.",
+            "model_not_found": "Fix GEMINI_MODEL on the server (the Status page lists valid names), then try again.",
+            "not_configured": "Finish the server's Gemini settings, then try again.",
+        }.get(getattr(exc, "kind", ""), "Press the button to try again.")
+        set_reading(db, submission, "failed", f"{exc} {advice} What was already read is kept.")
+    except Exception as exc:  # never leave the page saying "reading" after a crash
+        db.rollback()
+        set_reading(db, submission, "failed", f"Reading stopped unexpectedly ({type(exc).__name__}). Press the button to try again.")
+        raise
+    else:
+        set_reading(db, submission, "done")
+    return reading_progress(submission)
 
 
 # ---------------------------------------------------------------------------
