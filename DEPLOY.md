@@ -1,23 +1,225 @@
 # Deploying TradeBattle
 
-One web service on Render's free plan, an external free PostgreSQL, and an
+One web service on Render's free plan, a free PostgreSQL on Neon, and an
 S3-compatible bucket for the uploaded captures. Nothing important lives on the
 web host's disk, because that disk is wiped on every restart.
 
-> These steps were written from the providers' documentation and have **not been
-> executed**: the build machine had no Docker and no provider accounts. Free-tier
-> terms change; check each provider's current limits as you go.
+**How this guide keeps the deploy from going wrong.** You collect your values in
+a local file, `prod.env`, and after each provider step you run one command that
+connects with those values and tells you whether they work. By the time you
+paste them into Render they have already been tested. After the deploy, the
+app's own **Status** page runs the same checks from the server.
 
-## Environment variables
+What has been verified for you, on every push (see the Actions tab on GitHub):
+the test suite on Linux, the Docker image building, and that image starting the
+way Render starts it (migrate, seed, serve) against a real PostgreSQL. What has
+not: your Neon, bucket, Gemini and Render accounts, because those are yours.
+
+## Before you start
+
+In the project folder, on your own computer:
+
+```
+copy .env.example prod.env
+```
+
+`prod.env` is ignored by git, so it can hold real secrets. Open it in a text
+editor. As you go through the steps, fill in the values, then check them with:
+
+```
+venv\Scripts\python.exe -m app.doctor --env-file prod.env
+```
+
+Each line of the output is `[ OK ]`, `[WARN]` or `[FAIL]`, and a failing line
+comes with a `fix:` telling you what to change. Nothing secret is ever printed.
+
+In `prod.env`, set these three now:
+
+```
+STORAGE_BACKEND=s3
+APP_TIMEZONE=Europe/London
+SEED_PLAYER_2=Their name
+```
+
+`APP_TIMEZONE` is your own timezone as an IANA name (`Europe/London`,
+`America/New_York`, ...): the week closes on Sunday at midnight there.
+`SEED_PLAYER_2` is the name the second player will see in the app.
+
+## 1. Database: Neon
+
+1. Sign up at neon.tech and create a project. Pick a region near you.
+2. On the project dashboard click **Connect** and copy the connection string.
+   It starts with `postgresql://`. Either the pooled or the direct string works.
+3. Paste it into `prod.env` as `DATABASE_URL=`.
+
+**Check:** run the doctor command. You want:
+
+```
+[WARN] Database   Connected, but the tables have not been created yet.
+```
+
+That warning is correct at this point: the server creates the tables on its
+first start. `[FAIL]` means the string is wrong, and the `fix:` line says how.
+
+Neon's free database sleeps when idle and wakes on the next connection. The app
+is built for that: it shows a slower first load, not an error.
+
+## 2. Capture bucket: Cloudflare R2
+
+1. In the Cloudflare dashboard open **R2** and create a bucket named
+   `tradebattle-captures`. Leave it private.
+2. Open **Manage R2 API Tokens**, create a token with **Object Read & Write**
+   permission, limited to that bucket.
+3. Cloudflare shows three things once. Put them in `prod.env`:
+
+```
+S3_ENDPOINT_URL=https://<your account id>.r2.cloudflarestorage.com
+S3_BUCKET=tradebattle-captures
+S3_ACCESS_KEY_ID=<Access Key ID>
+S3_SECRET_ACCESS_KEY=<Secret Access Key>
+S3_REGION=auto
+```
+
+**Check:** run the doctor command. You want:
+
+```
+[ OK ] Capture storage   Wrote, read back and deleted a test object in bucket 'tradebattle-captures'.
+```
+
+That is a real upload, download and delete with your keys.
+
+**Supabase Storage instead of R2:** create a private bucket, then under
+**Storage → Settings → S3 Connection** enable it, copy the endpoint and the
+region, and generate an access key pair. Use the region Supabase shows for
+`S3_REGION`. Supabase pauses free projects that go about a week without
+activity, which is why R2 is the first choice for an app used once a week.
+
+## 3. Reading the captures: Gemini
+
+1. Go to aistudio.google.com, open **Get API key** and create a key. Put it in
+   `prod.env` as `GEMINI_API_KEY=`.
+2. Run the doctor command. With no model name set yet, it lists the model names
+   your key can use:
+
+```
+[FAIL] Gemini   GEMINI_MODEL is not set. Flash models this key can use: gemini-..., gemini-...
+```
+
+3. Pick the newest plain Flash model from that list (not one ending in `-lite`,
+   unless you want the larger free quota: see below) and set `GEMINI_MODEL=`.
+
+**Check:** run it once more, this time with a real read of a small built-in
+test table. This uses one model call:
+
+```
+venv\Scripts\python.exe -m app.doctor --env-file prod.env --model-test
+```
+
+You want:
+
+```
+[ OK ] Gemini            The key is accepted and the model '...' exists.
+[ OK ] Model read test   The model read all 3 rows of the test image correctly.
+```
+
+**Free-tier limits.** Each capture costs two calls and the weekly review one, so
+a typical week is about 13 calls on the day you both submit. The app counts its
+calls and refuses politely before the limit rather than failing half-way:
+`GEMINI_DAILY_CAP` (default 18) is that limit, and it should sit a little under
+your model's requests-per-day figure on Google's rate-limits page. Per-minute
+limits need no setting: the app waits them out by itself.
+
+If your Flash model's free daily limit is too small for you, a `-lite` Flash
+model usually has a much larger one. The trade is reading accuracy: you get
+more cells to confirm by hand, not silent errors, because every capture is read
+twice and cross-checked. If you switch, raise `GEMINI_DAILY_CAP` to match.
+
+## 4. Render
+
+1. In Render choose **New → Blueprint** and pick the `app_td_stats` repository.
+   Render reads `render.yaml`: one web service, Docker, free plan.
+2. Render asks for nine values. Each has the same name in `prod.env`; copy the
+   value across:
+
+   `DATABASE_URL`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `S3_ENDPOINT_URL`,
+   `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `APP_TIMEZONE`,
+   `SEED_PLAYER_2`.
+
+3. Click **Apply**. The first build takes a few minutes (it installs ffmpeg).
+
+Render only asks for those nine values the first time. To change one later,
+edit it in the service's **Environment** tab and save; Render restarts the
+service with the new value.
+
+## 5. What the first start should look like
+
+Open the service's **Logs** tab. A healthy first start reads:
+
+```
+[ OK ] Database         Connected.
+[ OK ] Capture storage  Bucket 'tradebattle-captures' is configured (not contacted).
+[ OK ] Gemini           Key and model '...' are set (not contacted).
+[ OK ] Timezone         Europe/London: it is Monday 19:26 there; weeks close on Sunday at midnight.
+INFO  [alembic.runtime.migration] Running upgrade  -> 0001_initial, Initial schema: ...
+created: battle 'TradeBattle', season 'Season 1', players David and <name>, start equity 100000
+INFO:     Uvicorn running on http://0.0.0.0:10000 (Press CTRL+C to quit)
+```
+
+A `[FAIL]` on the Capture storage or Gemini line does not stop the server: the
+site comes up and its Status page shows what is missing. Only an unusable
+database stops it.
+
+If instead it stops with `Cannot start: the database is not usable`, the line
+above it says why. Fix `DATABASE_URL` in the Environment tab; Render redeploys.
+
+You never run migrations yourself: every start applies any that are missing and
+does nothing when the schema is current.
+
+## 6. Check the live site
+
+Open `https://<your service>.onrender.com/status` (the **Status** link in the
+app). Every row should say **ok**. These are the same checks as the doctor
+command, run from the server: it writes and deletes a test object in your
+bucket and asks Google whether the key and model are valid.
+
+Then press **Run the read test** on that page. It sends the built-in test table
+through the real model call, from the server, and reports what came back.
+
+Now submit one real screenshot from **Submit**. You will see a progress page
+while the captures are read, then the table to confirm.
+
+## 7. Install on the phones
+
+Open the site in **Safari** on the iPhone, tap **Share**, then
+**Add to Home Screen**. On Android, Chrome's menu has **Install app**.
+
+## If something goes wrong
+
+| What you see | Why | What to do |
+|---|---|---|
+| Build fails on Render | A dependency or the Dockerfile | The same build runs on GitHub (Actions tab). If it is green there, retry the deploy; if red, the failing step is named. |
+| Logs: `Cannot start: the database is not usable` | `DATABASE_URL` is wrong | The line above says which part. Copy the string from Neon again. |
+| Page: "Database unavailable" | Neon was asleep and took too long | Reload. If it persists, check the Status page. |
+| Page: "Setup is not finished" | A required setting is missing | The message names it. Add it in Render's Environment tab. |
+| Status: Capture storage **failed** | Bucket name, endpoint or key | The detail names the cause (`NoSuchBucket`, `AccessDenied`, ...). |
+| Status: Gemini **failed**, "does not exist" | Model name is wrong or retired | The detail lists the names your key can use. Set `GEMINI_MODEL` to one. |
+| Submit: "only N of today's calls are left" | Daily budget reached | Wait for midnight Pacific time, upload fewer images, or raise `GEMINI_DAILY_CAP` if your tier allows. |
+| Reading page: "Reading stopped at 3 of 6" | Daily quota, or the server restarted mid-read | Press **Read the rest**. What was read is kept and is not paid for twice. |
+| Reading page sits on "Waiting about N seconds" | Per-minute limit on the free tier | Nothing. It continues by itself. |
+| First page load takes about a minute | The free service was asleep | Normal. It sleeps after 15 minutes without visitors. |
+| Second player shows as "Player 2" | `SEED_PLAYER_2` was left empty | Set it in the Environment tab and save; the restart renames the player. |
+| Weeks close at the wrong hour | `APP_TIMEZONE` is empty (UTC is used) or misspelt (Status shows a warning) | Set it to your IANA timezone name. |
+
+## Every setting
 
 | Variable | Required | Example | What it is |
 |---|---|---|---|
-| `DATABASE_URL` | yes | `postgresql://user:pass@host/db?sslmode=require` | PostgreSQL connection string (step 1). SQLite is refused. |
-| `GEMINI_API_KEY` | yes | | Google AI Studio key (step 3). Server-side only. |
-| `GEMINI_MODEL` | yes | `gemini-3.8-flash` | Flash model id. No default; take it from the models page. |
-| `GEMINI_DAILY_CAP` | no | `18` | Model calls allowed per day before the app refuses politely. Keep it below your tier's daily limit. |
+| `DATABASE_URL` | yes | `postgresql://user:pass@host/db?sslmode=require` | PostgreSQL connection string. Pooled or direct. SQLite is refused. |
+| `GEMINI_API_KEY` | yes | | Google AI Studio key. Server-side only. |
+| `GEMINI_MODEL` | yes | | Flash model id. No default: the doctor lists valid names. |
+| `GEMINI_DAILY_CAP` | no | `18` | Model calls allowed per day before the app refuses politely. |
 | `STORAGE_BACKEND` | yes | `s3` | `s3` in production. `local` is for development only. |
-| `S3_ENDPOINT_URL` | yes | `https://<account>.r2.cloudflarestorage.com` | Bucket endpoint (step 2). |
+| `S3_ENDPOINT_URL` | yes | `https://<account>.r2.cloudflarestorage.com` | Bucket endpoint. |
 | `S3_BUCKET` | yes | `tradebattle-captures` | Bucket name. |
 | `S3_ACCESS_KEY_ID` | yes | | Bucket access key id. |
 | `S3_SECRET_ACCESS_KEY` | yes | | Bucket secret. |
@@ -27,134 +229,30 @@ web host's disk, because that disk is wiped on every restart.
 | `MAX_VIDEO_FRAMES` | no | `120` | Sampled-frame cap for a recording (60 s at 2 fps). |
 | `VIDEO_FPS` | no | `2` | Frames sampled per second. |
 | `MAX_UPLOAD_MB` | no | `60` | Largest single file accepted. |
-| `SEED_PLAYER_1` | first start | `David` | Player 1's name. |
-| `SEED_PLAYER_2` | first start | | Player 2's name. |
-| `SEED_START_EQUITY` | first start | `100000` | Starting equity, the same for both. |
+| `SEED_PLAYER_1` | no | `David` | Player 1's name. Applied at every start. |
+| `SEED_PLAYER_2` | yes | | Player 2's name. Applied at every start. |
+| `SEED_START_EQUITY` | no | `100000` | Starting equity, the same for both. Used only when the database is first created. |
 | `SEED_BATTLE`, `SEED_SEASON` | no | `TradeBattle`, `Season 1` | Names shown in the top bar. |
 | `PORT` | set by Render | `10000` | Port the server binds. |
 | `FFMPEG_BIN` | no | | Only if ffmpeg is not on PATH. The Docker image installs it. |
 
 Never put a real value from this table in a tracked file, a commit message or a log.
 
-## 1. Create the PostgreSQL database (Neon)
-
-1. Sign up at neon.tech and create a project. Any region close to you.
-2. On the project dashboard, open **Connection Details** and copy the connection
-   string. It looks like `postgresql://user:password@ep-xxxx.region.aws.neon.tech/neondb?sslmode=require`.
-3. Keep it for step 4 as `DATABASE_URL`.
-
-Neon's free database suspends when idle and wakes on the next connection; the
-app pings connections before using them, so this shows up as a slower first
-request, not an error. Supabase's Postgres works too, but its free projects have
-been paused after about a week without activity, which is a poor fit for an app
-used once a week.
-
-## 2. Create the capture bucket
-
-Either provider works; the app only needs an S3-compatible endpoint.
-
-**Cloudflare R2**
-
-1. In the Cloudflare dashboard open **R2** and create a bucket named `tradebattle-captures`. Leave it private.
-2. **Manage R2 API Tokens** → create a token with **Object Read & Write** limited to that bucket.
-3. Note the **Access Key ID**, the **Secret Access Key**, and the S3 endpoint
-   `https://<ACCOUNT_ID>.r2.cloudflarestorage.com`.
-4. `S3_REGION` is `auto`.
-
-**Supabase Storage (alternative)**
-
-1. In a Supabase project open **Storage** and create a private bucket `tradebattle-captures`.
-2. **Storage → Settings → S3 Connection**: enable it, copy the endpoint and region, and generate an access key pair.
-3. Use those four values for `S3_ENDPOINT_URL`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`.
-
-Captures are served to the players through the app (`/capture/<id>`); the bucket never needs to be public.
-
-## 3. Get a Gemini API key
-
-1. Go to aistudio.google.com, open **Get API key**, create a key.
-2. Open ai.google.dev/gemini-api/docs/models and note the current **Flash** model id.
-   That is `GEMINI_MODEL`.
-3. Open the rate-limits page for your tier and find the requests-per-day limit
-   for that model. Set `GEMINI_DAILY_CAP` a little below it.
-
-Budget: each image costs two calls, the weekly review one. A typical week is
-3 images per player, so about 13 calls on the day both submit. Forum reports
-from late 2026 put the free tier of the main Flash model at about 20 requests a
-day and Flash-Lite at about 500; if 20 is too tight, a Flash-Lite model is the
-cheaper trade, at some cost in reading accuracy (more cells flagged for you to
-confirm, not more silent errors).
-
-## 4. Create the Render service
-
-1. Push this repository to GitHub (it already is: `davodeca/app_td_stats`).
-2. In Render choose **New → Blueprint** and select the repository. Render reads
-   `render.yaml`: one web service, Docker runtime, free plan, health check `/healthz`.
-3. Render asks for every variable marked `sync: false`. Fill in:
-   `DATABASE_URL`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `S3_ENDPOINT_URL`,
-   `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `SEED_PLAYER_2`.
-4. Check the pre-filled ones (`STORAGE_BACKEND=s3`, `S3_REGION`, `APP_TIMEZONE`,
-   `GEMINI_DAILY_CAP`, `SEED_PLAYER_1`, `SEED_START_EQUITY`) and change
-   `APP_TIMEZONE` to yours.
-5. Click **Apply**. Render builds the Dockerfile (which installs ffmpeg) and starts the service.
-
-Without a Blueprint: **New → Web Service**, pick the repository, runtime
-**Docker**, instance type **Free**, health check path `/healthz`, and add the
-variables from the table by hand.
-
-## 5. Migrations and first start
-
-The start command is `scripts/start.sh`. On every start it:
-
-1. runs `python -m alembic upgrade head` (does nothing when the schema is current),
-2. runs `python -m app.seed --if-empty` (creates the battle, season and the two
-   players from the `SEED_*` variables only when the database is empty),
-3. starts uvicorn on `$PORT`.
-
-So there is no separate migration step on Render. To run migrations or the seed
-by hand from your own machine against the production database:
-
-```
-set DATABASE_URL=<the Neon connection string>
-venv\Scripts\python.exe -m alembic upgrade head
-venv\Scripts\python.exe -m app.seed --player2 "Their name"
-```
-
-Running the seed again with different arguments renames the players, the battle
-or the season. It never deletes anything.
-
-## 6. Check the deploy
-
-Replace the host with your Render address:
-
-```
-curl -s -o NUL -w "%{http_code}\n" https://tradebattle.onrender.com/healthz
-curl -s -o NUL -w "%{http_code}\n" https://tradebattle.onrender.com/
-curl -s -o NUL -w "%{http_code}\n" https://tradebattle.onrender.com/submit
-curl -s -o NUL -w "%{http_code}\n" https://tradebattle.onrender.com/history
-curl -s -o NUL -w "%{http_code}\n" https://tradebattle.onrender.com/manifest.json
-```
-
-Each should print `200`. Then submit one real screenshot from the **Submit**
-page: that is the first time the live Gemini call, the bucket and the database
-are all exercised together.
-
-## 7. Install on the phones
-
-Open the Render address in **Safari** on the iPhone, tap **Share**, then
-**Add to Home Screen**. On Android, Chrome offers **Install app** in its menu.
-
 ## What to expect from the free tier
 
-- The service sleeps after about 15 minutes without traffic and takes roughly a
-  minute to wake. The first page load of the week is slow; the rest are normal.
-- Render's free plan has a monthly allowance of instance hours. One service that
-  sleeps most of the week stays well inside it.
+- The service sleeps after 15 minutes without traffic and takes about a minute
+  to wake. The first page load of the week is slow; the rest are normal.
+- Render may restart a free service at any time. Nothing is lost: captures are
+  in the bucket, everything else is in the database, and an interrupted read
+  continues from **Read the rest**.
+- Render's free plan allows 750 instance hours a month. One service that sleeps
+  most of the week stays far inside it.
 - Uploading a recording is the heaviest thing the app does (ffmpeg plus image
   decoding in 512 MB of memory). Keep recordings short; screenshots are lighter.
 
 ## Rolling back
 
-Every unit of work is a commit on `main`, and the first end-to-end working
-version is tagged `v0.1-working`. To go back, deploy that tag (Render: **Manual
-Deploy → Deploy a specific commit**). The schema has one migration so far;
-`alembic downgrade` drops data and is not part of a normal rollback.
+Every unit of work is a commit on `main`. To go back, use Render's **Manual
+Deploy → Deploy a specific commit**. `v0.1-working` is the first end-to-end
+working version. The schema has one migration; `alembic downgrade` drops data
+and is not part of a normal rollback.

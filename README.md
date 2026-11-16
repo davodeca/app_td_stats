@@ -22,6 +22,8 @@ equity change says so on the scoreboard.
    headers visible; overlap the screenshots if the list is long) and the
    **Account Summary**.
 2. On **Submit**: pick your name, type your end-of-week equity, choose the files.
+   The upload returns straight away and a progress page shows the captures
+   being read; that takes a minute or two.
 3. Check the table the app read against your screenshots. Cells it is unsure
    about are marked; confirm or correct each one, then save.
 4. When both players have saved, the week has a winner. **Generate review** on
@@ -38,6 +40,22 @@ equity change says so on the scoreboard.
 | Cross-checks | In Python: P&L column vs arithmetic (1%), closed P&L vs equity change (2%), sanity bounds, duplicates across overlapping captures | `app/checks.py` |
 | Confirmation | Nothing reaches the `trades` table until the player has confirmed every flagged cell. The server enforces this, not just the button | `services.parse_confirmation` |
 | Provenance | Every value records whether it came from model agreement, a confirmed uncertain reading, or was typed by hand. The other player sees this on the week page | `trades.field_sources` |
+
+## When something is not set up
+
+The **Status** page (`/status`) checks, from the server, everything the app
+depends on: the database, the capture bucket (it writes, reads and deletes a
+test object), the Gemini key and model name, the daily budget, ffmpeg and the
+timezone. Each failing row says how to fix it, and no secret is ever shown.
+The same checks run from the command line, including against values you have
+not deployed yet:
+
+```
+venv\Scripts\python.exe -m app.doctor
+venv\Scripts\python.exe -m app.doctor --env-file prod.env --model-test
+```
+
+[DEPLOY.md](DEPLOY.md) is built around that command.
 
 ## Run it locally (Windows)
 
@@ -76,10 +94,11 @@ deliberately wrong.
 
 ```
 app/            config, db, models, storage, quality, video, gemini,
-                extraction, checks, scoring, review, services, present, main
+                extraction, checks, scoring, review, services, jobs, doctor, present, main
 templates/      Jinja2 pages          static/     app.css, app.js, sw.js, manifest, icons
 migrations/     Alembic               scripts/    dev database, icons, e2e run, start.sh
 tests/          pytest + fixtures     Dockerfile, render.yaml, DEPLOY.md, ROADMAP.md
+.github/        CI: tests on Linux, Docker build, boot and end-to-end run
 ```
 
 `extraction`, `checks`, `scoring` and `review` are plain functions with no web
@@ -137,6 +156,21 @@ parts pulled in different directions, this is what was done and why.
   shows as a badge.
 - **Uploading again for the same week** replaces the earlier captures and clears
   the confirmation. Identical files are served from the SHA-256 cache.
+- **Captures are read in the background.** The upload request only gates and
+  stores; a thread in the same process runs the model passes while the
+  confirmation page shows progress. Six calls on a free tier that allows about
+  five a minute cannot finish inside one request a phone will wait for. This is
+  the initial read, started by the upload or by the player pressing **Read the
+  rest**; nothing is ever re-read automatically or on page load.
+- **Per-minute rate limits are waited out** using the delay Google returns; the
+  daily quota is not, and stops the read with what it has.
+- **A Status page and a preflight command** were added. They are not in the
+  spec's page list; they exist so a wrong setting is named instead of surfacing
+  as a failed submission.
+- **Player names follow `SEED_PLAYER_1` / `SEED_PLAYER_2` at every start**, so
+  renaming is a setting change plus restart (the free host has no shell).
+- **No server-side prepared statements**, because Neon and Supabase hand out
+  PgBouncer connection strings by default and prepared statements fail there.
 - **Daily call counter** follows Pacific time, when Google's quota resets.
 - **`GEMINI_MODEL` has no default.** Flash model ids are retired often; a stale
   default would fail in production with a confusing error.
@@ -154,9 +188,12 @@ parts pulled in different directions, this is what was done and why.
   Run `scripts\e2e_sample.py --live` once a key is set.
 - **The fixtures are synthetic.** The real History tab on a phone may lay out
   columns differently. Missing columns are flagged for the player, not guessed.
-- **Not built or deployed.** The Dockerfile and `render.yaml` were written but
-  not run: there is no Docker on the build machine. The S3 backend was not
-  exercised against a real bucket.
+- **Built and booted, not deployed.** On every push, GitHub Actions builds the
+  Docker image, starts it the way Render does against a real PostgreSQL, checks
+  every page and runs the end-to-end sample week. It has not been deployed to
+  Render, and no Neon, R2 or Gemini account has been used: those are checked by
+  `python -m app.doctor --env-file prod.env` with your own values. The S3
+  backend is tested against a local stand-in bucket, not a real one.
 - **Not viewed in a browser.** The spec forbids opening one on this machine.
   Pages were verified by reading their HTML over curl; layout at 360px follows
   from the CSS but has not been seen.

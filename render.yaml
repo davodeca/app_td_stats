@@ -32,7 +32,7 @@ services:
       - key: S3_REGION
         value: auto
       - key: APP_TIMEZONE
-        value: UTC
+        sync: false
       - key: SEED_PLAYER_1
         value: David
       - key: SEED_PLAYER_2

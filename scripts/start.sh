@@ -7,6 +7,8 @@
 #      otherwise apply any SEED_* names that were changed
 #   4. serve, as a single process (background reading jobs live in it)
 set -e
+# One output stream, so the host's log shows these steps in the order they ran.
+exec 1>&2
 python -m app.doctor --startup
 python -m alembic upgrade head
 python -m app.seed
