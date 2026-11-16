@@ -1,0 +1,30 @@
+# secrets and local config
+.env
+.env.*
+!.env.example
+
+# python
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# databases (the app uses Postgres; no local db file is ever tracked)
+*.db
+*.sqlite
+*.sqlite3
+.pgdata/
+
+# capture storage (uploaded screenshots / recordings) and ffmpeg scratch output
+storage/
+captures/
+ffmpeg_tmp/
+*.frames/
+tmp/
+
+# editor / OS / tooling
+.vscode/
+.idea/
+.claude/
+Thumbs.db
+.DS_Store
