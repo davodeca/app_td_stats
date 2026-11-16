@@ -1,0 +1,138 @@
+"""Formatting for templates. Templates call these; they contain no arithmetic of their own."""
+from __future__ import annotations
+
+from datetime import date, datetime, timedelta
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Optional, Sequence
+
+MINUS = "−"  # a real minus sign, the same width as "+" in the mono face
+DASH = "—"
+CENT = Decimal("0.01")
+PLAYER_TOKENS = ("p1", "p2")  # the identity colours defined in static/app.css
+
+
+def _two_places(value: Decimal) -> Decimal:
+    return Decimal(value).quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+def sign_class(value: Optional[Decimal]) -> str:
+    if value is None:
+        return "none"
+    rounded = _two_places(value)
+    return "pos" if rounded > 0 else "neg" if rounded < 0 else "zero"
+
+
+def signed(value: Optional[Decimal], suffix: str = "") -> str:
+    """Always two decimals and an explicit sign: +4.21%, −1.08%, 0.00%."""
+    if value is None:
+        return DASH
+    rounded = _two_places(value)
+    body = f"{abs(rounded):,.2f}{suffix}"
+    if rounded > 0:
+        return "+" + body
+    if rounded < 0:
+        return MINUS + body
+    return body
+
+
+def pct(value: Optional[Decimal]) -> str:
+    return signed(value, "%")
+
+
+def money(value: Optional[Decimal]) -> str:
+    """Unsigned amount with thousands separators: 101,234.50."""
+    if value is None:
+        return DASH
+    rounded = _two_places(value)
+    return (MINUS if rounded < 0 else "") + f"{abs(rounded):,.2f}"
+
+
+def plain_pct(value: Optional[Decimal]) -> str:
+    """An unsigned percentage such as a win rate: 62.50%."""
+    return DASH if value is None else f"{_two_places(value):.2f}%"
+
+
+def number(value: Optional[Decimal]) -> str:
+    """A quantity or price exactly as stored, without padding zeros."""
+    if value is None:
+        return DASH
+    text = format(Decimal(value).normalize(), "f")
+    return text
+
+
+def price(value: Optional[Decimal]) -> str:
+    """A price with at least two decimals and no trailing-zero padding beyond that."""
+    if value is None:
+        return DASH
+    value = Decimal(value).normalize()
+    places = max(2, -value.as_tuple().exponent)
+    return f"{value:,.{places}f}"
+
+
+def day(value: date) -> str:
+    return f"{value:%b} {value.day}"
+
+
+def week_range(start: date, end: date) -> str:
+    return f"{day(start)} – {day(end)}"
+
+
+def stamp(value: Optional[datetime]) -> str:
+    return DASH if value is None else f"{value:%Y-%m-%d %H:%M:%S}"
+
+
+def countdown(close: datetime, now: datetime) -> str:
+    """Server-rendered fallback for the live countdown: '2d 14h 03m' or 'closed'."""
+    remaining = close - now
+    if remaining <= timedelta(0):
+        return "closed"
+    minutes = int(remaining.total_seconds() // 60)
+    days, rest = divmod(minutes, 1440)
+    hours, mins = divmod(rest, 60)
+    return f"{days}d {hours:02d}h {mins:02d}m"
+
+
+def player_token(accent_color: str) -> str:
+    """Map a player's stored accent to a known design token; never emit raw colours."""
+    return accent_color if accent_color in PLAYER_TOKENS else PLAYER_TOKENS[0]
+
+
+def sparkline(values: Sequence[Optional[Decimal]], width: int = 160, height: int = 36, pad: int = 4) -> dict:
+    """Geometry for the inline SVG sparkline of weekly return_pct.
+
+    Returns the path data (one sub-path per unbroken run of weeks), the y of the
+    zero line, and isolated points (a week with no neighbour to connect to).
+    """
+    known = [float(v) for v in values if v is not None]
+    low, high = min(known + [0.0]), max(known + [0.0])
+    if high == low:
+        high, low = high + 1.0, low - 1.0
+    span = high - low
+
+    def y(value: float) -> float:
+        return round(pad + (high - value) / span * (height - 2 * pad), 2)
+
+    count = len(values)
+    step = (width - 2 * pad) / (count - 1) if count > 1 else 0.0
+
+    def x(index: int) -> float:
+        return round(pad + index * step, 2) if count > 1 else round(width / 2, 2)
+
+    segments: list[list[tuple[float, float]]] = []
+    run: list[tuple[float, float]] = []
+    for index, value in enumerate(values):
+        if value is None:
+            if run:
+                segments.append(run)
+            run = []
+        else:
+            run.append((x(index), y(float(value))))
+    if run:
+        segments.append(run)
+
+    path = " ".join(
+        "M" + " L".join(f"{px:g} {py:g}" for px, py in segment)
+        for segment in segments if len(segment) > 1
+    )
+    dots = [segment[0] for segment in segments if len(segment) == 1]
+    return {"path": path, "zero_y": y(0.0), "dots": dots, "width": width, "height": height, "empty": not known}

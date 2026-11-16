@@ -1,0 +1,1047 @@
+"""Orchestration between the pure modules, the database and storage.
+
+Routes in main.py call these functions and render what they return. Nothing
+here imports FastAPI, so the same functions can be driven from a script.
+"""
+from __future__ import annotations
+
+import hashlib
+import tempfile
+from dataclasses import dataclass, field
+from datetime import date, datetime, time, timedelta
+from decimal import Decimal
+from pathlib import Path
+from typing import Any, Mapping, Optional, Sequence
+from zoneinfo import ZoneInfo
+
+from PIL import Image
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from . import checks, extraction, quality, scoring, video
+from .config import Settings, get_settings
+from .extraction import AGREED, FieldResult, RowResult
+from .gemini import GeminiClient, GeminiError
+from .models import (
+    ApiUsage, Battle, Capture, Extraction, Participant, Player, Review, Season,
+    Submission, Trade, Week, utcnow,
+)
+from .review import build_review_payload, generate_review
+from .storage import Storage, StorageError
+
+ZERO = Decimal(0)
+# Gemini's daily quota resets at midnight Pacific time, so the counter does too.
+QUOTA_TZ = ZoneInfo("America/Los_Angeles")
+
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".heic", ".heif"}
+VIDEO_EXTS = {".mp4", ".mov", ".m4v"}
+EXT_BY_MIME = {"image/png": ".png", "image/jpeg": ".jpg", "video/mp4": ".mp4", "video/quicktime": ".mov"}
+MIME_BY_EXT = {ext: mime for mime, ext in EXT_BY_MIME.items()}
+
+# Columns of the confirmation table, in order. limit_price is read (it helps the
+# model keep columns apart) but is not stored, so it is not shown.
+CONFIRM_FIELDS = (
+    "symbol", "side", "order_type", "qty", "fill_price", "commission", "pnl",
+    "status", "closing_time", "order_id",
+)
+FIELD_LABELS = {
+    "symbol": "Symbol", "side": "Side", "order_type": "Type", "qty": "Qty",
+    "fill_price": "Fill price", "commission": "Comm.", "pnl": "P&L",
+    "status": "Status", "closing_time": "Closing time", "order_id": "Order ID",
+}
+REASON_TEXT = {
+    "disagree": "The two readings differ",
+    "low_confidence": "Read with low confidence",
+    "unreadable": "Could not be read",
+    "missing": "Required, but not found in the capture",
+    "header_unverified": "Its column header was not visible",
+    "unpaired_row": "Only one of the two readings saw this row",
+    "duplicate_conflict": "Overlapping captures show different values",
+    "out_of_bounds": "Fails a sanity check",
+}
+
+
+class SubmissionError(Exception):
+    """One or more user-facing problems. Each message says what to do next."""
+
+    def __init__(self, messages: str | Sequence[str]):
+        self.messages = [messages] if isinstance(messages, str) else list(messages)
+        super().__init__(" ".join(self.messages))
+
+
+# ---------------------------------------------------------------------------
+# Calendar and season context
+# ---------------------------------------------------------------------------
+
+def app_tz() -> ZoneInfo:
+    return ZoneInfo(get_settings().app_timezone)
+
+
+def today() -> date:
+    return datetime.now(app_tz()).date()
+
+
+def monday_of(day: date) -> date:
+    return day - timedelta(days=day.weekday())
+
+
+def week_close(week: Week) -> datetime:
+    """The instant the week closes: end of Sunday in the app's timezone."""
+    return datetime.combine(week.week_end + timedelta(days=1), time.min, tzinfo=app_tz())
+
+
+def week_number(season: Season, week: Week) -> int:
+    return (week.week_start - monday_of(season.started_on)).days // 7 + 1
+
+
+@dataclass
+class Context:
+    battle: Battle
+    season: Season
+    players: list[Player]
+    weeks: list[Week]  # every week of the season so far, oldest first
+    current: Week
+
+
+def load_context(db: Session, on: Optional[date] = None) -> Optional[Context]:
+    """The active season, its participants and its weeks. None before seeding."""
+    season = db.scalar(select(Season).order_by(Season.ended_on.is_(None).desc(), Season.id.desc()))
+    if season is None:
+        return None
+    players = list(db.scalars(
+        select(Player).join(Participant, Participant.player_id == Player.id)
+        .where(Participant.battle_id == season.battle_id).order_by(Player.id)
+    ))
+    day = on or today()
+    if season.ended_on and day > season.ended_on:
+        day = season.ended_on
+    first = monday_of(season.started_on)
+    last = max(monday_of(day), first)
+    weeks = list(db.scalars(select(Week).where(Week.season_id == season.id).order_by(Week.week_start)))
+    known = {w.week_start for w in weeks}
+    missing = [first + timedelta(days=7 * i) for i in range((last - first).days // 7 + 1)]
+    missing = [start for start in missing if start not in known]
+    if missing:
+        try:
+            db.add_all(Week(season_id=season.id, week_start=s, week_end=s + timedelta(days=6)) for s in missing)
+            db.commit()
+        except IntegrityError:  # another request created them first
+            db.rollback()
+        weeks = list(db.scalars(select(Week).where(Week.season_id == season.id).order_by(Week.week_start)))
+    current = next((w for w in weeks if w.week_start == last), weeks[-1])
+    return Context(season.battle, season, players, weeks, current)
+
+
+# ---------------------------------------------------------------------------
+# Season data and the week view
+# ---------------------------------------------------------------------------
+
+@dataclass
+class SeasonData:
+    ctx: Context
+    confirmed: dict[tuple[int, int], Submission]  # (player_id, week_id)
+    drafts: set[tuple[int, int]]  # uploaded but not confirmed
+    summary: scoring.SeasonSummary
+
+
+def load_season(db: Session, ctx: Context) -> SeasonData:
+    week_ids = [w.id for w in ctx.weeks]
+    confirmed: dict[tuple[int, int], Submission] = {}
+    drafts: set[tuple[int, int]] = set()
+    for sub in db.scalars(select(Submission).where(Submission.week_id.in_(week_ids))):
+        if sub.confirmed_at is not None:
+            confirmed[(sub.player_id, sub.week_id)] = sub
+        else:
+            drafts.add((sub.player_id, sub.week_id))
+    start = {p.id: Decimal(p.start_equity) for p in ctx.players}
+    ends = {
+        p.id: [
+            Decimal(confirmed[(p.id, w.id)].end_equity) if (p.id, w.id) in confirmed else None
+            for w in ctx.weeks
+        ]
+        for p in ctx.players
+    }
+    return SeasonData(ctx, confirmed, drafts, scoring.season_summary(start, ends))
+
+
+@dataclass
+class TradeView:
+    trade: Trade
+    pnl: Optional[Decimal]
+    capture_no: Optional[int]
+
+
+@dataclass
+class PlayerWeek:
+    player: Player
+    submission: Optional[Submission]
+    has_draft: bool
+    ret: scoring.WeekReturn
+    stats: Optional[scoring.WeekStats]
+    trades: list[TradeView]
+    history: list[Optional[Decimal]]  # weekly return_pct up to and including this week
+    outcomes: list[Optional[str]]  # one per earlier week: won | lost | draw | None
+    is_winner: bool
+
+
+@dataclass
+class WeekDetail:
+    week: Week
+    number: int
+    players: list[PlayerWeek]
+    decided: bool
+    winner: Optional[Player]
+    margin: Optional[Decimal]  # winner's return minus the best of the rest
+    is_current: bool
+
+
+def week_detail(db: Session, data: SeasonData, week: Week) -> WeekDetail:
+    ctx = data.ctx
+    index = next(i for i, w in enumerate(ctx.weeks) if w.id == week.id)
+    earlier_ids = [w.id for w in ctx.weeks[: index + 1]]
+    winner_id = data.summary.winners[index]
+    players: list[PlayerWeek] = []
+    for player in ctx.players:
+        season = data.summary.players[player.id]
+        sub = data.confirmed.get((player.id, week.id))
+        stats, views = None, []
+        if sub is not None:
+            fills = list(db.scalars(
+                select(Trade).where(Trade.player_id == player.id, Trade.week_id.in_(earlier_ids))
+                .order_by(Trade.closing_time, Trade.id)
+            ))
+            stats = scoring.week_stats(fills, week.week_start, week.week_end, reconciled=sub.reconciled)
+            capture_no = {c.id: n for n, c in enumerate([c for c in sub.captures if c.is_extractable], 1)}
+            for position, trade in enumerate(fills):
+                if trade.week_id == week.id:
+                    views.append(TradeView(trade, stats.trade_pnl.get(position), capture_no.get(trade.capture_id)))
+        players.append(PlayerWeek(
+            player=player,
+            submission=sub,
+            has_draft=(player.id, week.id) in data.drafts,
+            ret=season.chain[index],
+            stats=stats,
+            trades=views,
+            history=[w.return_pct for w in season.chain[: index + 1]],
+            outcomes=season.outcomes[:index],
+            is_winner=winner_id == player.id,
+        ))
+    winner = next((p for p in ctx.players if p.id == winner_id), None)
+    margin = None
+    if winner is not None:
+        returns = sorted((pw.ret.return_pct for pw in players), reverse=True)
+        margin = returns[0] - returns[1]
+    return WeekDetail(
+        week=week,
+        number=week_number(ctx.season, week),
+        players=players,
+        decided=data.summary.decided[index],
+        winner=winner,
+        margin=margin,
+        is_current=week.id == ctx.current.id,
+    )
+
+
+# ---------------------------------------------------------------------------
+# API budget
+# ---------------------------------------------------------------------------
+
+def quota_day() -> date:
+    return datetime.now(QUOTA_TZ).date()
+
+
+def calls_used(db: Session) -> int:
+    row = db.get(ApiUsage, quota_day())
+    return row.calls if row else 0
+
+
+def calls_remaining(db: Session, settings: Optional[Settings] = None) -> int:
+    settings = settings or get_settings()
+    return max(0, settings.gemini_daily_cap - calls_used(db))
+
+
+def record_call(db: Session) -> None:
+    """Count one model call, committed immediately so a later failure cannot lose it."""
+    statement = pg_insert(ApiUsage).values(day=quota_day(), calls=1).on_conflict_do_update(
+        index_elements=[ApiUsage.day], set_={"calls": ApiUsage.calls + 1}
+    )
+    db.execute(statement)
+    db.commit()
+
+
+# ---------------------------------------------------------------------------
+# Upload preparation: quality gate, HEIC conversion, video frames
+# ---------------------------------------------------------------------------
+
+@dataclass
+class Upload:
+    filename: str
+    data: bytes
+    content_type: str = ""
+
+
+@dataclass
+class Prepared:
+    kind: str  # "image" | "video"
+    sha256: str  # of the uploaded file bytes (or of the frame PNG)
+    data: bytes  # what gets stored
+    mime_type: str
+    frame_index: Optional[int]
+    image: Optional[Image.Image]  # None for the original video file
+    label: str
+    capture: Optional[Capture] = None
+
+
+def sha256_hex(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _prepare_video(upload: Upload, label: str, settings: Settings) -> tuple[list[Prepared], list[str]]:
+    suffix = Path(upload.filename).suffix.lower()
+    suffix = suffix if suffix in VIDEO_EXTS else ".mp4"
+    with tempfile.TemporaryDirectory(prefix="tradebattle_") as scratch:
+        source = Path(scratch) / f"input{suffix}"
+        source.write_bytes(upload.data)
+        frame_paths = video.sample_frames(
+            source, Path(scratch) / "frames", settings.video_fps, settings.max_video_frames, settings.ffmpeg_bin
+        )
+        # Hash one frame at a time; only the survivors are kept in memory.
+        hashes, size = [], None
+        for path in frame_paths:
+            with Image.open(path) as frame:
+                size = frame.size
+                hashes.append(video.frame_hash(frame))
+        if min(size) < quality.MIN_EDGE:
+            raise quality.QualityRejected(
+                f"{label} is {size[0]}x{size[1]}px; the shortest edge must be at least {quality.MIN_EDGE}px.",
+                "Record at your phone's full resolution, or send screenshots instead.",
+            )
+        keep = video.unique_frame_indexes(hashes)
+        if len(keep) > settings.max_images_per_submission:
+            raise video.VideoError(
+                f"{len(keep)} distinct frames were found, and the limit is "
+                f"{settings.max_images_per_submission} images per submission. "
+                "Upload a shorter recording, or screenshots instead."
+            )
+        frames: list[Prepared] = []
+        for index in keep:
+            with Image.open(frame_paths[index]) as frame:
+                image = frame.convert("RGB")
+            if not quality.looks_tabular(image):
+                continue
+            png = quality.to_png(image)
+            frames.append(Prepared("video", sha256_hex(png), png, "image/png", index, image, f"{label}, frame {index + 1}"))
+    if not frames:
+        raise quality.QualityRejected(
+            f"{label} has no frame that shows a table.",
+            "Record the trading panel with the History tab on screen.",
+        )
+    original = Prepared(
+        "video", sha256_hex(upload.data), upload.data, MIME_BY_EXT.get(suffix, "video/mp4"), None, None, label
+    )
+    note = (
+        f"{label}: {len(frame_paths)} frames sampled, {len(keep)} distinct after removing "
+        f"near-duplicates, {len(frames)} showing a table."
+    )
+    return [original] + frames, [note]
+
+
+def prepare_uploads(uploads: Sequence[Upload], settings: Settings) -> tuple[list[Prepared], list[str]]:
+    """Run every file through the quality gate. Raises SubmissionError listing all problems."""
+    if not uploads:
+        raise SubmissionError("Choose at least one file: the History tab and the Account Summary.")
+    prepared: list[Prepared] = []
+    warnings: list[str] = []
+    problems: list[str] = []
+    limit = settings.max_upload_mb * 1024 * 1024
+    for number, upload in enumerate(uploads, 1):
+        label = f"File {number} ({upload.filename})"
+        suffix = Path(upload.filename).suffix.lower()
+        if not upload.data:
+            problems.append(f"{label} is empty. Choose the file again.")
+        elif len(upload.data) > limit:
+            problems.append(f"{label} is larger than {settings.max_upload_mb} MB. Upload a shorter recording or screenshots.")
+        elif suffix in VIDEO_EXTS or upload.content_type.startswith("video/"):
+            try:
+                frames, notes = _prepare_video(upload, label, settings)
+                prepared.extend(frames)
+                warnings.extend(notes)
+            except (video.VideoError, quality.QualityRejected) as exc:
+                problems.append(f"{label}: {exc}" if isinstance(exc, video.VideoError) else str(exc))
+        elif suffix in IMAGE_EXTS or upload.content_type.startswith("image/") or not suffix:
+            try:
+                checked = quality.check_image(upload.data, label)
+                warnings.extend(checked.warnings)
+                prepared.append(Prepared(
+                    "image", sha256_hex(upload.data), checked.data, checked.mime_type, None, checked.image, label
+                ))
+            except quality.QualityRejected as exc:
+                problems.append(str(exc))
+        else:
+            problems.append(f"{label} is not a supported type. Upload PNG, JPEG or HEIC images, or an MP4/MOV recording.")
+    if problems:
+        raise SubmissionError(problems)
+
+    unique: dict[tuple[str, Optional[int]], Prepared] = {}
+    for item in prepared:
+        unique.setdefault((item.sha256, item.frame_index), item)  # the same file chosen twice
+    prepared = list(unique.values())
+    readable = [p for p in prepared if p.image is not None]
+    if len(readable) > settings.max_images_per_submission:
+        raise SubmissionError(
+            f"That is {len(readable)} images to read, and the limit is "
+            f"{settings.max_images_per_submission} per submission. Upload fewer screenshots or a shorter recording."
+        )
+    return prepared, warnings
+
+
+# ---------------------------------------------------------------------------
+# Ingest: store captures, run (or reuse) the two extraction passes
+# ---------------------------------------------------------------------------
+
+def cached_extractions(db: Session, hashes: set[str]) -> dict[str, dict[int, tuple[dict, str]]]:
+    """Earlier readings of the same file bytes, keyed by SHA-256 then pass number."""
+    found: dict[str, dict[int, tuple[dict, str]]] = {}
+    if not hashes:
+        return found
+    rows = db.execute(
+        select(Capture.sha256, Extraction.pass_no, Extraction.raw_json, Extraction.model)
+        .join(Extraction, Extraction.capture_id == Capture.id)
+        .where(Capture.sha256.in_(hashes)).order_by(Extraction.id)
+    )
+    for sha, pass_no, raw, model in rows:
+        found.setdefault(sha, {}).setdefault(pass_no, (raw, model))
+    return found
+
+
+def run_pass(gemini: GeminiClient, item: Prepared, pass_no: int) -> dict:
+    """One extraction call. Pass 2 reads a resampled copy of the image (see quality.second_pass_png)."""
+    schema = extraction.response_schema()
+    if pass_no == 1:
+        return gemini.extract(item.data, item.mime_type, extraction.EXTRACTION_INSTRUCTION, schema)
+    return gemini.extract(
+        quality.second_pass_png(item.image), "image/png",
+        extraction.SECOND_READER_NOTE + extraction.EXTRACTION_INSTRUCTION, schema,
+    )
+
+
+def ingest_submission(
+    db: Session, storage: Storage, gemini: Optional[GeminiClient], *,
+    player: Player, week: Week, end_equity: Decimal, notes: str, uploads: Sequence[Upload],
+    settings: Optional[Settings] = None,
+) -> tuple[Submission, list[str]]:
+    """Gate, store and read a player's captures for a week. Returns the draft submission.
+
+    Nothing is written to `trades` here: that only happens in confirm_submission.
+    Uploading again for the same week replaces the earlier captures and clears
+    the earlier confirmation.
+    """
+    settings = settings or get_settings()
+    prepared, warnings = prepare_uploads(uploads, settings)
+    readable = [p for p in prepared if p.image is not None]
+
+    cache = cached_extractions(db, {p.sha256 for p in readable})
+    needed = sum(2 - len(cache.get(sha, {})) for sha in {p.sha256 for p in readable})
+    if needed:
+        if gemini is None or not gemini.api_key:
+            raise SubmissionError(
+                "The server has no GEMINI_API_KEY, so captures cannot be read. Nothing was saved."
+            )
+        remaining = calls_remaining(db, settings)
+        if needed > remaining:
+            raise SubmissionError(
+                f"Reading these captures takes {needed} model calls and only {remaining} of today's "
+                f"{settings.gemini_daily_cap} are left. Nothing was saved. The count resets at midnight "
+                "Pacific time; try again then, or upload fewer images."
+            )
+
+    submission = db.scalar(
+        select(Submission).where(Submission.player_id == player.id, Submission.week_id == week.id)
+    )
+    if submission is None:
+        submission = Submission(player_id=player.id, week_id=week.id, end_equity=end_equity, notes=notes)
+        db.add(submission)
+    else:
+        for capture in submission.captures:
+            try:
+                storage.delete(capture.stored_path)
+            except StorageError:
+                pass  # an orphaned file is harmless; a failed resubmission is not
+        submission.trades.clear()
+        submission.captures.clear()
+        submission.end_equity, submission.notes = end_equity, notes
+        submission.submitted_at = utcnow()
+        submission.confirmed_at = None
+        submission.reconciled, submission.reconcile_gap = False, None
+    # Quality-gate warnings are kept with the draft so the confirmation page can show them.
+    submission.checks = {"upload_warnings": warnings} if warnings else None
+    db.flush()
+
+    for item in prepared:
+        frame = "" if item.frame_index is None else f"_f{item.frame_index:04d}"
+        key = f"sub{submission.id}/{item.sha256[:24]}{frame}{EXT_BY_MIME[item.mime_type]}"
+        storage.put(key, item.data, item.mime_type)
+        item.capture = Capture(kind=item.kind, stored_path=key, sha256=item.sha256, frame_index=item.frame_index)
+        submission.captures.append(item.capture)
+    db.commit()
+
+    for position, item in enumerate(readable, 1):
+        for pass_no in (1, 2):
+            hit = cache.get(item.sha256, {}).get(pass_no)
+            if hit is None:
+                try:
+                    record_call(db)
+                    hit = (run_pass(gemini, item, pass_no), gemini.model)
+                except GeminiError as exc:
+                    db.commit()
+                    hint = (
+                        "Wait a minute and upload the same files again."
+                        if exc.kind in ("rate_limited", "network")
+                        else "Check the server's Gemini settings, then upload the same files again."
+                    )
+                    raise SubmissionError([
+                        f"{exc} Reading stopped at image {position} of {len(readable)}.",
+                        f"{hint} Images already read are cached and will not be read twice.",
+                    ]) from exc
+                cache.setdefault(item.sha256, {})[pass_no] = hit
+            db.add(Extraction(capture_id=item.capture.id, pass_no=pass_no, raw_json=hit[0], model=hit[1]))
+            db.commit()
+    return submission, warnings
+
+
+# ---------------------------------------------------------------------------
+# Draft: what the two passes produced, merged and de-duplicated
+# ---------------------------------------------------------------------------
+
+@dataclass
+class Draft:
+    rows: list[RowResult]  # filled (or status-uncertain) orders, one per order
+    excluded: list[RowResult]  # orders both passes read as not filled
+    duplicates_merged: int
+    equity: Optional[FieldResult]  # equity as read from the Account Summary capture
+    notes: list[str]
+    captures: list[Capture]  # the stills that were read, in upload order
+    unread: int  # stills still missing a pass
+    show_pnl: bool
+    show_status: bool
+
+    @property
+    def fields(self) -> list[str]:
+        hidden = set()
+        if not self.show_pnl:
+            hidden.add("pnl")
+        if not self.show_status:
+            hidden.add("status")
+        return [name for name in CONFIRM_FIELDS if name not in hidden]
+
+
+def build_draft(submission: Submission, week: Week) -> Draft:
+    """Deterministic: recomputed from the stored extractions on every request."""
+    captures = [c for c in submission.captures if c.is_extractable]
+    rows: list[RowResult] = []
+    notes: list[str] = []
+    equity: Optional[FieldResult] = None
+    unread = history_seen = 0
+    for number, capture in enumerate(captures, 1):
+        passes = {e.pass_no: e.raw_json for e in capture.extractions}
+        if 1 not in passes or 2 not in passes:
+            unread += 1
+            continue
+        result = extraction.compare_passes(passes[1], passes[2])
+        notes.extend(f"Capture {number}: {note}" for note in result.notes)
+        if result.screen_type == "account_summary":
+            reading = result.account.get("equity")
+            if reading is not None and (equity is None or (equity.flagged and not reading.flagged)):
+                equity = reading
+        elif result.screen_type == "other":
+            notes.append(
+                f"Capture {number} does not look like the History tab or the Account Summary. "
+                "Nothing was read from it."
+            )
+        if result.rows:
+            history_seen += 1
+            commission_printed = "commission" in extraction.fields_backed_by_headers(result.headers_seen)
+            for row in result.rows:
+                row.capture_ids = [capture.id]
+                commission = row.fields["commission"]
+                if commission_printed and not commission.flagged and commission.value is None:
+                    # An empty cell under a printed Commission header means none was charged.
+                    row.fields["commission"] = FieldResult(ZERO, AGREED, None, [], commission.confidence)
+            rows.extend(result.rows)
+            if result.cut_off_bottom or result.cut_off_top:
+                edge = "top and bottom edges" if result.cut_off_top and result.cut_off_bottom else (
+                    "bottom edge" if result.cut_off_bottom else "top edge")
+                notes.append(
+                    f"Capture {number}: the table continues past the {edge}. "
+                    "Check that another capture overlaps it, or orders may be missing."
+                )
+
+    rows, merged = checks.dedupe_rows(rows)
+    included, excluded = [], []
+    for row in rows:
+        status = row.fields["status"]
+        if not status.flagged and status.value not in (None, "filled"):
+            excluded.append(row)
+        else:
+            included.append(row)
+
+    # Check 3 on values both passes agreed on: flag the cell before the player submits.
+    # Cells that are already flagged get a harmless stand-in so only agreed values are judged.
+    for row in included:
+        def agreed(name: str, stand_in: Any, row: RowResult = row) -> Any:
+            return stand_in if row.fields[name].flagged else row.fields[name].value
+
+        closing = agreed("closing_time", None)
+        problems = checks.sanity_violations(
+            side=agreed("side", "buy"),
+            qty=agreed("qty", Decimal(1)),
+            prices={"fill_price": agreed("fill_price", Decimal(1))},
+            closing_time=datetime.fromisoformat(closing) if closing else None,
+            week_start=week.week_start, week_end=week.week_end,
+        )
+        for name in problems:
+            if not row.fields[name].flagged:
+                row.fields[name].flag("out_of_bounds")
+
+    if unread:
+        notes.append(
+            f"{unread} capture(s) have not been read yet. Upload the same files again to finish; "
+            "captures already read are cached."
+        )
+    elif captures and not history_seen:
+        notes.append("None of the captures was recognised as the History tab, so there are no orders to confirm.")
+    if equity is None and not unread:
+        notes.append(
+            "No Account Summary capture was recognised, so your end equity is not backed by a capture."
+        )
+    return Draft(
+        rows=included,
+        excluded=excluded,
+        duplicates_merged=merged,
+        equity=equity,
+        notes=notes,
+        captures=captures,
+        unread=unread,
+        show_pnl=any(r.fields["pnl"].flagged or r.fields["pnl"].value is not None for r in included),
+        show_status=any(r.fields["status"].flagged for r in included),
+    )
+
+
+def equity_status(draft: Draft, entered: Decimal) -> tuple[str, str]:
+    """How the typed end equity compares with the Account Summary capture.
+
+    Returns (status, message). status: verified | differs | unreadable | unverified.
+    """
+    reading = draft.equity
+    if reading is None:
+        return "unverified", "No Account Summary capture was recognised."
+    if reading.flagged:
+        seen = " / ".join(format_value(c) for c in reading.candidates) or "nothing readable"
+        return "unreadable", f"The Account Summary could not be read reliably (readings: {seen})."
+    if reading.value == entered:
+        return "verified", f"Matches the Account Summary capture ({format_value(reading.value)})."
+    return "differs", (
+        f"The Account Summary capture shows {format_value(reading.value)}, "
+        f"but {format_value(entered)} was entered."
+    )
+
+
+# ---------------------------------------------------------------------------
+# Confirmation form: view model, parsing, evaluation, saving
+# ---------------------------------------------------------------------------
+
+def format_value(value: Any) -> str:
+    """Text for an input box. Decimals are written out in full, never in exponent form."""
+    if value is None:
+        return ""
+    if isinstance(value, Decimal):
+        return format(value, "f")
+    if isinstance(value, datetime):
+        return value.isoformat(sep=" ", timespec="seconds")
+    return str(value).replace("T", " ") if isinstance(value, str) and _looks_iso(value) else str(value)
+
+
+def _looks_iso(text: str) -> bool:
+    return len(text) == 19 and text[4] == "-" and text[10] == "T"
+
+
+@dataclass
+class Cell:
+    name: str  # form field name, e.g. "r3.qty"
+    field: str
+    value: str
+    flagged: bool = False
+    ok: bool = False
+    reason: str = ""
+    candidates: list[str] = field(default_factory=list)
+    error: str = ""
+
+    @property
+    def numeric(self) -> bool:
+        return self.field in extraction.NUMERIC_FIELDS
+
+
+@dataclass
+class ConfirmRow:
+    key: str
+    cells: list[Cell]
+    capture_no: Optional[int] = None
+    capture_id: Optional[int] = None
+    deleted: bool = False
+    is_new: bool = False
+
+
+@dataclass
+class ConfirmView:
+    fields: list[str]
+    rows: list[ConfirmRow]
+    equity: Cell
+    equity_status: str
+    flagged_total: int
+    next_new_index: int
+
+
+def _new_row_keys(form: Mapping[str, str]) -> list[str]:
+    keys = {name.split(".", 1)[0] for name in form if name[:1] == "n" and "." in name}
+    return sorted((k for k in keys if k[1:].isdigit()), key=lambda k: int(k[1:]))
+
+
+def build_confirm_view(
+    draft: Draft, submission: Submission, form: Optional[Mapping[str, str]] = None,
+    errors: Optional[Mapping[str, str]] = None,
+) -> ConfirmView:
+    """Cells for the confirmation table. With `form`, the player's entries are kept."""
+    errors = errors or {}
+    capture_no = {c.id: n for n, c in enumerate(draft.captures, 1)}
+    rows: list[ConfirmRow] = []
+    flagged_total = 0
+    for index, row in enumerate(draft.rows):
+        key = f"r{index}"
+        cells = []
+        for name in draft.fields:
+            result = row.fields[name]
+            cell_name = f"{key}.{name}"
+            reason = REASON_TEXT.get(result.reason or "", "")
+            if result.reason == "disagree" and result.candidates:
+                reason += ": " + " / ".join(format_value(c) for c in result.candidates)
+            cells.append(Cell(
+                name=cell_name, field=name,
+                value=form.get(cell_name, "") if form is not None else format_value(result.value),
+                flagged=result.flagged,
+                ok=bool(form is not None and form.get(cell_name + ".ok")),
+                reason=reason,
+                candidates=[format_value(c) for c in result.candidates] if result.flagged else [],
+                error=errors.get(cell_name, ""),
+            ))
+            flagged_total += result.flagged
+        first = row.capture_ids[0] if row.capture_ids else None
+        rows.append(ConfirmRow(
+            key, cells, capture_no.get(first), first,
+            deleted=bool(form is not None and form.get(f"{key}.delete")),
+        ))
+    new_keys = _new_row_keys(form) if form is not None else []
+    for key in new_keys:
+        cells = [
+            Cell(f"{key}.{name}", name, form.get(f"{key}.{name}", ""), error=errors.get(f"{key}.{name}", ""))
+            for name in draft.fields
+        ]
+        rows.append(ConfirmRow(key, cells, is_new=True, deleted=bool(form.get(f"{key}.delete"))))
+
+    entered = submission.end_equity
+    status, message = equity_status(draft, Decimal(entered))
+    equity_flagged = status in ("differs", "unreadable")
+    equity = Cell(
+        name="end_equity", field="end_equity",
+        value=form.get("end_equity", "") if form is not None else format_value(Decimal(entered)),
+        flagged=equity_flagged,
+        ok=bool(form is not None and form.get("end_equity.ok")),
+        reason=message,
+        candidates=[format_value(c) for c in draft.equity.candidates] if draft.equity and equity_flagged else [],
+        error=errors.get("end_equity", ""),
+    )
+    flagged_total += equity_flagged
+    next_new = max((int(k[1:]) for k in new_keys), default=-1) + 1
+    return ConfirmView(draft.fields, rows, equity, status, flagged_total, next_new)
+
+
+@dataclass
+class FinalRow:
+    key: str
+    values: dict[str, Any]
+    sources: dict[str, str]  # field -> "model" | "confirmed" | "human"
+    capture_id: Optional[int]
+    confidence: Optional[float]
+
+
+@dataclass
+class ParsedConfirmation:
+    rows: list[FinalRow]
+    end_equity: Optional[Decimal]
+    errors: dict[str, str]  # cell name -> message
+
+
+def parse_confirmation(draft: Draft, form: Mapping[str, str], week: Week) -> ParsedConfirmation:
+    """Turn the posted form into final rows, enforcing the confirmation rules server-side.
+
+    A flagged cell must arrive with its ".ok" marker (the player confirmed or
+    corrected it); the disabled submit button is a convenience, this is the rule.
+    """
+    errors: dict[str, str] = {}
+    rows: list[FinalRow] = []
+    stored = [n for n in CONFIRM_FIELDS if n != "status"]
+
+    def read(cell: str, name: str) -> Any:
+        try:
+            return extraction.normalise(name, form.get(cell, ""))
+        except extraction.Unparseable:
+            kind = "a number like 1234.50" if name in extraction.NUMERIC_FIELDS else "a date and time like 2026-01-31 14:05:00"
+            errors[cell] = f"Enter {kind}."
+            return None
+
+    def finish(key: str, values: dict, sources: dict, capture_id: Optional[int], confidence: Optional[float]) -> None:
+        for name in extraction.REQUIRED_FIELDS:
+            if values.get(name) is None:
+                errors.setdefault(f"{key}.{name}", "Required.")
+        closing = values.get("closing_time")
+        closing = datetime.fromisoformat(closing) if isinstance(closing, str) else None
+        if not any(c.startswith(key + ".") for c in errors):
+            problems = checks.sanity_violations(
+                side=values["side"], qty=values["qty"], prices={"fill_price": values["fill_price"]},
+                closing_time=closing, week_start=week.week_start, week_end=week.week_end,
+            )
+            for name, message in problems.items():
+                errors.setdefault(f"{key}.{name}", message)
+        values["closing_time"] = closing
+        rows.append(FinalRow(key, values, sources, capture_id, confidence))
+
+    for index, row in enumerate(draft.rows):
+        key = f"r{index}"
+        if form.get(f"{key}.delete"):
+            continue
+        if draft.show_status and row.fields["status"].flagged:
+            cell = f"{key}.status"
+            if not form.get(cell + ".ok"):
+                errors[cell] = "Confirm or correct this cell."
+            if (form.get(cell, "").strip().lower() or None) != "filled":
+                if not form.get(cell, "").strip():
+                    errors.setdefault(cell, "Type filled if the order was filled, or delete the row.")
+                continue  # the player says this order was not filled
+        values: dict[str, Any] = {}
+        sources: dict[str, str] = {}
+        for name in stored:
+            result = row.fields[name]
+            cell = f"{key}.{name}"
+            if name not in draft.fields:  # hidden column: keep what the passes agreed on
+                values[name], sources[name] = (None if result.flagged else result.value), "model"
+                continue
+            value = read(cell, name)
+            values[name] = value
+            if result.flagged:
+                if not form.get(cell + ".ok"):
+                    errors.setdefault(cell, "Confirm or correct this cell.")
+                sources[name] = "confirmed" if result.value is not None and value == result.value else "human"
+            else:
+                sources[name] = "model" if value == result.value else "human"
+        model_conf = [row.fields[n].confidence for n in stored if sources[n] != "human"]
+        finish(key, values, sources, row.capture_ids[0] if row.capture_ids else None,
+               min(model_conf) if model_conf else None)
+
+    for key in _new_row_keys(form):
+        if form.get(f"{key}.delete"):
+            continue
+        visible = [n for n in stored if n in draft.fields]
+        if not any(form.get(f"{key}.{n}", "").strip() for n in visible):
+            continue  # an untouched blank row
+        values = {name: (read(f"{key}.{name}", name) if name in visible else None) for name in stored}
+        finish(key, values, {name: "human" for name in stored}, None, None)
+
+    end_equity = None
+    try:
+        end_equity = extraction.parse_number(form.get("end_equity", ""))
+    except extraction.Unparseable:
+        pass
+    if end_equity is None or end_equity <= 0:
+        errors["end_equity"] = "Enter your end-of-week equity as a number greater than 0."
+        end_equity = None
+    elif equity_status(draft, end_equity)[0] in ("differs", "unreadable") and not form.get("end_equity.ok"):
+        errors["end_equity"] = "Confirm or correct your end equity."
+    return ParsedConfirmation(rows, end_equity, errors)
+
+
+@dataclass
+class Fill:
+    """The minimal shape scoring needs; ORM Trade rows have the same attributes."""
+    symbol: str
+    side: str
+    qty: Decimal
+    fill_price: Decimal
+    commission: Optional[Decimal]
+    pnl: Optional[Decimal]
+    closing_time: datetime
+    flags: list = field(default_factory=list)
+
+
+@dataclass
+class Evaluation:
+    start_equity: Decimal
+    reconciliation: checks.Reconciliation
+    closures: dict[str, scoring.Closure]  # row key -> what it closed
+    pnl_checks: dict[str, checks.PnlCheck]  # row key -> check 1 result, where a P&L column exists
+    open_positions: dict[str, Decimal]
+
+    @property
+    def mismatches(self) -> list[str]:
+        return [key for key, check in self.pnl_checks.items() if not check.ok]
+
+    @property
+    def clean(self) -> bool:
+        return self.reconciliation.ok and not self.mismatches
+
+
+def start_of_week_equity(db: Session, player: Player, week: Week) -> Decimal:
+    """Previous confirmed end_equity in this season, else the player's start_equity."""
+    previous = db.scalar(
+        select(Submission).join(Week, Week.id == Submission.week_id)
+        .where(
+            Submission.player_id == player.id, Submission.confirmed_at.is_not(None),
+            Week.season_id == week.season_id, Week.week_start < week.week_start,
+        ).order_by(Week.week_start.desc())
+    )
+    return Decimal(previous.end_equity) if previous else Decimal(player.start_equity)
+
+
+def evaluate(db: Session, player: Player, week: Week, rows: Sequence[FinalRow], end_equity: Decimal) -> Evaluation:
+    """Run cross-checks 1 and 2 on the final rows (check 3 ran while parsing)."""
+    earlier = list(db.scalars(
+        select(Trade).join(Week, Week.id == Trade.week_id)
+        .where(Trade.player_id == player.id, Week.season_id == week.season_id, Week.week_start < week.week_start)
+        .order_by(Trade.closing_time, Trade.id)
+    ))
+    fills: list[Any] = list(earlier)
+    offset = len(fills)
+    for row in rows:
+        v = row.values
+        fills.append(Fill(v["symbol"], v["side"], v["qty"], v["fill_price"], v["commission"], v["pnl"], v["closing_time"]))
+
+    closures_by_position = scoring.pair_fifo(fills)
+    closures: dict[str, scoring.Closure] = {}
+    pnl_checks: dict[str, checks.PnlCheck] = {}
+    for position, row in enumerate(rows, offset):
+        closure = closures_by_position.get(position)
+        if closure is None:
+            continue
+        closures[row.key] = closure
+        if row.values["pnl"] is not None:
+            check = checks.check_trade_pnl(
+                closure.entry_price, row.values["fill_price"], closure.closed_qty,
+                closure.direction, row.values["commission"], row.values["pnl"],
+            )
+            pnl_checks[row.key] = check
+            if not check.ok:
+                fills[position].flags.append("pnl_mismatch")
+
+    stats = scoring.week_stats(fills, week.week_start, week.week_end)
+    start = start_of_week_equity(db, player, week)
+    reconciliation = checks.reconcile(stats.closed_pnl, start, end_equity, stats.opening_commission)
+    return Evaluation(start, reconciliation, closures, pnl_checks, scoring.open_positions(fills))
+
+
+def confirm_submission(
+    db: Session, submission: Submission, draft: Draft, parsed: ParsedConfirmation, evaluation: Evaluation,
+) -> None:
+    """Write the confirmed rows to `trades` and record every check result."""
+    submission.trades.clear()
+    db.flush()
+    for row in parsed.rows:
+        v = row.values
+        closure = evaluation.closures.get(row.key)
+        flags = ["pnl_mismatch"] if row.key in evaluation.mismatches else []
+        submission.trades.append(Trade(
+            player_id=submission.player_id, week_id=submission.week_id, capture_id=row.capture_id,
+            symbol=v["symbol"], side=v["side"], order_type=v["order_type"], qty=v["qty"],
+            entry_price=closure.entry_price if closure else None,
+            exit_price=v["fill_price"] if closure else None,
+            fill_price=v["fill_price"], commission=v["commission"], pnl=v["pnl"],
+            closing_time=v["closing_time"], order_id=v["order_id"],
+            confidence=row.confidence, needs_review=bool(flags),
+            human_edited=any(source == "human" for source in row.sources.values()),
+            field_sources=row.sources, flags=flags,
+        ))
+    status, message = equity_status(draft, parsed.end_equity)
+    submission.end_equity = parsed.end_equity
+    submission.confirmed_at = utcnow()
+    submission.reconciled = evaluation.reconciliation.ok
+    submission.reconcile_gap = evaluation.reconciliation.gap
+    submission.checks = {
+        "reconciliation": evaluation.reconciliation.as_dict(),
+        "start_of_week_equity": str(evaluation.start_equity),
+        "pnl_checks": {
+            key: {"expected": str(c.expected), "shown": str(c.shown), "ok": c.ok}
+            for key, c in evaluation.pnl_checks.items()
+        },
+        "duplicates_merged": draft.duplicates_merged,
+        "orders_not_filled": len(draft.excluded),
+        "open_positions": {symbol: str(qty) for symbol, qty in evaluation.open_positions.items()},
+        "equity": {"status": status, "message": message},
+        "notes": draft.notes,
+        "upload_warnings": (submission.checks or {}).get("upload_warnings", []),
+    }
+    db.commit()
+
+
+# ---------------------------------------------------------------------------
+# AI weekly review
+# ---------------------------------------------------------------------------
+
+def _round(value: Optional[Decimal]) -> Optional[str]:
+    return None if value is None else str(value.quantize(Decimal("0.01")))
+
+
+def review_payload(detail: WeekDetail) -> dict:
+    players = []
+    for pw in detail.players:
+        stats = pw.stats
+        players.append({
+            "name": pw.player.name,
+            "return_pct": _round(pw.ret.return_pct),
+            "reconciled": bool(pw.submission and pw.submission.reconciled),
+            "stats": {
+                "trade_count": stats.trade_count,
+                "closed_trades": stats.closed_count,
+                "win_rate_pct": _round(stats.win_rate),
+                "avg_win": _round(stats.avg_win),
+                "avg_loss": _round(stats.avg_loss),
+                "biggest_win": _round(stats.biggest_win),
+                "biggest_loss": _round(stats.biggest_loss),
+                "total_commission": _round(stats.total_commission),
+                "most_traded_symbol": stats.most_traded_symbol,
+            } if stats else None,
+            "partial": sorted(stats.partial) if stats else [],
+            "previous_return_pct": [_round(v) for v in pw.history[:-1] if v is not None][-3:],
+        })
+    return build_review_payload(f"Week {detail.number} ({detail.week.week_start} to {detail.week.week_end})", players)
+
+
+def latest_review(db: Session, week: Week) -> Optional[Review]:
+    return db.scalar(select(Review).where(Review.week_id == week.id).order_by(Review.id.desc()))
+
+
+def generate_week_review(db: Session, gemini: Optional[GeminiClient], detail: WeekDetail) -> tuple[Optional[Review], str]:
+    """Generate and store a review. Returns (review, problem); the page works either way."""
+    if not detail.decided:
+        return None, "The review is available once every player has confirmed this week."
+    if gemini is None or not gemini.api_key:
+        return None, "The review is unavailable: the server has no Gemini key."
+    if calls_remaining(db) < 1:
+        return None, "The review is unavailable: today's model budget is used up."
+    try:
+        record_call(db)
+        text = generate_review(gemini, review_payload(detail))
+    except GeminiError as exc:
+        return None, f"The review is unavailable right now. {exc}"
+    review = Review(week_id=detail.week.id, text=text, model=gemini.model)
+    db.add(review)
+    db.commit()
+    return review, ""

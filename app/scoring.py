@@ -1,0 +1,303 @@
+"""Scoring. All arithmetic lives here, in Python, on Decimals.
+
+Per-trade statistics are computed from fill rows alone (anything with the
+attributes symbol, side, qty, fill_price, commission, pnl, closing_time), so a
+future data source can insert rows into `trades` without touching this module.
+Weekly return needs each player's end-of-week equity, which is passed in.
+"""
+from __future__ import annotations
+
+from collections import Counter, defaultdict, deque
+from dataclasses import dataclass, field
+from datetime import date
+from decimal import Decimal
+from typing import Any, Hashable, Mapping, Optional, Sequence
+
+HUNDRED = Decimal(100)
+ZERO = Decimal(0)
+PNL_STATS = ("win_rate", "avg_win", "avg_loss", "biggest_win", "biggest_loss")
+
+
+# ---------------------------------------------------------------------------
+# Weekly return and the equity chain
+# ---------------------------------------------------------------------------
+
+def return_pct(start_equity: Decimal, end_equity: Decimal) -> Decimal:
+    if start_equity == 0:
+        raise ValueError("start equity is zero; a percentage return is undefined")
+    return (end_equity - start_equity) / start_equity * HUNDRED
+
+
+@dataclass(frozen=True)
+class WeekReturn:
+    start_equity: Decimal
+    end_equity: Optional[Decimal]
+    return_pct: Optional[Decimal]
+
+
+def equity_chain(start_equity: Decimal, end_equities: Sequence[Optional[Decimal]]) -> list[WeekReturn]:
+    """One entry per week, in order. None marks a week with no confirmed submission.
+
+    start_of_week_equity is the previous confirmed end_equity, or the player's
+    start_equity before their first submission. A skipped week does not reset it.
+    """
+    chain, current = [], start_equity
+    for end in end_equities:
+        if end is None:
+            chain.append(WeekReturn(current, None, None))
+        else:
+            chain.append(WeekReturn(current, end, return_pct(current, end)))
+            current = end
+    return chain
+
+
+def cumulative_return_pct(start_equity: Decimal, end_equities: Sequence[Optional[Decimal]]) -> Optional[Decimal]:
+    """Compounded season return: latest confirmed equity against starting equity.
+
+    This is what the weekly chain multiplies out to; it is deliberately not the
+    sum of the weekly percentages, which would overstate a volatile season.
+    """
+    confirmed = [e for e in end_equities if e is not None]
+    return return_pct(start_equity, confirmed[-1]) if confirmed else None
+
+
+def week_winner(returns: Mapping[Hashable, Optional[Decimal]]) -> Optional[Hashable]:
+    """The participant with the strictly highest return, once everyone has one."""
+    if len(returns) < 2 or any(value is None for value in returns.values()):
+        return None
+    best = max(returns.values())
+    leaders = [who for who, value in returns.items() if value == best]
+    return leaders[0] if len(leaders) == 1 else None
+
+
+@dataclass
+class PlayerSeason:
+    chain: list[WeekReturn]
+    outcomes: list[Optional[str]]  # per week: "won" | "lost" | "draw" | None (no data)
+    weeks_won: int
+    streak: int
+    cumulative_return_pct: Optional[Decimal]
+
+
+@dataclass
+class SeasonSummary:
+    winners: list[Optional[Hashable]]  # per week
+    decided: list[bool]  # per week: every participant has a confirmed figure
+    players: dict[Hashable, PlayerSeason]
+    ranking: list[Hashable]
+
+
+def season_summary(
+    start_equity: Mapping[Hashable, Decimal],
+    end_equities: Mapping[Hashable, Sequence[Optional[Decimal]]],
+) -> SeasonSummary:
+    """Season table for any number of participants. Weeks are positional."""
+    ids = list(start_equity)
+    chains = {pid: equity_chain(start_equity[pid], end_equities[pid]) for pid in ids}
+    n_weeks = max((len(c) for c in chains.values()), default=0)
+    winners: list[Optional[Hashable]] = []
+    decided: list[bool] = []
+    outcomes: dict[Hashable, list[Optional[str]]] = {pid: [] for pid in ids}
+    for index in range(n_weeks):
+        returns = {pid: chains[pid][index].return_pct for pid in ids}
+        is_decided = len(ids) >= 2 and all(value is not None for value in returns.values())
+        winner = week_winner(returns)
+        winners.append(winner)
+        decided.append(is_decided)
+        for pid in ids:
+            if not is_decided:
+                outcomes[pid].append(None)
+            elif winner is None:
+                outcomes[pid].append("draw")
+            else:
+                outcomes[pid].append("won" if winner == pid else "lost")
+
+    players = {}
+    for pid in ids:
+        streak = 0
+        for outcome in reversed(outcomes[pid]):
+            if outcome is None:
+                continue  # a week with no data neither extends nor breaks a streak
+            if outcome != "won":
+                break
+            streak += 1
+        players[pid] = PlayerSeason(
+            chain=chains[pid],
+            outcomes=outcomes[pid],
+            weeks_won=outcomes[pid].count("won"),
+            streak=streak,
+            cumulative_return_pct=cumulative_return_pct(start_equity[pid], end_equities[pid]),
+        )
+
+    def rank_key(pid: Hashable):
+        cumulative = players[pid].cumulative_return_pct
+        return (cumulative is None, -(cumulative or ZERO), -players[pid].weeks_won)
+
+    return SeasonSummary(winners, decided, players, sorted(ids, key=rank_key))
+
+
+# ---------------------------------------------------------------------------
+# FIFO pairing of fills
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class Closure:
+    """What one fill closed, matched first-in first-out against earlier fills."""
+    closed_qty: Decimal
+    entry_price: Decimal  # quantity-weighted average of the lots it closed
+    direction: int  # +1 closed a long, -1 closed a short
+    gross: Decimal  # sum over lots of (exit - entry) * qty * direction
+
+
+def pair_fifo(fills: Sequence[Any]) -> dict[int, Closure]:
+    """Pair fills per symbol, FIFO. Returns closures keyed by position in `fills`.
+
+    A fill opposite to the open position closes the oldest lots first; whatever
+    is left over opens a new position in its own direction.
+    """
+    order = sorted(range(len(fills)), key=lambda i: (fills[i].closing_time, i))
+    books: dict[str, deque] = defaultdict(deque)
+    closures: dict[int, Closure] = {}
+    for index in order:
+        fill = fills[index]
+        sign = 1 if fill.side == "buy" else -1
+        price, remaining = Decimal(fill.fill_price), Decimal(fill.qty)
+        book = books[fill.symbol]
+        closed = cost = gross = ZERO
+        direction = 0
+        while remaining > 0 and book and book[0][0] == -sign:
+            lot = book[0]  # [direction, qty, price]
+            take = min(remaining, lot[1])
+            direction = lot[0]
+            gross += (price - lot[2]) * take * direction
+            cost += lot[2] * take
+            closed += take
+            remaining -= take
+            lot[1] -= take
+            if lot[1] == 0:
+                book.popleft()
+        if closed > 0:
+            closures[index] = Closure(closed, cost / closed, direction, gross)
+        if remaining > 0:
+            book.append([sign, remaining, price])
+    return closures
+
+
+def open_positions(fills: Sequence[Any]) -> dict[str, Decimal]:
+    """Net signed quantity still open per symbol after all fills."""
+    net: dict[str, Decimal] = defaultdict(lambda: ZERO)
+    for fill in fills:
+        net[fill.symbol] += Decimal(fill.qty) * (1 if fill.side == "buy" else -1)
+    return {symbol: qty for symbol, qty in net.items() if qty != 0}
+
+
+# ---------------------------------------------------------------------------
+# Per-trade statistics for one player's week
+# ---------------------------------------------------------------------------
+
+@dataclass
+class WeekStats:
+    trade_count: int = 0  # filled orders in the week
+    closed_count: int = 0  # of those, how many closed a position
+    win_rate: Optional[Decimal] = None  # percent of closed trades with P&L > 0
+    avg_win: Optional[Decimal] = None
+    avg_loss: Optional[Decimal] = None
+    biggest_win: Optional[Decimal] = None
+    biggest_loss: Optional[Decimal] = None
+    total_commission: Decimal = ZERO
+    most_traded_symbol: Optional[str] = None
+    closed_pnl: Decimal = ZERO  # sum of realised P&L over closing fills
+    opening_commission: Decimal = ZERO  # commission on fills that closed nothing
+    partial: dict[str, str] = field(default_factory=dict)  # stat -> why it is incomplete
+    trade_pnl: dict[int, Decimal] = field(default_factory=dict)  # position in `fills` -> realised P&L
+    closures: dict[int, Closure] = field(default_factory=dict)
+
+
+def week_stats(
+    fills: Sequence[Any],
+    week_start: date,
+    week_end: date,
+    reconciled: Optional[bool] = None,
+) -> WeekStats:
+    """Statistics for the fills inside [week_start, week_end].
+
+    `fills` should hold the player's fills up to the end of the week, including
+    earlier weeks: a position opened last week and closed this week needs last
+    week's entry for the FIFO match.
+    P&L per closing fill is the P&L column when the capture had one, otherwise
+    FIFO gross minus that fill's commission. A stat that cannot be trusted is
+    listed in `partial` with the reason instead of being shown as if exact.
+    """
+    stats = WeekStats()
+    stats.closures = pair_fifo(fills)
+    in_week = [
+        i for i, f in enumerate(fills) if week_start <= f.closing_time.date() <= week_end
+    ]
+    stats.trade_count = len(in_week)
+    if not in_week:
+        return stats
+
+    missing_commission = 0
+    mismatched = 0
+    results: list[Decimal] = []
+    for i in in_week:
+        fill = fills[i]
+        commission = fill.commission
+        if commission is None:
+            missing_commission += 1
+            commission = ZERO
+        commission = Decimal(commission)
+        stats.total_commission += commission
+        closure = stats.closures.get(i)
+        if fill.pnl is not None:
+            pnl: Optional[Decimal] = Decimal(fill.pnl)
+        elif closure is not None:
+            pnl = closure.gross - commission
+        else:
+            pnl = None
+            stats.opening_commission += commission
+        if pnl is not None:
+            stats.trade_pnl[i] = pnl
+            results.append(pnl)
+        if "pnl_mismatch" in (getattr(fill, "flags", None) or ()):
+            mismatched += 1
+
+    symbols = Counter(fills[i].symbol for i in in_week)
+    top = max(symbols.values())
+    stats.most_traded_symbol = sorted(s for s, n in symbols.items() if n == top)[0]
+
+    stats.closed_count = len(results)
+    stats.closed_pnl = sum(results, ZERO)
+    wins = [p for p in results if p > 0]
+    losses = [p for p in results if p < 0]
+    if results:
+        stats.win_rate = Decimal(len(wins)) / Decimal(len(results)) * HUNDRED
+    if wins:
+        stats.avg_win = sum(wins, ZERO) / len(wins)
+        stats.biggest_win = max(wins)
+    if losses:
+        stats.avg_loss = sum(losses, ZERO) / len(losses)
+        stats.biggest_loss = min(losses)
+
+    if missing_commission:
+        reason = (
+            f"The commission column was not visible for {missing_commission} of "
+            f"{len(in_week)} trades; those are counted as 0."
+        )
+        stats.partial["total_commission"] = reason
+    pnl_reason = None
+    if reconciled is False:
+        pnl_reason = (
+            "This week did not reconcile with the equity change, so a trade may be "
+            "missing or misread."
+        )
+    elif mismatched:
+        pnl_reason = (
+            f"{mismatched} trade(s) have a P&L column that does not match the arithmetic."
+        )
+    elif missing_commission and results:
+        pnl_reason = "Commission was not visible for some trades, so P&L ignores it there."
+    if pnl_reason:
+        for name in PNL_STATS:
+            stats.partial[name] = pnl_reason
+    return stats

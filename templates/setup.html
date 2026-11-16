@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head"><h1 class="page-title">Not set up yet</h1></div>
+<div class="prose">
+  <p>The database has no battle, season or players. Run the migrations and the seed script once, then reload:</p>
+  <p class="mono">venv\Scripts\python.exe -m alembic upgrade head</p>
+  <p class="mono">venv\Scripts\python.exe -m app.seed</p>
+</div>
+{% endblock %}

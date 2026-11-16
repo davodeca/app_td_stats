@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{ title }} · TradeBattle</title>
+<meta name="theme-color" content="#14171C">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="TradeBattle">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/static/icons/icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="/static/app.css?v={{ asset_version }}">
+<script src="/static/app.js?v={{ asset_version }}" defer></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    {% if shell %}
+    <a class="tb-brand" href="/">
+      <span class="tb-battle">{{ shell.ctx.battle.name }}</span>
+      <span class="tb-season">{{ shell.ctx.season.name }}</span>
+    </a>
+    <div class="tb-record" role="group" aria-label="Weeks won this season">
+      {% if shell.record|length == 2 %}
+        {% set left, right = shell.record[0], shell.record[1] %}
+        <span class="tb-name pc-{{ fmt.player_token(left[0].accent_color) }}">{{ left[0].name }}</span>
+        <span class="tb-won">{{ left[1] }}</span>
+        <span class="tb-dash">&mdash;</span>
+        <span class="tb-won">{{ right[1] }}</span>
+        <span class="tb-name pc-{{ fmt.player_token(right[0].accent_color) }}">{{ right[0].name }}</span>
+      {% else %}
+        {% for player, won in shell.record %}
+        {% if not loop.first %}<span class="tb-dash">&mdash;</span>{% endif %}
+        <span class="tb-name pc-{{ fmt.player_token(player.accent_color) }}">{{ player.name }}</span>
+        <span class="tb-won">{{ won }}</span>
+        {% endfor %}
+      {% endif %}
+    </div>
+    <div class="tb-week">
+      <span class="tb-dots">
+        {% for player in shell.ctx.players %}
+        {% set done = shell.confirmed_now[player.id] %}
+        <span class="dot pc-{{ fmt.player_token(player.accent_color) }}{% if done %} is-filled{% endif %}"
+              title="{{ player.name }} {{ 'has confirmed this week' if done else 'has not confirmed this week' }}">
+          <span class="sr">{{ player.name }} {{ 'has confirmed this week' if done else 'has not confirmed this week' }}</span>
+        </span>
+        {% endfor %}
+      </span>
+      <span class="tb-dates">{{ fmt.week_range(shell.ctx.current.week_start, shell.ctx.current.week_end) }}</span>
+      <span class="tb-count" data-close="{{ shell.close_iso }}" title="Time until this week closes on Sunday">{{ shell.countdown }}</span>
+    </div>
+    {% else %}
+    <a class="tb-brand" href="/"><span class="tb-battle">TradeBattle</span></a>
+    {% endif %}
+  </div>
+</header>
+<div class="wrap">
+  <nav class="subnav" aria-label="Pages">
+    <a href="/"{% if nav == 'week' %} aria-current="page"{% endif %}>This week</a>
+    <a href="/submit"{% if nav == 'submit' %} aria-current="page"{% endif %}>Submit</a>
+    <a href="/history"{% if nav == 'history' %} aria-current="page"{% endif %}>History</a>
+  </nav>
+  <main>
+  {% block content %}{% endblock %}
+  </main>
+</div>
+</body>
+</html>

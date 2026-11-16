@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% from "_macros.html" import head_to_head, delta, gap_badge, mark %}
+{% set nav = 'week' if detail.is_current else 'history' %}
+{% block content %}
+<div class="page-head">
+  <h1 class="page-title">Week {{ detail.number }}</h1>
+  <span class="page-meta">{{ fmt.week_range(detail.week.week_start, detail.week.week_end) }}</span>
+  {% if detail.winner %}
+  <span class="page-meta">{{ detail.winner.name }} won by {{ fmt.signed(detail.margin, ' pts') }}</span>
+  {% elif detail.decided %}
+  <span class="page-meta">Level: no winner</span>
+  {% else %}
+  <span class="page-meta">Not decided yet</span>
+  {% endif %}
+</div>
+
+{{ head_to_head(detail) }}
+
+<section class="section" aria-labelledby="quality-title">
+  <div class="section-head"><h2 class="label" id="quality-title">Reconciliation and data quality</h2></div>
+  <ul class="quality">
+    {% for pw in detail.players %}
+    <li class="pc-{{ fmt.player_token(pw.player.accent_color) }}">
+      <span class="who-name">{{ pw.player.name }}</span>
+      {% if pw.submission %}
+      {% set checks = pw.submission.checks or {} %}
+      {% set rec = checks.get('reconciliation') %}
+      <div>
+        {% if pw.submission.reconciled %}
+        <p>Reconciled. Closed-trade P&amp;L <span class="mono">{{ fmt.signed(pw.stats.closed_pnl) }}</span>
+          explains the equity change <span class="mono">{{ fmt.signed(pw.ret.end_equity - pw.ret.start_equity) }}</span>.</p>
+        {% else %}
+        <p>{{ gap_badge(pw.submission) }}
+          Gap of <span class="mono">{{ fmt.money(pw.submission.reconcile_gap|abs) }}</span> unexplained:
+          closed-trade P&amp;L is <span class="mono">{{ fmt.signed(pw.stats.closed_pnl) }}</span> but equity changed by
+          <span class="mono">{{ fmt.signed(pw.ret.end_equity - pw.ret.start_equity) }}</span>.
+          Likely a misread number, or trades scrolled past and never captured.</p>
+        {% endif %}
+        {% set eq = checks.get('equity') %}
+        {% if eq %}<p class="dim">End equity: {{ eq.message }}</p>{% endif %}
+        {% set human = pw.trades|selectattr('trade.human_edited')|list|length %}
+        <p class="dim">
+          {{ pw.trades|length }} trade{{ '' if pw.trades|length == 1 else 's' }} confirmed {{ fmt.stamp(pw.submission.confirmed_at) }} UTC
+          &middot; {{ human }} with hand-entered values
+          {% if checks.get('duplicates_merged') %}&middot; {{ checks.duplicates_merged }} duplicate row{{ '' if checks.duplicates_merged == 1 else 's' }} merged from overlapping captures{% endif %}
+          {% if checks.get('orders_not_filled') %}&middot; {{ checks.orders_not_filled }} unfilled order{{ '' if checks.orders_not_filled == 1 else 's' }} ignored{% endif %}
+          {% if checks.get('open_positions') %}&middot; open at week end: {{ checks.open_positions|join(', ') }}{% endif %}
+        </p>
+      </div>
+      {% else %}
+      <p class="dim">No confirmed submission for this week.</p>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+
+{% for pw in detail.players %}
+{% if pw.submission %}
+<section class="section pc-{{ fmt.player_token(pw.player.accent_color) }}" aria-labelledby="trades-{{ pw.player.id }}">
+  <div class="section-head">
+    <h2 class="label" id="trades-{{ pw.player.id }}">Trades &middot; <span class="who-name">{{ pw.player.name }}</span></h2>
+  </div>
+  {% if pw.trades %}
+  <div class="table-scroll">
+    <table class="table">
+      <thead>
+        <tr>
+          <th scope="col">Closing time</th>
+          <th scope="col">Symbol</th>
+          <th scope="col">Side</th>
+          <th scope="col">Type</th>
+          <th scope="col" class="num">Qty</th>
+          <th scope="col" class="num">Fill</th>
+          <th scope="col" class="num">Entry</th>
+          <th scope="col" class="num">Comm.</th>
+          <th scope="col" class="num">P&amp;L</th>
+          <th scope="col">Source</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for tv in pw.trades %}
+        {% set t = tv.trade %}
+        {% set src = t.field_sources or {} %}
+        <tr>
+          <td class="who"><span{{ mark(src, 'closing_time', pw.player.name) }}>{{ fmt.stamp(t.closing_time) }}</span></td>
+          <td><span{{ mark(src, 'symbol', pw.player.name) }}>{{ t.symbol }}</span></td>
+          <td><span{{ mark(src, 'side', pw.player.name) }}>{{ t.side }}</span></td>
+          <td><span{{ mark(src, 'order_type', pw.player.name) }}>{{ t.order_type or fmt.DASH }}</span></td>
+          <td class="num"><span{{ mark(src, 'qty', pw.player.name) }}>{{ fmt.number(t.qty) }}</span></td>
+          <td class="num"><span{{ mark(src, 'fill_price', pw.player.name) }}>{{ fmt.price(t.fill_price) }}</span></td>
+          <td class="num">{{ fmt.price(t.entry_price) }}</td>
+          <td class="num"><span{{ mark(src, 'commission', pw.player.name) }}>{{ fmt.money(t.commission) }}</span></td>
+          <td class="num">{{ delta(tv.pnl) }}{% if t.needs_review %} <span class="badge badge-gap" title="The P&amp;L column in the capture does not match (exit - entry) x qty - commission within 1%.">check</span>{% endif %}</td>
+          <td>{% if t.capture_id %}<a href="/capture/{{ t.capture_id }}">capture {{ tv.capture_no or '' }}</a>{% else %}<span class="src-human" title="Row added by hand by {{ pw.player.name }}">by hand</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="legend"><span class="src-human">Dotted underline</span>: typed in by {{ pw.player.name }}.
+    <span class="src-confirmed">Dim dotted underline</span>: an uncertain reading {{ pw.player.name }} confirmed.
+    Everything else was read identically by two independent passes.</p>
+  {% else %}
+  <p class="dim">No trades this week.</p>
+  {% endif %}
+</section>
+{% endif %}
+{% endfor %}
+
+<section class="section" id="review" aria-labelledby="review-title">
+  <div class="section-head"><h2 class="label" id="review-title">{{ 'Generated review' if review else 'Weekly review' }}</h2></div>
+  {% if review %}
+  <div class="prose">
+    {% for paragraph in review.text.split('\n') if paragraph.strip() %}<p>{{ paragraph }}</p>{% endfor %}
+  </div>
+  <form method="post" action="/week/{{ detail.week.week_start }}/review">
+    <p class="review-meta">
+      <span class="mono">{{ review.model }} &middot; {{ fmt.stamp(review.created_at) }} UTC</span>
+      {% if review_stale %}&middot; a submission changed after this was written{% endif %}
+      &middot; <button class="btn-link" type="submit">Regenerate</button>
+    </p>
+  </form>
+  {% endif %}
+  {% if review_error %}
+  <form method="post" action="/week/{{ detail.week.week_start }}/review">
+    <p class="review-quiet">The review is unavailable right now. <button class="btn-link" type="submit">Retry</button></p>
+  </form>
+  {% elif not review and detail.decided %}
+  <form method="post" action="/week/{{ detail.week.week_start }}/review">
+    <button class="btn" type="submit">Generate review</button>
+  </form>
+  {% elif not review %}
+  <p class="review-quiet">Available once every player has confirmed this week.</p>
+  <button class="btn" type="button" disabled>Generate review</button>
+  {% endif %}
+</section>
+{% endblock %}

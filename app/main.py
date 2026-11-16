@@ -1,0 +1,393 @@
+"""Web layer: routes only. Logic lives in services.py and the pure modules."""
+from __future__ import annotations
+
+import hashlib
+from datetime import date, datetime
+from decimal import Decimal
+from pathlib import Path
+from typing import Optional
+
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from sqlalchemy.orm import Session
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from . import extraction, present, services
+from .config import BASE_DIR, get_settings
+from .db import get_db
+from .gemini import GeminiClient
+from .models import Capture, Player, Submission, Week
+from .storage import Storage, StorageError, get_storage
+
+STATIC_DIR = BASE_DIR / "static"
+app = FastAPI(title="TradeBattle", docs_url=None, redoc_url=None, openapi_url=None)
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+templates = Jinja2Templates(directory=BASE_DIR / "templates")
+templates.env.globals["fmt"] = present
+
+
+def _asset_version() -> str:
+    digest = hashlib.sha256()
+    for name in ("app.css", "app.js", "sw.js"):
+        digest.update((STATIC_DIR / name).read_bytes())
+    return digest.hexdigest()[:12]
+
+
+ASSET_VERSION = _asset_version()
+templates.env.globals["asset_version"] = ASSET_VERSION
+
+CONTENT_SECURITY_POLICY = (
+    "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; "
+    "font-src https://fonts.gstatic.com; img-src 'self' data:; media-src 'self'; "
+    "form-action 'self'; frame-ancestors 'none'; base-uri 'self'"
+)
+
+
+@app.middleware("http")
+async def response_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "same-origin")
+    if response.headers.get("content-type", "").startswith("text/html"):
+        # Pages hold live scores. A stale result is worse than a slow load.
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Content-Security-Policy"] = CONTENT_SECURITY_POLICY
+    return response
+
+
+def get_gemini() -> Optional[GeminiClient]:
+    settings = get_settings()
+    return GeminiClient(settings.gemini_api_key, settings.gemini_model)
+
+
+def storage_dependency() -> Storage:
+    return get_storage()
+
+
+# ---------------------------------------------------------------------------
+# Shared page context (the top bar appears on every page)
+# ---------------------------------------------------------------------------
+
+def shell(db: Session) -> Optional[dict]:
+    ctx = services.load_context(db)
+    if ctx is None:
+        return None
+    data = services.load_season(db, ctx)
+    close = services.week_close(ctx.current)
+    return {
+        "ctx": ctx,
+        "data": data,
+        "record": [(p, data.summary.players[p.id].weeks_won) for p in ctx.players],
+        "confirmed_now": {p.id: (p.id, ctx.current.id) in data.confirmed for p in ctx.players},
+        "close_iso": close.isoformat(),
+        "countdown": present.countdown(close, datetime.now(close.tzinfo)),
+        "current_number": services.week_number(ctx.season, ctx.current),
+    }
+
+
+def render(request: Request, name: str, context: dict, status_code: int = 200) -> HTMLResponse:
+    return templates.TemplateResponse(request, name, context, status_code=status_code)
+
+
+def not_seeded(request: Request) -> HTMLResponse:
+    return render(request, "setup.html", {"shell": None, "title": "Setup"})
+
+
+def standings(base: dict) -> list[dict]:
+    data = base["data"]
+    players = {p.id: p for p in base["ctx"].players}
+    return [
+        {"rank": rank, "player": players[pid], "season": data.summary.players[pid]}
+        for rank, pid in enumerate(data.summary.ranking, 1)
+    ]
+
+
+def find_week(base: dict, week_start: str) -> Week:
+    try:
+        wanted = date.fromisoformat(week_start)
+    except ValueError as exc:
+        raise HTTPException(404, "That week does not exist.") from exc
+    for week in base["ctx"].weeks:
+        if week.week_start == wanted:
+            return week
+    raise HTTPException(404, "That week is not part of this season.")
+
+
+# ---------------------------------------------------------------------------
+# Pages
+# ---------------------------------------------------------------------------
+
+@app.get("/healthz")
+def healthz() -> dict:
+    return {"ok": True}
+
+
+@app.get("/", response_class=HTMLResponse)
+def home(request: Request, db: Session = Depends(get_db)):
+    base = shell(db)
+    if base is None:
+        return not_seeded(request)
+    detail = services.week_detail(db, base["data"], base["ctx"].current)
+    return render(request, "index.html", {
+        "shell": base, "detail": detail, "standings": standings(base),
+        "title": f"Week {detail.number}",
+    })
+
+
+@app.get("/week/{week_start}", response_class=HTMLResponse)
+def week_page(request: Request, week_start: str, review_error: str = "", db: Session = Depends(get_db)):
+    base = shell(db)
+    if base is None:
+        return not_seeded(request)
+    week = find_week(base, week_start)
+    detail = services.week_detail(db, base["data"], week)
+    review = services.latest_review(db, week)
+    confirmed_times = [pw.submission.confirmed_at for pw in detail.players if pw.submission]
+    return render(request, "week.html", {
+        "shell": base, "detail": detail, "review": review,
+        "review_error": review_error,
+        "review_stale": bool(review and confirmed_times and review.created_at < max(confirmed_times)),
+        "title": f"Week {detail.number}",
+    })
+
+
+@app.post("/week/{week_start}/review")
+def review_generate(
+    week_start: str, db: Session = Depends(get_db), gemini: Optional[GeminiClient] = Depends(get_gemini),
+):
+    base = shell(db)
+    if base is None:
+        raise HTTPException(404, "Not set up yet.")
+    week = find_week(base, week_start)
+    detail = services.week_detail(db, base["data"], week)
+    _, problem = services.generate_week_review(db, gemini, detail)
+    suffix = "?review_error=1" if problem else ""
+    return RedirectResponse(f"/week/{week.week_start}{suffix}#review", status_code=303)
+
+
+@app.get("/history", response_class=HTMLResponse)
+def history(request: Request, db: Session = Depends(get_db)):
+    base = shell(db)
+    if base is None:
+        return not_seeded(request)
+    data, ctx = base["data"], base["ctx"]
+    rows = []
+    for index in range(len(ctx.weeks) - 1, -1, -1):
+        week = ctx.weeks[index]
+        winner_id = data.summary.winners[index]
+        gaps = [
+            data.confirmed[(p.id, week.id)] for p in ctx.players
+            if (p.id, week.id) in data.confirmed and not data.confirmed[(p.id, week.id)].reconciled
+        ]
+        rows.append({
+            "week": week,
+            "number": services.week_number(ctx.season, week),
+            "decided": data.summary.decided[index],
+            "winner": next((p for p in ctx.players if p.id == winner_id), None),
+            "returns": [(p, data.summary.players[p.id].chain[index].return_pct) for p in ctx.players],
+            "gaps": gaps,
+        })
+    return render(request, "history.html", {"shell": base, "rows": rows, "title": "History"})
+
+
+# ---------------------------------------------------------------------------
+# Submit and confirm
+# ---------------------------------------------------------------------------
+
+def submit_form(request: Request, base: dict, db: Session, *, errors=(), values=None, status_code=200):
+    ctx = base["ctx"]
+    weeks = list(reversed(ctx.weeks[-2:]))  # this week, and last week for a late submission
+    drafts = [
+        (player, week) for week in weeks for player in ctx.players
+        if (player.id, week.id) in base["data"].drafts
+    ]
+    draft_ids = {
+        (s.player_id, s.week_id): s.id
+        for s in db.query(Submission).filter(Submission.week_id.in_([w.id for w in weeks]))
+    }
+    settings = get_settings()
+    return render(request, "submit.html", {
+        "shell": base, "weeks": weeks, "errors": list(errors), "values": values or {},
+        "drafts": [(p, w, draft_ids[(p.id, w.id)]) for p, w in drafts],
+        "calls_left": services.calls_remaining(db), "calls_cap": settings.gemini_daily_cap,
+        "max_images": settings.max_images_per_submission,
+        "max_seconds": settings.max_video_frames // settings.video_fps,
+        "key_missing": not settings.gemini_api_key,
+        "title": "Submit",
+    }, status_code=status_code)
+
+
+@app.get("/submit", response_class=HTMLResponse)
+def submit_page(request: Request, player: str = "", week: str = "", db: Session = Depends(get_db)):
+    base = shell(db)
+    if base is None:
+        return not_seeded(request)
+    return submit_form(request, base, db, values={"player_id": player, "week_start": week})
+
+
+@app.post("/submit")
+def submit_upload(
+    request: Request,
+    player_id: str = Form(""),
+    week_start: str = Form(""),
+    end_equity: str = Form(""),
+    notes: str = Form(""),
+    files: list[UploadFile] = File(default=[]),
+    db: Session = Depends(get_db),
+    storage: Storage = Depends(storage_dependency),
+    gemini: Optional[GeminiClient] = Depends(get_gemini),
+):
+    base = shell(db)
+    if base is None:
+        return not_seeded(request)
+    ctx = base["ctx"]
+    values = {"player_id": player_id, "week_start": week_start, "end_equity": end_equity, "notes": notes}
+    errors = []
+    player = next((p for p in ctx.players if str(p.id) == player_id), None)
+    if player is None:
+        errors.append("Choose which player you are.")
+    week = next((w for w in ctx.weeks[-2:] if w.week_start.isoformat() == week_start), None)
+    if week is None:
+        errors.append("Choose the week you are submitting for.")
+    equity: Optional[Decimal] = None
+    try:
+        equity = extraction.parse_number(end_equity)
+    except extraction.Unparseable:
+        pass
+    if equity is None or equity <= 0:
+        errors.append("Enter your end-of-week equity as a number, for example 101234.50.")
+    uploads = [
+        services.Upload(f.filename or "file", f.file.read(), f.content_type or "")
+        for f in files if f.filename
+    ]
+    if not uploads:
+        errors.append("Choose your captures: the History tab and the Account Summary.")
+    if errors:
+        return submit_form(request, base, db, errors=errors, values=values, status_code=400)
+    try:
+        submission, warnings = services.ingest_submission(
+            db, storage, gemini, player=player, week=week, end_equity=equity, notes=notes.strip(), uploads=uploads,
+        )
+    except services.SubmissionError as exc:
+        db.rollback()
+        return submit_form(request, shell(db), db, errors=exc.messages, values=values, status_code=400)
+    return RedirectResponse(f"/submit/{submission.id}/confirm", status_code=303)
+
+
+def load_draft(db: Session, submission_id: int):
+    submission = db.get(Submission, submission_id)
+    if submission is None:
+        raise HTTPException(404, "That submission does not exist.")
+    return submission, services.build_draft(submission, submission.week)
+
+
+def confirm_page(request, base, submission, draft, view, *, evaluation=None, needs_ack=False, errors=None, status_code=200):
+    return render(request, "confirm.html", {
+        "shell": base, "submission": submission, "draft": draft, "view": view,
+        "evaluation": evaluation, "needs_ack": needs_ack,
+        "has_errors": bool(errors), "form_error": (errors or {}).get("_form", ""),
+        "labels": services.FIELD_LABELS,
+        "upload_notes": (submission.checks or {}).get("upload_warnings", []),
+        "week_number": services.week_number(base["ctx"].season, submission.week),
+        "title": "Confirm",
+    }, status_code=status_code)
+
+
+@app.get("/submit/{submission_id}/confirm", response_class=HTMLResponse)
+def confirm_get(request: Request, submission_id: int, db: Session = Depends(get_db)):
+    base = shell(db)
+    if base is None:
+        return not_seeded(request)
+    submission, draft = load_draft(db, submission_id)
+    if submission.confirmed_at is not None:
+        return RedirectResponse(f"/week/{submission.week.week_start}", status_code=303)
+    view = services.build_confirm_view(draft, submission)
+    evaluation = None
+    if view.flagged_total == 0 and not draft.unread:
+        # Nothing to confirm cell by cell, so the cross-checks can already be shown.
+        form = {cell.name: cell.value for row in view.rows for cell in row.cells}
+        form["end_equity"] = view.equity.value
+        parsed = services.parse_confirmation(draft, form, submission.week)
+        if not parsed.errors:
+            evaluation = services.evaluate(db, submission.player, submission.week, parsed.rows, parsed.end_equity)
+    return confirm_page(request, base, submission, draft, view, evaluation=evaluation,
+                        needs_ack=bool(evaluation and not evaluation.clean))
+
+
+def _confirm_post(request: Request, submission_id: int, form: dict, db: Session):
+    base = shell(db)
+    if base is None:
+        return not_seeded(request)
+    submission, draft = load_draft(db, submission_id)
+    if submission.confirmed_at is not None:
+        return RedirectResponse(f"/week/{submission.week.week_start}", status_code=303)
+    parsed = services.parse_confirmation(draft, form, submission.week)
+    if draft.unread:
+        parsed.errors["_form"] = "Some captures have not been read yet. Upload the same files again first."
+    if parsed.errors:
+        view = services.build_confirm_view(draft, submission, form, parsed.errors)
+        return confirm_page(request, base, submission, draft, view, errors=parsed.errors, status_code=400)
+    evaluation = services.evaluate(db, submission.player, submission.week, parsed.rows, parsed.end_equity)
+    if not evaluation.clean and not form.get("accept_gap"):
+        view = services.build_confirm_view(draft, submission, form)
+        return confirm_page(request, base, submission, draft, view, evaluation=evaluation, needs_ack=True)
+    services.confirm_submission(db, submission, draft, parsed, evaluation)
+    return RedirectResponse(f"/week/{submission.week.week_start}", status_code=303)
+
+
+@app.post("/submit/{submission_id}/confirm")
+async def confirm_post(request: Request, submission_id: int, db: Session = Depends(get_db)):
+    posted = await request.form()
+    form = {key: value for key, value in posted.items() if isinstance(value, str)}
+    return await run_in_threadpool(_confirm_post, request, submission_id, form, db)
+
+
+@app.get("/capture/{capture_id}")
+def capture_file(capture_id: int, db: Session = Depends(get_db), storage: Storage = Depends(storage_dependency)):
+    capture = db.get(Capture, capture_id)
+    if capture is None:
+        raise HTTPException(404, "That capture does not exist.")
+    try:
+        data = storage.get(capture.stored_path)
+    except StorageError as exc:
+        raise HTTPException(404, "The capture file is no longer in storage.") from exc
+    media_type = services.MIME_BY_EXT.get(Path(capture.stored_path).suffix, "application/octet-stream")
+    return Response(data, media_type=media_type, headers={"Cache-Control": "private, max-age=86400"})
+
+
+# ---------------------------------------------------------------------------
+# PWA plumbing and errors
+# ---------------------------------------------------------------------------
+
+@app.get("/manifest.json")
+def manifest():
+    return FileResponse(STATIC_DIR / "manifest.json", media_type="application/manifest+json")
+
+
+@app.get("/sw.js")
+def service_worker():
+    # Served from the root so its scope covers the whole app.
+    body = (STATIC_DIR / "sw.js").read_text(encoding="utf-8").replace("__ASSET_VERSION__", ASSET_VERSION)
+    return Response(body, media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/favicon.ico")
+def favicon():
+    return FileResponse(STATIC_DIR / "icons" / "favicon.ico", media_type="image/x-icon")
+
+
+@app.get("/apple-touch-icon.png")
+def apple_touch_icon():
+    return FileResponse(STATIC_DIR / "icons" / "icon-180.png", media_type="image/png")
+
+
+@app.exception_handler(StarletteHTTPException)
+def http_error(request: Request, exc: StarletteHTTPException):
+    if exc.status_code not in (404, 405):
+        return Response(str(exc.detail), status_code=exc.status_code, media_type="text/plain")
+    return render(request, "error.html", {
+        "shell": None, "title": "Not found", "message": str(exc.detail),
+    }, status_code=exc.status_code)

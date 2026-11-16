@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% from "_macros.html" import head_to_head, delta, pips %}
+{% set nav = 'week' %}
+{% block content %}
+<div class="page-head">
+  <h1 class="page-title">Week {{ detail.number }}</h1>
+  <span class="page-meta">{{ fmt.week_range(detail.week.week_start, detail.week.week_end) }}</span>
+  {% if detail.winner %}
+  <span class="page-meta">{{ detail.winner.name }} leads by {{ fmt.signed(detail.margin, ' pts') }}</span>
+  {% elif detail.decided %}
+  <span class="page-meta">Level: no winner this week</span>
+  {% endif %}
+  <a class="link" href="/week/{{ detail.week.week_start }}">Trades, checks and review</a>
+</div>
+
+{{ head_to_head(detail) }}
+
+<section class="section" aria-labelledby="standings-title">
+  <div class="section-head">
+    <h2 class="label" id="standings-title">Season standings</h2>
+    <span class="page-meta">{{ shell.ctx.season.name }}</span>
+  </div>
+  <div class="table-scroll">
+    <table class="table">
+      <thead>
+        <tr>
+          <th scope="col" class="num">#</th>
+          <th scope="col">Player</th>
+          <th scope="col" class="num">Cumulative return</th>
+          <th scope="col" class="num">Weeks won</th>
+          <th scope="col">Current streak</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in standings %}
+        <tr class="pc-{{ fmt.player_token(row.player.accent_color) }}">
+          <td class="num who">{{ row.rank }}</td>
+          <td><span class="who-name">{{ row.player.name }}</span></td>
+          <td class="num">{{ delta(row.season.cumulative_return_pct, '%') }}</td>
+          <td class="num">{{ row.season.weeks_won }}</td>
+          <td><span class="streak-cell">{{ row.season.streak }} {{ pips(row.season.outcomes) }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

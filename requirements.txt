@@ -1,0 +1,15 @@
+# Runtime dependencies. Versions are pinned after the first verified install.
+fastapi
+uvicorn[standard]
+sqlalchemy
+psycopg[binary]
+alembic
+jinja2
+python-dotenv
+python-multipart
+pillow
+pillow-heif
+numpy
+httpx
+boto3
+tzdata

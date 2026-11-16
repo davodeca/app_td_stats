@@ -1,0 +1,201 @@
+"""Tables from spec section 3.
+
+Three columns are added beyond the spec's listing because later sections
+require the data to be stored and section 3 has nowhere to put it:
+    submissions.checks     every cross-check result (section 4: "store every check result")
+    trades.field_sources   per-field provenance, model vs human (section 4, confirmation step)
+    trades.flags           which cross-checks flagged this row
+Nothing in section 3 is removed or renamed. trades.entry_price / exit_price
+(both in the spec) are filled by FIFO pairing at confirmation time.
+"""
+from __future__ import annotations
+
+from datetime import date, datetime, timezone
+from decimal import Decimal
+from typing import Optional
+
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    Date,
+    DateTime,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from .db import Base
+
+MONEY = Numeric(20, 4)
+QTY = Numeric(28, 10)
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class Player(Base):
+    __tablename__ = "players"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    # A design-token key ("p1", "p2"), not a hex value: section 8 forbids
+    # colours outside the token set and forbids inline styles.
+    accent_color: Mapped[str] = mapped_column(String(16))
+    start_equity: Mapped[Decimal] = mapped_column(MONEY)
+    auth_identity: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Battle(Base):
+    __tablename__ = "battles"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    participants: Mapped[list["Participant"]] = relationship(back_populates="battle")
+
+
+class Ruleset(Base):
+    __tablename__ = "rulesets"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    instrument_universe: Mapped[str] = mapped_column(Text, default="")
+    scoring_rule: Mapped[str] = mapped_column(Text, default="")
+    notes: Mapped[str] = mapped_column(Text, default="")
+
+
+class Season(Base):
+    __tablename__ = "seasons"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    battle_id: Mapped[int] = mapped_column(ForeignKey("battles.id"))
+    name: Mapped[str] = mapped_column(String(120))
+    ruleset_id: Mapped[int] = mapped_column(ForeignKey("rulesets.id"))
+    started_on: Mapped[date] = mapped_column(Date)
+    ended_on: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    battle: Mapped[Battle] = relationship()
+    ruleset: Mapped[Ruleset] = relationship()
+
+
+class Participant(Base):
+    """Join table. A battle has N participants; nothing assumes N == 2."""
+
+    __tablename__ = "participants"
+    battle_id: Mapped[int] = mapped_column(ForeignKey("battles.id"), primary_key=True)
+    player_id: Mapped[int] = mapped_column(ForeignKey("players.id"), primary_key=True)
+    battle: Mapped[Battle] = relationship(back_populates="participants")
+    player: Mapped[Player] = relationship()
+
+
+class Week(Base):
+    __tablename__ = "weeks"
+    __table_args__ = (UniqueConstraint("season_id", "week_start"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    season_id: Mapped[int] = mapped_column(ForeignKey("seasons.id"))
+    week_start: Mapped[date] = mapped_column(Date)  # Monday
+    week_end: Mapped[date] = mapped_column(Date)  # Sunday
+    season: Mapped[Season] = relationship()
+
+
+class Submission(Base):
+    __tablename__ = "submissions"
+    __table_args__ = (UniqueConstraint("player_id", "week_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    player_id: Mapped[int] = mapped_column(ForeignKey("players.id"))
+    week_id: Mapped[int] = mapped_column(ForeignKey("weeks.id"))
+    end_equity: Mapped[Decimal] = mapped_column(MONEY)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    confirmed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    reconciled: Mapped[bool] = mapped_column(Boolean, default=False)
+    reconcile_gap: Mapped[Optional[Decimal]] = mapped_column(MONEY, nullable=True)
+    checks: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    player: Mapped[Player] = relationship()
+    week: Mapped[Week] = relationship()
+    captures: Mapped[list["Capture"]] = relationship(
+        back_populates="submission", cascade="all, delete-orphan", order_by="Capture.id"
+    )
+    trades: Mapped[list["Trade"]] = relationship(
+        back_populates="submission", cascade="all, delete-orphan", order_by="Trade.closing_time"
+    )
+
+
+class Capture(Base):
+    __tablename__ = "captures"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    submission_id: Mapped[int] = mapped_column(ForeignKey("submissions.id"))
+    kind: Mapped[str] = mapped_column(String(8))  # "image" | "video"
+    stored_path: Mapped[str] = mapped_column(String(400))
+    sha256: Mapped[str] = mapped_column(String(64), index=True)
+    # NULL for an uploaded image or the original video file; the sampled frame
+    # number for a frame extracted from a video.
+    frame_index: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    submission: Mapped[Submission] = relationship(back_populates="captures")
+    extractions: Mapped[list["Extraction"]] = relationship(
+        back_populates="capture", cascade="all, delete-orphan", order_by="Extraction.pass_no"
+    )
+
+    @property
+    def is_extractable(self) -> bool:
+        """True for a still the model reads: an uploaded image or a video frame."""
+        return self.kind == "image" or self.frame_index is not None
+
+
+class Extraction(Base):
+    __tablename__ = "extractions"
+    __table_args__ = (UniqueConstraint("capture_id", "pass_no"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    capture_id: Mapped[int] = mapped_column(ForeignKey("captures.id"))
+    pass_no: Mapped[int] = mapped_column(Integer)
+    raw_json: Mapped[dict] = mapped_column(JSON)
+    model: Mapped[str] = mapped_column(String(80))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    capture: Mapped[Capture] = relationship(back_populates="extractions")
+
+
+class Trade(Base):
+    """One filled order. The scorer reads only this table."""
+
+    __tablename__ = "trades"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    submission_id: Mapped[int] = mapped_column(ForeignKey("submissions.id"))
+    player_id: Mapped[int] = mapped_column(ForeignKey("players.id"), index=True)
+    week_id: Mapped[int] = mapped_column(ForeignKey("weeks.id"), index=True)
+    capture_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("captures.id", ondelete="SET NULL"), nullable=True
+    )
+    symbol: Mapped[str] = mapped_column(String(40))
+    side: Mapped[str] = mapped_column(String(8))
+    order_type: Mapped[Optional[str]] = mapped_column(String(24), nullable=True)
+    qty: Mapped[Decimal] = mapped_column(QTY)
+    entry_price: Mapped[Optional[Decimal]] = mapped_column(QTY, nullable=True)
+    exit_price: Mapped[Optional[Decimal]] = mapped_column(QTY, nullable=True)
+    fill_price: Mapped[Decimal] = mapped_column(QTY)
+    commission: Mapped[Optional[Decimal]] = mapped_column(QTY, nullable=True)
+    pnl: Mapped[Optional[Decimal]] = mapped_column(QTY, nullable=True)
+    closing_time: Mapped[datetime] = mapped_column(DateTime(timezone=False))
+    order_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    confidence: Mapped[Optional[float]] = mapped_column(Numeric(4, 3), nullable=True)
+    needs_review: Mapped[bool] = mapped_column(Boolean, default=False)
+    human_edited: Mapped[bool] = mapped_column(Boolean, default=False)
+    field_sources: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    flags: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    submission: Mapped[Submission] = relationship(back_populates="trades")
+
+
+class Review(Base):
+    __tablename__ = "reviews"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    week_id: Mapped[int] = mapped_column(ForeignKey("weeks.id"), index=True)
+    text: Mapped[str] = mapped_column(Text)
+    model: Mapped[str] = mapped_column(String(80))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ApiUsage(Base):
+    __tablename__ = "api_usage"
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    calls: Mapped[int] = mapped_column(Integer, default=0)

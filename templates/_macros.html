@@ -1,0 +1,81 @@
+{# Shared pieces. Formatting comes from app/present.py (exposed as `fmt`). #}
+
+{% macro delta(value, suffix='') -%}
+<span class="{{ fmt.sign_class(value) }}">{{ fmt.signed(value, suffix) }}</span>
+{%- endmacro %}
+
+{% macro partial(stats, name) -%}
+{% if stats and name in stats.partial %} <span class="badge" title="{{ stats.partial[name] }}">partial</span>{% endif %}
+{%- endmacro %}
+
+{% macro pips(outcomes) -%}
+<span class="pips" role="img" aria-label="Past weeks: {% for o in outcomes %}{{ o or 'no data' }}{% if not loop.last %}, {% endif %}{% endfor %}">
+  {%- for outcome in outcomes -%}
+  <span class="pip{% if outcome %} pip-{{ outcome }}{% endif %}" title="Week {{ loop.index }}: {{ outcome or 'no data' }}"></span>
+  {%- endfor -%}
+</span>
+{%- endmacro %}
+
+{% macro sparkline(history, label) -%}
+{% set s = fmt.sparkline(history) %}
+<svg class="spark" viewBox="0 0 {{ s.width }} {{ s.height }}" width="{{ s.width }}" height="{{ s.height }}" role="img" aria-label="{{ label }}">
+  <line class="spark-zero" x1="0" x2="{{ s.width }}" y1="{{ s.zero_y }}" y2="{{ s.zero_y }}"/>
+  {% if s.path %}<path class="spark-line" d="{{ s.path }}"/>{% endif %}
+  {% for x, y in s.dots %}<circle class="spark-dot" cx="{{ x }}" cy="{{ y }}" r="2"/>{% endfor %}
+</svg>
+{%- endmacro %}
+
+{% macro gap_badge(submission) -%}
+<span class="badge badge-gap" title="Closed-trade P&amp;L does not explain the equity change. Unexplained: {{ fmt.signed(submission.reconcile_gap) }}">gap {{ fmt.money(submission.reconcile_gap|abs) }}</span>
+{%- endmacro %}
+
+{# Provenance of one trade cell: attributes for the span that wraps the value. #}
+{% macro mark(sources, name, who) -%}
+{%- if sources.get(name) == 'human' %} class="src-human" title="Hand-entered by {{ who }}"
+{%- elif sources.get(name) == 'confirmed' %} class="src-confirmed" title="Uncertain reading, confirmed by {{ who }}"{% endif -%}
+{%- endmacro %}
+
+{# One column per participant: the big return, sparkline, pips, then the stat list. #}
+{% macro head_to_head(detail) %}
+<section class="h2h" aria-label="Week {{ detail.number }} head to head">
+  {% for pw in detail.players %}
+  {% set token = fmt.player_token(pw.player.accent_color) %}
+  <article class="h2h-col pc-{{ token }}{% if pw.is_winner %} is-winner{% endif %}{% if not pw.submission %} is-waiting{% endif %}">
+    <header class="h2h-head">
+      <h2 class="h2h-name">{{ pw.player.name }}</h2>
+      {% if pw.is_winner %}<span class="label winner-label">Week winner</span>{% endif %}
+      {% if pw.submission and not pw.submission.reconciled %}{{ gap_badge(pw.submission) }}{% endif %}
+    </header>
+    {% if pw.submission %}
+    <p class="ret-big {{ fmt.sign_class(pw.ret.return_pct) }}" data-countup="{{ '%.4f'|format(pw.ret.return_pct) }}">{{ fmt.pct(pw.ret.return_pct) }}</p>
+    {% else %}
+    <p class="ret-big" aria-label="No return yet">&mdash;</p>
+    {% endif %}
+    <div class="spark-row">
+      {{ sparkline(pw.history, pw.player.name ~ ' weekly return history') }}
+      {{ pips(pw.outcomes) }}
+    </div>
+    {% if pw.submission %}
+    <dl class="stats">
+      <div><dt>Start equity</dt><dd>{{ fmt.money(pw.ret.start_equity) }}</dd></div>
+      <div><dt>End equity</dt><dd>{{ fmt.money(pw.ret.end_equity) }}</dd></div>
+      <div><dt>Trades</dt><dd>{{ pw.stats.trade_count }}</dd></div>
+      <div><dt>Win rate{{ partial(pw.stats, 'win_rate') }}</dt><dd>{{ fmt.plain_pct(pw.stats.win_rate) }}</dd></div>
+      <div><dt>Avg win{{ partial(pw.stats, 'avg_win') }}</dt><dd>{{ delta(pw.stats.avg_win) }}</dd></div>
+      <div><dt>Avg loss{{ partial(pw.stats, 'avg_loss') }}</dt><dd>{{ delta(pw.stats.avg_loss) }}</dd></div>
+      <div><dt>Biggest win{{ partial(pw.stats, 'biggest_win') }}</dt><dd>{{ delta(pw.stats.biggest_win) }}</dd></div>
+      <div><dt>Biggest loss{{ partial(pw.stats, 'biggest_loss') }}</dt><dd>{{ delta(pw.stats.biggest_loss) }}</dd></div>
+      <div><dt>Commission{{ partial(pw.stats, 'total_commission') }}</dt><dd>{{ fmt.money(pw.stats.total_commission) }}</dd></div>
+      <div><dt>Most traded</dt><dd>{{ pw.stats.most_traded_symbol or fmt.DASH }}</dd></div>
+    </dl>
+    {% elif pw.has_draft %}
+    <p class="waiting-line dim">{{ pw.player.name }} has uploaded captures but not confirmed them yet.
+      <a class="link" href="/submit?player={{ pw.player.id }}&amp;week={{ detail.week.week_start }}">Finish confirming</a></p>
+    {% else %}
+    <p class="waiting-line dim">Waiting for {{ pw.player.name }}: upload the History tab and the Account Summary, then confirm.
+      <a class="link" href="/submit?player={{ pw.player.id }}&amp;week={{ detail.week.week_start }}">Submit</a></p>
+    {% endif %}
+  </article>
+  {% endfor %}
+</section>
+{% endmacro %}

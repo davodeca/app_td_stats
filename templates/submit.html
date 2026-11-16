@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% set nav = 'submit' %}
+{% block content %}
+<div class="page-head">
+  <h1 class="page-title">Submit your week</h1>
+  <span class="page-meta">{{ calls_left }} of {{ calls_cap }} model calls left today</span>
+</div>
+
+{% if errors %}
+<div class="notice notice-error" role="alert">
+  <p class="notice-title">Nothing was submitted. Fix {{ 'this' if errors|length == 1 else 'these' }} and try again:</p>
+  <ul>{% for message in errors %}<li>{{ message }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+{% if key_missing %}
+<div class="notice"><p>The server has no Gemini key yet, so new captures cannot be read. See DEPLOY.md.</p></div>
+{% endif %}
+{% for player, week, submission_id in drafts %}
+<div class="notice pc-{{ fmt.player_token(player.accent_color) }}">
+  <p>{{ player.name }} has an unconfirmed upload for {{ fmt.week_range(week.week_start, week.week_end) }}.
+    <a class="link" href="/submit/{{ submission_id }}/confirm">Finish confirming it</a></p>
+</div>
+{% endfor %}
+
+<section class="section" aria-labelledby="what-title">
+  <div class="section-head"><h2 class="label" id="what-title">What to capture in TradingView</h2></div>
+  <ol class="checklist">
+    <li><span><strong>History tab</strong> of the trading panel, showing this week's filled orders. The column headers must be in the shot. Long list? Take several screenshots that overlap by a row or two.</span></li>
+    <li><span><strong>Account Summary</strong>, showing balance and equity.</span></li>
+  </ol>
+  <p class="field-hint">Use your phone's screenshot, not a photo of the screen. A screen recording under {{ max_seconds }} seconds works too. Up to {{ max_images }} images per submission.</p>
+</section>
+
+<section class="section" aria-labelledby="form-title">
+  <div class="section-head"><h2 class="label" id="form-title">Your submission</h2></div>
+  <form class="form" method="post" action="/submit" enctype="multipart/form-data">
+    <div class="field">
+      <label class="label" for="player_id">Player</label>
+      <select id="player_id" name="player_id" required>
+        <option value="">Choose</option>
+        {% for player in shell.ctx.players %}
+        <option value="{{ player.id }}"{% if values.get('player_id') == player.id|string %} selected{% endif %}>{{ player.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label class="label" for="week_start">Week</label>
+      <select id="week_start" name="week_start" required>
+        {% for week in weeks %}
+        <option value="{{ week.week_start }}"{% if values.get('week_start') == week.week_start|string %} selected{% endif %}>
+          {{ fmt.week_range(week.week_start, week.week_end) }}{{ ' (this week)' if week.id == shell.ctx.current.id else ' (last week)' }}
+        </option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label class="label" for="end_equity">End-of-week equity</label>
+      <input class="input" id="end_equity" name="end_equity" inputmode="decimal" autocomplete="off" required
+             placeholder="101234.50" value="{{ values.get('end_equity', '') }}">
+      <span class="field-hint">The Equity figure from your Account Summary. It is checked against the capture.</span>
+    </div>
+    <div class="field">
+      <label class="label" for="files">Captures</label>
+      <input id="files" name="files" type="file" multiple required
+             accept="image/png,image/jpeg,image/heic,image/heif,video/mp4,video/quicktime,.png,.jpg,.jpeg,.heic,.heif,.mp4,.mov">
+      <span class="field-hint">Select the History and Account Summary captures together.</span>
+    </div>
+    <div class="field">
+      <label class="label" for="notes">Notes (optional)</label>
+      <textarea id="notes" name="notes" maxlength="500">{{ values.get('notes', '') }}</textarea>
+    </div>
+    <p class="field-hint">Uploading again for the same week replaces what you sent before, and it has to be confirmed again. Reading the captures can take up to a minute.</p>
+    <div><button class="btn btn-primary" type="submit">Upload and read captures</button></div>
+  </form>
+</section>
+{% endblock %}
