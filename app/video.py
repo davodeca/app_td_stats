@@ -11,15 +11,18 @@ from PIL import Image
 # The hash grid is taller than it is wide because the motion that matters is a
 # vertical scroll. Each cell is compared with its right and lower neighbour
 # (a difference hash in both directions).
-HASH_WIDTH, HASH_HEIGHT = 24, 96
-HASH_BITS = 2 * HASH_WIDTH * HASH_HEIGHT
+HASH_WIDTH, HASH_HEIGHT = 64, 96
 # A neighbour must be brighter by more than this to set a bit, so video
 # compression noise in flat areas cannot flip bits.
-HASH_MARGIN = 6
-# Frames closer than this to the last kept frame are duplicates. Tuned in
-# tests/test_video.py: a static screen re-encoded by ffmpeg stays far below it,
-# a scroll of a single table row lands well above it.
-DUPLICATE_MAX_DISTANCE = round(HASH_BITS * 0.012)
+HASH_MARGIN = 8
+# Two frames are duplicates when the bits that differ are at most this share of
+# the bits set in both. The share is taken of *set* bits, not of all bits: a
+# dark trading panel sets only about 4% of them, so a share of the whole grid
+# would call every frame a duplicate.
+# Measured on the synthetic recording in tests/test_video.py (libx264 and
+# mpeg4): a still screen re-encoded by the codec differs by under 0.5%, a
+# scroll of one table row by about 11%. 4% sits between with room on both sides.
+DUPLICATE_MAX_SHARE = 0.04
 
 
 class VideoError(Exception):
@@ -69,11 +72,17 @@ def hash_distance(a: np.ndarray, b: np.ndarray) -> int:
     return int(np.count_nonzero(a != b))
 
 
-def unique_frame_indexes(hashes: list[np.ndarray], max_distance: int = DUPLICATE_MAX_DISTANCE) -> list[int]:
+def difference_share(a: np.ndarray, b: np.ndarray) -> float:
+    """Differing bits as a share of the bits set in either hash. 0.0 for identical frames."""
+    ink = int(np.count_nonzero(a)) + int(np.count_nonzero(b))
+    return hash_distance(a, b) / ink if ink else 0.0
+
+
+def unique_frame_indexes(hashes: list[np.ndarray], max_share: float = DUPLICATE_MAX_SHARE) -> list[int]:
     """Indexes of frames to keep. Each frame is compared with the last *kept*
     frame, so a slow scroll still registers once it has moved far enough."""
     kept: list[int] = []
     for index, current in enumerate(hashes):
-        if not kept or hash_distance(hashes[kept[-1]], current) > max_distance:
+        if not kept or difference_share(hashes[kept[-1]], current) > max_share:
             kept.append(index)
     return kept

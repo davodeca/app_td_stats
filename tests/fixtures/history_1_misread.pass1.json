@@ -1,0 +1,156 @@
+{
+ "screen_type": "order_history",
+ "headers_seen": [
+  "Symbol",
+  "Side",
+  "Type",
+  "Qty",
+  "Fill Price",
+  "Commission",
+  "Status",
+  "Closing Time",
+  "Order ID"
+ ],
+ "cut_off_top": false,
+ "cut_off_bottom": true,
+ "rows": [
+  {
+   "symbol": "AAPL",
+   "side": "Sell",
+   "order_type": "Market",
+   "qty": "100",
+   "limit_price": null,
+   "fill_price": "282.10",
+   "commission": "1.00",
+   "pnl": null,
+   "status": "Filled",
+   "closing_time": "2026-11-12 15:30:12",
+   "order_id": "2001234576",
+   "confidence": {
+    "symbol": 0.99,
+    "side": 0.99,
+    "order_type": 0.99,
+    "qty": 0.99,
+    "limit_price": 1.0,
+    "fill_price": 0.99,
+    "commission": 0.99,
+    "pnl": 1.0,
+    "status": 0.99,
+    "closing_time": 0.99,
+    "order_id": 0.99
+   }
+  },
+  {
+   "symbol": "TSLA",
+   "side": "Buy",
+   "order_type": "Limit",
+   "qty": "50",
+   "limit_price": null,
+   "fill_price": "341.20",
+   "commission": "1.00",
+   "pnl": null,
+   "status": "Filled",
+   "closing_time": "2026-11-12 14:02:44",
+   "order_id": "2001234570",
+   "confidence": {
+    "symbol": 0.99,
+    "side": 0.99,
+    "order_type": 0.99,
+    "qty": 0.99,
+    "limit_price": 1.0,
+    "fill_price": 0.99,
+    "commission": 0.99,
+    "pnl": 1.0,
+    "status": 0.99,
+    "closing_time": 0.99,
+    "order_id": 0.99
+   }
+  },
+  {
+   "symbol": "MSFT",
+   "side": "Sell",
+   "order_type": "Market",
+   "qty": "80",
+   "limit_price": null,
+   "fill_price": "415.25",
+   "commission": "1.00",
+   "pnl": null,
+   "status": "Filled",
+   "closing_time": "2026-11-11 16:45:03",
+   "order_id": "2001234561",
+   "confidence": {
+    "symbol": 0.99,
+    "side": 0.99,
+    "order_type": 0.99,
+    "qty": 0.99,
+    "limit_price": 1.0,
+    "fill_price": 0.99,
+    "commission": 0.99,
+    "pnl": 1.0,
+    "status": 0.99,
+    "closing_time": 0.99,
+    "order_id": 0.99
+   }
+  },
+  {
+   "symbol": "NVDA",
+   "side": "Buy",
+   "order_type": "Limit",
+   "qty": "20",
+   "limit_price": null,
+   "fill_price": null,
+   "commission": null,
+   "pnl": null,
+   "status": "Cancelled",
+   "closing_time": "2026-11-11 11:20:00",
+   "order_id": "2001234555",
+   "confidence": {
+    "symbol": 0.99,
+    "side": 0.99,
+    "order_type": 0.99,
+    "qty": 0.99,
+    "limit_price": 1.0,
+    "fill_price": 1.0,
+    "commission": 1.0,
+    "pnl": 1.0,
+    "status": 0.99,
+    "closing_time": 0.99,
+    "order_id": 0.99
+   }
+  },
+  {
+   "symbol": "TSLA",
+   "side": "Sell",
+   "order_type": "Limit",
+   "qty": "50",
+   "limit_price": null,
+   "fill_price": "348.00",
+   "commission": "1.00",
+   "pnl": null,
+   "status": "Filled",
+   "closing_time": "2026-11-10 10:15:30",
+   "order_id": "2001234549",
+   "confidence": {
+    "symbol": 0.99,
+    "side": 0.99,
+    "order_type": 0.99,
+    "qty": 0.99,
+    "limit_price": 1.0,
+    "fill_price": 0.99,
+    "commission": 0.99,
+    "pnl": 1.0,
+    "status": 0.99,
+    "closing_time": 0.99,
+    "order_id": 0.99
+   }
+  }
+ ],
+ "account": {
+  "balance": null,
+  "equity": null,
+  "confidence": {
+   "balance": 1.0,
+   "equity": 1.0
+  }
+ }
+}

@@ -1,0 +1,20 @@
+{
+ "screen_type": "account_summary",
+ "headers_seen": [
+  "Account Balance",
+  "Equity",
+  "Realized P&L",
+  "Unrealized P&L"
+ ],
+ "cut_off_top": false,
+ "cut_off_bottom": false,
+ "rows": [],
+ "account": {
+  "balance": "100,244.00",
+  "equity": "100,244.00",
+  "confidence": {
+   "balance": 0.99,
+   "equity": 0.99
+  }
+ }
+}

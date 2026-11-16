@@ -1,0 +1,8 @@
+# Keep LF in the repository and the working tree on every platform, so the
+# Dockerfile and scripts behave the same on Windows and on the Linux host.
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.jpg binary
+*.heic binary
+*.mp4 binary

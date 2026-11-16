@@ -1,0 +1,186 @@
+"""The confirmation step: draft from stored extractions, then the rules for saving.
+
+These use in-memory ORM objects only. No database is needed to prove that a
+flagged cell cannot be saved unconfirmed and that provenance is recorded.
+"""
+from __future__ import annotations
+
+from decimal import Decimal
+
+import pytest
+
+from app import services
+from app.models import Capture, Extraction, Player, Submission, Week
+from tests.conftest import WEEK_END, WEEK_START, load_pass
+
+D = Decimal
+
+
+def make_submission(end_equity: str = "100244.00", stems=("history_1", "history_2", "account_summary")) -> Submission:
+    submission = Submission(id=1, player_id=1, week_id=1, end_equity=D(end_equity), notes="")
+    submission.player = Player(id=1, name="David", accent_color="p1", start_equity=D("100000"))
+    submission.week = Week(id=1, season_id=1, week_start=WEEK_START, week_end=WEEK_END)
+    for number, stem in enumerate(stems, 1):
+        capture = Capture(id=number, kind="image", stored_path=f"sub1/{stem}.png", sha256=stem, frame_index=None)
+        capture.extractions = [
+            Extraction(pass_no=1, raw_json=load_pass(f"{stem}.pass1.json"), model="fixture"),
+            Extraction(pass_no=2, raw_json=load_pass(f"{stem}.pass2.json"), model="fixture"),
+        ]
+        submission.captures.append(capture)
+    return submission
+
+
+@pytest.fixture
+def submission() -> Submission:
+    return make_submission()
+
+
+@pytest.fixture
+def draft(submission):
+    return services.build_draft(submission, submission.week)
+
+
+def initial_form(draft, submission) -> dict:
+    """What a browser would post if the player changed nothing."""
+    view = services.build_confirm_view(draft, submission)
+    form = {cell.name: cell.value for row in view.rows for cell in row.cells}
+    form["end_equity"] = view.equity.value
+    return form
+
+
+def resolved_form(draft, submission) -> dict:
+    """The player fixes the disagreement and confirms the low-confidence cell."""
+    form = initial_form(draft, submission)
+    form.update({"r2.fill_price": "415.25", "r2.fill_price.ok": "1", "r0.qty.ok": "1"})
+    return form
+
+
+def test_draft_merges_captures_into_one_row_per_order(draft):
+    assert [row.value("symbol") for row in draft.rows] == ["AAPL", "TSLA", "MSFT", "TSLA", "MSFT", "AAPL"]
+    assert draft.duplicates_merged == 2  # the two rows the scroll screenshots share
+    assert [row.value("symbol") for row in draft.excluded] == ["NVDA"]  # cancelled order, not a trade
+    assert draft.rows[3].capture_ids == [1, 2]
+    assert draft.unread == 0
+    assert draft.fields == ["symbol", "side", "order_type", "qty", "fill_price", "commission", "closing_time", "order_id"]
+
+
+def test_draft_reads_equity_from_the_account_summary_capture(draft):
+    assert draft.equity.value == D("100244.00")
+    assert services.equity_status(draft, D("100244.00"))[0] == "verified"
+    status, message = services.equity_status(draft, D("100242.00"))
+    assert status == "differs" and "100244.00" in message and "100242.00" in message
+
+
+def test_view_marks_exactly_the_uncertain_cells(draft, submission):
+    view = services.build_confirm_view(draft, submission)
+    flagged = [cell.name for row in view.rows for cell in row.cells if cell.flagged]
+    assert flagged == ["r0.qty", "r2.fill_price"]
+    assert view.flagged_total == 2
+    by_name = {cell.name: cell for row in view.rows for cell in row.cells}
+    assert by_name["r0.qty"].value == "100"  # agreed reading offered for confirmation
+    assert by_name["r2.fill_price"].value == ""  # disagreement: nothing is pre-filled
+    assert by_name["r2.fill_price"].candidates == ["415.25", "415.26"]
+    assert by_name["r2.fill_price"].numeric
+
+
+def test_nothing_is_saved_while_a_flagged_cell_is_unconfirmed(draft, submission):
+    parsed = services.parse_confirmation(draft, initial_form(draft, submission), submission.week)
+    assert parsed.errors["r0.qty"] == "Confirm or correct this cell."
+    assert "r2.fill_price" in parsed.errors
+
+    # Typing a value is not enough on the server: the confirmation marker must be there.
+    form = initial_form(draft, submission)
+    form["r2.fill_price"] = "415.25"
+    form["r0.qty.ok"] = "1"
+    assert list(services.parse_confirmation(draft, form, submission.week).errors) == ["r2.fill_price"]
+
+
+def test_confirmed_rows_record_where_every_value_came_from(draft, submission):
+    parsed = services.parse_confirmation(draft, resolved_form(draft, submission), submission.week)
+    assert parsed.errors == {}
+    assert len(parsed.rows) == 6
+    assert parsed.end_equity == D("100244.00")
+    aapl_sell, msft_sell = parsed.rows[0], parsed.rows[2]
+    assert aapl_sell.sources["qty"] == "confirmed"  # uncertain reading, confirmed unchanged
+    assert msft_sell.sources["fill_price"] == "human"  # the passes disagreed; the player chose
+    assert msft_sell.values["fill_price"] == D("415.25")
+    assert all(source == "model" for name, source in aapl_sell.sources.items() if name != "qty")
+    assert set(parsed.rows[1].sources.values()) == {"model"}
+    assert msft_sell.capture_id == 1
+
+
+def test_editing_an_agreed_cell_is_recorded_as_hand_entered(draft, submission):
+    form = resolved_form(draft, submission)
+    form["r1.qty"] = "55"
+    parsed = services.parse_confirmation(draft, form, submission.week)
+    assert parsed.errors == {}
+    assert parsed.rows[1].values["qty"] == D("55") and parsed.rows[1].sources["qty"] == "human"
+
+
+def test_rows_can_be_deleted_and_added_by_hand(draft, submission):
+    form = resolved_form(draft, submission)
+    form["r5.delete"] = "1"
+    form.update({
+        "n0.symbol": "nvda", "n0.side": "Buy", "n0.order_type": "market", "n0.qty": "20",
+        "n0.fill_price": "1,145.50", "n0.commission": "", "n0.closing_time": "2026-11-13 10:00:00",
+        "n0.order_id": "",
+        "n1.symbol": "", "n1.qty": "",  # an untouched blank row is ignored
+    })
+    parsed = services.parse_confirmation(draft, form, submission.week)
+    assert parsed.errors == {}
+    assert [row.key for row in parsed.rows] == ["r0", "r1", "r2", "r3", "r4", "n0"]
+    added = parsed.rows[-1]
+    assert added.values["symbol"] == "NVDA" and added.values["fill_price"] == D("1145.50")
+    assert added.values["commission"] is None and added.capture_id is None and added.confidence is None
+    assert set(added.sources.values()) == {"human"}
+
+
+def test_sanity_bounds_and_bad_input_block_saving_with_a_reason(draft, submission):
+    form = resolved_form(draft, submission)
+    form["r1.closing_time"] = "2026-11-17 14:02:44"  # the week after
+    form["r3.qty"] = "0"
+    form["r4.fill_price"] = "4x1.00"
+    form["r5.side"] = "hold"
+    errors = services.parse_confirmation(draft, form, submission.week).errors
+    assert "outside the submitted week" in errors["r1.closing_time"]
+    assert errors["r3.qty"] == "Quantity must be greater than 0."
+    assert errors["r4.fill_price"] == "Enter a number like 1234.50."
+    assert errors["r5.side"] == "Side must be buy or sell."
+
+
+def test_end_equity_that_contradicts_the_capture_must_be_confirmed():
+    submission = make_submission(end_equity="100242.00")  # typo: capture says 100,244.00
+    draft = services.build_draft(submission, submission.week)
+    view = services.build_confirm_view(draft, submission)
+    assert view.equity.flagged and view.equity_status == "differs"
+    assert view.flagged_total == 3
+    form = resolved_form(draft, submission)
+    assert "end_equity" in services.parse_confirmation(draft, form, submission.week).errors
+    form["end_equity.ok"] = "1"
+    assert services.parse_confirmation(draft, form, submission.week).errors == {}
+    form["end_equity"] = "100244.00"  # corrected to match the capture
+    del form["end_equity.ok"]
+    assert services.parse_confirmation(draft, form, submission.week).errors == {}
+
+
+def test_missing_account_summary_is_stated_not_hidden():
+    submission = make_submission(stems=("history_1", "history_2"))
+    draft = services.build_draft(submission, submission.week)
+    assert draft.equity is None
+    assert services.equity_status(draft, D("100244.00"))[0] == "unverified"
+    assert any("No Account Summary" in note for note in draft.notes)
+
+
+def test_capture_missing_a_pass_blocks_the_draft():
+    submission = make_submission()
+    submission.captures[1].extractions.pop()  # the second pass never completed
+    draft = services.build_draft(submission, submission.week)
+    assert draft.unread == 1
+    assert any("not been read yet" in note for note in draft.notes)
+
+
+def test_agreed_value_that_fails_a_sanity_check_is_flagged_in_the_draft():
+    submission = make_submission()
+    submission.week = Week(id=2, season_id=1, week_start=WEEK_START.replace(day=16), week_end=WEEK_END.replace(day=22))
+    draft = services.build_draft(submission, submission.week)  # captures are from the week before
+    assert all(row.fields["closing_time"].reason == "out_of_bounds" for row in draft.rows)
