@@ -1,6 +1,7 @@
-/* TradeBattle client script. No dependencies, no build step.
+/* TradeBattle client script. No dependencies, no build step. Every page works without it.
    1 count-up of the return figures · 2 countdown to Sunday close
-   3 confirmation table · 4 service worker registration */
+   3 confirmation table · 4 busy buttons · 5 remembered player
+   6 tap-to-read explanations · 7 service worker registration */
 (function () {
   "use strict";
 
@@ -11,14 +12,15 @@
   function signedPercent(value) {
     var rounded = Math.round(value * 100) / 100;
     var sign = rounded > 0 ? "+" : rounded < 0 ? MINUS : "";
-    return sign + Math.abs(rounded).toFixed(2) + "%";
+    var body = Math.abs(rounded).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return sign + body + "%";
   }
 
   function countUp() {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     document.querySelectorAll("[data-countup]").forEach(function (el) {
       var target = parseFloat(el.getAttribute("data-countup"));
-      if (!isFinite(target) || target === 0) return;
+      if (!isFinite(target) || Math.abs(target) < 0.005) return;
       var finalText = el.textContent;  // the server-rendered figure is authoritative
       var started = null;
       el.textContent = signedPercent(0);
@@ -37,7 +39,7 @@
     });
   }
 
-  /* 2. Countdown to the end of the week. */
+  /* 2. Countdown to the end of the week. Same format as present.countdown(). */
   function countdown() {
     var el = document.querySelector("[data-close]");
     if (!el) return;
@@ -49,7 +51,8 @@
       if (minutes < 0) { el.textContent = "closed"; return; }
       var days = Math.floor(minutes / 1440);
       var hours = Math.floor((minutes % 1440) / 60);
-      el.textContent = days + "d " + pad(hours) + "h " + pad(minutes % 60) + "m";
+      var rest = pad(hours) + "h " + pad(minutes % 60) + "m";
+      el.textContent = days > 0 ? days + "d " + rest : rest;
     }
     tick();
     window.setInterval(tick, 30000);
@@ -57,6 +60,13 @@
 
   /* 3. Confirmation table: flagged cells must each be confirmed or corrected
         before the week can be saved. The server enforces the same rule. */
+  function flagSummary(total, left) {  // the same sentence as ConfirmView.flag_summary
+    if (total === 0) return "every cell read cleanly";
+    var noun = total === 1 ? "cell" : "cells";
+    return left > 0 ? left + " of " + total + " flagged " + noun + " to confirm"
+                    : "all " + total + " flagged " + noun + " confirmed";
+  }
+
   function confirmTable() {
     var form = document.querySelector("[data-confirm-form]");
     if (!form) return;
@@ -66,25 +76,22 @@
     var body = form.querySelector("[data-rows]");
     var nextNew = parseInt(form.getAttribute("data-next-new"), 10) || 0;
 
-    function pending() {
-      var left = 0;
+    function refresh() {
+      var total = 0, left = 0;
       form.querySelectorAll("[data-ok]").forEach(function (box) {
         var row = box.closest("tr");
         var deleted = row && row.classList.contains("is-deleted");
         box.required = !deleted;
-        if (!deleted && !box.checked) left += 1;
+        if (!deleted) {
+          total += 1;
+          if (!box.checked) left += 1;
+        }
         var cell = box.closest(".cell");
         if (cell) cell.classList.toggle("is-ok", box.checked);
       });
-      return left;
-    }
-
-    function refresh() {
-      var left = pending();
       submit.disabled = left > 0;
-      var text = left + (left === 1 ? " cell" : " cells") + " to confirm";
-      if (hint) hint.textContent = left > 0 ? text + " before saving" : "";
-      if (counter) counter.textContent = text;
+      if (hint) hint.textContent = left > 0 ? "Confirm the flagged cells to save." : "";
+      if (counter) counter.textContent = flagSummary(total, left);
     }
 
     form.addEventListener("input", function (event) {
@@ -128,10 +135,82 @@
       }
     });
 
+    window.addEventListener("pageshow", refresh);
     refresh();
   }
 
-  /* 4. Service worker: caches the stylesheet, fonts and icons only. */
+  /* 4. Buttons that start something slow (an upload, a model call) say so and
+        cannot be pressed twice. Coming back with the Back button resets them. */
+  function busyButtons() {
+    document.addEventListener("submit", function (event) {
+      var form = event.target;
+      var button = event.submitter || form.querySelector("[data-busy]");
+      if (!button || !button.hasAttribute("data-busy") || button.hasAttribute("data-label")) return;
+      button.setAttribute("data-label", button.textContent);
+      button.textContent = button.getAttribute("data-busy");
+      window.setTimeout(function () { button.disabled = true; }, 0);  // after the browser has taken the submission
+    });
+    window.addEventListener("pageshow", function () {
+      document.querySelectorAll("[data-label]").forEach(function (button) {
+        button.textContent = button.getAttribute("data-label");
+        button.removeAttribute("data-label");
+        if (!button.hasAttribute("data-submit")) button.disabled = false;
+      });
+    });
+  }
+
+  /* 5. The submit form remembers which player this phone belongs to. A player
+        chosen by a link (?player=) or after an error always wins. */
+  function rememberPlayer() {
+    var select = document.querySelector("[data-remember]");
+    if (!select) return;
+    var key = "tradebattle." + select.getAttribute("data-remember");
+    try {
+      var saved = window.localStorage.getItem(key);
+      if (!select.value && saved) {
+        Array.prototype.forEach.call(select.options, function (option) {
+          if (option.value === saved) select.value = saved;
+        });
+      }
+    } catch (e) { /* storage blocked: nothing to remember */ }
+    select.addEventListener("change", function () {
+      try { window.localStorage.setItem(key, select.value); } catch (e) { /* ignore */ }
+    });
+  }
+
+  /* 6. A tap on a badge, a provenance mark, a pip or a status dot shows its
+        explanation, which a phone would otherwise never reveal. */
+  function tapTips() {
+    var selector = ".badge[title], .src-human[title], .src-confirmed[title], .pip[title], .dot[title]";
+    var tip = null;
+    function hide() {
+      if (tip) { tip.remove(); tip = null; }
+    }
+    document.addEventListener("click", function (event) {
+      var target = event.target.closest(selector);
+      var same = tip && target && tip.getAttribute("data-for") === target.getAttribute("title");
+      hide();
+      if (!target || same) return;
+      tip = document.createElement("div");
+      tip.className = "tip";
+      tip.setAttribute("role", "tooltip");
+      tip.setAttribute("data-for", target.getAttribute("title"));
+      tip.textContent = target.getAttribute("title");
+      document.body.appendChild(tip);
+      var box = target.getBoundingClientRect();
+      var width = tip.offsetWidth;
+      var left = Math.max(8, Math.min(box.left, window.innerWidth - width - 8));
+      var top = box.bottom + 6;
+      if (top + tip.offsetHeight > window.innerHeight - 8) top = Math.max(8, box.top - tip.offsetHeight - 6);
+      tip.style.left = left + "px";
+      tip.style.top = top + "px";
+    });
+    window.addEventListener("scroll", hide, { passive: true });
+    window.addEventListener("resize", hide);
+    document.addEventListener("keydown", function (event) { if (event.key === "Escape") hide(); });
+  }
+
+  /* 7. Service worker: caches the stylesheet, fonts and icons only. */
   function registerWorker() {
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch(function () { /* offline shell is optional */ });
@@ -142,6 +221,9 @@
     countUp();
     countdown();
     confirmTable();
+    busyButtons();
+    rememberPlayer();
+    tapTips();
     registerWorker();
   });
 })();

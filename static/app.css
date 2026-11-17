@@ -25,6 +25,8 @@
   --gutter: 20px;
   --bar-h: 48px;
   --pc: var(--text-dim);   /* current player colour; set by .pc-p1 / .pc-p2 */
+
+  color-scheme: dark;      /* native controls, scrollbars and pickers render dark too */
 }
 
 /* A player's identity colour, chosen by a class that comes from the database. */
@@ -35,13 +37,18 @@
    2. RESET
    ========================================================================== */
 *, *::before, *::after { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--bg); }
 body, h1, h2, h3, p, dl, dd, ol, ul, figure, fieldset, legend { margin: 0; padding: 0; }
 ol, ul { list-style: none; }
 fieldset { border: 0; min-width: 0; }
 table { border-collapse: collapse; border-spacing: 0; }
 img, svg { display: block; max-width: 100%; }
-button, input, select, textarea { font: inherit; color: inherit; }
+button, input, select, textarea { font: inherit; color: inherit; border-radius: 0; }
+/* iOS draws rounded, shaded controls of its own unless told not to. Checkboxes keep the native look. */
+button, select, textarea, input:not([type="checkbox"]):not([type="radio"]):not([type="file"]) {
+  -webkit-appearance: none;
+  appearance: none;
+}
 a { color: inherit; }
 
 body {
@@ -157,6 +164,8 @@ body {
   padding: 14px 0 10px;
 }
 .page-title { font-size: 16px; font-weight: 600; }
+.page-title .h2h-name { margin-right: 8px; }
+.page-link { font-size: 13px; }
 .page-meta { color: var(--text-dim); font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 12px; }
 .section { padding-top: 22px; }
 .section-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding-bottom: 6px; }
@@ -188,6 +197,7 @@ body {
   position: sticky;
   top: calc(var(--bar-h) + env(safe-area-inset-top) + 12px);
   max-height: calc(100vh - var(--bar-h) - 40px);
+  max-height: calc(100dvh - var(--bar-h) - env(safe-area-inset-top) - 40px);
   overflow: auto;
   border: 1px solid var(--border);
   background: var(--surface);
@@ -308,10 +318,13 @@ body {
 .table .who-name { color: var(--pc); font-weight: 600; }
 .table a { text-underline-offset: 3px; }
 .streak-cell { display: flex; align-items: center; gap: 10px; }
+.streak { min-width: 3ch; }
 
 /* Status page: the detail column is prose and may wrap. */
 .status-table .status-detail { font-family: var(--sans); white-space: normal; min-width: 22ch; }
 .status-fix { display: block; color: var(--text-dim); padding-top: 2px; }
+.status-line { max-width: 78ch; padding-top: 10px; }
+.status-line > span:first-child { font-weight: 600; }
 
 /* Provenance marks on trade cells: which numbers a person typed. */
 .src-human { text-decoration: underline dotted var(--text); text-underline-offset: 4px; cursor: help; }
@@ -361,7 +374,51 @@ body {
 }
 .input:hover, .form select:hover, .form textarea:hover { border-color: var(--text-faint); }
 .form textarea { font-family: var(--sans); min-height: 64px; resize: vertical; }
-.form input[type="file"] { background: var(--surface); border: 1px dashed var(--text-faint); padding: 12px 10px; width: 100%; }
+.form input[type="file"] { background: var(--surface); border: 1px dashed var(--text-faint); padding: 12px 10px; width: 100%; cursor: pointer; }
+.form input[type="file"]::file-selector-button {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  cursor: pointer;
+  font: 600 13px var(--sans);
+  margin-right: 12px;
+  padding: 6px 12px;
+  transition: border-color 120ms;
+}
+.form input[type="file"]::file-selector-button:hover { border-color: var(--text-dim); }
+
+/* A select with its native arrow removed (see the reset) gets this one instead. */
+.select { position: relative; display: block; }
+.select::after {
+  content: "BE";
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  transform: translateY(-50%);
+  color: var(--text-dim);
+  font-size: 12px;
+  pointer-events: none;
+}
+.form .select select { padding-right: 32px; cursor: pointer; }
+
+/* A row of controls: buttons, links and hints side by side, wrapping on a phone. */
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+
+/* Reading progress: a thin bar, no animation. */
+.meter {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  max-width: 320px;
+  height: 4px;
+  margin: 8px 0 6px;
+  border: 0;
+  background: var(--border);
+}
+.meter::-webkit-progress-bar { background: var(--border); }
+.meter::-webkit-progress-value { background: var(--text); }
+.meter::-moz-progress-bar { background: var(--text); }
 
 /* Checklist on the submit page: short, numbered, not a wall of text. */
 .checklist { display: grid; gap: 8px; max-width: 62ch; counter-reset: step; }
@@ -437,6 +494,7 @@ tr.is-deleted .cell.is-flagged { box-shadow: none; }
 }
 .notice + .notice { margin-top: 8px; }
 .notice-gap { border-left-color: var(--neg); }
+.notice-late { border-left-color: var(--text); margin-bottom: 14px; }
 .notice-error { border-left-color: var(--neg); }
 .notice-title { font-weight: 600; }
 .notice ul { list-style: disc; padding-left: 18px; }
@@ -446,9 +504,24 @@ tr.is-deleted .cell.is-flagged { box-shadow: none; }
 /* AI review: unavailable is a quiet line, present is plain prose. Not a chat bubble. */
 .review-quiet { color: var(--text-dim); }
 .review-meta { color: var(--text-dim); font-size: 12px; padding-top: 8px; }
-.quality { display: grid; gap: 4px; max-width: 78ch; }
-.quality li { display: grid; grid-template-columns: 12ch 1fr; gap: 10px; }
+.quality { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 18px; max-width: 86ch; }
+.quality dd { font-family: var(--sans); }
+.quality dd p + p { margin-top: 2px; }
 .quality .who-name { color: var(--pc); font-weight: 600; }
+
+/* Tap-to-read explanations (static/app.js): phones never show a title tooltip. */
+.tip {
+  position: fixed;
+  z-index: 20;
+  max-width: min(300px, calc(100vw - 16px));
+  background: var(--surface-2);
+  border: 1px solid var(--text-dim);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 12px;
+  line-height: 1.4;
+  padding: 6px 9px;
+}
 
 /* ==========================================================================
    6. RESPONSIVE — works at 360px with no horizontal page scroll
@@ -461,18 +534,39 @@ tr.is-deleted .cell.is-flagged { box-shadow: none; }
   .tb-name { max-width: 8ch; }
   .tb-week { gap: 8px; }
 
-  /* Head-to-head stacks, winner first. */
-  .h2h { grid-auto-flow: row; }
-  .h2h-col, .h2h-col:first-child { padding: 14px 0 16px 12px; border-left: 2px solid var(--border); }
-  .h2h-col + .h2h-col { border-top: 1px solid var(--border); }
+  /* Head-to-head stacks, winner first. Each column draws its own top rule, so the
+     separator stays between the two whichever of them is moved up. */
+  .h2h { display: flex; flex-direction: column; border-top: 0; }
+  .h2h-col, .h2h-col:first-child {
+    padding: 14px 0 16px 12px;
+    border-left: 2px solid var(--border);
+    border-top: 1px solid var(--border);
+  }
   .h2h-col.is-winner { order: -1; border-left-color: var(--pc); padding-left: 12px; }
-  .h2h-col.is-winner + .h2h-col { border-top: 1px solid var(--border); }
   .ret-big { font-size: 48px; }
 
   /* Confirmation: capture on top, table underneath, each scrolling in its own box. */
   .review-grid { grid-template-columns: minmax(0, 1fr); }
   .capture-pane { position: static; max-height: 52vh; }
-  .quality li { grid-template-columns: 1fr; gap: 0; }
+  .quality { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .quality dd { padding-bottom: 10px; }
+}
+
+/* Phones zoom the whole page into any text box under 16px; this stops that. */
+@media (max-width: 760px), (pointer: coarse) {
+  input, select, textarea, .cell-input { font-size: 16px; }
+}
+
+/* Touch screens: finger-sized targets. A mouse keeps the dense layout. */
+@media (pointer: coarse) {
+  .subnav { gap: 0 22px; padding: 0; }
+  .subnav a { padding: 13px 0 11px; }
+  .btn { min-height: 44px; padding: 10px 16px; }
+  .btn-link { padding: 6px 0; }
+  .pick { min-height: 36px; padding: 6px 10px; }
+  .check { min-height: 36px; }
+  .check input { width: 20px; height: 20px; }
+  .badge, .src-human, .src-confirmed, .pip, .dot { cursor: pointer; }
 }
 
 @media (max-width: 400px) {

@@ -1,24 +1,33 @@
 {% extends "base.html" %}
-{% from "_macros.html" import head_to_head, delta, pips %}
+{% from "_macros.html" import head_to_head, delta, pips, week_status %}
 {% set nav = 'week' %}
 {% block content %}
 <div class="page-head">
   <h1 class="page-title">Week {{ detail.number }}</h1>
   <span class="page-meta">{{ fmt.week_range(detail.week.week_start, detail.week.week_end) }}</span>
-  {% if detail.winner %}
-  <span class="page-meta">{{ detail.winner.name }} leads by {{ fmt.money(detail.margin) }} pts</span>
-  {% elif detail.decided %}
-  <span class="page-meta">Level: no winner this week</span>
-  {% endif %}
-  <a class="link" href="/week/{{ detail.week.week_start }}">Trades, checks and review</a>
+  <span class="page-meta">{{ week_status(detail) }}</span>
+  <a class="link page-link" href="/week/{{ detail.week.week_start }}">Trades, checks and review</a>
 </div>
+
+{% if late %}
+<div class="notice notice-late">
+  <p>Week {{ late.number }} ({{ fmt.week_range(late.week.week_start, late.week.week_end) }}) still has no confirmed
+    submission from {{ fmt.names(late.missing) }}. Late submissions are open until this week closes.
+    {% for player, draft_id in late.entries %}
+    {% if draft_id %}<a class="link" href="/submit/{{ draft_id }}/confirm">Finish confirming {{ player.name }}'s upload</a>
+    {%- else %}<a class="link" href="/submit?player={{ player.id }}&amp;week={{ late.week.week_start }}">Submit {{ player.name }}'s week {{ late.number }}</a>
+    {%- endif %}{% if not loop.last %} &middot;{% endif %}
+    {% endfor %}
+  </p>
+</div>
+{% endif %}
 
 {{ head_to_head(detail) }}
 
 <section class="section" aria-labelledby="standings-title">
   <div class="section-head">
     <h2 class="label" id="standings-title">Season standings</h2>
-    <span class="page-meta">{{ shell.ctx.season.name }}</span>
+    <span class="page-meta">{{ shell.ctx.season.name }} &middot; {{ fmt.plural(shell.ctx.weeks|length, 'week') }}</span>
   </div>
   <div class="table-scroll">
     <table class="table">
@@ -34,11 +43,11 @@
       <tbody>
         {% for row in standings %}
         <tr class="pc-{{ fmt.player_token(row.player.accent_color) }}">
-          <td class="num who">{{ row.rank }}</td>
+          <td class="num who">{{ row.rank if row.season.cumulative_return_pct is not none else fmt.DASH }}</td>
           <td><span class="who-name">{{ row.player.name }}</span></td>
           <td class="num">{{ delta(row.season.cumulative_return_pct, '%') }}</td>
           <td class="num">{{ row.season.weeks_won }}</td>
-          <td><span class="streak-cell">{{ row.season.streak }} {{ pips(row.season.outcomes) }}</span></td>
+          <td><span class="streak-cell"><span class="streak">{{ fmt.streak(row.season.outcomes) }}</span> {{ pips(row.season.outcomes) }}</span></td>
         </tr>
         {% endfor %}
       </tbody>

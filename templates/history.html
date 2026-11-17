@@ -4,7 +4,7 @@
 {% block content %}
 <div class="page-head">
   <h1 class="page-title">History</h1>
-  <span class="page-meta">{{ shell.ctx.season.name }} &middot; {{ rows|length }} week{{ '' if rows|length == 1 else 's' }}</span>
+  <span class="page-meta">{{ shell.ctx.season.name }} &middot; {{ fmt.plural(rows|length, 'week') }}</span>
 </div>
 <div class="table-scroll">
   <table class="table">
@@ -14,7 +14,7 @@
         <th scope="col">Dates</th>
         <th scope="col">Winner</th>
         {% for player in shell.ctx.players %}
-        <th scope="col" class="num">{{ player.name }}</th>
+        <th scope="col" class="num pc-{{ fmt.player_token(player.accent_color) }}"><span class="who-name">{{ player.name }}</span></th>
         {% endfor %}
         <th scope="col">Data</th>
       </tr>
@@ -23,15 +23,16 @@
       {% for row in rows %}
       <tr{% if row.winner %} class="pc-{{ fmt.player_token(row.winner.accent_color) }}"{% endif %}>
         <td class="num who"><a href="/week/{{ row.week.week_start }}">{{ row.number }}</a></td>
-        <td>{{ fmt.week_range(row.week.week_start, row.week.week_end) }}</td>
+        <td><a href="/week/{{ row.week.week_start }}">{{ fmt.week_range(row.week.week_start, row.week.week_end) }}</a></td>
         <td>{% if row.winner %}<span class="who-name">{{ row.winner.name }}</span>{% elif row.decided %}<span class="dim">level</span>{% else %}<span class="dim">{{ fmt.DASH }}</span>{% endif %}</td>
         {% for player, value in row.returns %}
         <td class="num">{{ delta(value, '%') }}</td>
         {% endfor %}
-        <td>{% for sub in row.gaps %}{{ gap_badge(sub) }} {% endfor %}{% if not row.gaps %}<span class="dim">{{ 'reconciled' if row.decided else 'incomplete' }}</span>{% endif %}</td>
+        <td>{% for sub in row.gaps %}{{ gap_badge(sub) }} {% endfor %}{% if not row.gaps %}<span class="dim">{{ 'reconciled' if row.decided else 'waiting' if row.open else 'incomplete' }}</span>{% endif %}</td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
 </div>
+<p class="legend">Returns are each player's equity change for the week, in percent. Open a week for its trades, checks and review.</p>
 {% endblock %}

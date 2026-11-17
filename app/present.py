@@ -1,7 +1,7 @@
 """Formatting for templates. Templates call these; they contain no arithmetic of their own."""
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone, tzinfo
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Optional, Sequence
 
@@ -81,15 +81,68 @@ def stamp(value: Optional[datetime]) -> str:
     return DASH if value is None else f"{value:%Y-%m-%d %H:%M:%S}"
 
 
+def local_stamp(value: Optional[datetime], zone: tzinfo) -> str:
+    """When something happened, in the battle's own timezone: 'Tue Nov 17, 23:26 EET'.
+
+    For moments the app records itself (confirmed, generated). Trade times are
+    shown with stamp() exactly as the capture printed them.
+    """
+    if value is None:
+        return DASH
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    local = value.astimezone(zone)
+    return f"{local:%a} {local:%b} {local.day}, {local:%H:%M} {local.tzname()}"
+
+
+def word(value: Optional[str]) -> str:
+    """A stored lowercase word as TradingView prints it: buy -> Buy, stop limit -> Stop Limit."""
+    return DASH if not value else value.title()
+
+
+def streak(outcomes: Sequence[Optional[str]]) -> str:
+    """The current run of identical results, newest week backwards: W3, L1, D1 or a dash.
+
+    Weeks without a result (someone did not submit) are skipped, as in scoring.
+    """
+    played = [o for o in outcomes if o]
+    if not played:
+        return DASH
+    last = played[-1]
+    run = 0
+    for outcome in reversed(played):
+        if outcome != last:
+            break
+        run += 1
+    return {"won": "W", "lost": "L", "draw": "D"}.get(last, "?") + str(run)
+
+
+def names(players: Sequence) -> str:
+    """'David', 'David and Rival', 'Ann, Bo and Cy'."""
+    labels = [p.name for p in players]
+    if len(labels) <= 1:
+        return "".join(labels)
+    return ", ".join(labels[:-1]) + " and " + labels[-1]
+
+
+def plural(count: int, one: str, many: Optional[str] = None) -> str:
+    """'1 trade', '3 trades', '0 trades'."""
+    return f"{count} {one if count == 1 else (many or one + 's')}"
+
+
 def countdown(close: datetime, now: datetime) -> str:
-    """Server-rendered fallback for the live countdown: '2d 14h 03m' or 'closed'."""
+    """Server-rendered fallback for the live countdown: '2d 14h 03m', '05h 12m' or 'closed'.
+
+    static/app.js keeps it ticking with the same format.
+    """
     remaining = close - now
     if remaining <= timedelta(0):
         return "closed"
     minutes = int(remaining.total_seconds() // 60)
     days, rest = divmod(minutes, 1440)
     hours, mins = divmod(rest, 60)
-    return f"{days}d {hours:02d}h {mins:02d}m"
+    clock = f"{hours:02d}h {mins:02d}m"
+    return f"{days}d {clock}" if days else clock
 
 
 def player_token(accent_color: str) -> str:

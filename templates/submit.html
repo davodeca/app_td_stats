@@ -10,7 +10,14 @@
 <div class="notice notice-error" role="alert">
   <p class="notice-title">Nothing was submitted. Fix {{ 'this' if errors|length == 1 else 'these' }} and try again:</p>
   <ul>{% for message in errors %}<li>{{ message }}</li>{% endfor %}</ul>
+  <p class="dim">Choose the capture files again: a browser forgets them after a failed upload.</p>
 </div>
+{% endif %}
+{% if calls_left == 0 %}
+<div class="notice"><p>Today's model budget is used up, so new captures cannot be read until midnight Pacific time.
+  Captures that were already read cost nothing to upload again.</p></div>
+{% elif calls_left < 4 %}
+<div class="notice"><p>Only {{ fmt.plural(calls_left, 'model call') }} left today. Each new capture takes two, so this reads at most {{ fmt.plural(calls_left // 2, 'capture') }}.</p></div>
 {% endif %}
 {% if key_missing %}
 <div class="notice"><p>The server's Gemini key or model name is not set yet, so new captures cannot be read.
@@ -41,22 +48,20 @@
   <form class="form" method="post" action="/submit" enctype="multipart/form-data">
     <div class="field">
       <label class="label" for="player_id">Player</label>
-      <select id="player_id" name="player_id" required>
+      <span class="select"><select id="player_id" name="player_id" required data-remember="player">
         <option value="">Choose</option>
         {% for player in shell.ctx.players %}
         <option value="{{ player.id }}"{% if values.get('player_id') == player.id|string %} selected{% endif %}>{{ player.name }}</option>
         {% endfor %}
-      </select>
+      </select></span>
     </div>
     <div class="field">
       <label class="label" for="week_start">Week</label>
-      <select id="week_start" name="week_start" required>
+      <span class="select"><select id="week_start" name="week_start" required>
         {% for week in weeks %}
-        <option value="{{ week.week_start }}"{% if values.get('week_start') == week.week_start|string %} selected{% endif %}>
-          {{ fmt.week_range(week.week_start, week.week_end) }}{{ ' (this week)' if week.id == shell.ctx.current.id else ' (last week)' }}
-        </option>
+        <option value="{{ week.week_start }}"{% if values.get('week_start') == week.week_start|string %} selected{% endif %}>Week {{ week_numbers[week.id] }} &middot; {{ fmt.week_range(week.week_start, week.week_end) }}{{ ' (this week)' if week.id == shell.ctx.current.id else ' (last week, late)' }}</option>
         {% endfor %}
-      </select>
+      </select></span>
     </div>
     <div class="field">
       <label class="label" for="end_equity">End-of-week equity</label>
@@ -75,7 +80,7 @@
       <textarea id="notes" name="notes" maxlength="500">{{ values.get('notes', '') }}</textarea>
     </div>
     <p class="field-hint">Uploading again for the same week replaces what you sent before, and it has to be confirmed again. After the upload you will see the captures being read; that can take a minute or two.</p>
-    <div><button class="btn btn-primary" type="submit">Upload and read captures</button></div>
+    <div><button class="btn btn-primary" type="submit" data-busy="Uploading…">Upload and read captures</button></div>
   </form>
 </section>
 {% endblock %}

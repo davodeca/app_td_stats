@@ -29,6 +29,7 @@ app = FastAPI(title="TradeBattle", docs_url=None, redoc_url=None, openapi_url=No
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
 templates.env.globals["fmt"] = present
+templates.env.globals["zone"] = services.app_tz  # the battle's timezone, for times the app records
 
 
 def _asset_version() -> str:
@@ -143,9 +144,22 @@ def home(request: Request, db: Session = Depends(get_db)):
         return not_seeded(request)
     detail = services.week_detail(db, base["data"], base["ctx"].current)
     return render(request, "index.html", {
-        "shell": base, "detail": detail, "standings": standings(base),
+        "shell": base, "detail": detail, "standings": standings(base), "late": late_week(base),
         "title": f"Week {detail.number}",
     })
+
+
+def late_week(base: dict) -> Optional[dict]:
+    """Last week, if someone has still not confirmed it. It can be submitted until this week closes."""
+    ctx, data = base["ctx"], base["data"]
+    if len(ctx.weeks) < 2:
+        return None
+    week = ctx.weeks[-2]
+    missing = [p for p in ctx.players if (p.id, week.id) not in data.confirmed]
+    if not missing:
+        return None
+    entries = [(p, data.drafts.get((p.id, week.id))) for p in missing]  # (player, unconfirmed upload or None)
+    return {"week": week, "number": services.week_number(ctx.season, week), "missing": missing, "entries": entries}
 
 
 @app.get("/week/{week_start}", response_class=HTMLResponse)
@@ -185,6 +199,7 @@ def history(request: Request, db: Session = Depends(get_db)):
     if base is None:
         return not_seeded(request)
     data, ctx = base["data"], base["ctx"]
+    open_ids = {w.id for w in services.submittable_weeks(ctx)}
     rows = []
     for index in range(len(ctx.weeks) - 1, -1, -1):
         week = ctx.weeks[index]
@@ -200,6 +215,7 @@ def history(request: Request, db: Session = Depends(get_db)):
             "winner": next((p for p in ctx.players if p.id == winner_id), None),
             "returns": [(p, data.summary.players[p.id].chain[index].return_pct) for p in ctx.players],
             "gaps": gaps,
+            "open": week.id in open_ids,
         })
     return render(request, "history.html", {"shell": base, "rows": rows, "title": "History"})
 
@@ -210,7 +226,7 @@ def history(request: Request, db: Session = Depends(get_db)):
 
 def submit_form(request: Request, base: dict, db: Session, *, errors=(), values=None, status_code=200):
     ctx = base["ctx"]
-    weeks = list(reversed(ctx.weeks[-2:]))  # this week, and last week for a late submission
+    weeks = services.submittable_weeks(ctx)
     waiting = base["data"].drafts
     drafts = [
         (player, week, waiting[(player.id, week.id)]) for week in weeks for player in ctx.players
@@ -219,6 +235,7 @@ def submit_form(request: Request, base: dict, db: Session, *, errors=(), values=
     settings = get_settings()
     return render(request, "submit.html", {
         "shell": base, "weeks": weeks, "errors": list(errors), "values": values or {},
+        "week_numbers": {w.id: services.week_number(ctx.season, w) for w in weeks},
         "drafts": drafts,
         "calls_left": services.calls_remaining(db), "calls_cap": settings.gemini_daily_cap,
         "max_images": settings.max_images_per_submission,
@@ -263,7 +280,7 @@ def submit_upload(
     player = next((p for p in ctx.players if str(p.id) == player_id), None)
     if player is None:
         errors.append("Choose which player you are.")
-    week = next((w for w in ctx.weeks[-2:] if w.week_start.isoformat() == week_start), None)
+    week = next((w for w in services.submittable_weeks(ctx) if w.week_start.isoformat() == week_start), None)
     if week is None:
         errors.append("Choose the week you are submitting for.")
     equity: Optional[Decimal] = None
@@ -424,10 +441,23 @@ def status_checks() -> list[doctor.Check]:
     return _status_cache["checks"]
 
 
-def status_response(request: Request, db: Session, extra: Optional[doctor.Check] = None):
+_model_test: dict = {"at": 0.0, "check": None}
+MODEL_TEST_SHOWN_SECONDS = 15 * 60  # how long the last read-test result stays on the Status page
+
+
+def last_model_test() -> Optional[dict]:
+    check = _model_test["check"]
+    if check is None:
+        return None
+    age = time.monotonic() - _model_test["at"]
+    if age > MODEL_TEST_SHOWN_SECONDS:
+        return None
+    minutes = int(age // 60)
+    return {"check": check, "when": "just now" if minutes < 1 else present.plural(minutes, "minute") + " ago"}
+
+
+def status_response(request: Request, db: Session):
     checks = list(status_checks())
-    if extra is not None:
-        checks.append(extra)
     try:  # this page must render even when the database is the thing that is broken
         base = shell(db)
         used = services.calls_used(db)
@@ -440,6 +470,7 @@ def status_response(request: Request, db: Session, extra: Optional[doctor.Check]
         "all_ok": all(check.status == doctor.OK for check in checks),
         "any_failed": any(check.status == doctor.FAIL for check in checks),
         "gemini_ready": bool(settings.gemini_api_key and settings.gemini_model),
+        "model_test": last_model_test(),
         "title": "Status",
     })
 
@@ -449,11 +480,13 @@ def status_page(request: Request, db: Session = Depends(get_db)):
     return status_response(request, db)
 
 
-@app.post("/status/model-test", response_class=HTMLResponse)
-def status_model_test(
-    request: Request, db: Session = Depends(get_db), gemini: Optional[GeminiClient] = Depends(get_gemini),
-):
-    """One real read of a built-in test image. Costs one model call, so it is a button, never automatic."""
+@app.post("/status/model-test")
+def status_model_test(db: Session = Depends(get_db), gemini: Optional[GeminiClient] = Depends(get_gemini)):
+    """One real read of a built-in test image. Costs one model call, so it is a button, never automatic.
+
+    The result is kept for a while and the browser is sent back to /status, so
+    reloading the page shows the result again instead of spending another call.
+    """
     name = "Model read test"
     if gemini is None or not gemini.ready:
         result = doctor.Check(name, doctor.FAIL, "The Gemini key or model name is not set.", "See DEPLOY.md step 3.")
@@ -467,7 +500,24 @@ def status_model_test(
         except DBAPIError:
             db.rollback()
             result = doctor.Check(name, doctor.FAIL, "The database did not answer, so the call could not be counted.")
-    return status_response(request, db, extra=result)
+    _model_test.update(at=time.monotonic(), check=result)
+    return RedirectResponse("/status#model-test", status_code=303)
+
+
+# Form targets that a bookmark or a typed address may open with GET: go to the page instead.
+@app.get("/status/model-test")
+def status_model_test_get():
+    return RedirectResponse("/status", status_code=303)
+
+
+@app.get("/week/{week_start}/review")
+def review_get(week_start: str):
+    return RedirectResponse(f"/week/{week_start}#review", status_code=303)
+
+
+@app.get("/submit/{submission_id}/read")
+def read_again_get(submission_id: int):
+    return RedirectResponse(f"/submit/{submission_id}/confirm", status_code=303)
 
 
 # ---------------------------------------------------------------------------
@@ -516,8 +566,14 @@ def not_configured(request: Request, exc: ConfigError):
 
 @app.exception_handler(StarletteHTTPException)
 def http_error(request: Request, exc: StarletteHTTPException):
-    if exc.status_code not in (404, 405):
+    if exc.status_code == 405:
+        return render(request, "error.html", {
+            "shell": None, "title": "Not available",
+            "message": "This address only takes form submissions. Use the buttons on the page instead.",
+        }, status_code=405)
+    if exc.status_code != 404:
         return Response(str(exc.detail), status_code=exc.status_code, media_type="text/plain")
-    return render(request, "error.html", {
-        "shell": None, "title": "Not found", "message": str(exc.detail),
-    }, status_code=exc.status_code)
+    message = str(exc.detail)
+    if message == "Not Found":  # Starlette's default: no route matched
+        message = "There is no page at this address."
+    return render(request, "error.html", {"shell": None, "title": "Not found", "message": message}, status_code=404)

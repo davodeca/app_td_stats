@@ -23,9 +23,9 @@
 
 {% block content %}
 <div class="page-head pc-{{ token }}">
-  <h1 class="page-title">Confirm <span class="h2h-name">{{ submission.player.name }}</span></h1>
+  <h1 class="page-title"><span class="h2h-name">{{ submission.player.name }}</span> Confirm the week</h1>
   <span class="page-meta">Week {{ week_number }} &middot; {{ fmt.week_range(submission.week.week_start, submission.week.week_end) }}</span>
-  <span class="page-meta" data-flag-count>{{ view.flagged_total }} cell{{ '' if view.flagged_total == 1 else 's' }} to confirm</span>
+  <span class="page-meta" data-flag-count>{{ view.flag_summary }}</span>
 </div>
 
 {% if has_errors %}
@@ -88,7 +88,7 @@
             <th scope="col">#</th>
             {% for name in view.fields %}<th scope="col"{% if name in ('qty', 'fill_price', 'commission', 'pnl') %} class="num"{% endif %}>{{ labels[name] }}</th>{% endfor %}
             <th scope="col">From</th>
-            <th scope="col">Row</th>
+            <th scope="col"><span class="sr">Delete row</span></th>
           </tr>
         </thead>
         <tbody data-rows>
@@ -122,8 +122,13 @@
         <td><label class="check row-tools"><input type="checkbox" name="__KEY__.delete" value="1" data-delete> delete</label></td>
       </tr>
     </template>
+    {% if view.flagged_total %}
     <p class="legend">Cells with a bar on the left were read with doubt: check them against the capture, fix them if needed, then tick confirmed.
       Any other cell can be edited too; edits are recorded as hand-entered and shown to the other player.</p>
+    {% else %}
+    <p class="legend">Both readings agreed on every cell. Compare the rows with the capture, then save.
+      Any cell can still be edited; edits are recorded as hand-entered and shown to the other player.</p>
+    {% endif %}
     {% if draft.excluded %}
     <p class="legend">{{ draft.excluded|length }} order{{ '' if draft.excluded|length == 1 else 's' }} read as cancelled or rejected
       ({% for row in draft.excluded %}{{ row.value('symbol') or '?' }} {{ row.value('status') }}{% if not loop.last %}, {% endif %}{% endfor %}) and left out.</p>
@@ -153,7 +158,7 @@
 
     <div class="confirm-bar">
       <button class="btn" type="button" data-add-row>Add a missed trade</button>
-      <button class="btn btn-primary" type="submit" data-submit>Save week</button>
+      <button class="btn btn-primary" type="submit" data-submit data-busy="Saving…">Save week</button>
       <span class="dim" data-submit-hint></span>
       <a class="link" href="/submit?player={{ submission.player.id }}&amp;week={{ submission.week.week_start }}">Upload different captures</a>
     </div>

@@ -183,7 +183,8 @@ command, run from the server: it writes and deletes a test object in your
 bucket and asks Google whether the key and model are valid.
 
 Then press **Run the read test** on that page. It sends the built-in test table
-through the real model call, from the server, and reports what came back.
+through the real model call, from the server, and shows **Passed** or
+**Failed** (with the reason) under the button.
 
 Now submit one real screenshot from **Submit**. You will see a progress page
 while the captures are read, then the table to confirm.

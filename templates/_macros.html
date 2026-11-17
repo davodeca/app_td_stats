@@ -10,9 +10,9 @@
 
 {% macro pips(outcomes) -%}
 {% if outcomes -%}
-<span class="pips" role="img" aria-label="Weeks so far: {% for o in outcomes %}{{ o or 'no data' }}{% if not loop.last %}, {% endif %}{% endfor %}">
+<span class="pips" role="img" aria-label="Weeks so far: {% for o in outcomes %}{{ o or 'no result' }}{% if not loop.last %}, {% endif %}{% endfor %}">
   {%- for outcome in outcomes -%}
-  <span class="pip{% if outcome %} pip-{{ outcome }}{% endif %}" title="Week {{ loop.index }}: {{ outcome or 'no data' }}"></span>
+  <span class="pip{% if outcome %} pip-{{ outcome }}{% endif %}" title="Week {{ loop.index }}: {{ outcome or 'no result' }}"></span>
   {%- endfor -%}
 </span>
 {%- endif %}
@@ -37,6 +37,19 @@
 {%- elif sources.get(name) == 'confirmed' %} class="src-confirmed" title="Uncertain reading, confirmed by {{ who }}"{% endif -%}
 {%- endmacro %}
 
+{# One line on where a week stands. A week still open says "leads"; a closed one "won". #}
+{% macro week_status(detail) -%}
+{%- if detail.winner -%}
+{{ detail.winner.name }} {{ 'won' if detail.is_closed else 'leads' }} by {{ fmt.money(detail.margin) }} percentage points
+{%- elif detail.decided -%}
+{{ 'Level: no winner' if detail.is_closed else 'Level so far' }}
+{%- elif detail.accepts_submissions -%}
+Waiting for {{ fmt.names(detail.missing) }}
+{%- else -%}
+No result: {{ fmt.names(detail.missing) }} did not submit
+{%- endif -%}
+{%- endmacro %}
+
 {# One column per participant: the big return, sparkline, pips, then the stat list. #}
 {% macro head_to_head(detail) %}
 <section class="h2h" aria-label="Week {{ detail.number }} head to head">
@@ -45,7 +58,7 @@
   <article class="h2h-col pc-{{ token }}{% if pw.is_winner %} is-winner{% endif %}{% if not pw.submission %} is-waiting{% endif %}">
     <header class="h2h-head">
       <h2 class="h2h-name">{{ pw.player.name }}</h2>
-      {% if pw.is_winner %}<span class="label winner-label">Week winner</span>{% endif %}
+      {% if pw.is_winner %}<span class="label winner-label">{{ 'Week winner' if detail.is_closed else 'Leading' }}</span>{% endif %}
       {% if pw.submission and not pw.submission.reconciled %}{{ gap_badge(pw.submission) }}{% endif %}
     </header>
     {% if pw.submission %}
@@ -73,9 +86,11 @@
     {% elif pw.draft_id %}
     <p class="waiting-line dim">{{ pw.player.name }} has uploaded captures but not confirmed them yet.
       <a class="link" href="/submit/{{ pw.draft_id }}/confirm">Finish confirming</a></p>
-    {% else %}
+    {% elif detail.accepts_submissions %}
     <p class="waiting-line dim">Waiting for {{ pw.player.name }}: upload the History tab and the Account Summary, then confirm.
-      <a class="link" href="/submit?player={{ pw.player.id }}&amp;week={{ detail.week.week_start }}">Submit</a></p>
+      <a class="link" href="/submit?player={{ pw.player.id }}&amp;week={{ detail.week.week_start }}">Submit{{ ' late' if not detail.is_current }}</a></p>
+    {% else %}
+    <p class="waiting-line dim">{{ pw.player.name }} did not submit this week, so it has no result.</p>
     {% endif %}
   </article>
   {% endfor %}

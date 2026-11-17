@@ -202,6 +202,13 @@ class WeekDetail:
     winner: Optional[Player]
     margin: Optional[Decimal]  # winner's return minus the best of the rest
     is_current: bool
+    is_closed: bool  # Sunday midnight has passed in the battle's timezone
+    accepts_submissions: bool  # this week or last week: the submit form still offers it
+
+    @property
+    def missing(self) -> list[Player]:
+        """Players with no confirmed submission for this week, in seed order."""
+        return [pw.player for pw in self.players if pw.submission is None]
 
 
 def week_detail(db: Session, data: SeasonData, week: Week) -> WeekDetail:
@@ -248,7 +255,14 @@ def week_detail(db: Session, data: SeasonData, week: Week) -> WeekDetail:
         winner=winner,
         margin=margin,
         is_current=week.id == ctx.current.id,
+        is_closed=datetime.now(app_tz()) >= week_close(week),
+        accepts_submissions=any(w.id == week.id for w in submittable_weeks(ctx)),
     )
+
+
+def submittable_weeks(ctx: Context) -> list[Week]:
+    """The weeks the submit form offers: this week and, for a late submission, last week."""
+    return list(reversed(ctx.weeks[-2:]))
 
 
 # ---------------------------------------------------------------------------
@@ -794,13 +808,13 @@ def equity_status(draft: Draft, entered: Decimal) -> tuple[str, str]:
     if reading is None:
         return "unverified", "No Account Summary capture was recognised."
     if reading.flagged:
-        seen = " / ".join(format_money(c) for c in reading.candidates) or "nothing readable"
+        seen = " / ".join(money_text(c) for c in reading.candidates) or "nothing readable"
         return "unreadable", f"The Account Summary could not be read reliably (readings: {seen})."
     if reading.value == entered:
-        return "verified", f"Matches the Account Summary capture ({format_money(reading.value)})."
+        return "verified", f"Matches the Account Summary capture ({money_text(reading.value)})."
     return "differs", (
-        f"The Account Summary capture shows {format_money(reading.value)}, "
-        f"but {format_money(entered)} was entered."
+        f"The Account Summary capture shows {money_text(reading.value)}, "
+        f"but {money_text(entered)} was entered."
     )
 
 
@@ -823,6 +837,23 @@ def format_money(value: Decimal) -> str:
     """Two decimals when that loses nothing (100244.0000 -> 100244.00), else the full value."""
     cents = value.quantize(Decimal("0.01"))
     return format(cents if cents == value else value.normalize(), "f")
+
+
+def money_text(value: Decimal) -> str:
+    """format_money for reading rather than typing: 100,244.00."""
+    exact = format_money(value)
+    whole, _, fraction = exact.partition(".")
+    sign = "-" if whole.startswith("-") else ""
+    return f"{sign}{int(whole.lstrip('-')):,}" + (f".{fraction}" if fraction else "")
+
+
+TITLE_FIELDS = ("side", "order_type", "status")  # stored lowercase, shown as TradingView prints them
+
+
+def cell_text(name: str, value: Any) -> str:
+    """Text for one confirmation cell. normalise() lowercases these again on the way back in."""
+    text = format_value(value)
+    return text.title() if name in TITLE_FIELDS else text
 
 
 def _looks_iso(text: str) -> bool:
@@ -864,6 +895,21 @@ class ConfirmView:
     flagged_total: int
     next_new_index: int
 
+    def _flagged_cells(self) -> list[Cell]:
+        cells = [cell for row in self.rows if not row.deleted for cell in row.cells if cell.flagged]
+        return cells + ([self.equity] if self.equity.flagged else [])
+
+    @property
+    def flag_summary(self) -> str:
+        """The page's count of cells still to confirm. static/app.js writes the same sentence."""
+        cells = self._flagged_cells()
+        left = sum(1 for cell in cells if not cell.ok)
+        if not cells:
+            return "every cell read cleanly"
+        if left:
+            return f"{left} of {len(cells)} flagged {'cell' if len(cells) == 1 else 'cells'} to confirm"
+        return f"all {len(cells)} flagged {'cell' if len(cells) == 1 else 'cells'} confirmed"
+
 
 def _new_row_keys(form: Mapping[str, str]) -> list[str]:
     keys = {name.split(".", 1)[0] for name in form if name[:1] == "n" and "." in name}
@@ -887,15 +933,15 @@ def build_confirm_view(
             cell_name = f"{key}.{name}"
             reason = REASON_TEXT.get(result.reason or "", "")
             if result.reason == "disagree" and result.candidates:
-                reason += ": " + " / ".join(format_value(c) for c in result.candidates)
+                reason += ": " + " / ".join(cell_text(name, c) for c in result.candidates)
             cells.append(Cell(
                 name=cell_name, field=name,
-                value=form.get(cell_name, "") if form is not None else format_value(result.value),
+                value=form.get(cell_name, "") if form is not None else cell_text(name, result.value),
                 flagged=result.flagged,
                 ok=bool(form is not None and form.get(cell_name + ".ok")),
                 reason=reason,
                 # Offer readings to pick from only when there is a real choice to make.
-                candidates=[format_value(c) for c in result.candidates]
+                candidates=[cell_text(name, c) for c in result.candidates]
                 if result.flagged and (result.value is None or len(result.candidates) > 1) else [],
                 error=errors.get(cell_name, ""),
             ))

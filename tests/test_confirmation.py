@@ -68,7 +68,7 @@ def test_draft_reads_equity_from_the_account_summary_capture(draft):
     assert draft.equity.value == D("100244.00")
     assert services.equity_status(draft, D("100244.00"))[0] == "verified"
     status, message = services.equity_status(draft, D("100242.00"))
-    assert status == "differs" and "100244.00" in message and "100242.00" in message
+    assert status == "differs" and "100,244.00" in message and "100,242.00" in message
 
 
 def test_view_marks_exactly_the_uncertain_cells(draft, submission):
