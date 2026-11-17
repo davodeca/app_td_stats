@@ -111,7 +111,7 @@ body {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  max-width: 14ch;
+  max-width: 15ch;   /* 14 letters: ch is one glyph, and the letter-spacing adds up */
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -182,6 +182,7 @@ body {
   padding: 14px 20px 16px;
   border-left: 1px solid var(--border);
   min-width: 0;
+  container-type: inline-size;   /* lets the big figure shrink to fit an unusually long value */
 }
 .h2h-col:first-child { padding-left: 0; border-left: 0; }
 .h2h-col.is-winner { border-left: 2px solid var(--pc); padding-left: 18px; }
@@ -250,6 +251,8 @@ body {
   padding: 6px 0 8px;
   white-space: nowrap;
 }
+/* 16% of the column fits ten characters ("+1,137.04%"); ordinary figures stay at full size. */
+.ret-big { font-size: min(56px, 16cqi); }
 .spark-row { display: flex; align-items: center; gap: 14px; padding-bottom: 12px; }
 .spark { flex: none; }
 .spark-zero { stroke: var(--border); stroke-width: 1; }
@@ -531,7 +534,7 @@ tr.is-deleted .cell.is-flagged { box-shadow: none; }
   .topbar-inner { grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 10px; }
   .tb-season, .tb-dates { display: none; }
   .tb-record { font-size: 12px; gap: 5px; }
-  .tb-name { max-width: 8ch; }
+  .tb-name { max-width: 9ch; }   /* 8 letters */
   .tb-week { gap: 8px; }
 
   /* Head-to-head stacks, winner first. Each column draws its own top rule, so the
@@ -543,7 +546,7 @@ tr.is-deleted .cell.is-flagged { box-shadow: none; }
     border-top: 1px solid var(--border);
   }
   .h2h-col.is-winner { order: -1; border-left-color: var(--pc); padding-left: 12px; }
-  .ret-big { font-size: 48px; }
+  .ret-big { font-size: 48px; font-size: min(48px, 16cqi); }
 
   /* Confirmation: capture on top, table underneath, each scrolling in its own box. */
   .review-grid { grid-template-columns: minmax(0, 1fr); }
@@ -571,8 +574,7 @@ tr.is-deleted .cell.is-flagged { box-shadow: none; }
 
 @media (max-width: 400px) {
   .tb-battle { font-size: 13px; }
-  .tb-name { max-width: 6ch; }
-  .ret-big { font-size: 44px; }
+  .ret-big { font-size: 44px; font-size: min(44px, 16cqi); }
 }
 
 /* Motion: 120ms colour transitions only; none at all when the user asks for less. */

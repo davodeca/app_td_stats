@@ -131,8 +131,9 @@ def plural(count: int, one: str, many: Optional[str] = None) -> str:
 
 
 def countdown(close: datetime, now: datetime) -> str:
-    """Server-rendered fallback for the live countdown: '2d 14h 03m', '05h 12m' or 'closed'.
+    """Server-rendered fallback for the live countdown: '2d 14h', '14h 03m', '03m' or 'closed'.
 
+    Two units at most, so the top bar leaves room for the names on a phone.
     static/app.js keeps it ticking with the same format.
     """
     remaining = close - now
@@ -141,8 +142,11 @@ def countdown(close: datetime, now: datetime) -> str:
     minutes = int(remaining.total_seconds() // 60)
     days, rest = divmod(minutes, 1440)
     hours, mins = divmod(rest, 60)
-    clock = f"{hours:02d}h {mins:02d}m"
-    return f"{days}d {clock}" if days else clock
+    if days:
+        return f"{days}d {hours:02d}h"
+    if hours:
+        return f"{hours}h {mins:02d}m"
+    return f"{mins:02d}m"
 
 
 def player_token(accent_color: str) -> str:

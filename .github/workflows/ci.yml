@@ -110,3 +110,8 @@ jobs:
         run: |
           pip install -r requirements.txt
           STORAGE_BACKEND=local python scripts/e2e_sample.py
+
+      - name: Every page in every state renders clean markup and the right words
+        run: |
+          pip install html5lib==1.1
+          python scripts/check_pages.py

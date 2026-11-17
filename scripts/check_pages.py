@@ -1,0 +1,359 @@
+"""Render every page in every state a week can be in, and check the markup and the words.
+
+There is no browser here on purpose. Each page is requested over HTTP
+(in-process), parsed with an HTML5 parser and checked for:
+  - markup the parser has to repair, duplicate ids, labels and links that
+    point at nothing, inputs without a label, images without alt text;
+  - template leftovers and awkward text ("None", "1 trades", "{{", ...);
+  - the sentence each state is supposed to show.
+
+It builds its own throw-away database next to the one in DATABASE_URL (named
+tradebattle_pages), so the data you look at is never touched, and replays
+recorded readings instead of calling the model. Two runs: ordinary names, and
+long names with a four-figure weekly return.
+
+    python scripts/check_pages.py               both runs; exits 1 on any problem
+    python scripts/check_pages.py --out pages   also keep the HTML of every page
+
+Needs html5lib (requirements-dev.txt). Refuses a non-local database server
+unless --force is given.
+"""
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from collections import Counter
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit
+
+ROOT = Path(__file__).resolve().parent.parent
+PAGES_DB = "tradebattle_pages"
+
+# Text that should never reach a page. Checked against the visible text only.
+SUSPICIOUS = [
+    r"\bNone\b", r"\bnan\b", r"\{\{", r"\}\}", r"\{%", r"%\}", r"\[\]", r"Decimal\(", r"datetime\(",
+    r"\b1 (?:trades|cells|rows|weeks|fills|captures|calls)\b", r"\s[,.;:](?!\d)", r"\(\s", r"\s\)",
+    r"undefined", r"\bTrue\b", r"\bFalse\b", r"&[a-z]+;", r"—%", r"\+−", r"−\+", r"\.\.(?!\.)",
+]
+
+
+def database_urls(force: bool) -> tuple[str, str]:
+    """(server URL to create the database with, URL of the throw-away database)."""
+    # Read .env directly: importing the app here would cache its settings, and the
+    # app would then talk to this database instead of the throw-away one.
+    from dotenv import dotenv_values
+
+    url = os.environ.get("DATABASE_URL") or dotenv_values(ROOT / ".env").get("DATABASE_URL") or ""
+    parts = urlsplit(url.replace("postgresql+psycopg://", "postgresql://"))
+    if parts.hostname not in ("127.0.0.1", "localhost", "::1") and not force:
+        raise SystemExit(f"DATABASE_URL points at '{parts.hostname}', not a local server. Refusing without --force.")
+    admin = urlunsplit(parts._replace(path="/postgres"))
+    return admin, urlunsplit(parts._replace(path="/" + PAGES_DB))
+
+
+# ---------------------------------------------------------------------------
+# One run: build the states, request the pages
+# ---------------------------------------------------------------------------
+
+def run_variant(variant: str, out: Path | None, force: bool) -> int:
+    admin, target = database_urls(force)
+    import psycopg
+
+    with psycopg.connect(admin, autocommit=True) as conn:
+        conn.execute(f"DROP DATABASE IF EXISTS {PAGES_DB} WITH (FORCE)")
+        conn.execute(f"CREATE DATABASE {PAGES_DB}")
+    storage = Path(tempfile.mkdtemp(prefix="tradebattle-pages-"))
+    os.environ.update(DATABASE_URL=target, STORAGE_BACKEND="local", STORAGE_LOCAL_DIR=str(storage),
+                      APP_TIMEZONE="Europe/Sofia")
+    os.environ.pop("GEMINI_API_KEY", None)
+    long_names = variant == "long"
+    p1, p2 = ("Maximilian", "Alexandria-Rose") if long_names else ("David", "Rival")
+    seed = [sys.executable, "-m", "app.seed", "--player1", p1, "--player2", p2]
+    if long_names:
+        seed += ["--battle", "The Great Paper Trading Battle", "--season", "Season 1 (winter, no options)"]
+    for command in ([sys.executable, "-m", "alembic", "upgrade", "head"], seed):
+        subprocess.run(command, check=True, cwd=ROOT, env=os.environ.copy(), capture_output=True)
+
+    sys.path.insert(0, str(ROOT))
+    spec = importlib.util.spec_from_file_location("e2e_sample", ROOT / "scripts" / "e2e_sample.py")
+    e2e = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(e2e)
+
+    import time
+
+    from fastapi.testclient import TestClient
+    from sqlalchemy import delete, select
+
+    from app import doctor, jobs, services
+    from app import main as web
+    from app.db import new_session
+    from app.models import Extraction, Season, Submission
+    from tests import sample
+
+    with new_session() as db:
+        ctx = services.load_context(db)
+        first, second = ctx.players
+        monday = ctx.current.week_start
+    david_samples, rival_samples = e2e.build_samples(monday)
+    web.app.dependency_overrides[web.get_gemini] = lambda: e2e.replay_client(david_samples + rival_samples)
+    client = TestClient(web.app, follow_redirects=False)
+    pages: list[tuple[str, int, str, str]] = []  # (state, status, path, html)
+    expected: dict[str, list[str]] = {}
+
+    def snap(state: str, path: str, method: str = "get", status: int = 200, expect=(), **kw) -> None:
+        response = getattr(client, method)(path, **kw)
+        if response.status_code != status:
+            raise SystemExit(f"{variant}/{state}: {method.upper()} {path} answered {response.status_code}, expected {status}")
+        pages.append((state, response.status_code, path, response.text))
+        expected[state] = [e.format(p1=p1, p2=p2) for e in expect]
+
+    # 1. Nothing submitted yet, and the error pages
+    snap("home_empty", "/", expect=["Waiting for {p1} and {p2}", "upload the History tab"])
+    snap("history_empty", "/history", expect=["waiting"])
+    snap("submit_empty", "/submit", expect=["What to capture in TradingView", "Gemini key or model name is not set"])
+    snap("week_empty", f"/week/{monday}", expect=["Available once every player has confirmed this week."])
+    snap("status", "/status", expect=["GEMINI_API_KEY is not set", "Needs GEMINI_API_KEY and GEMINI_MODEL."])
+    snap("not_found_week", "/week/2020-01-06", status=404, expect=["That week is not part of this season."])
+    snap("not_found_route", "/no-such-page", status=404, expect=["There is no page at this address."])
+    snap("not_found_submission", "/submit/999999/confirm", status=404, expect=["That submission does not exist."])
+    snap("not_allowed", "/history", method="post", status=405, expect=["only takes form submissions"])
+    snap("submit_refused", "/submit", method="post", status=400,
+         data={"player_id": "", "week_start": "", "end_equity": "abc"},
+         expect=["Nothing was submitted.", "Choose the capture files again"])
+
+    # 2. The first player uploads: the reading page in each of its states
+    david_id = e2e.upload(client, first, monday, david_samples, sample.DAVID_END_EQUITY)
+    with new_session() as db:
+        sub = db.get(Submission, david_id)
+        last = [c for c in sub.captures if c.is_extractable][-1]
+        db.execute(delete(Extraction).where(Extraction.capture_id == last.id, Extraction.pass_no == 2))
+        db.commit()
+        db.refresh(sub)
+        services.set_reading(db, sub, "running", note="Google asked us to wait 24 seconds before the next reading.")
+    with jobs._lock:
+        jobs._running.add(david_id)
+    snap("reading_running", f"/submit/{david_id}/confirm", expect=["5 of 6", "readings done", "wait 24 seconds"])
+    with jobs._lock:
+        jobs._running.discard(david_id)
+    snap("reading_stalled", f"/submit/{david_id}/confirm", expect=["Reading stopped before it finished", "Read the rest"])
+    with new_session() as db:
+        services.set_reading(db, db.get(Submission, david_id), "failed",
+                             error="Google's daily free quota for this model is used up.")
+    snap("reading_failed", f"/submit/{david_id}/confirm", expect=["daily free quota", "Read the rest"])
+    client.post(f"/submit/{david_id}/read")
+    e2e.wait_for_reading(client, david_id)
+
+    # 3. A draft waiting to be confirmed
+    snap("home_draft", "/", expect=["has uploaded captures but not confirmed them yet", "Finish confirming"])
+    snap("submit_draft", "/submit", expect=["has an unconfirmed upload"])
+    snap("confirm_flagged", f"/submit/{david_id}/confirm",
+         expect=["2 of 2 flagged cells to confirm", "The two readings differ", "100,244.00"])
+    untouched, resolved, _ = e2e.confirmation_form(david_id, e2e.truth_for(sample.DAVID_ORDERS, monday))
+    snap("confirm_unconfirmed", f"/submit/{david_id}/confirm", method="post", status=400, data=untouched,
+         expect=["Not saved yet."])
+    bad = dict(resolved)
+    bad[next(k for k in bad if k.endswith(".qty"))] = "abc"
+    bad["n0.symbol"] = "NVDA"
+    snap("confirm_bad_cells", f"/submit/{david_id}/confirm", method="post", status=400, data=bad,
+         expect=["Enter a number like 1234.50.", "Required."])
+    gap = dict(resolved, end_equity="100300.00")
+    gap["end_equity.ok"] = "1"
+    snap("confirm_gap", f"/submit/{david_id}/confirm", method="post", data=gap,
+         expect=["Reconciliation gap of", "Save anyway", "all 2 flagged cells confirmed"])
+    assert client.post(f"/submit/{david_id}/confirm", data=resolved).status_code == 303
+
+    # 4. One player confirmed
+    snap("home_one", "/", expect=["Waiting for {p2}", "Win rate"])
+    snap("week_one", f"/week/{monday}", expect=["Reconciled.", "1 with hand-entered values", "Buy", "Market"])
+    snap("history_one", "/history")
+
+    # 5. Both confirmed
+    rival_id = e2e.upload(client, second, monday, rival_samples, sample.RIVAL_END_EQUITY)
+    _, resolved, _ = e2e.confirmation_form(rival_id, e2e.truth_for(sample.RIVAL_ORDERS, monday))
+    snap("confirm_clean", f"/submit/{rival_id}/confirm",
+         expect=["every cell read cleanly", "Both readings agreed on every cell."])
+    saved = client.post(f"/submit/{rival_id}/confirm", data=resolved)
+    if saved.status_code != 303:
+        raise SystemExit(f"{variant}: confirming {p2} answered {saved.status_code}: {visible_text(saved.text)[:1500]}")
+    snap("home_both", "/", expect=["{p1} leads by 0.53 percentage points", "Leading", "W1", "L1"])
+    snap("week_both", f"/week/{monday}", expect=["Generate review", "no hand-entered values"])
+    snap("week_review_error", f"/week/{monday}?review_error=1", expect=["The review is unavailable right now."])
+    client.post(f"/week/{monday}/review")
+    snap("week_review", f"/week/{monday}", expect=["Generated review", "Regenerate"])
+    snap("history_both", "/history", expect=["reconciled"])
+
+    # 6. A season ten weeks in: level, gap, missed and late weeks, a huge return
+    with new_session() as db:
+        season = db.scalar(select(Season))
+        season.started_on = monday - timedelta(weeks=9)
+        db.commit()
+        ctx = services.load_context(db)
+        big = Decimal("1234567.89") if long_names else Decimal("104210.55")
+        plan = {  # week index -> (player 1 end equity, player 2 end equity); None = no submission
+            0: ("101250.00", "99120.40"), 1: ("100980.10", "101900.00"), 2: ("102400.00", None),
+            3: (None, None), 4: ("102400.00", "101900.00"), 5: ("99800.25", "103300.75"),
+            6: (big, "103010.00"), 7: ("104000.00", "102500.00"), 8: ("100000.00", None),
+        }
+        now = datetime.now(timezone.utc)
+        for index, week in enumerate(ctx.weeks[:-1]):
+            for player, end in zip(ctx.players, plan[index]):
+                if end is None:
+                    continue
+                reconciled = not (index == 5 and player.id == ctx.players[0].id)
+                db.add(Submission(
+                    player_id=player.id, week_id=week.id, end_equity=Decimal(end), notes="",
+                    submitted_at=now, confirmed_at=now, reconciled=reconciled,
+                    reconcile_gap=Decimal("0") if reconciled else Decimal("-212.40"),
+                    checks={"reconciliation": {
+                        "closed_pnl": "0", "opening_commission": "0", "expected_change": "0",
+                        "equity_change": "0", "gap": "0" if reconciled else "-212.40", "ok": reconciled,
+                    }, "equity": {"status": "verified", "message": "Matches the Account Summary capture."}},
+                ))
+        db.commit()
+        weeks = [w.week_start for w in ctx.weeks]
+    # The four-figure week (long names) is followed by a crash, so the streaks differ.
+    streak = "W1" if long_names else "W3"
+    snap("season_home", "/", expect=["Late submissions are open", "Submit {p2}'s week 9", streak])
+    snap("season_history", "/history", expect=["10 weeks", "level", "gap 212.40", "waiting", "incomplete"])
+    snap("season_week_level", f"/week/{weeks[4]}", expect=["Level: no winner"])
+    snap("season_week_gap", f"/week/{weeks[5]}", expect=["{p2} won by", "Week winner", "Gap of 212.40 unexplained"])
+    snap("season_week_missed", f"/week/{weeks[2]}",
+         expect=["No result: {p2} did not submit", "did not submit this week", "No review: not every player"])
+    snap("season_week_nobody", f"/week/{weeks[3]}", expect=["No result: {p1} and {p2} did not submit"])
+    snap("season_week_big", f"/week/{weeks[6]}", expect=["{p1} won by"])
+    snap("season_week_late", f"/week/{weeks[8]}", expect=["Waiting for {p2}", "Submit late"])
+    snap("season_submit_late", f"/submit?player={second.id}&week={weeks[8]}", expect=["(last week, late)"])
+
+    # 7. The read test result on the Status page, and form addresses opened with GET
+    web._model_test.update(at=time.monotonic(), check=doctor.Check(
+        "Model read test", doctor.FAIL, "The model answered, but 1 of 3 rows did not match the test image.",
+        "Check GEMINI_MODEL."))
+    snap("status_read_test", "/status", expect=["Failed", "just now", "Fix: Check GEMINI_MODEL."])
+    for path, target in (("/status/model-test", "/status"), (f"/week/{monday}/review", f"/week/{monday}#review")):
+        response = client.get(path)
+        if response.status_code != 303 or response.headers.get("location") != target:
+            raise SystemExit(f"{variant}: GET {path} should redirect to {target}")
+
+    problems = 0
+    for state, status, path, html in pages:
+        found = audit(html) + [f"missing text: {text!r}" for text in expected.get(state, [])
+                               if text not in visible_text(html)]
+        if out:
+            (out / variant).mkdir(parents=True, exist_ok=True)
+            (out / variant / f"{state}.html").write_text(html, encoding="utf-8")
+        mark = "ok " if not found else "BAD"
+        print(f"  {mark} {variant:7} {state:24} {status} {path}")
+        for line in found:
+            print(f"        - {line}")
+        problems += len(found)
+    shutil.rmtree(storage, ignore_errors=True)
+    print(f"{variant}: {len(pages)} pages, {problems} problem(s)")
+    return 1 if problems else 0
+
+
+# ---------------------------------------------------------------------------
+# The checks
+# ---------------------------------------------------------------------------
+
+def _parse(html: str):
+    import html5lib
+
+    parser = html5lib.HTMLParser(tree=html5lib.getTreeBuilder("etree"), namespaceHTMLElements=False)
+    return parser, parser.parse(html)
+
+
+def visible_text(html: str) -> str:
+    _, doc = _parse(re.sub(r"<template[^>]*>.*?</template>", "", html, flags=re.S))
+    parts: list[str] = []
+
+    def walk(node) -> None:
+        if node.tag in ("script", "style", "template", "head"):
+            parts.append(node.tail or "")
+            return
+        parts.append(node.text or "")
+        for child in node:
+            walk(child)
+        parts.append(node.tail or "")
+
+    walk(doc.find(".//body"))
+    return re.sub(r"\s+", " ", "".join(parts)).strip()
+
+
+def audit(html: str) -> list[str]:
+    import html5lib
+
+    found: list[str] = []
+    # html5lib predates <template>: check its rows in a table context, then leave it out.
+    for inner in re.findall(r"<template[^>]*>(.*?)</template>", html, re.S):
+        fragment = html5lib.HTMLParser(namespaceHTMLElements=False)
+        fragment.parseFragment(inner, container="tbody")
+        found += [f"template markup: {code} {data}" for _, code, data in fragment.errors]
+    stripped = re.sub(r"<template[^>]*>.*?</template>", "<template></template>", html, flags=re.S)
+    parser, doc = _parse(stripped)
+    found += [f"markup: {code} {data} at line {pos[0]}" for pos, code, data in parser.errors]
+    elements = [el for el in doc.iter() if isinstance(el.tag, str)]
+    parents = {child: parent for parent in elements for child in parent}
+    ids = Counter(el.get("id") for el in elements if el.get("id"))
+    found += [f"duplicate id {ident!r}" for ident, count in ids.items() if count > 1]
+    label_for = {el.get("for") for el in elements if el.tag == "label" and el.get("for")}
+    for el in elements:
+        if el.tag == "label" and el.get("for") and el.get("for") not in ids:
+            found.append(f"label for={el.get('for')!r} points at nothing")
+        for attr in ("aria-labelledby", "aria-describedby", "form"):
+            for ref in (el.get(attr) or "").split():
+                if ref not in ids:
+                    found.append(f"<{el.tag} {attr}={ref!r}> points at nothing")
+        href = el.get("href") or ""
+        if href.startswith("#") and len(href) > 1 and href[1:] not in ids:
+            found.append(f"link {href} points at nothing on the page")
+        if el.tag == "img" and el.get("alt") is None:
+            found.append("image without alt text")
+        if el.tag == "button" and not el.get("type"):
+            found.append(f"button without a type: {''.join(el.itertext()).strip()!r}")
+        if el.tag in ("input", "select", "textarea") and el.get("type") not in ("hidden", "submit"):
+            labelled = bool(el.get("aria-label") or el.get("aria-labelledby") or el.get("id") in label_for)
+            node = el
+            while not labelled and node in parents:
+                node = parents[node]
+                labelled = node.tag == "label"
+            if not labelled:
+                found.append(f"<{el.tag} name={el.get('name')!r}> has no label")
+    title = doc.find(".//title")
+    if title is None or not (title.text or "").strip():
+        found.append("no <title>")
+    text = visible_text(html)
+    for pattern in SUSPICIOUS:
+        for match in re.finditer(pattern, text):
+            found.append(f"text /{pattern}/: …{text[max(0, match.start() - 40):match.end() + 40]}…")
+    return found
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--out", type=Path, help="also write every page's HTML into this folder")
+    parser.add_argument("--force", action="store_true", help="allow a non-local database server")
+    parser.add_argument("--variant", choices=("plain", "long"), help=argparse.SUPPRESS)
+    args = parser.parse_args()
+    os.chdir(ROOT)
+    if args.variant:
+        sys.exit(run_variant(args.variant, args.out, args.force))
+    status = 0
+    for variant in ("plain", "long"):  # separate processes: each starts with fresh settings and engine
+        command = [sys.executable, __file__, "--variant", variant]
+        command += ["--out", str(args.out)] if args.out else []
+        command += ["--force"] if args.force else []
+        status |= subprocess.run(command).returncode
+    print("OK: every page in every state is clean" if status == 0 else "FAILED: see the problems above")
+    sys.exit(status)
+
+
+if __name__ == "__main__":
+    main()

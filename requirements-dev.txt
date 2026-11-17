@@ -4,3 +4,5 @@ pytest==9.2.0
 # PostgreSQL binaries shipped as a wheel, used by scripts/dev_postgres.py so
 # local development runs against a real Postgres without a system install.
 pgserver==0.1.4
+# HTML5 parser for scripts/check_pages.py.
+html5lib==1.1

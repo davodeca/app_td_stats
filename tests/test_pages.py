@@ -1,0 +1,131 @@
+"""Page details that need no database: wording helpers, error pages, phone-specific markup.
+
+Every page in every state is rendered and parsed by scripts/check_pages.py, which
+needs PostgreSQL and runs in CI. These are the parts that can be checked anywhere.
+"""
+from __future__ import annotations
+
+import re
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from types import SimpleNamespace
+from zoneinfo import ZoneInfo
+
+import warnings
+
+with warnings.catch_warnings():  # starlette's notice about its httpx-based client; not ours to fix
+    warnings.simplefilter("ignore")
+    from fastapi.testclient import TestClient
+
+from app import present
+from app.main import app
+from app.services import Cell, ConfirmRow, ConfirmView
+
+ROOT = Path(__file__).resolve().parent.parent
+CSS = (ROOT / "static" / "app.css").read_text(encoding="utf-8")
+JS = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+TEMPLATES = {p.name: p.read_text(encoding="utf-8") for p in (ROOT / "templates").glob("*.html")}
+
+
+def test_streak_reads_like_a_scoreboard():
+    assert present.streak([]) == "—"
+    assert present.streak([None, None]) == "—"
+    assert present.streak(["won", "lost", "won", None, "won"]) == "W2"  # a week without a result is skipped
+    assert present.streak(["won", "lost", "lost"]) == "L2"
+    assert present.streak(["lost", "draw"]) == "D1"
+
+
+def test_words_names_and_plurals():
+    assert present.word("buy") == "Buy"
+    assert present.word("stop limit") == "Stop Limit"
+    assert present.word(None) == "—"
+    people = [SimpleNamespace(name=n) for n in ("Ann", "Bo", "Cy")]
+    assert present.names(people[:1]) == "Ann"
+    assert present.names(people[:2]) == "Ann and Bo"
+    assert present.names(people) == "Ann, Bo and Cy"
+    assert present.plural(1, "trade") == "1 trade"
+    assert present.plural(0, "trade") == "0 trades"
+    assert present.plural(2, "duplicate row") == "2 duplicate rows"
+
+
+def test_recorded_times_are_shown_in_the_battle_timezone():
+    moment = datetime(2026, 11, 17, 23, 26, tzinfo=timezone.utc)
+    assert present.local_stamp(moment, ZoneInfo("Europe/Sofia")) == "Wed Nov 18, 01:26 EET"
+    assert present.local_stamp(moment, ZoneInfo("UTC")) == "Tue Nov 17, 23:26 UTC"
+    assert present.local_stamp(moment.replace(tzinfo=None), ZoneInfo("UTC")) == "Tue Nov 17, 23:26 UTC"
+    assert present.local_stamp(None, ZoneInfo("UTC")) == "—"
+
+
+def test_countdown_shows_two_units_at_most():
+    close = datetime(2026, 11, 23, tzinfo=timezone.utc)
+    assert present.countdown(close, close - timedelta(days=4, hours=2, minutes=17)) == "4d 02h"
+    assert present.countdown(close, close - timedelta(hours=5, minutes=3)) == "5h 03m"
+    assert present.countdown(close, close - timedelta(minutes=7)) == "07m"
+    assert present.countdown(close, close + timedelta(seconds=1)) == "closed"
+    # static/app.js ticks the same format
+    assert 'days + "d " + pad(hours) + "h"' in JS and 'hours + "h " + mins' in JS
+
+
+def _view(*cells: Cell, deleted: bool = False, equity: Cell | None = None) -> ConfirmView:
+    rows = [ConfirmRow("r0", list(cells), deleted=deleted)]
+    equity = equity or Cell("end_equity", "end_equity", "100244.00")
+    return ConfirmView(["qty", "fill_price"], rows, equity, "verified", sum(c.flagged for c in cells), 0)
+
+
+def test_confirm_page_counts_what_is_left_to_confirm():
+    clean = Cell("r0.qty", "qty", "100")
+    unsure = Cell("r0.fill_price", "fill_price", "415.25", flagged=True)
+    done = Cell("r0.fill_price", "fill_price", "415.25", flagged=True, ok=True)
+    assert _view(clean).flag_summary == "every cell read cleanly"
+    assert _view(clean, unsure).flag_summary == "1 of 1 flagged cell to confirm"
+    assert _view(clean, done).flag_summary == "all 1 flagged cell confirmed"
+    assert _view(clean, unsure, deleted=True).flag_summary == "every cell read cleanly"  # a deleted row asks nothing
+    differs = Cell("end_equity", "end_equity", "100300.00", flagged=True)
+    assert _view(unsure, equity=differs).flag_summary == "2 of 2 flagged cells to confirm"
+    # static/app.js rewrites the same sentence as boxes are ticked
+    for fragment in ('"every cell read cleanly"', '" flagged "', '" to confirm"', '" confirmed"'):
+        assert fragment in JS
+
+
+def test_error_pages_explain_instead_of_echoing_the_framework():
+    client = TestClient(app)
+    missing = client.get("/no-such-page")
+    assert missing.status_code == 404 and "There is no page at this address." in missing.text
+    assert "Not Found" not in missing.text
+    wrong = client.post("/history")
+    assert wrong.status_code == 405 and "only takes form submissions" in wrong.text
+    for path, target in (
+        ("/status/model-test", "/status"),
+        ("/week/2026-11-16/review", "/week/2026-11-16#review"),
+        ("/submit/5/read", "/submit/5/confirm"),
+    ):
+        response = client.get(path, follow_redirects=False)
+        assert response.status_code == 303 and response.headers["location"] == target, path
+
+
+def test_pages_are_built_for_a_phone():
+    base = TEMPLATES["base.html"]
+    assert '<meta name="color-scheme" content="dark">' in base
+    assert 'name="format-detection" content="telephone=no' in base  # order IDs are not phone numbers
+    root = re.search(r":root\s*\{(.*?)\}", CSS, re.S).group(1)
+    assert "color-scheme: dark;" in root
+    # iOS zooms into any text box under 16px
+    assert re.search(r"@media \(max-width: 760px\), \(pointer: coarse\) \{\s*input, select, textarea, \.cell-input "
+                     r"\{ font-size: 16px; \}", CSS)
+    coarse = CSS.split("@media (pointer: coarse) {", 1)[1].split("\n}", 1)[0]
+    assert "min-height: 44px" in coarse and ".subnav a" in coarse
+    assert "-webkit-appearance: none;" in CSS
+    # selects lose their native arrow in the reset, so every one must sit in the wrapper that draws one
+    for name, html in TEMPLATES.items():
+        assert html.count("<select") == html.count('<span class="select"><select'), name
+
+
+def test_every_class_in_the_templates_is_styled():
+    styled = set(re.findall(r"\.([A-Za-z][\w-]*)", re.sub(r"/\*.*?\*/", "", CSS, flags=re.S)))
+    unstyled_on_purpose = {"tb-count"}  # inherits everything from .tb-week
+    used = set()
+    for html in TEMPLATES.values():
+        for value in re.findall(r'class="([^"]*)"', html):
+            value = re.sub(r"\{\{.*?\}\}", "{}", re.sub(r"\{%.*?%\}", " ", value))
+            used.update(token for token in value.split() if "{" not in token and not token.endswith("-"))
+    assert used - styled - unstyled_on_purpose == set()

@@ -81,9 +81,17 @@ To read real captures you also need `GEMINI_API_KEY` and `GEMINI_MODEL` in `.env
 ```
 venv\Scripts\python.exe -m pytest -q
 venv\Scripts\python.exe scripts\e2e_sample.py
+venv\Scripts\python.exe scripts\check_pages.py
 ```
 
-The tests need no database and no network. `scripts\e2e_sample.py` drives the
+The tests need no database and no network. `scripts\check_pages.py` renders
+every page in every state a week can be in (nothing submitted, reading,
+flagged cells, a gap, one or both confirmed, late and missed weeks, a ten-week
+season, errors), once with ordinary names and once with long names and a
+four-figure return, in a throw-away database of its own. It parses each page
+and fails on repaired markup, labels or links that point at nothing, template
+leftovers, or a state that does not show the sentence it should; `--out DIR`
+keeps the HTML. `scripts\e2e_sample.py` drives the
 real app over HTTP against the local database with a sample week for both
 players. By default the Gemini transport replays recorded readings, so it costs
 nothing; `--live` calls the real API. Fixtures are synthetic TradingView
@@ -96,9 +104,9 @@ deliberately wrong.
 app/            config, db, models, storage, quality, video, gemini,
                 extraction, checks, scoring, review, services, jobs, doctor, present, main
 templates/      Jinja2 pages          static/     app.css, app.js, sw.js, manifest, icons
-migrations/     Alembic               scripts/    dev database, icons, e2e run, start.sh
+migrations/     Alembic               scripts/    dev database, icons, e2e run, page check, start.sh
 tests/          pytest + fixtures     Dockerfile, render.yaml, DEPLOY.md, ROADMAP.md
-.github/        CI: tests on Linux, Docker build, boot and end-to-end run
+.github/        CI: tests on Linux, Docker build, boot, end-to-end run, page check
 ```
 
 `extraction`, `checks`, `scoring` and `review` are plain functions with no web
@@ -195,8 +203,10 @@ parts pulled in different directions, this is what was done and why.
   `python -m app.doctor --env-file prod.env` with your own values. The S3
   backend is tested against a local stand-in bucket, not a real one.
 - **Not viewed in a browser.** The spec forbids opening one on this machine.
-  Pages were verified by reading their HTML over curl; layout at 360px follows
-  from the CSS but has not been seen.
+  Every page and state is rendered and parsed by `scripts/check_pages.py` (in
+  CI too), and the phone layout was worked out from the CSS and font metrics
+  (names up to 8 letters fit the top bar at 360px), but none of it has been
+  seen on a screen.
 - **Second player's name.** The seed uses "Player 2" until you run
   `python -m app.seed --player2 "Name"` (or set `SEED_PLAYER_2` before first start).
 - **Resubmitting an earlier week** does not re-run the reconciliation of later

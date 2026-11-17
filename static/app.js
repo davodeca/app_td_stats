@@ -51,8 +51,8 @@
       if (minutes < 0) { el.textContent = "closed"; return; }
       var days = Math.floor(minutes / 1440);
       var hours = Math.floor((minutes % 1440) / 60);
-      var rest = pad(hours) + "h " + pad(minutes % 60) + "m";
-      el.textContent = days > 0 ? days + "d " + rest : rest;
+      var mins = pad(minutes % 60) + "m";
+      el.textContent = days > 0 ? days + "d " + pad(hours) + "h" : hours > 0 ? hours + "h " + mins : mins;
     }
     tick();
     window.setInterval(tick, 30000);
