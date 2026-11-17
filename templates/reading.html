@@ -12,7 +12,7 @@
 {% if progress.state == 'running' %}
 <div class="notice" role="status" data-reading="running">
   <p class="notice-title"><span class="mono">{{ progress.done }} of {{ progress.total }}</span> readings done</p>
-  <progress class="meter" max="{{ progress.total }}" value="{{ progress.done }}">{{ progress.done }} of {{ progress.total }}</progress>
+  {% if progress.total %}<progress class="meter" max="{{ progress.total }}" value="{{ progress.done }}">{{ progress.done }} of {{ progress.total }}</progress>{% endif %}
   <p>Each capture is read twice, independently. This page updates by itself; you can also leave and come back
     from <a class="link" href="/submit">Submit</a>.</p>
   {% if progress.note %}<p class="dim">{{ progress.note }}</p>{% endif %}

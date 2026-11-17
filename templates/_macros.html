@@ -66,10 +66,12 @@ No result: {{ fmt.names(detail.missing) }} did not submit
     {% else %}
     <p class="ret-big" aria-label="No return yet">&mdash;</p>
     {% endif %}
+    {% if pw.history|reject('none')|list or pw.outcomes|reject('none')|list %}
     <div class="spark-row">
       {{ sparkline(pw.history, pw.player.name ~ ' weekly return history') }}
       {{ pips(pw.outcomes) }}
     </div>
+    {% endif %}
     {% if pw.submission %}
     <dl class="stats">
       <div><dt>Start equity</dt><dd>{{ fmt.money(pw.ret.start_equity) }}</dd></div>
