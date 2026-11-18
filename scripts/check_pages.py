@@ -199,7 +199,8 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
 
     # 4. One player confirmed
     snap("home_one", "/", expect=["Waiting for {p2}", "Win rate"])
-    snap("week_one", f"/week/{monday}", expect=["Reconciled.", "1 with hand-entered values", "Buy", "Market"])
+    snap("week_one", f"/week/{monday}", expect=["Reconciled.", "1 with hand-entered values", "Buy", "Market",
+                                               "Note from {p1}: sample week from scripts/e2e_sample.py"])
     snap("history_one", "/history")
 
     # 5. Both confirmed

@@ -46,6 +46,9 @@
         {% if checks.get('orders_not_filled') %}&middot; {{ fmt.plural(checks.orders_not_filled, 'unfilled order') }} ignored{% endif %}
         {% if checks.get('open_positions') %}&middot; open at week end: {{ checks.open_positions|join(', ') }}{% endif %}
       </p>
+      {% if pw.submission.notes and pw.submission.notes.strip() %}
+      <p class="note"><span class="dim">Note from {{ pw.player.name }}:</span> {{ pw.submission.notes.strip() }}</p>
+      {% endif %}
       {% elif pw.draft_id %}
       <p class="dim">Uploaded but not confirmed yet. <a class="link" href="/submit/{{ pw.draft_id }}/confirm">Finish confirming</a></p>
       {% elif detail.accepts_submissions %}

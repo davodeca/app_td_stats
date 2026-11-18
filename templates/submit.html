@@ -77,7 +77,8 @@
     </div>
     <div class="field">
       <label class="label" for="notes">Notes (optional)</label>
-      <textarea id="notes" name="notes" maxlength="500">{{ values.get('notes', '') }}</textarea>
+      <textarea id="notes" name="notes" maxlength="500" aria-describedby="notes-hint">{{ values.get('notes', '') }}</textarea>
+      <span class="field-hint" id="notes-hint">Shown with your week on its page, for the other player to read.</span>
     </div>
     <p class="field-hint">Uploading again for the same week replaces what you sent before, and it has to be confirmed again. After the upload you will see the captures being read; that can take a minute or two.</p>
     <div><button class="btn btn-primary" type="submit" data-busy="Uploading…">Upload and read captures</button></div>

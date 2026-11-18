@@ -510,6 +510,7 @@ tr.is-deleted .cell.is-flagged { box-shadow: none; }
 .quality dd { font-family: var(--sans); }
 .quality dd p + p { margin-top: 2px; }
 .quality .who-name { color: var(--pc); font-weight: 600; }
+.quality .note { white-space: pre-line; overflow-wrap: anywhere; color: var(--text); }
 
 /* Tap-to-read explanations (static/app.js): phones never show a title tooltip. */
 .tip {
