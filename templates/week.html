@@ -9,6 +9,13 @@
   <span class="page-meta">{{ week_status(detail) }}</span>
 </div>
 
+{% if saved %}
+<div class="notice notice-ok pc-{{ fmt.player_token(saved.player.accent_color) }}" role="status">
+  <p><span class="who-name">{{ saved.player.name }}</span>'s week is confirmed and on the scoreboard.
+    {% if not detail.decided and detail.accepts_submissions %}It is decided once {{ fmt.names(detail.missing) }} {{ 'confirms' if detail.missing|length == 1 else 'confirm' }} too.{% endif %}</p>
+</div>
+{% endif %}
+
 {{ head_to_head(detail) }}
 
 <section class="section" aria-labelledby="quality-title">

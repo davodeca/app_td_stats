@@ -165,7 +165,9 @@ def late_week(base: dict) -> Optional[dict]:
 
 
 @app.get("/week/{week_start}", response_class=HTMLResponse)
-def week_page(request: Request, week_start: str, review_error: str = "", db: Session = Depends(get_db)):
+def week_page(
+    request: Request, week_start: str, review_error: str = "", saved: str = "", db: Session = Depends(get_db),
+):
     base = shell(db)
     if base is None:
         return not_seeded(request)
@@ -176,6 +178,8 @@ def week_page(request: Request, week_start: str, review_error: str = "", db: Ses
     return render(request, "week.html", {
         "shell": base, "detail": detail, "review": review,
         "review_error": review_problem(week.id) if review_error else "",
+        # Just confirmed: say so once (app.js drops the query if the page reloads itself later).
+        "saved": next((pw for pw in detail.players if str(pw.player.id) == saved and pw.submission), None),
         "review_stale": bool(review and confirmed_times and review.created_at < max(confirmed_times)),
         "title": f"Week {detail.number}",
     })
@@ -419,7 +423,7 @@ def _confirm_post(request: Request, submission_id: int, form: dict, db: Session)
         view = services.build_confirm_view(draft, submission, form)
         return confirm_page(request, base, submission, draft, view, evaluation=evaluation, needs_ack=True)
     services.confirm_submission(db, submission, draft, parsed, evaluation)
-    return RedirectResponse(f"/week/{submission.week.week_start}", status_code=303)
+    return RedirectResponse(f"/week/{submission.week.week_start}?saved={submission.player_id}", status_code=303)
 
 
 @app.post("/submit/{submission_id}/confirm")

@@ -195,7 +195,10 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     gap["end_equity.ok"] = "1"
     snap("confirm_gap", f"/submit/{david_id}/confirm", method="post", data=gap,
          expect=["Reconciliation gap of", "Save anyway", "all 2 flagged cells confirmed"])
-    assert client.post(f"/submit/{david_id}/confirm", data=resolved).status_code == 303
+    done = client.post(f"/submit/{david_id}/confirm", data=resolved)
+    assert done.status_code == 303, done.status_code
+    snap("week_saved", done.headers["location"],
+         expect=["{p1}'s week is confirmed and on the scoreboard.", "It is decided once {p2} confirms too."])
 
     # 4. One player confirmed
     snap("home_one", "/", expect=["Waiting for {p2}", "Win rate"])
@@ -212,6 +215,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     if saved.status_code != 303:
         raise SystemExit(f"{variant}: confirming {p2} answered {saved.status_code}: {visible_text(saved.text)[:1500]}")
     snap("home_both", "/", expect=["{p1} leads by 0.53 percentage points", "Leading", "W1", "L1"])
+    snap("week_saved_last", saved.headers["location"], expect=["{p2}'s week is confirmed and on the scoreboard."])
     snap("week_both", f"/week/{monday}", expect=["Generate review", "no hand-entered values"])
     snap("week_review_lost", f"/week/{monday}?review_error=1", expect=["The review is unavailable. Try again in a minute."])
     with budget_spent():
