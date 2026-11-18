@@ -135,6 +135,10 @@ def test_pages_are_built_for_a_phone():
     # hover looks only for a real pointer: on iOS a tapped control would keep one
     assert ":hover" not in re.sub(r"@media \(hover: hover\) \{.*?\n\}", "", CSS, flags=re.S)
     assert 'addEventListener("touchstart"' in JS  # iOS needs it before :active applies
+    # the iPhone decimal keypad has no minus key: P&L, often negative, must get the full keyboard
+    confirm = TEMPLATES["confirm.html"]
+    assert "{% set keypad_fields = ('qty', 'fill_price', 'commission') %}" in confirm
+    assert all("keypad_fields" in line for line in confirm.splitlines() if 'inputmode="decimal"' in line and "{%" in line)
     # selects lose their native arrow in the reset, so every one must sit in the wrapper that draws one
     for name, html in TEMPLATES.items():
         assert html.count("<select") == html.count('<span class="select"><select'), name
