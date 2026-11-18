@@ -151,6 +151,12 @@ def test_pages_are_built_for_a_phone():
     # hover looks only for a real pointer: on iOS a tapped control would keep one
     assert ":hover" not in re.sub(r"@media \(hover: hover\) \{.*?\n\}", "", CSS, flags=re.S)
     assert 'addEventListener("touchstart"' in JS  # iOS needs it before :active applies
+    # on a phone the trade table shows Symbol to P&L before it scrolls sideways, and the standings fit
+    heads = re.findall(r'<th scope="col"[^>]*>([^<]+)</th>', TEMPLATES["week.html"])
+    assert heads[:5] == ["Symbol", "Side", "Qty", "Fill", "P&amp;L"]
+    phone = CSS.split("@media (max-width: 760px) {", 1)[1].split("\n}", 1)[0]
+    assert ".table th { white-space: normal;" in phone and "padding-left: 8px" in phone
+    assert "@media (max-width: 480px) {\n  .col-dates { display: none; }" in CSS
     # the iPhone decimal keypad has no minus key: P&L, often negative, must get the full keyboard
     confirm = TEMPLATES["confirm.html"]
     assert "{% set keypad_fields = ('qty', 'fill_price', 'commission') %}" in confirm

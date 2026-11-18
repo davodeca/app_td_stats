@@ -72,16 +72,17 @@
   <div class="table-scroll">
     <table class="table">
       <thead>
+        {# Symbol to P&L first: on a phone they are what fits before the table scrolls. #}
         <tr>
-          <th scope="col">Time</th>
           <th scope="col">Symbol</th>
           <th scope="col">Side</th>
-          <th scope="col">Type</th>
           <th scope="col" class="num">Qty</th>
           <th scope="col" class="num">Fill</th>
+          <th scope="col" class="num">P&amp;L</th>
           <th scope="col" class="num">Entry</th>
           <th scope="col" class="num">Comm.</th>
-          <th scope="col" class="num">P&amp;L</th>
+          <th scope="col">Type</th>
+          <th scope="col">Time</th>
           <th scope="col">Source</th>
         </tr>
       </thead>
@@ -90,15 +91,15 @@
         {% set t = tv.trade %}
         {% set src = t.field_sources or {} %}
         <tr>
-          <td class="who"><span{{ mark(src, 'closing_time', pw.player.name) }}>{{ fmt.stamp(t.closing_time) }}</span></td>
-          <td><span{{ mark(src, 'symbol', pw.player.name) }}>{{ t.symbol }}</span></td>
+          <td class="who"><span{{ mark(src, 'symbol', pw.player.name) }}>{{ t.symbol }}</span></td>
           <td><span{{ mark(src, 'side', pw.player.name) }}>{{ fmt.word(t.side) }}</span></td>
-          <td><span{{ mark(src, 'order_type', pw.player.name) }}>{{ fmt.word(t.order_type) }}</span></td>
           <td class="num"><span{{ mark(src, 'qty', pw.player.name) }}>{{ fmt.number(t.qty) }}</span></td>
           <td class="num"><span{{ mark(src, 'fill_price', pw.player.name) }}>{{ fmt.price(t.fill_price) }}</span></td>
+          <td class="num">{{ delta(tv.pnl) }}{% if t.needs_review %} <span class="badge badge-gap" title="The P&amp;L column in the capture does not match (exit - entry) x qty - commission within 1%.">check</span>{% endif %}</td>
           <td class="num">{{ fmt.price(t.entry_price) }}</td>
           <td class="num"><span{{ mark(src, 'commission', pw.player.name) }}>{{ fmt.money(t.commission) }}</span></td>
-          <td class="num">{{ delta(tv.pnl) }}{% if t.needs_review %} <span class="badge badge-gap" title="The P&amp;L column in the capture does not match (exit - entry) x qty - commission within 1%.">check</span>{% endif %}</td>
+          <td><span{{ mark(src, 'order_type', pw.player.name) }}>{{ fmt.word(t.order_type) }}</span></td>
+          <td><span{{ mark(src, 'closing_time', pw.player.name) }}>{{ fmt.stamp(t.closing_time) }}</span></td>
           <td>{% if t.capture_id %}<a href="/capture/{{ t.capture_id }}" target="_blank" rel="noopener">capture {{ tv.capture_no or '' }}</a>{% else %}<span class="src-human" title="Row added by hand by {{ pw.player.name }}">by hand</span>{% endif %}</td>
         </tr>
         {% endfor %}

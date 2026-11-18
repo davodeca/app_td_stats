@@ -12,7 +12,7 @@
     <thead>
       <tr>
         <th scope="col" class="num">Week</th>
-        <th scope="col">Dates</th>
+        <th scope="col" class="col-dates">Dates</th>
         <th scope="col">Winner</th>
         {% for player in shell.ctx.players %}
         <th scope="col" class="num pc-{{ fmt.player_token(player.accent_color) }}"><span class="who-name">{{ player.name }}</span></th>
@@ -24,7 +24,7 @@
       {% for row in rows %}
       <tr{% if row.winner %} class="pc-{{ fmt.player_token(row.winner.accent_color) }}"{% endif %}>
         <td class="num who"><a href="/week/{{ row.week.week_start }}">{{ row.number }}</a></td>
-        <td><a href="/week/{{ row.week.week_start }}">{{ fmt.week_range(row.week.week_start, row.week.week_end) }}</a></td>
+        <td class="col-dates"><a href="/week/{{ row.week.week_start }}">{{ fmt.week_range(row.week.week_start, row.week.week_end) }}</a></td>
         <td>{% if row.winner %}<span class="who-name">{{ row.winner.name }}</span>{% elif row.decided %}<span class="dim">level</span>{% else %}<span class="dim">{{ fmt.DASH }}</span>{% endif %}</td>
         {% for player, value in row.returns %}
         <td class="num">{{ delta(value, '%') }}</td>

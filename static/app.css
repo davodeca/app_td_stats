@@ -553,6 +553,16 @@ tr.is-deleted .cell.is-flagged { box-shadow: none; }
   .capture-pane { position: static; max-height: 52vh; }
   .quality { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .quality dd { padding-bottom: 10px; }
+
+  /* Tables: tighter cells and headers that may wrap ("Cumulative / return"), so
+     the standings fit and the trade figures come before any sideways scroll. */
+  .table th, .table td { padding-left: 8px; padding-right: 8px; }
+  .table th { white-space: normal; vertical-align: bottom; }
+}
+
+/* A narrow phone: History drops its dates column; the week number opens the week. */
+@media (max-width: 480px) {
+  .col-dates { display: none; }
 }
 
 /* Phones zoom the whole page into any text box under 16px; this stops that. */
@@ -586,6 +596,8 @@ a:active, .btn-link:active { opacity: 0.6; }
   .check { min-height: 36px; }
   .check input { width: 20px; height: 20px; }
   .badge, .src-human, .src-confirmed, .pip, .dot { cursor: pointer; }
+  /* A link in a table cell (a week number, "capture 2") is a small word: widen what a finger can hit, not the row. */
+  .table td a { display: inline-block; padding: 6px 8px; margin: -6px -8px; }
 }
 
 @media (max-width: 400px) {
