@@ -3,7 +3,7 @@
 <div class="page-head"><h1 class="page-title">{{ title }}</h1></div>
 <p class="prose">{{ message }}</p>
 <p class="prose">
-  <a class="link" href="/">Back to this week</a>
+  {% if retry %}<a class="link" href="">Try again</a> &middot; {% endif %}<a class="link" href="/">Back to this week</a>
   {% if show_status %}&middot; <a class="link" href="/status">Status page</a>{% endif %}
 </p>
 {% endblock %}

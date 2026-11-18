@@ -8,7 +8,7 @@
 {% macro cell_td(cell, row_label) %}
 <td class="cell{% if cell.flagged %} is-flagged{% endif %}{% if cell.flagged and cell.ok %} is-ok{% endif %}{% if cell.error %} has-error{% endif %}">
   <input class="cell-input{% if cell.numeric %} num{% endif %}{% if cell.field in ('closing_time', 'order_id') %} wide{% endif %}"
-         name="{{ cell.name }}" value="{{ cell.value }}" autocomplete="off" autocapitalize="off" spellcheck="false"
+         name="{{ cell.name }}" value="{{ cell.value }}" autocomplete="off" autocapitalize="{{ 'characters' if cell.field == 'symbol' else 'off' }}" spellcheck="false"
          {% if cell.field in keypad_fields %}inputmode="decimal"{% endif %}
          aria-label="{{ row_label }}, {{ labels[cell.field] }}">
   {% if cell.flagged %}
@@ -115,7 +115,7 @@
         {% for name in view.fields %}
         <td class="cell">
           <input class="cell-input{% if name in ('qty', 'fill_price', 'commission', 'pnl') %} num{% endif %}{% if name in ('closing_time', 'order_id') %} wide{% endif %}"
-                 name="__KEY__.{{ name }}" autocomplete="off" autocapitalize="off" spellcheck="false"
+                 name="__KEY__.{{ name }}" autocomplete="off" autocapitalize="{{ 'characters' if name == 'symbol' else 'off' }}" spellcheck="false"
                  {% if name in keypad_fields %}inputmode="decimal"{% endif %}
                  {% if name == 'closing_time' %}placeholder="{{ submission.week.week_start }} 14:05:00"{% endif %}
                  aria-label="New row, {{ labels[name] }}">

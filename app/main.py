@@ -10,6 +10,7 @@ from typing import Optional
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -568,7 +569,8 @@ def database_unavailable(request: Request, exc: DBAPIError):
     return render(request, "error.html", {
         "shell": None, "title": "Database unavailable", "show_status": True,
         "message": "The database did not answer. A free database goes to sleep when idle and can take a few "
-                   "seconds to wake, so reload the page. If it keeps happening, the Status page says what is wrong.",
+                   "seconds to wake, so try again. If it keeps happening, the Status page says what is wrong.",
+        "retry": request.method == "GET",
     }, status_code=503)
 
 
@@ -580,6 +582,20 @@ def not_configured(request: Request, exc: ConfigError):
     }, status_code=503)
 
 
+@app.exception_handler(RequestValidationError)
+def malformed_request(request: Request, exc: RequestValidationError):
+    """A mistyped address (/submit/abc/confirm) or a form that arrived cut short:
+    a page that says so, never FastAPI's JSON."""
+    if any(error.get("loc", ("",))[0] == "path" for error in exc.errors()):
+        return render(request, "error.html", {
+            "shell": None, "title": "Not found", "message": "There is no page at this address.",
+        }, status_code=404)
+    return render(request, "error.html", {
+        "shell": None, "title": "Not sent",
+        "message": "The form did not arrive complete. Go back, check it and send it again.",
+    }, status_code=400)
+
+
 @app.exception_handler(StarletteHTTPException)
 def http_error(request: Request, exc: StarletteHTTPException):
     if exc.status_code == 405:
@@ -587,8 +603,17 @@ def http_error(request: Request, exc: StarletteHTTPException):
             "shell": None, "title": "Not available",
             "message": "This address only takes form submissions. Use the buttons on the page instead.",
         }, status_code=405)
+    if exc.status_code == 400:  # Starlette could not read the form (an upload cut off on a bad connection)
+        return render(request, "error.html", {
+            "shell": None, "title": "Not sent",
+            "message": "The form did not arrive complete, often because the connection dropped during the "
+                       "upload. Go back, check it and send it again.",
+        }, status_code=400)
     if exc.status_code != 404:
-        return Response(str(exc.detail), status_code=exc.status_code, media_type="text/plain")
+        return render(request, "error.html", {
+            "shell": None, "title": "Something went wrong",
+            "message": f"The server could not answer this request (HTTP {exc.status_code}).", "show_status": True,
+        }, status_code=exc.status_code)
     message = str(exc.detail)
     if message == "Not Found":  # Starlette's default: no route matched
         message = "There is no page at this address."
