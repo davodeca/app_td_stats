@@ -28,12 +28,20 @@ jobs:
           python-version: "3.11"
           cache: pip
           cache-dependency-path: requirements.txt
+      # Ubuntu's package mirror sometimes stalls for many minutes. Give it a few,
+      # then go on: the video tests skip without ffmpeg, and the run says so.
       - name: Install ffmpeg
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+        timeout-minutes: 5
+        continue-on-error: true
+        run: |
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y --no-install-recommends ffmpeg
       - name: Install dependencies
         run: pip install -r requirements.txt pytest==9.2.0
       - name: Run the test suite
-        run: python -m pytest -q
+        run: |
+          command -v ffmpeg > /dev/null || echo "::warning::ffmpeg could not be installed (package mirror); the video tests are skipped in this run"
+          python -m pytest -q
 
   image:
     name: Build the image and boot it like Render
