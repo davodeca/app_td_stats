@@ -21,7 +21,7 @@
 <script src="/static/app.js?v={{ asset_version }}" defer></script>
 {% block head %}{% endblock %}
 </head>
-<body>
+<body{% block body_attrs %}{% endblock %}>
 <header class="topbar">
   <div class="topbar-inner">
     {% if shell %}

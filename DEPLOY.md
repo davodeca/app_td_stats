@@ -204,7 +204,7 @@ Open the site in **Safari** on the iPhone, tap **Share**, then
 | Page: "Setup is not finished" | A required setting is missing | The message names it. Add it in Render's Environment tab. |
 | Status: Capture storage **failed** | Bucket name, endpoint or key | The detail names the cause (`NoSuchBucket`, `AccessDenied`, ...). |
 | Status: Gemini **failed**, "does not exist" | Model name is wrong or retired | The detail lists the names your key can use. Set `GEMINI_MODEL` to one. |
-| Submit: "only N of today's calls are left" | Daily budget reached | Wait for midnight Pacific time, upload fewer images, or raise `GEMINI_DAILY_CAP` if your tier allows. |
+| Submit: "only N of today's calls are left" | Daily budget reached | Wait for the reset (the message gives the time on your clock), upload fewer images, or raise `GEMINI_DAILY_CAP` if your tier allows. |
 | Reading page: "Reading stopped at 3 of 6" | Daily quota, or the server restarted mid-read | Press **Read the rest**. What was read is kept and is not paid for twice. |
 | Reading page sits on "Waiting about N seconds" | Per-minute limit on the free tier | Nothing. It continues by itself. |
 | First page load takes about a minute | The free service was asleep | Normal. It sleeps after 15 minutes without visitors. |

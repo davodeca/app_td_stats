@@ -88,6 +88,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     spec.loader.exec_module(e2e)
 
     import time
+    from contextlib import contextmanager
 
     from fastapi.testclient import TestClient
     from sqlalchemy import delete, select
@@ -95,7 +96,8 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     from app import doctor, jobs, services
     from app import main as web
     from app.db import new_session
-    from app.models import Extraction, Season, Submission
+    from app.config import get_settings
+    from app.models import ApiUsage, Extraction, Season, Submission
     from tests import sample
 
     with new_session() as db:
@@ -114,6 +116,30 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
             raise SystemExit(f"{variant}/{state}: {method.upper()} {path} answered {response.status_code}, expected {status}")
         pages.append((state, response.status_code, path, response.text))
         expected[state] = [e.format(p1=p1, p2=p2) for e in expect]
+
+    @contextmanager
+    def budget_spent():
+        """Use up today's model calls, so a page shows the failure a player really meets."""
+        with new_session() as db:
+            day = services.quota_day()
+            usage = db.get(ApiUsage, day) or ApiUsage(day=day, calls=0)
+            calls_before = usage.calls
+            usage.calls = get_settings().gemini_daily_cap
+            db.add(usage)
+            db.commit()
+        try:
+            yield
+        finally:
+            with new_session() as db:
+                db.get(ApiUsage, day).calls = calls_before
+                db.commit()
+
+    def settle(submission_id: int) -> None:
+        deadline = time.monotonic() + 120
+        while 'data-reading="running"' in client.get(f"/submit/{submission_id}/confirm").text:
+            if time.monotonic() > deadline:
+                raise SystemExit(f"{variant}: reading never stopped")
+            time.sleep(0.1)
 
     # 1. Nothing submitted yet, and the error pages
     snap("home_empty", "/", expect=["Waiting for {p1} and {p2}", "upload the History tab"])
@@ -144,10 +170,11 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     with jobs._lock:
         jobs._running.discard(david_id)
     snap("reading_stalled", f"/submit/{david_id}/confirm", expect=["Reading stopped before it finished", "Read the rest"])
-    with new_session() as db:
-        services.set_reading(db, db.get(Submission, david_id), "failed",
-                             error="Google's daily free quota for this model is used up.")
-    snap("reading_failed", f"/submit/{david_id}/confirm", expect=["daily free quota", "Read the rest"])
+    with budget_spent():
+        client.post(f"/submit/{david_id}/read")
+        settle(david_id)
+        snap("reading_failed", f"/submit/{david_id}/confirm",
+             expect=["model calls is used up. It resets at", "Come back after the reset", "Read the rest"])
     client.post(f"/submit/{david_id}/read")
     e2e.wait_for_reading(client, david_id)
 
@@ -185,7 +212,11 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
         raise SystemExit(f"{variant}: confirming {p2} answered {saved.status_code}: {visible_text(saved.text)[:1500]}")
     snap("home_both", "/", expect=["{p1} leads by 0.53 percentage points", "Leading", "W1", "L1"])
     snap("week_both", f"/week/{monday}", expect=["Generate review", "no hand-entered values"])
-    snap("week_review_error", f"/week/{monday}?review_error=1", expect=["The review is unavailable right now."])
+    snap("week_review_lost", f"/week/{monday}?review_error=1", expect=["The review is unavailable. Try again in a minute."])
+    with budget_spent():
+        client.post(f"/week/{monday}/review")
+        snap("week_review_error", f"/week/{monday}?review_error=1",
+             expect=["The review is unavailable. Today's model budget is used up. It resets at", "Try again"])
     client.post(f"/week/{monday}/review")
     snap("week_review", f"/week/{monday}", expect=["Generated review", "Regenerate"])
     snap("history_both", "/history", expect=["reconciled"])

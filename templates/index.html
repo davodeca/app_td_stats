@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import head_to_head, delta, pips, week_status %}
 {% set nav = 'week' %}
+{% block body_attrs %} data-live{% endblock %}
 {% block content %}
 <div class="page-head">
   <h1 class="page-title">Week {{ detail.number }}</h1>

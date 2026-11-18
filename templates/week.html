@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import head_to_head, delta, gap_badge, mark, week_status %}
 {% set nav = 'week' if detail.is_current else 'history' %}
+{% block body_attrs %} data-live{% endblock %}
 {% block content %}
 <div class="page-head">
   <h1 class="page-title">Week {{ detail.number }}</h1>
@@ -69,7 +70,7 @@
     <table class="table">
       <thead>
         <tr>
-          <th scope="col">Closing time</th>
+          <th scope="col">Time</th>
           <th scope="col">Symbol</th>
           <th scope="col">Side</th>
           <th scope="col">Type</th>
@@ -127,7 +128,8 @@
   {% endif %}
   {% if review_error %}
   <form method="post" action="/week/{{ detail.week.week_start }}/review">
-    <p class="review-quiet">The review is unavailable right now. <button class="btn-link" type="submit" data-busy="Writing…">Retry</button></p>
+    <p class="review-quiet" role="alert">{{ 'Could not write a new review.' if review else 'The review is unavailable.' }} {{ review_error }}
+      <button class="btn-link" type="submit" data-busy="Writing…">Try again</button></p>
   </form>
   {% elif not review and detail.decided %}
   <form class="actions" method="post" action="/week/{{ detail.week.week_start }}/review">

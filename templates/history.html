@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import delta, gap_badge %}
 {% set nav = 'history' %}
+{% block body_attrs %} data-live{% endblock %}
 {% block content %}
 <div class="page-head">
   <h1 class="page-title">History</h1>

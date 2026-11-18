@@ -14,7 +14,7 @@
 </div>
 {% endif %}
 {% if calls_left == 0 %}
-<div class="notice"><p>Today's model budget is used up, so new captures cannot be read until midnight Pacific time.
+<div class="notice"><p>Today's model budget is used up, so new captures cannot be read until {{ quota_reset() }}.
   Captures that were already read cost nothing to upload again.</p></div>
 {% elif calls_left < 4 %}
 <div class="notice"><p>Only {{ fmt.plural(calls_left, 'model call') }} left today. Each new capture takes two, so this reads at most {{ fmt.plural(calls_left // 2, 'capture') }}.</p></div>

@@ -16,6 +16,10 @@ equity change says so on the scoreboard.
 1. Open the app's address in **Safari**.
 2. Tap **Share**, then **Add to Home Screen**.
 
+The home-screen app has no reload button, so the scoreboard pages fetch the
+latest figures by themselves when you come back to the app after a minute or
+more.
+
 ## How a week works
 
 1. In TradingView, screenshot the **History** tab of the trading panel (column
@@ -179,7 +183,8 @@ parts pulled in different directions, this is what was done and why.
   renaming is a setting change plus restart (the free host has no shell).
 - **No server-side prepared statements**, because Neon and Supabase hand out
   PgBouncer connection strings by default and prepared statements fail there.
-- **Daily call counter** follows Pacific time, when Google's quota resets.
+- **Daily call counter** follows Pacific time, when Google's quota resets;
+  messages give the reset on the battle's clock ("10:00 EET").
 - **`GEMINI_MODEL` has no default.** Flash model ids are retired often; a stale
   default would fail in production with a confusing error.
 - **Capture storage** is one S3-compatible backend (`boto3`), which covers both

@@ -1,7 +1,8 @@
 /* TradeBattle client script. No dependencies, no build step. Every page works without it.
    1 count-up of the return figures · 2 countdown to Sunday close
    3 confirmation table · 4 busy buttons · 5 remembered player
-   6 tap-to-read explanations · 7 service worker registration */
+   6 tap-to-read explanations · 7 service worker registration
+   8 fresh figures when the app comes back to the front */
 (function () {
   "use strict";
 
@@ -217,6 +218,28 @@
     }
   }
 
+  /* 8. A home-screen app has no reload button and iOS keeps it suspended for
+        hours, so a scoreboard page (body[data-live]) fetches itself again when
+        it comes back to the front after more than a minute away. */
+  function freshOnReturn() {
+    if (!document.body.hasAttribute("data-live")) return;
+    var STALE_MS = 60 * 1000;
+    var loadedAt = Date.now();
+    var hiddenAt = null;
+    function reload() {
+      // A one-off message in the query (?review_error=1) is not worth showing again.
+      if (window.location.search) window.location.replace(window.location.pathname + window.location.hash);
+      else window.location.reload();
+    }
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "hidden") { hiddenAt = Date.now(); return; }
+      if (hiddenAt !== null && Date.now() - hiddenAt > STALE_MS) reload();
+    });
+    window.addEventListener("pageshow", function (event) {
+      if (event.persisted && Date.now() - loadedAt > STALE_MS) reload();
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     countUp();
     countdown();
@@ -225,5 +248,6 @@
     rememberPlayer();
     tapTips();
     registerWorker();
+    freshOnReturn();
   });
 })();

@@ -30,6 +30,7 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
 templates.env.globals["fmt"] = present
 templates.env.globals["zone"] = services.app_tz  # the battle's timezone, for times the app records
+templates.env.globals["quota_reset"] = services.quota_reset  # "10:00 EET (midnight Pacific time)"
 
 
 def _asset_version() -> str:
@@ -173,7 +174,7 @@ def week_page(request: Request, week_start: str, review_error: str = "", db: Ses
     confirmed_times = [pw.submission.confirmed_at for pw in detail.players if pw.submission]
     return render(request, "week.html", {
         "shell": base, "detail": detail, "review": review,
-        "review_error": review_error,
+        "review_error": review_problem(week.id) if review_error else "",
         "review_stale": bool(review and confirmed_times and review.created_at < max(confirmed_times)),
         "title": f"Week {detail.number}",
     })
@@ -189,8 +190,23 @@ def review_generate(
     week = find_week(base, week_start)
     detail = services.week_detail(db, base["data"], week)
     _, problem = services.generate_week_review(db, gemini, detail)
+    if problem:
+        _review_problems[week.id] = (time.monotonic(), problem)
     suffix = "?review_error=1" if problem else ""
     return RedirectResponse(f"/week/{week.week_start}{suffix}#review", status_code=303)
+
+
+# Why the last review attempt failed, per week, shown after the redirect. Kept
+# in memory: if it is gone (a restart, another worker) the page says less.
+_review_problems: dict[int, tuple[float, str]] = {}
+REVIEW_PROBLEM_SHOWN_SECONDS = 15 * 60
+
+
+def review_problem(week_id: int) -> str:
+    at, problem = _review_problems.get(week_id, (0.0, ""))
+    if problem and time.monotonic() - at <= REVIEW_PROBLEM_SHOWN_SECONDS:
+        return problem
+    return "Try again in a minute."
 
 
 @app.get("/history", response_class=HTMLResponse)
@@ -493,7 +509,7 @@ def status_model_test(db: Session = Depends(get_db), gemini: Optional[GeminiClie
     else:
         try:
             if services.calls_remaining(db) < 1:
-                result = doctor.Check(name, doctor.WARN, "Today's model budget is used up.", "Try again after midnight Pacific time.")
+                result = doctor.Check(name, doctor.WARN, "Today's model budget is used up.", f"Try again after {services.quota_reset()}.")
             else:
                 services.record_call(db)
                 result = doctor.model_test(gemini)

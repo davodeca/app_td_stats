@@ -56,6 +56,18 @@ def test_recorded_times_are_shown_in_the_battle_timezone():
     assert present.local_stamp(None, ZoneInfo("UTC")) == "—"
 
 
+def test_the_daily_reset_is_given_on_the_battle_clock(monkeypatch):
+    from app import services
+
+    evening = datetime(2026, 11, 17, 20, 0, tzinfo=timezone.utc)  # Nov 17, 12:00 in Los Angeles
+    monkeypatch.setattr(services, "app_tz", lambda: ZoneInfo("Europe/Sofia"))
+    assert services.quota_reset(evening) == "10:00 EET (midnight Pacific time)"
+    summer = datetime(2026, 7, 1, 12, 0, tzinfo=timezone.utc)
+    assert services.quota_reset(summer) == "10:00 EEST (midnight Pacific time)"
+    monkeypatch.setattr(services, "app_tz", lambda: ZoneInfo("America/Los_Angeles"))
+    assert services.quota_reset(evening) == "midnight Pacific time"
+
+
 def test_countdown_shows_two_units_at_most():
     close = datetime(2026, 11, 23, tzinfo=timezone.utc)
     assert present.countdown(close, close - timedelta(days=4, hours=2, minutes=17)) == "4d 02h"
@@ -118,6 +130,10 @@ def test_pages_are_built_for_a_phone():
     # selects lose their native arrow in the reset, so every one must sit in the wrapper that draws one
     for name, html in TEMPLATES.items():
         assert html.count("<select") == html.count('<span class="select"><select'), name
+    # a home-screen app has no reload button: scoreboards refetch on return, forms never do
+    live = {name for name, html in TEMPLATES.items() if "{% block body_attrs %} data-live{% endblock %}" in html}
+    assert live == {"index.html", "week.html", "history.html"}
+    assert "{% block body_attrs %}{% endblock %}" in base and "function freshOnReturn()" in JS
 
 
 def test_every_class_in_the_templates_is_styled():

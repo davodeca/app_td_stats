@@ -273,6 +273,18 @@ def quota_day() -> date:
     return datetime.now(QUOTA_TZ).date()
 
 
+def quota_reset(now: Optional[datetime] = None) -> str:
+    """When the daily count next resets, on the battle's own clock:
+    "10:00 EET (midnight Pacific time)". Pacific time alone means little to
+    players in another timezone."""
+    now = (now or datetime.now(QUOTA_TZ)).astimezone(QUOTA_TZ)
+    reset = datetime.combine(now.date() + timedelta(days=1), time.min, QUOTA_TZ)
+    local = reset.astimezone(app_tz())
+    if local.utcoffset() == reset.utcoffset():
+        return "midnight Pacific time"
+    return f"{local:%H:%M} {local.tzname()} (midnight Pacific time)"
+
+
 def calls_used(db: Session) -> int:
     row = db.get(ApiUsage, quota_day())
     return row.calls if row else 0
@@ -480,8 +492,8 @@ def store_submission(
         if needed > remaining:
             raise SubmissionError(
                 f"Reading these captures takes {needed} model calls and only {remaining} of today's "
-                f"{settings.gemini_daily_cap} are left. Nothing was saved. The count resets at midnight "
-                "Pacific time; try again then, or upload fewer images."
+                f"{settings.gemini_daily_cap} are left. Nothing was saved. The count resets at "
+                f"{quota_reset()}; try again then, or upload fewer images."
             )
 
     submission = db.scalar(
@@ -644,7 +656,7 @@ def read_captures(
                     raise GeminiError(
                         "quota_exhausted",
                         f"Today's budget of {settings.gemini_daily_cap} model calls is used up. "
-                        "It resets at midnight Pacific time.",
+                        f"It resets at {quota_reset()}.",
                     )
                 if capture.id not in loaded:
                     loaded[capture.id] = load_capture(storage, capture)
@@ -661,7 +673,8 @@ def read_captures(
             "model_not_found": "Fix GEMINI_MODEL on the server (the Status page lists valid names), then try again.",
             "not_configured": "Finish the server's Gemini settings, then try again.",
         }.get(getattr(exc, "kind", ""), "Press the button to try again.")
-        set_reading(db, submission, "failed", f"{exc} {advice} What was already read is kept.")
+        message = str(exc).replace("at midnight Pacific time", f"at {quota_reset()}")
+        set_reading(db, submission, "failed", f"{message} {advice} What was already read is kept.")
     except Exception as exc:  # never leave the page saying "reading" after a crash
         db.rollback()
         set_reading(db, submission, "failed", f"Reading stopped unexpectedly ({type(exc).__name__}). Press the button to try again.")
@@ -1241,16 +1254,16 @@ def latest_review(db: Session, week: Week) -> Optional[Review]:
 def generate_week_review(db: Session, gemini: Optional[GeminiClient], detail: WeekDetail) -> tuple[Optional[Review], str]:
     """Generate and store a review. Returns (review, problem); the page works either way."""
     if not detail.decided:
-        return None, "The review is available once every player has confirmed this week."
+        return None, "Every player has to confirm this week first."
     if gemini is None or not gemini.ready:
-        return None, "The review is unavailable: the server's Gemini settings are incomplete."
+        return None, "The server's Gemini settings are incomplete. The Status page shows what is missing."
     if calls_remaining(db) < 1:
-        return None, "The review is unavailable: today's model budget is used up."
+        return None, f"Today's model budget is used up. It resets at {quota_reset()}."
     try:
         record_call(db)
         text = generate_review(gemini, review_payload(detail))
     except GeminiError as exc:
-        return None, f"The review is unavailable right now. {exc}"
+        return None, str(exc).replace("at midnight Pacific time", f"at {quota_reset()}")
     review = Review(week_id=detail.week.id, text=text, model=gemini.model)
     db.add(review)
     db.commit()
