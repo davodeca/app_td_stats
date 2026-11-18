@@ -241,6 +241,8 @@
   }
 
   document.addEventListener("DOMContentLoaded", function () {
+    // iOS applies :active (the tap feedback in app.css) only once a touch listener exists.
+    document.addEventListener("touchstart", function () {}, { passive: true });
     countUp();
     countdown();
     confirmTable();

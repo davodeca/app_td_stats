@@ -37,7 +37,14 @@
    2. RESET
    ========================================================================== */
 *, *::before, *::after { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--bg); }
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  background: var(--bg);
+  /* Jumps to #review or #model-test stop below the sticky top bar, not under it. */
+  scroll-padding-top: calc(var(--bar-h) + env(safe-area-inset-top) + 12px);
+  -webkit-tap-highlight-color: transparent;  /* replaced by the :active states below */
+}
 body, h1, h2, h3, p, dl, dd, ol, ul, figure, fieldset, legend { margin: 0; padding: 0; }
 ol, ul { list-style: none; }
 fieldset { border: 0; min-width: 0; }
@@ -153,7 +160,6 @@ body {
   border-bottom: 2px solid transparent;
   transition: color 120ms, border-color 120ms;
 }
-.subnav a:hover { color: var(--text); }
 .subnav a[aria-current="page"] { color: var(--text); border-bottom-color: var(--text); }
 
 .page-head {
@@ -225,7 +231,6 @@ body {
 .prose { font-family: var(--sans); max-width: 62ch; }
 .prose p + p { margin-top: 10px; }
 .link { color: var(--text); text-decoration: underline; text-underline-offset: 3px; transition: color 120ms; }
-.link:hover { color: var(--text-dim); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* Deltas: explicit sign and colour, always. */
@@ -348,9 +353,7 @@ body {
   text-decoration: none;
   transition: background-color 120ms, border-color 120ms, color 120ms;
 }
-.btn:hover { border-color: var(--text-dim); }
 .btn-primary { background: var(--text); border-color: var(--text); color: var(--bg); }
-.btn-primary:hover { background: var(--text-dim); border-color: var(--text-dim); }
 .btn:disabled { background: var(--surface); border-color: var(--border); color: var(--text-dim); cursor: not-allowed; }
 .btn-link {
   background: none;
@@ -363,7 +366,6 @@ body {
   text-underline-offset: 3px;
   transition: color 120ms;
 }
-.btn-link:hover { color: var(--text-dim); }
 
 .form { display: grid; gap: 14px; max-width: 560px; }
 .field { display: grid; gap: 4px; }
@@ -375,7 +377,6 @@ body {
   padding: 8px 10px;
   transition: border-color 120ms;
 }
-.input:hover, .form select:hover, .form textarea:hover { border-color: var(--text-faint); }
 .form textarea { font-family: var(--sans); min-height: 64px; resize: vertical; }
 .form input[type="file"] { background: var(--surface); border: 1px dashed var(--text-faint); padding: 12px 10px; width: 100%; cursor: pointer; }
 .form input[type="file"]::file-selector-button {
@@ -388,7 +389,6 @@ body {
   padding: 6px 12px;
   transition: border-color 120ms;
 }
-.form input[type="file"]::file-selector-button:hover { border-color: var(--text-dim); }
 
 /* A select with its native arrow removed (see the reset) gets this one instead. */
 .select { position: relative; display: block; }
@@ -449,7 +449,7 @@ body {
 }
 .cell-input.num { text-align: right; }
 .cell-input.wide { min-width: 19ch; }
-.cell-input:hover, .cell-input:focus { border-color: var(--text-faint); background: var(--bg); }
+.cell-input:focus { border-color: var(--text-faint); background: var(--bg); }
 .capture-pane figure { border-bottom: 1px solid var(--border); }
 .capture-pane figcaption { padding: 6px 10px; background: var(--surface-2); }
 .capture-pane img { width: 100%; height: auto; }
@@ -483,7 +483,6 @@ body {
   padding: 2px 6px;
   transition: border-color 120ms;
 }
-.pick:hover { border-color: var(--text); }
 tr.is-deleted .cell-input { color: var(--text-dim); text-decoration: line-through; }
 tr.is-deleted .cell-review { display: none; }
 tr.is-deleted .cell.is-flagged { box-shadow: none; }
@@ -559,6 +558,22 @@ tr.is-deleted .cell.is-flagged { box-shadow: none; }
 @media (max-width: 760px), (pointer: coarse) {
   input, select, textarea, .cell-input { font-size: 16px; }
 }
+
+/* Hover only where there is a real pointer: on a phone a tapped control would
+   otherwise keep its hover look until the next tap somewhere else. A tap gets
+   :active instead (app.js adds the touchstart listener iOS needs for it). */
+@media (hover: hover) {
+  .subnav a:hover { color: var(--text); }
+  .link:hover, .btn-link:hover { color: var(--text-dim); }
+  .btn:hover { border-color: var(--text-dim); }
+  .btn-primary:hover { background: var(--text-dim); border-color: var(--text-dim); }
+  .input:hover, .form select:hover, .form textarea:hover, .cell-input:hover { border-color: var(--text-faint); }
+  .form input[type="file"]::file-selector-button:hover { border-color: var(--text-dim); }
+  .pick:hover { border-color: var(--text); }
+}
+.btn:active:not(:disabled), .pick:active { border-color: var(--text); background: var(--bg); }
+.btn-primary:active:not(:disabled) { background: var(--text-dim); border-color: var(--text-dim); }
+a:active, .btn-link:active { opacity: 0.6; }
 
 /* Touch screens: finger-sized targets. A mouse keeps the dense layout. */
 @media (pointer: coarse) {

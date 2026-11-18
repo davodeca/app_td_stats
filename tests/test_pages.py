@@ -127,6 +127,11 @@ def test_pages_are_built_for_a_phone():
     coarse = CSS.split("@media (pointer: coarse) {", 1)[1].split("\n}", 1)[0]
     assert "min-height: 44px" in coarse and ".subnav a" in coarse
     assert "-webkit-appearance: none;" in CSS
+    # the sticky top bar must not cover a heading reached through #review or #model-test
+    assert "scroll-padding-top: calc(var(--bar-h) + env(safe-area-inset-top)" in CSS
+    # hover looks only for a real pointer: on iOS a tapped control would keep one
+    assert ":hover" not in re.sub(r"@media \(hover: hover\) \{.*?\n\}", "", CSS, flags=re.S)
+    assert 'addEventListener("touchstart"' in JS  # iOS needs it before :active applies
     # selects lose their native arrow in the reset, so every one must sit in the wrapper that draws one
     for name, html in TEMPLATES.items():
         assert html.count("<select") == html.count('<span class="select"><select'), name
