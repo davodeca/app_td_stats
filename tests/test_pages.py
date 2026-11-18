@@ -109,14 +109,20 @@ def test_error_pages_explain_instead_of_echoing_the_framework():
     assert "Not Found" not in missing.text
     wrong = client.post("/history")
     assert wrong.status_code == 405 and "only takes form submissions" in wrong.text
-    for path in ("/submit/abc/confirm", "/capture/abc"):  # a mistyped id: a page, never FastAPI's JSON
-        typo = client.get(path)
-        assert typo.status_code == 404 and "There is no page at this address." in typo.text, path
-        assert typo.headers["content-type"].startswith("text/html")
-    cut_off = client.post("/submit/1/confirm", content=b"\xff\xfe",  # an upload the connection cut short
-                          headers={"content-type": "multipart/form-data; boundary=x"})
-    assert cut_off.status_code == 400 and "did not arrive complete" in cut_off.text
-    assert cut_off.headers["content-type"].startswith("text/html")
+    from app.main import get_db
+
+    app.dependency_overrides[get_db] = lambda: None  # these routes open a session first; no database here
+    try:
+        for path in ("/submit/abc/confirm", "/capture/abc"):  # a mistyped id: a page, never FastAPI's JSON
+            typo = client.get(path)
+            assert typo.status_code == 404 and "There is no page at this address." in typo.text, path
+            assert typo.headers["content-type"].startswith("text/html")
+        cut_off = client.post("/submit/1/confirm", content=b"\xff\xfe",  # an upload the connection cut short
+                              headers={"content-type": "multipart/form-data; boundary=x"})
+        assert cut_off.status_code == 400 and "did not arrive complete" in cut_off.text
+        assert cut_off.headers["content-type"].startswith("text/html")
+    finally:
+        app.dependency_overrides.pop(get_db, None)
     # a home-screen app has no reload button, so the "database is waking up" page carries one
     assert "{% if retry %}<a class=\"link\" href=\"\">Try again</a>" in TEMPLATES["error.html"]
     for path, target in (
