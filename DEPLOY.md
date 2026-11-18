@@ -200,7 +200,7 @@ Open the site in **Safari** on the iPhone, tap **Share**, then
 |---|---|---|
 | Build fails on Render | A dependency or the Dockerfile | The same build runs on GitHub (Actions tab). If it is green there, retry the deploy; if red, the failing step is named. |
 | Logs: `Cannot start: the database is not usable` | `DATABASE_URL` is wrong | The line above says which part. Copy the string from Neon again. |
-| Page: "Database unavailable" | Neon was asleep and took too long | Reload. If it persists, check the Status page. |
+| Page: "Database unavailable" | Neon was asleep and took too long | Tap **Try again** on that page. If it persists, check the Status page. |
 | Page: "Setup is not finished" | A required setting is missing | The message names it. Add it in Render's Environment tab. |
 | Status: Capture storage **failed** | Bucket name, endpoint or key | The detail names the cause (`NoSuchBucket`, `AccessDenied`, ...). |
 | Status: Gemini **failed**, "does not exist" | Model name is wrong or retired | The detail lists the names your key can use. Set `GEMINI_MODEL` to one. |
