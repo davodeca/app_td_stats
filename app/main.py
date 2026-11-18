@@ -221,6 +221,7 @@ def history(request: Request, db: Session = Depends(get_db)):
         return not_seeded(request)
     data, ctx = base["data"], base["ctx"]
     open_ids = {w.id for w in services.submittable_weeks(ctx)}
+    now = datetime.now(services.app_tz())
     rows = []
     for index in range(len(ctx.weeks) - 1, -1, -1):
         week = ctx.weeks[index]
@@ -236,7 +237,8 @@ def history(request: Request, db: Session = Depends(get_db)):
             "winner": next((p for p in ctx.players if p.id == winner_id), None),
             "returns": [(p, data.summary.players[p.id].chain[index].return_pct) for p in ctx.players],
             "gaps": gaps,
-            "open": week.id in open_ids,
+            "open": week.id in open_ids,  # still takes submissions (this week, or last week late)
+            "running": now < services.week_close(week),  # a lead, not yet a win
         })
     return render(request, "history.html", {"shell": base, "rows": rows, "title": "History"})
 

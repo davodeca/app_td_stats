@@ -324,6 +324,7 @@ body {
 .table tbody tr:nth-child(even) { background: var(--surface-2); }   /* zebra, no borders */
 .table .who { border-left: 2px solid var(--pc); }
 .table .who-name { color: var(--pc); font-weight: 600; }
+.table .winner-cell { white-space: normal; }   /* "leads" drops under the name rather than widen a phone table */
 .table a { text-underline-offset: 3px; }
 .streak-cell { display: flex; align-items: center; gap: 10px; }
 .streak { min-width: 3ch; }

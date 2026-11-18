@@ -224,7 +224,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
              expect=["The review is unavailable. Today's model budget is used up. It resets at", "Try again"])
     client.post(f"/week/{monday}/review")
     snap("week_review", f"/week/{monday}", expect=["Generated review", "Regenerate"])
-    snap("history_both", "/history", expect=["reconciled"])
+    snap("history_both", "/history", expect=["reconciled", "{p1} leads"])
 
     # 6. A season ten weeks in: level, gap, missed and late weeks, a huge return
     with new_session() as db:
