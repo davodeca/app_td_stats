@@ -561,6 +561,8 @@ tr.is-deleted .cell.is-flagged { box-shadow: none; }
      the standings fit and the trade figures come before any sideways scroll. */
   .table th, .table td { padding-left: 8px; padding-right: 8px; }
   .table th { white-space: normal; vertical-align: bottom; }
+  .status-table td:first-child { white-space: normal; }   /* "Daily model budget" may take two lines */
+  .status-table .status-detail { min-width: 18ch; }
 }
 
 /* A narrow phone: History drops its dates column; the week number opens the week. */
