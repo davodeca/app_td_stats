@@ -6,12 +6,15 @@ needs PostgreSQL and runs in CI. These are the parts that can be checked anywher
 from __future__ import annotations
 
 import re
+import shutil
+import subprocess
+import warnings
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
-import warnings
+import pytest
 
 with warnings.catch_warnings():  # starlette's notice about its httpx-based client; not ours to fix
     warnings.simplefilter("ignore")
@@ -150,3 +153,15 @@ def test_every_class_in_the_templates_is_styled():
             value = re.sub(r"\{\{.*?\}\}", "{}", re.sub(r"\{%.*?%\}", " ", value))
             used.update(token for token in value.split() if "{" not in token and not token.endswith("-"))
     assert used - styled - unstyled_on_purpose == set()
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node is not installed")
+def test_scoreboards_reload_on_return_and_never_cut_a_form_short():
+    """app.js against stub browser objects: when a page reloads itself, and that
+    the whole script starts on a page with none of its elements."""
+    done = subprocess.run(
+        ["node", str(ROOT / "tests" / "js" / "app_behaviour.js"), str(ROOT / "static" / "app.js")],
+        capture_output=True, text=True, timeout=60,
+    )
+    assert done.returncode == 0 and "FAIL" not in done.stdout, done.stdout + done.stderr
+    assert done.stdout.count("ok ") == 7

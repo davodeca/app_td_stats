@@ -88,7 +88,9 @@ venv\Scripts\python.exe scripts\e2e_sample.py
 venv\Scripts\python.exe scripts\check_pages.py
 ```
 
-The tests need no database and no network. `scripts\check_pages.py` renders
+The tests need no database and no network; with Node installed they also run
+`static/app.js` against stub browser objects (`tests/js/`) to check when a
+page reloads itself. `scripts\check_pages.py` renders
 every page in every state a week can be in (nothing submitted, reading,
 flagged cells, a gap, one or both confirmed, late and missed weeks, a ten-week
 season, errors), once with ordinary names and once with long names and a
