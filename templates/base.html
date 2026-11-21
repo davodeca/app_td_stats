@@ -6,7 +6,7 @@
 <title>{{ title }} · TradeBattle</title>
 <meta name="color-scheme" content="dark">
 <meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
-<meta name="theme-color" content="#16171C">
+<meta name="theme-color" content="#09090B">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -65,11 +65,20 @@
 </header>
 <div class="wrap">
   <nav class="subnav" aria-label="Pages">
-    <a href="/"{% if nav == 'week' %} aria-current="page"{% endif %}>This week</a>
-    <a href="/submit"{% if nav == 'submit' %} aria-current="page"{% endif %}>Submit</a>
-    <a href="/breakdown"{% if nav == 'breakdown' %} aria-current="page"{% endif %}>Breakdown</a>
-    <a href="/history"{% if nav == 'history' %} aria-current="page"{% endif %}>History</a>
-    <a href="/status"{% if nav == 'status' %} aria-current="page"{% endif %}>Status</a>
+    {% set tabs = [
+      ('week', '/', 'This week', 'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM17 6h2.5a.5.5 0 0 1 .5.5V8a3 3 0 0 1-3 3M7 6H4.5a.5.5 0 0 0-.5.5V8a3 3 0 0 0 3 3'),
+      ('submit', '/submit', 'Submit', 'M12 15V4M7.5 8.5 12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3'),
+      ('breakdown', '/breakdown', 'Breakdown', 'M4 20h16M7 16v-4M12 16V7M17 16v-7'),
+      ('history', '/history', 'History', 'M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17zM12 7.5V12l3 2'),
+      ('status', '/status', 'Status', 'M3 12h4l2.5-6 5 12 2.5-6H21'),
+    ] %}
+    {% for key, href, label, icon in tabs %}
+    <a href="{{ href }}"{% if nav == key %} aria-current="page"{% endif %}>
+      <span class="tab-ink" aria-hidden="true"></span>
+      <svg class="tab-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="{{ icon }}"/></svg>
+      <span class="tab-label">{{ label }}</span>
+    </a>
+    {% endfor %}
   </nav>
   <main>
   {% block content %}{% endblock %}

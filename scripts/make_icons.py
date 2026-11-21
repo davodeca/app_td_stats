@@ -12,7 +12,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-BG, SURFACE, BORDER = "#0D0E13", "#16171C", "#33353D"
+BG, SURFACE, BORDER = "#09090B", "#131316", "#34343B"
 P1, P2 = "#E6BB76", "#81C5E8"
 OUT = Path(__file__).resolve().parent.parent / "static" / "icons"
 

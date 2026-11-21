@@ -18,7 +18,7 @@
       {% for check in checks %}
       <tr>
         <td>{{ check.name }}</td>
-        <td><span class="{{ 'pos' if check.status == 'ok' else 'neg' if check.status == 'fail' else 'dim' }}">{{ 'ok' if check.status == 'ok' else 'failed' if check.status == 'fail' else 'warning' }}</span></td>
+        <td><span class="state-chip state-{{ check.status }}">{{ 'ok' if check.status == 'ok' else 'failed' if check.status == 'fail' else 'warning' }}</span></td>
         <td class="status-detail">{{ check.detail }}{% if check.fix and check.status != 'ok' %}<span class="status-fix">Fix: {{ check.fix }}</span>{% endif %}</td>
       </tr>
       {% endfor %}
@@ -36,7 +36,7 @@
   {% if model_test %}
   {% set check = model_test.check %}
   <p class="status-line" role="status">
-    <span class="{{ 'pos' if check.status == 'ok' else 'neg' if check.status == 'fail' else 'dim' }}">{{ 'Passed' if check.status == 'ok' else 'Failed' if check.status == 'fail' else 'Not run' }}</span>
+    <span class="state-chip state-{{ check.status }}">{{ 'Passed' if check.status == 'ok' else 'Failed' if check.status == 'fail' else 'Not run' }}</span>
     <span class="dim">{{ model_test.when }}:</span> {{ check.detail }}{% if check.fix and check.status != 'ok' %} <span class="dim">Fix: {{ check.fix }}</span>{% endif %}
   </p>
   {% endif %}

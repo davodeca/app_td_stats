@@ -227,12 +227,17 @@ parts pulled in different directions, this is what was done and why.
   Position size is quantity × price against the account, which is right for
   stocks, crypto and forex units but not for futures with a contract
   multiplier; the page says how it is measured.
-- **The look changed at the players' request** (November 2026): rounded cards,
-  sentence-case labels and one violet accent for what can be pressed, with a
-  press ripple on buttons; then softer, balanced colours of one lightness
-  (sand and sky for the players, mint and coral for money) and larger corners. PROMPT.md's art direction (no accent, monospace
-  numbers, uppercase labels) is superseded; `tests/test_design.py` holds the
-  current rules.
+- **The look changed at the players' request** (November 2026): zinc greys
+  close in tone, soft-bordered 12px cards, emerald for gains and muted rose for
+  losses (also on the LONG / SHORT and BUY / SELL badges), sand and sky for the
+  players, and one violet accent for what can be pressed. The week opens on a
+  scoreboard (the season record between the two returns) with each player's
+  figures as a grid of stat cards; on a phone the tabs are a bar along the
+  bottom and the long trade tables become one card per trade. Pages fade in and
+  the current-tab pill slides between tabs (cross-document view transitions,
+  where the browser has them); buttons dip and ripple. PROMPT.md's art
+  direction (no accent, monospace numbers, uppercase labels) is superseded;
+  `tests/test_design.py` holds the current rules.
 
 ## Known limits
 

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import delta %}
+{% from "_macros.html" import delta, side %}
 {% set nav = 'breakdown' %}
 {% set season = view.scope == 'season' %}
 {% set here = paths[view.scope] %}
@@ -123,7 +123,7 @@
   {% if b.style %}<p class="bd-style">{{ b.style }}</p>{% endif %}
 
   <dl class="tiles">
-    <div class="tile"><dt>Net from trips</dt><dd>{{ delta(b.net) }}</dd></div>
+    <div class="tile tile-key tile-{{ fmt.sign_class(b.net) }}"><dt>Net from trips</dt><dd>{{ delta(b.net) }}</dd></div>
     <div class="tile"><dt>Closed trips</dt><dd>{{ b.count }}{% if b.count %} <span class="tile-sub">{{ b.wins }} won &middot; {{ b.losses }} lost</span>{% endif %}</dd></div>
     {% if b.enough %}
     <div class="tile"><dt>Win rate</dt><dd>{{ fmt.plain_pct(b.win_rate) }}</dd></div>
@@ -156,12 +156,11 @@
   {% if b.trips %}
   <h3 class="sub-title">Round trips</h3>
   <div class="table-scroll">
-    <table class="table trips">
+    <table class="table trips table-stack">
       <thead>
-        {# Number to result first: on a phone they fit before the table scrolls. #}
+        {# Trip, side and result first: on a phone they head each trip's card. #}
         <tr>
-          <th scope="col" class="num">#</th>
-          <th scope="col">Symbol</th>
+          <th scope="col">Trip</th>
           <th scope="col">Side</th>
           <th scope="col" class="num">Net</th>
           {% if pb.grades %}<th scope="col">Read</th>{% endif %}
@@ -184,30 +183,29 @@
         {% for t in b.trips %}
         {% set g = pb.grades.get(t.number) %}
         <tr>
-          <td class="num dim">{{ t.number }}</td>
-          <td class="who">{{ t.symbol }}</td>
-          <td>{{ t.side|title }}</td>
-          <td class="num">{{ delta(t.net) }}</td>
-          {% if pb.grades %}<td>{% if g %}<span class="grade grade-{{ g.grade }}" title="{{ g.note }}">{{ g.grade }}</span>{% endif %}</td>{% endif %}
-          <td class="num">{{ delta(t.account_pct, '%') }}</td>
-          <td class="num">{{ fmt.hold(t.held) }}</td>
-          <td class="num">{{ fmt.number(t.peak) }}{% if t.entries > 1 or t.exits > 1 %} <span class="dim">({{ t.entries }}/{{ t.exits }})</span>{% endif %}</td>
-          <td class="num">{{ fmt.price(t.entry_price) }}</td>
-          <td class="num">{{ fmt.price(t.exit_price) }}</td>
+          <td class="who cell-lead"><span class="trip-no mono">T{{ t.number }}</span> {{ t.symbol }}</td>
+          <td class="cell-lead">{{ side(t.side) }}</td>
+          <td class="num cell-end">{{ delta(t.net) }}</td>
+          {% if pb.grades %}<td data-label="Read">{% if g %}<span class="grade grade-{{ g.grade }}" title="{{ g.note }}">{{ g.grade }}</span>{% else %}{{ fmt.DASH }}{% endif %}</td>{% endif %}
+          <td class="num" data-label="Account">{{ delta(t.account_pct, '%') }}</td>
+          <td class="num" data-label="Held">{{ fmt.hold(t.held) }}</td>
+          <td class="num" data-label="Qty">{{ fmt.number(t.peak) }}{% if t.entries > 1 or t.exits > 1 %} <span class="dim">({{ t.entries }}/{{ t.exits }})</span>{% endif %}</td>
+          <td class="num" data-label="Entry">{{ fmt.price(t.entry_price) }}</td>
+          <td class="num" data-label="Exit">{{ fmt.price(t.exit_price) }}</td>
           {% if b.has_stops %}
-          <td class="num">{{ fmt.price(t.stop) }}</td>
-          <td class="num">{{ fmt.plain_pct(t.risk_pct) }}</td>
-          <td class="num">{% if t.r_multiple is not none %}{{ delta(t.r_multiple, 'R') }}{% else %}&mdash;{% endif %}</td>
+          <td class="num" data-label="Stop">{{ fmt.price(t.stop) }}</td>
+          <td class="num" data-label="Risk">{{ fmt.plain_pct(t.risk_pct) }}</td>
+          <td class="num" data-label="R">{% if t.r_multiple is not none %}{{ delta(t.r_multiple, 'R') }}{% else %}&mdash;{% endif %}</td>
           {% endif %}
-          <td class="num">{{ fmt.plain_pct(t.size_pct) }}</td>
-          <td>{{ fmt.short_stamp(t.closed_at) }}</td>
-          <td class="trip-notes">{{ t.tag_labels|join(' · ') }}</td>
+          <td class="num" data-label="Size">{{ fmt.plain_pct(t.size_pct) }}</td>
+          <td data-label="Closed">{{ fmt.short_stamp(t.closed_at) }}</td>
+          <td class="trip-notes" data-label="Notes">{{ t.tag_labels|join(' · ') }}</td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
-  <p class="legend">A round trip runs from the first fill that opens a position to the fill that closes it.
+  <p class="legend">A round trip runs from the first fill that opens a position to the fill that closes it; T1, T2&hellip; number them, as the deep read does.
     Net is after commission. Account is net as a share of the account at the start ({{ fmt.money(b.equity_base) }}).
     Size is quantity &times; average entry against that account. Qty (in/out) counts the fills that added to and closed the position.
     {% if b.has_stops %}Stop is the first stop level the captures show for the trip: a stop loss on the opening order, or a stop order.
@@ -236,7 +234,7 @@
           <thead><tr><th scope="col">Side</th><th scope="col" class="num">Trips</th><th scope="col" class="num">Won</th><th scope="col" class="num">Net</th></tr></thead>
           <tbody>
             {% for name, s in (('Long', b.long), ('Short', b.short)) if s.trips %}
-            <tr><td>{{ name }}</td><td class="num">{{ s.trips }}</td><td class="num">{{ s.wins }}</td><td class="num">{{ delta(s.net) }}</td></tr>
+            <tr><td>{{ side(name) }}</td><td class="num">{{ s.trips }}</td><td class="num">{{ s.wins }}</td><td class="num">{{ delta(s.net) }}</td></tr>
             {% endfor %}
           </tbody>
         </table>

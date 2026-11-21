@@ -14,18 +14,18 @@ ROOT = Path(__file__).resolve().parent.parent
 CSS = (ROOT / "static" / "app.css").read_text(encoding="utf-8")
 TEMPLATES = sorted((ROOT / "templates").glob("*.html"))
 
-# The palette since the 2026-11-21 rework (asked for by the players): neutral surfaces,
-# one violet accent for what can be pressed, player colours for identity, green and
-# red for money; then softened the same day to balanced colours of one lightness.
+# The palette the players asked for (2026-11-21, revised the same day): zinc greys
+# close in tone, emerald for gains, muted rose for losses, sand and sky for the two
+# players, one soft violet accent for what can be pressed.
 # PROMPT.md's original art direction had no accent; the code wins.
 SPEC_TOKENS = {
-    "--bg": "#0D0E13", "--surface": "#16171C", "--surface-2": "#1C1E24", "--surface-3": "#24262D",
-    "--border": "#23252B", "--border-strong": "#33353D",
-    "--text": "#E9EBF1", "--text-dim": "#A1A4AF", "--text-faint": "#5D606A",
-    "--pos": "#72CE9B", "--pos-soft": "#162A1F", "--neg": "#EC8781", "--neg-soft": "#341E1D",
+    "--bg": "#09090B", "--surface": "#131316", "--surface-2": "#1A1A1E", "--surface-3": "#232328",
+    "--border": "#232328", "--border-strong": "#34343B",
+    "--text": "#F4F4F5", "--text-dim": "#A1A1AA", "--text-faint": "#52525B",
+    "--pos": "#34D399", "--pos-soft": "#0E2620", "--neg": "#F47A8E", "--neg-soft": "#2E161B",
     "--p1": "#E6BB76", "--p2": "#81C5E8",
-    "--accent": "#795EC9", "--accent-strong": "#6A50B6", "--accent-text": "#BFB3F6",
-    "--accent-soft": "#28233E", "--on-accent": "#FFFFFF",
+    "--accent": "#7559D1", "--accent-strong": "#664ABF", "--accent-text": "#C1B5F7",
+    "--accent-soft": "#252038", "--on-accent": "#FFFFFF",
 }
 
 
@@ -67,7 +67,8 @@ def test_all_text_colours_pass_4_5_to_1():
             assert ratio >= 4.5, f"{text} on {background} is {ratio:.2f}:1"
     pairs = [
         ("--on-accent", "--accent"), ("--on-accent", "--accent-strong"),  # primary button, and pressed
-        ("--pos", "--pos-soft"), ("--neg", "--neg-soft"),  # good / poor chips
+        ("--pos", "--pos-soft"), ("--neg", "--neg-soft"),  # good / poor chips, LONG / SHORT badges
+        ("--text-dim", "--pos-soft"), ("--text-dim", "--neg-soft"),  # the label on a tinted net card
         ("--accent-text", "--accent-soft"), ("--text", "--accent-soft"),  # selected tab, "watch next"
     ]
     for text, background in pairs:
@@ -157,7 +158,7 @@ def test_manifest_matches_tokens_and_icons_exist():
     assert manifest["start_url"] == "/"
     assert manifest["name"] and manifest["short_name"]
     assert manifest["background_color"] == SPEC_TOKENS["--bg"]
-    assert manifest["theme_color"] == SPEC_TOKENS["--surface"]
+    assert manifest["theme_color"] == SPEC_TOKENS["--bg"]  # the top bar sits on the page colour
     for icon in manifest["icons"]:
         path = ROOT / icon["src"].lstrip("/")
         size = int(icon["sizes"].split("x")[0])

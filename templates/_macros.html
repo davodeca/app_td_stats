@@ -50,40 +50,83 @@ No result: {{ fmt.names(detail.missing) }} did not submit
 {%- endif -%}
 {%- endmacro %}
 
-{# One column per participant: the big return, sparkline, pips, then the stat list. #}
-{% macro head_to_head(detail) %}
-<section class="h2h" aria-label="Week {{ detail.number }} head to head">
-  {% for pw in detail.players %}
-  {% set token = fmt.player_token(pw.player.accent_color) %}
-  <article class="h2h-col pc-{{ token }}{% if pw.is_winner %} is-winner{% endif %}{% if not pw.submission %} is-waiting{% endif %}">
-    <header class="h2h-head">
-      <h2 class="h2h-name">{{ pw.player.name }}</h2>
-      {% if pw.is_winner %}<span class="label winner-label">{{ 'Week winner' if detail.is_closed else 'Leading' }}</span>{% endif %}
-      {% if pw.submission and not pw.submission.reconciled %}{{ gap_badge(pw.submission) }}{% endif %}
-    </header>
-    {% if pw.submission %}
-    <p class="ret-big {{ fmt.sign_class(pw.ret.return_pct) }}" data-countup="{{ '%.4f'|format(pw.ret.return_pct) }}">{{ fmt.pct(pw.ret.return_pct) }}</p>
-    {% else %}
-    <p class="ret-big" aria-label="No return yet">&mdash;</p>
-    {% endif %}
-    {% if pw.history|reject('none')|list or pw.outcomes|reject('none')|list %}
-    <div class="spark-row">
-      {{ sparkline(pw.history, pw.player.name ~ ' weekly return history') }}
-      {{ pips(pw.outcomes) }}
+{# Long / short (a round trip) or buy / sell (a fill) as a small badge. #}
+{% macro side(value) -%}
+<span class="side side-{{ value|lower }}">{{ caller() if caller else value|title }}</span>
+{%- endmacro %}
+
+{# The scoreboard: the week, the season record in the middle, each player's return.
+   `record` is the top bar's list of (player, weeks won). The page's h1 lives here;
+   whatever the caller passes in (links) sits beside it. #}
+{% macro scoreboard(detail, record) %}
+{% set two = detail.players|length == 2 %}
+{% set wins = {} %}{% for player, won in record %}{% set _ = wins.update({player.id: won}) %}{% endfor %}
+<section class="scoreboard" aria-labelledby="sb-title">
+  <div class="sb-head">
+    <h1 class="sb-title" id="sb-title">Week {{ detail.number }}</h1>
+    <span class="page-meta">{{ fmt.week_range(detail.week.week_start, detail.week.week_end) }}</span>
+    <span class="state-chip{% if not detail.is_closed %} is-live{% endif %}">{{ 'Closed' if detail.is_closed else 'Live' }}</span>
+    {% if caller %}<span class="sb-links">{{ caller() }}</span>{% endif %}
+  </div>
+  <div class="sb-grid{% if two %} is-versus{% endif %}">
+    {% for pw in detail.players %}
+    {% set token = fmt.player_token(pw.player.accent_color) %}
+    {% if two and loop.index == 2 %}
+    {% set first = detail.players[0].player %}
+    <div class="sb-record" role="group" aria-label="Weeks won this season">
+      <span class="sb-score"><span class="pc-{{ fmt.player_token(first.accent_color) }}">{{ wins.get(first.id, 0) }}</span><span class="sb-colon" aria-hidden="true">&ndash;</span><span class="sr"> to </span><span class="pc-{{ token }}">{{ wins.get(pw.player.id, 0) }}</span></span>
+      <span class="sb-score-label">weeks won</span>
     </div>
     {% endif %}
+    <div class="sb-player pc-{{ token }}{% if not pw.submission %} is-waiting{% endif %}">
+      <div class="sb-who">
+        <h2 class="sb-name">{{ pw.player.name }}</h2>
+        {% if pw.is_winner %}<span class="winner-label">{{ 'Week winner' if detail.is_closed else 'Leading' }}</span>{% endif %}
+      </div>
+      {% if pw.submission %}
+      <p class="ret-big {{ fmt.sign_class(pw.ret.return_pct) }}" data-countup="{{ '%.4f'|format(pw.ret.return_pct) }}">{{ fmt.pct(pw.ret.return_pct) }}</p>
+      {% else %}
+      <p class="ret-big" aria-label="No return yet">&mdash;</p>
+      {% endif %}
+      {% if pw.history|reject('none')|list or pw.outcomes|reject('none')|list %}
+      <div class="spark-row">
+        {{ sparkline(pw.history, pw.player.name ~ ' weekly return history') }}
+        {{ pips(pw.outcomes) }}
+      </div>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  <p class="sb-status">{{ week_status(detail) }}</p>
+</section>
+{% endmacro %}
+
+{# One card per player: the week's figures as a grid of stat cards, or why there are none. #}
+{% macro player_cards(detail) %}
+<div class="player-grid">
+  {% for pw in detail.players %}
+  {% set token = fmt.player_token(pw.player.accent_color) %}
+  <article class="section pc-{{ token }}" aria-labelledby="pcard-{{ pw.player.id }}">
+    <header class="section-head">
+      <h2 class="section-title who-name" id="pcard-{{ pw.player.id }}">{{ pw.player.name }}</h2>
+      {% if pw.submission and not pw.submission.reconciled %}{{ gap_badge(pw.submission) }}{% endif %}
+      {% if pw.submission %}<span class="page-meta pcard-equity">{{ fmt.money(pw.ret.start_equity) }} <span aria-hidden="true">&rarr;</span><span class="sr">to</span> {{ fmt.money(pw.ret.end_equity) }}</span>{% endif %}
+    </header>
     {% if pw.submission %}
-    <dl class="stats">
-      <div><dt>Start equity</dt><dd>{{ fmt.money(pw.ret.start_equity) }}</dd></div>
-      <div><dt>End equity</dt><dd>{{ fmt.money(pw.ret.end_equity) }}</dd></div>
-      <div><dt>Trades</dt><dd>{{ pw.stats.trade_count }}</dd></div>
-      <div><dt>Win rate{{ partial(pw.stats, 'win_rate') }}</dt><dd>{{ fmt.plain_pct(pw.stats.win_rate) }}</dd></div>
-      <div><dt>Avg win{{ partial(pw.stats, 'avg_win') }}</dt><dd>{{ delta(pw.stats.avg_win) }}</dd></div>
-      <div><dt>Avg loss{{ partial(pw.stats, 'avg_loss') }}</dt><dd>{{ delta(pw.stats.avg_loss) }}</dd></div>
-      <div><dt>Biggest win{{ partial(pw.stats, 'biggest_win') }}</dt><dd>{{ delta(pw.stats.biggest_win) }}</dd></div>
-      <div><dt>Biggest loss{{ partial(pw.stats, 'biggest_loss') }}</dt><dd>{{ delta(pw.stats.biggest_loss) }}</dd></div>
-      <div><dt>Commission{{ partial(pw.stats, 'total_commission') }}</dt><dd>{{ fmt.money(pw.stats.total_commission) }}</dd></div>
-      <div><dt>Most traded</dt><dd>{{ pw.stats.most_traded_symbol or fmt.DASH }}</dd></div>
+    <dl class="tiles tiles-week">
+      {% if pw.ret.end_equity is not none %}
+      {% set change = pw.ret.end_equity - pw.ret.start_equity %}
+      <div class="tile tile-key tile-{{ fmt.sign_class(change) }}"><dt>Net P&amp;L</dt><dd>{{ delta(change) }}</dd></div>
+      {% endif %}
+      <div class="tile"><dt>Win rate{{ partial(pw.stats, 'win_rate') }}</dt><dd>{{ fmt.plain_pct(pw.stats.win_rate) }}
+        {%- if pw.stats.win_rate is not none %}<svg class="winbar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="winbar-track" width="100" height="4"/><rect class="winbar-fill" width="{{ '%.1f'|format(pw.stats.win_rate) }}" height="4"/></svg>{% endif %}</dd></div>
+      <div class="tile"><dt>Trades</dt><dd>{{ pw.stats.trade_count }}{% if pw.stats.closed_count %} <span class="tile-sub">{{ pw.stats.closed_count }} closed</span>{% endif %}</dd></div>
+      <div class="tile"><dt>Avg win{{ partial(pw.stats, 'avg_win') }}</dt><dd>{{ delta(pw.stats.avg_win) }}</dd></div>
+      <div class="tile"><dt>Avg loss{{ partial(pw.stats, 'avg_loss') }}</dt><dd>{{ delta(pw.stats.avg_loss) }}</dd></div>
+      <div class="tile"><dt>Biggest win{{ partial(pw.stats, 'biggest_win') }}</dt><dd>{{ delta(pw.stats.biggest_win) }}</dd></div>
+      <div class="tile"><dt>Biggest loss{{ partial(pw.stats, 'biggest_loss') }}</dt><dd>{{ delta(pw.stats.biggest_loss) }}</dd></div>
+      <div class="tile"><dt>Commission{{ partial(pw.stats, 'total_commission') }}</dt><dd>{{ fmt.money(pw.stats.total_commission) }}</dd></div>
+      <div class="tile"><dt>Most traded</dt><dd>{{ pw.stats.most_traded_symbol or fmt.DASH }}</dd></div>
     </dl>
     {% elif pw.draft_id %}
     <p class="waiting-line dim">{{ pw.player.name }} has uploaded captures but not confirmed them yet.
@@ -96,5 +139,5 @@ No result: {{ fmt.names(detail.missing) }} did not submit
     {% endif %}
   </article>
   {% endfor %}
-</section>
+</div>
 {% endmacro %}

@@ -1,14 +1,9 @@
 {% extends "base.html" %}
-{% from "_macros.html" import head_to_head, delta, pips, week_status %}
+{% from "_macros.html" import scoreboard, player_cards, delta, pips %}
 {% set nav = 'week' %}
 {% block body_attrs %} data-live{% endblock %}
 {% block content %}
-<div class="page-head">
-  <h1 class="page-title">Week {{ detail.number }}</h1>
-  <span class="page-meta">{{ fmt.week_range(detail.week.week_start, detail.week.week_end) }}</span>
-  <span class="page-meta">{{ week_status(detail) }}</span>
-  <a class="link page-link" href="/week/{{ detail.week.week_start }}">Trades, checks and review</a>
-</div>
+{% call scoreboard(detail, shell.record) %}<a class="link page-link" href="/week/{{ detail.week.week_start }}">Trades, checks and review</a>{% endcall %}
 
 {% if late %}
 <div class="notice notice-late">
@@ -23,7 +18,7 @@
 </div>
 {% endif %}
 
-{{ head_to_head(detail) }}
+{{ player_cards(detail) }}
 
 <section class="section" aria-labelledby="standings-title">
   <div class="section-head">

@@ -1,24 +1,19 @@
 {% extends "base.html" %}
-{% from "_macros.html" import head_to_head, delta, gap_badge, mark, week_status %}
+{% from "_macros.html" import scoreboard, player_cards, side, delta, gap_badge, mark %}
 {% set nav = 'week' if detail.is_current else 'history' %}
 {% block head %}{% if writing is not none %}<meta http-equiv="refresh" content="6">{% endif %}{% endblock %}
 {% block body_attrs %} data-live{% endblock %}
 {% block content %}
-<div class="page-head">
-  <h1 class="page-title">Week {{ detail.number }}</h1>
-  <span class="page-meta">{{ fmt.week_range(detail.week.week_start, detail.week.week_end) }}</span>
-  <span class="page-meta">{{ week_status(detail) }}</span>
-  {% if detail.players|selectattr('submission')|list %}{% if breakdown_open(detail.week) %}<a class="page-link link" href="/week/{{ detail.week.week_start }}/breakdown">Trade breakdown</a>{% else %}<span class="page-meta">Breakdown opens Friday at the market close</span>{% endif %}{% endif %}
-</div>
-
 {% if saved %}
-<div class="notice notice-ok pc-{{ fmt.player_token(saved.player.accent_color) }}" role="status">
+<div class="notice notice-ok notice-top pc-{{ fmt.player_token(saved.player.accent_color) }}" role="status">
   <p><span class="who-name">{{ saved.player.name }}</span>'s week is confirmed and on the scoreboard.
     {% if not detail.decided and detail.accepts_submissions %}It is decided once {{ fmt.names(detail.missing) }} {{ 'confirms' if detail.missing|length == 1 else 'confirm' }} too.{% endif %}</p>
 </div>
 {% endif %}
 
-{{ head_to_head(detail) }}
+{% call scoreboard(detail, shell.record) %}{% if detail.players|selectattr('submission')|list %}{% if breakdown_open(detail.week) %}<a class="page-link link" href="/week/{{ detail.week.week_start }}/breakdown">Trade breakdown</a>{% else %}<span class="page-meta">Breakdown opens Friday at the market close</span>{% endif %}{% endif %}{% endcall %}
+
+{{ player_cards(detail) }}
 
 <section class="section" aria-labelledby="quality-title">
   <div class="section-head"><h2 class="label" id="quality-title">Reconciliation and data quality</h2></div>
@@ -79,9 +74,9 @@
   </div>
   {% if pw.trades %}
   <div class="table-scroll">
-    <table class="table">
+    <table class="table table-stack">
       <thead>
-        {# Symbol to P&L first: on a phone they are what fits before the table scrolls. #}
+        {# Symbol to P&L first: on a phone they head each fill's card. #}
         <tr>
           <th scope="col">Symbol</th>
           <th scope="col">Side</th>
@@ -100,22 +95,22 @@
         {% set t = tv.trade %}
         {% set src = t.field_sources or {} %}
         <tr>
-          <td class="who"><span{{ mark(src, 'symbol', pw.player.name) }}>{{ t.symbol }}</span></td>
-          <td><span{{ mark(src, 'side', pw.player.name) }}>{{ fmt.word(t.side) }}</span></td>
-          <td class="num"><span{{ mark(src, 'qty', pw.player.name) }}>{{ fmt.number(t.qty) }}</span></td>
-          <td class="num"><span{{ mark(src, 'fill_price', pw.player.name) }}>{{ fmt.price(t.fill_price) }}</span></td>
-          <td class="num">{{ delta(tv.pnl) }}{% if t.needs_review %} <span class="badge badge-gap" title="The P&amp;L column in the capture does not match (exit - entry) x qty - commission within 1%.">check</span>{% endif %}</td>
-          <td class="num">{{ fmt.price(t.entry_price) }}</td>
-          <td class="num"><span{{ mark(src, 'commission', pw.player.name) }}>{{ fmt.money(t.commission) }}</span></td>
-          <td><span{{ mark(src, 'order_type', pw.player.name) }}>{{ fmt.word(t.order_type) }}</span></td>
-          <td><span{{ mark(src, 'closing_time', pw.player.name) }}>{{ fmt.stamp(t.closing_time) }}</span></td>
-          <td>{% if t.capture_id %}<a href="/capture/{{ t.capture_id }}" target="_blank" rel="noopener">capture {{ tv.capture_no or '' }}</a>{% else %}<span class="src-human" title="Row added by hand by {{ pw.player.name }}">by hand</span>{% endif %}</td>
+          <td class="who cell-lead"><span{{ mark(src, 'symbol', pw.player.name) }}>{{ t.symbol }}</span></td>
+          <td class="cell-lead">{% if t.side %}{% call side(t.side) %}<span{{ mark(src, 'side', pw.player.name) }}>{{ fmt.word(t.side) }}</span>{% endcall %}{% else %}{{ fmt.DASH }}{% endif %}</td>
+          <td class="num" data-label="Qty"><span{{ mark(src, 'qty', pw.player.name) }}>{{ fmt.number(t.qty) }}</span></td>
+          <td class="num" data-label="Fill"><span{{ mark(src, 'fill_price', pw.player.name) }}>{{ fmt.price(t.fill_price) }}</span></td>
+          <td class="num cell-end">{{ delta(tv.pnl) }}{% if t.needs_review %} <span class="badge badge-gap" title="The P&amp;L column in the capture does not match (exit - entry) x qty - commission within 1%.">check</span>{% endif %}</td>
+          <td class="num" data-label="Entry">{{ fmt.price(t.entry_price) }}</td>
+          <td class="num" data-label="Comm."><span{{ mark(src, 'commission', pw.player.name) }}>{{ fmt.money(t.commission) }}</span></td>
+          <td data-label="Type"><span{{ mark(src, 'order_type', pw.player.name) }}>{{ fmt.word(t.order_type) }}</span></td>
+          <td data-label="Time"><span{{ mark(src, 'closing_time', pw.player.name) }}>{{ fmt.stamp(t.closing_time) }}</span></td>
+          <td data-label="Source">{% if t.capture_id %}<a href="/capture/{{ t.capture_id }}" target="_blank" rel="noopener">capture {{ tv.capture_no or '' }}</a>{% else %}<span class="src-human" title="Row added by hand by {{ pw.player.name }}">by hand</span>{% endif %}</td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
-  <p class="legend">P&amp;L appears on the fill that closes a position. <span class="src-human">Dotted underline</span>: typed in by {{ pw.player.name }}.
+  <p class="legend">P&amp;L appears on the fill that closes a position (on a phone, at the right of each fill's first line). <span class="src-human">Dotted underline</span>: typed in by {{ pw.player.name }}.
     <span class="src-confirmed">Dim dotted underline</span>: an uncertain reading {{ pw.player.name }} confirmed.
     Everything else was read identically by two independent passes.</p>
   {% else %}
