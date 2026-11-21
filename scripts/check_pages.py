@@ -73,7 +73,8 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     storage = Path(tempfile.mkdtemp(prefix="tradebattle-pages-"))
     os.environ.update(DATABASE_URL=target, STORAGE_BACKEND="local", STORAGE_LOCAL_DIR=str(storage),
                       APP_TIMEZONE="Europe/Sofia")
-    os.environ.pop("GEMINI_API_KEY", None)
+    # Blank, not removed: app.config loads .env, which would put a real key back.
+    os.environ.update(GEMINI_API_KEY="", GEMINI_MODEL="")
     long_names = variant == "long"
     p1, p2 = ("Maximilian", "Alexandria-Rose") if long_names else ("David", "Rival")
     seed = [sys.executable, "-m", "app.seed", "--player1", p1, "--player2", p2]
@@ -97,7 +98,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     from app import main as web
     from app.db import new_session
     from app.config import get_settings
-    from app.models import ApiUsage, Extraction, Season, Submission
+    from app.models import ApiUsage, Extraction, Insight, Season, Submission
     from tests import sample
 
     with new_session() as db:
@@ -217,14 +218,61 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     snap("home_both", "/", expect=["{p1} leads by 0.53 percentage points", "Leading", "W1", "L1"])
     snap("week_saved_last", saved.headers["location"], expect=["{p2}'s week is confirmed and on the scoreboard."])
     snap("week_both", f"/week/{monday}", expect=["Generate review", "no hand-entered values"])
-    snap("week_review_lost", f"/week/{monday}?review_error=1", expect=["The review is unavailable. Try again in a minute."])
+    with new_session() as db:
+        week_id = services.load_context(db).current.id
+
+    def wait_written(key) -> None:
+        deadline = time.monotonic() + 120
+        while jobs.writing_since(key) is not None:
+            if time.monotonic() > deadline:
+                raise SystemExit(f"{variant}: writing {key} never finished")
+            time.sleep(0.1)
+
+    with jobs._lock:
+        jobs._writing[("review", week_id)] = time.monotonic() - 7
+    snap("week_review_writing", f"/week/{monday}", expect=["Writing the review", "Started 7 seconds ago"])
+    with jobs._lock:
+        jobs._writing.pop(("review", week_id))
     with budget_spent():
         client.post(f"/week/{monday}/review")
-        snap("week_review_error", f"/week/{monday}?review_error=1",
+        snap("week_review_error", f"/week/{monday}",
              expect=["The review is unavailable. Today's model budget is used up. It resets at", "Try again"])
     client.post(f"/week/{monday}/review")
+    wait_written(("review", week_id))
     snap("week_review", f"/week/{monday}", expect=["Generated review", "Regenerate"])
     snap("history_both", "/history", expect=["reconciled", "{p1} leads"])
+
+    # 5b. The trade breakdown and its deep read
+    bd = f"/week/{monday}/breakdown"
+    snap("week_with_breakdown_link", f"/week/{monday}", expect=["Trade breakdown"])
+    snap("breakdown", bd, expect=["Write the deep breakdown", "Round trips", "What the numbers show",
+                                  "Swing trading", "biggest loss", "Not enough data: 1 closed trip"])
+    snap("breakdown_season", f"{bd}/season", expect=["Season so far", "Write the deep breakdown", "1 week confirmed"])
+    key = (week_id, "week")
+
+    with jobs._lock:
+        jobs._writing[key] = time.monotonic() - 12
+    snap("breakdown_writing", bd, expect=["Writing the deep breakdown", "Started 12 seconds ago", "refreshes by itself"])
+    with jobs._lock:
+        jobs._writing.pop(key)
+    with budget_spent():
+        refused = client.post(f"{bd}/insight")
+        if refused.headers.get("location") != f"{bd}#insight":
+            raise SystemExit(f"{variant}: a refused deep breakdown redirected to {refused.headers.get('location')}")
+        snap("breakdown_insight_error", bd,
+             expect=["The deep breakdown is unavailable. Today's model budget is used up. It resets at", "Try again"])
+    written = client.post(f"{bd}/insight")
+    if written.headers.get("location") != f"{bd}#insight":
+        raise SystemExit(f"{variant}: writing the deep breakdown redirected to {written.headers.get('location')}")
+    wait_written(key)
+    snap("breakdown_insight", bd, expect=["Fixture comparison from the replay transport.", "Trade by trade",
+                                          "Not enough data", "Watch next", "not investment advice", "Regenerate",
+                                          "T1 MSFT long"])
+    with new_session() as db:
+        stored = db.scalar(select(Insight).order_by(Insight.id.desc()))
+        stored.input_hash = "0" * 64
+        db.commit()
+    snap("breakdown_insight_stale", bd, expect=["the trades changed after this was written"])
 
     # 6. A season ten weeks in: level, gap, missed and late weeks, a huge return
     with new_session() as db:
@@ -267,13 +315,22 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     snap("season_week_big", f"/week/{weeks[6]}", expect=["{p1} won by"])
     snap("season_week_late", f"/week/{weeks[8]}", expect=["Waiting for {p2}", "Submit late"])
     snap("season_submit_late", f"/submit?player={second.id}&week={weeks[8]}", expect=["(last week, late)"])
+    snap("season_breakdown_no_trips", f"/week/{weeks[4]}/breakdown",
+         expect=["No position was closed this week", "Available once there is a closed trade this week."])
+    snap("season_breakdown_nobody", f"/week/{weeks[3]}/breakdown/season",
+         expect=["Season to week 4", "No position was closed this season yet"])
 
     # 7. The read test result on the Status page, and form addresses opened with GET
     web._model_test.update(at=time.monotonic(), check=doctor.Check(
         "Model read test", doctor.FAIL, "The model answered, but 1 of 3 rows did not match the test image.",
         "Check GEMINI_MODEL."))
     snap("status_read_test", "/status", expect=["Failed", "just now", "Fix: Check GEMINI_MODEL."])
-    for path, target in (("/status/model-test", "/status"), (f"/week/{monday}/review", f"/week/{monday}#review")):
+    for path, target in (
+        ("/status/model-test", "/status"), (f"/week/{monday}/review", f"/week/{monday}#review"),
+        (f"/week/{monday}/breakdown/insight", f"/week/{monday}/breakdown#insight"),
+        (f"/week/{monday}/breakdown/season/insight", f"/week/{monday}/breakdown/season#insight"),
+        ("/breakdown", f"/week/{weeks[-1]}/breakdown"),
+    ):
         response = client.get(path)
         if response.status_code != 303 or response.headers.get("location") != target:
             raise SystemExit(f"{variant}: GET {path} should redirect to {target}")

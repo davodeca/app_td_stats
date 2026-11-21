@@ -1,0 +1,249 @@
+{% extends "base.html" %}
+{% from "_macros.html" import delta %}
+{% set nav = 'breakdown' %}
+{% set season = view.scope == 'season' %}
+{% set here = paths[view.scope] %}
+{% block head %}{% if writing is not none %}<meta http-equiv="refresh" content="6">{% endif %}{% endblock %}
+{% block body_attrs %} data-live{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1 class="page-title">Trade breakdown</h1>
+  <span class="page-meta">{% if season %}Season to week {{ detail.number }} &middot; {{ fmt.week_range(view.start, view.end) }}{% else %}Week {{ detail.number }} &middot; {{ fmt.week_range(view.start, view.end) }}{% endif %}</span>
+  <a class="page-link link" href="/week/{{ detail.week.week_start }}">Week {{ detail.number }} scores</a>
+</div>
+
+<nav class="seg" aria-label="Period">
+  <a class="seg-item" href="{{ paths.week }}"{% if not season %} aria-current="page"{% endif %}>Week {{ detail.number }}</a>
+  <a class="seg-item" href="{{ paths.season }}"{% if season %} aria-current="page"{% endif %}>Season so far</a>
+</nav>
+
+{# ---- The model's read first: it is the answer, the figures below are the evidence. ---- #}
+<section class="section" id="insight" aria-labelledby="insight-title">
+  <div class="section-head">
+    <h2 class="section-title" id="insight-title">Deep breakdown</h2>
+    <span class="chip chip-accent">AI</span>
+  </div>
+  {% if writing is not none %}
+  <div class="notice notice-writing" role="status">
+    <p class="notice-title">Writing the deep breakdown&hellip;</p>
+    <p class="dim">Started {{ writing|int }} seconds ago. Google's model can take a few minutes; this page refreshes by itself.</p>
+  </div>
+  {% endif %}
+  {% if insight %}
+  {% set data = insight.data %}
+  {% if data.comparison %}<p class="insight-lede">{{ data.comparison }}</p>{% endif %}
+  <div class="insight-grid">
+    {% for p in data.players %}
+    {% set pb = view.players|selectattr('player.name', 'equalto', p.name)|first %}
+    <article class="insight-card{% if pb %} pc-{{ fmt.player_token(pb.player.accent_color) }}{% endif %}">
+      <header class="insight-head">
+        <h3 class="who-name">{{ p.name }}</h3>
+        <span class="verdict verdict-{{ p.verdict|replace(' ', '-') }}">{{ {'working': 'Working', 'mixed': 'Mixed', 'not working': 'Not working', 'not enough data': 'Not enough data'}[p.verdict] }}</span>
+      </header>
+      {% if p.verdict_reason %}<p class="insight-reason">{{ p.verdict_reason }}</p>{% endif %}
+      {% if p.strategy %}
+      <h4 class="sub-title">How they traded</h4>
+      <p>{{ p.strategy }}</p>
+      {% endif %}
+      {% if p.strengths %}
+      <h4 class="sub-title">What worked</h4>
+      <ul class="points points-good">{% for item in p.strengths %}<li>{{ item }}</li>{% endfor %}</ul>
+      {% endif %}
+      {% if p.risks %}
+      <h4 class="sub-title">Risks</h4>
+      <ul class="points points-risk">{% for item in p.risks %}<li>{{ item }}</li>{% endfor %}</ul>
+      {% endif %}
+      {% if p.trades %}
+      <h4 class="sub-title">Trade by trade</h4>
+      <ul class="reads">
+        {% for t in p.trades %}
+        {% set trip = pb.breakdown.trip(t.id[1:]|int) if pb and pb.breakdown and not insight_stale else none %}
+        <li>
+          <span class="grade grade-{{ t.grade }}">{{ t.grade }}</span>
+          <span class="read-id mono">{{ t.id }}{% if trip %} {{ trip.symbol }} {{ trip.side }}{% endif %}</span>
+          <span class="read-note">{{ t.note }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+      {% if p.focus %}<p class="focus"><span class="focus-label">Watch next</span> {{ p.focus }}</p>{% endif %}
+    </article>
+    {% endfor %}
+  </div>
+  <form method="post" action="{{ here }}/insight">
+    <p class="review-meta">
+      <span class="mono">{{ insight.model }} &middot; {{ fmt.local_stamp(insight.created_at, zone()) }}</span>
+      {% if insight_stale %}&middot; the trades changed after this was written{% endif %}
+      {% if writing is none %}&middot; <button class="btn-link" type="submit" data-busy="Starting…">Regenerate</button>{% endif %}
+    </p>
+  </form>
+  <p class="disclaimer">Written by a language model from the figures on this page. It describes what happened; it is not investment advice.</p>
+  {% endif %}
+  {% if insight_error %}
+  <form method="post" action="{{ here }}/insight">
+    <p class="review-quiet" role="alert">{{ 'Could not write a new breakdown.' if insight else 'The deep breakdown is unavailable.' }} {{ insight_error }}
+      <button class="btn-link" type="submit" data-busy="Starting…">Try again</button></p>
+  </form>
+  {% elif writing is not none %}
+  {% elif not insight and view.has_trips %}
+  <p class="insight-intro">Strategy, risks and a read on each trade, for {{ fmt.names(view.players|selectattr('breakdown')|map(attribute='player')|list) }}{{ ', season so far' if season else '' }}.</p>
+  <form class="actions" method="post" action="{{ here }}/insight">
+    <button class="btn btn-primary" type="submit" data-busy="Starting…">Write the deep breakdown</button>
+    <span class="field-hint">Uses one model call. It is written in the background and can take a few minutes.</span>
+  </form>
+  {% elif not insight %}
+  <p class="review-quiet">Available once there is a closed trade {{ 'this season' if season else 'this week' }}.</p>
+  {% endif %}
+</section>
+
+{# ---- The figures, one block per player ---- #}
+{% for pb in view.players %}
+{% set token = fmt.player_token(pb.player.accent_color) %}
+{% set b = pb.breakdown %}
+<section class="section pc-{{ token }}" aria-labelledby="bd-{{ pb.player.id }}">
+  <div class="section-head">
+    <h2 class="section-title who-name" id="bd-{{ pb.player.id }}">{{ pb.player.name }}</h2>
+    {% if pb.return_pct is not none %}<span class="page-meta">{{ delta(pb.return_pct, '%') }} {{ 'season' if season else 'week' }}</span>{% endif %}
+    {% if season and pb.weeks %}<span class="page-meta">{{ fmt.plural(pb.weeks, 'week') }} confirmed</span>{% endif %}
+  </div>
+
+  {% if b is none %}
+  <p class="dim">No confirmed trades {{ 'this season yet' if season else 'this week' }}.</p>
+  {% elif not b.trips %}
+  <p class="dim">No position was closed {{ 'this season yet' if season else 'this week' }}{% if b.fill_count %} ({{ fmt.plural(b.fill_count, 'fill') }}, all still open){% endif %}.</p>
+  {% else %}
+  {% if b.style %}<p class="bd-style">{{ b.style }}</p>{% endif %}
+
+  <dl class="tiles">
+    <div class="tile"><dt>Net from trips</dt><dd>{{ delta(b.net) }}</dd></div>
+    <div class="tile"><dt>Closed trips</dt><dd>{{ b.count }}{% if b.count %} <span class="tile-sub">{{ b.wins }} won &middot; {{ b.losses }} lost</span>{% endif %}</dd></div>
+    {% if b.enough %}
+    <div class="tile"><dt>Win rate</dt><dd>{{ fmt.plain_pct(b.win_rate) }}</dd></div>
+    <div class="tile"><dt>Profit factor</dt><dd>{% if b.profit_factor is not none %}{{ fmt.ratio(b.profit_factor) }}{% else %}<span class="tile-sub">no losing trip</span>{% endif %}</dd></div>
+    <div class="tile"><dt>Average trip</dt><dd>{{ delta(b.expectancy) }}</dd></div>
+    <div class="tile"><dt>Win / loss size</dt><dd>{% if b.payoff is not none %}{{ fmt.ratio(b.payoff) }}{% else %}&mdash;{% endif %}</dd></div>
+    {% else %}
+    <div class="tile tile-wide"><dt>Win rate, profit factor</dt><dd><span class="tile-sub">not enough data yet: {{ fmt.plural(b.count, 'closed trip') }}</span></dd></div>
+    {% endif %}
+    <div class="tile"><dt>Worst trip</dt><dd>{% if b.worst %}{{ delta(b.worst.account_pct, '%') }} <span class="tile-sub">of account</span>{% else %}<span class="tile-sub">no loss</span>{% endif %}</dd></div>
+    <div class="tile"><dt>Max drawdown</dt><dd>{% if b.max_drawdown_pct is not none %}{{ fmt.money(b.max_drawdown) }} <span class="tile-sub">{{ fmt.plain_pct(b.max_drawdown_pct) }}</span>{% else %}<span class="tile-sub">none</span>{% endif %}</dd></div>
+    <div class="tile"><dt>Median hold</dt><dd>{{ fmt.hold(b.hold_median) }}</dd></div>
+  </dl>
+
+  {% if b.flags %}
+  <h3 class="sub-title">What the numbers show</h3>
+  <ul class="signals">
+    {% for f in b.flags %}
+    <li class="signal signal-{{ f.level }}"><span class="sr">{{ {'good': 'Good', 'info': 'Note', 'warn': 'Watch', 'bad': 'Problem'}[f.level] }}: </span>{{ f.text }}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+
+  {% if b.trips %}
+  <h3 class="sub-title">Round trips</h3>
+  <div class="table-scroll">
+    <table class="table trips">
+      <thead>
+        {# Number to result first: on a phone they fit before the table scrolls. #}
+        <tr>
+          <th scope="col" class="num">#</th>
+          <th scope="col">Symbol</th>
+          <th scope="col">Side</th>
+          <th scope="col" class="num">Net</th>
+          {% if pb.grades %}<th scope="col">Read</th>{% endif %}
+          <th scope="col" class="num">Account</th>
+          <th scope="col" class="num">Held</th>
+          <th scope="col" class="num">Qty</th>
+          <th scope="col" class="num">Entry</th>
+          <th scope="col" class="num">Exit</th>
+          <th scope="col" class="num">Size</th>
+          <th scope="col">Closed</th>
+          <th scope="col">Notes</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for t in b.trips %}
+        {% set g = pb.grades.get(t.number) %}
+        <tr>
+          <td class="num dim">{{ t.number }}</td>
+          <td class="who">{{ t.symbol }}</td>
+          <td>{{ t.side|title }}</td>
+          <td class="num">{{ delta(t.net) }}</td>
+          {% if pb.grades %}<td>{% if g %}<span class="grade grade-{{ g.grade }}" title="{{ g.note }}">{{ g.grade }}</span>{% endif %}</td>{% endif %}
+          <td class="num">{{ delta(t.account_pct, '%') }}</td>
+          <td class="num">{{ fmt.hold(t.held) }}</td>
+          <td class="num">{{ fmt.number(t.peak) }}{% if t.entries > 1 or t.exits > 1 %} <span class="dim">({{ t.entries }}/{{ t.exits }})</span>{% endif %}</td>
+          <td class="num">{{ fmt.price(t.entry_price) }}</td>
+          <td class="num">{{ fmt.price(t.exit_price) }}</td>
+          <td class="num">{{ fmt.plain_pct(t.size_pct) }}</td>
+          <td>{{ fmt.short_stamp(t.closed_at) }}</td>
+          <td class="trip-notes">{{ t.tag_labels|join(' · ') }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="legend">A round trip runs from the first fill that opens a position to the fill that closes it.
+    Net is after commission. Account is net as a share of the account at the start ({{ fmt.money(b.equity_base) }}).
+    Size is quantity &times; average entry against that account. Qty (in/out) counts the fills that added to and closed the position.</p>
+
+  {% if b.count > 1 %}
+  <div class="bd-tables">
+    <div>
+      <h3 class="sub-title">By symbol</h3>
+      <div class="table-scroll">
+        <table class="table">
+          <thead><tr><th scope="col">Symbol</th><th scope="col" class="num">Trips</th><th scope="col" class="num">Won</th><th scope="col" class="num">Net</th></tr></thead>
+          <tbody>
+            {% for row in b.by_symbol %}
+            <tr><td>{{ row.symbol }}</td><td class="num">{{ row.trips }}</td><td class="num">{{ row.wins }}</td><td class="num">{{ delta(row.net) }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div>
+      <h3 class="sub-title">Long and short</h3>
+      <div class="table-scroll">
+        <table class="table">
+          <thead><tr><th scope="col">Side</th><th scope="col" class="num">Trips</th><th scope="col" class="num">Won</th><th scope="col" class="num">Net</th></tr></thead>
+          <tbody>
+            {% for name, s in (('Long', b.long), ('Short', b.short)) if s.trips %}
+            <tr><td>{{ name }}</td><td class="num">{{ s.trips }}</td><td class="num">{{ s.wins }}</td><td class="num">{{ delta(s.net) }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% if not season and b.by_day|length > 1 %}
+    <div>
+      <h3 class="sub-title">By day</h3>
+      <div class="table-scroll">
+        <table class="table">
+          <thead><tr><th scope="col">Day</th><th scope="col" class="num">Trips</th><th scope="col" class="num">Net</th></tr></thead>
+          <tbody>
+            {% for row in b.by_day %}
+            <tr><td>{{ fmt.weekday(row.day) }}</td><td class="num">{{ row.trips }}</td><td class="num">{{ delta(row.net) }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
+  {% endif %}
+
+  {% endif %}
+
+  {% if b and b.open_trips %}
+  <h3 class="sub-title">Still open at {{ 'the end of week ' ~ detail.number if not season else 'the end of the period' }}</h3>
+  <ul class="open-list">
+    {% for t in b.open_trips %}
+    <li><span class="mono">{{ t.symbol }}</span> {{ t.side }} {{ fmt.number(t.size) }} at {{ fmt.price(t.entry_price) }} <span class="dim">since {{ fmt.short_stamp(t.opened_at) }}</span></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+{% endfor %}
+{% endblock %}

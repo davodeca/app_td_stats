@@ -229,7 +229,7 @@
     var submitting = false;  // a form on its way (Generate review) must not be cut short
     function reload() {
       if (submitting) return;
-      // A one-off message in the query (?review_error=1) is not worth showing again.
+      // A one-off message in the query (?saved=1) is not worth showing again.
       if (window.location.search) window.location.replace(window.location.pathname + window.location.hash);
       else window.location.reload();
     }

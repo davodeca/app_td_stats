@@ -195,6 +195,19 @@ class Review(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class Insight(Base):
+    """The AI deep breakdown of one week (scope "week") or of the season up to it ("season")."""
+
+    __tablename__ = "insights"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    week_id: Mapped[int] = mapped_column(ForeignKey("weeks.id"), index=True)
+    scope: Mapped[str] = mapped_column(String(16))
+    input_hash: Mapped[str] = mapped_column(String(64))  # of the figures the model was shown
+    data: Mapped[dict] = mapped_column(JSON)
+    model: Mapped[str] = mapped_column(String(80))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class ApiUsage(Base):
     __tablename__ = "api_usage"
     day: Mapped[date] = mapped_column(Date, primary_key=True)

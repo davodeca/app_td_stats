@@ -1,12 +1,14 @@
 {% extends "base.html" %}
 {% from "_macros.html" import head_to_head, delta, gap_badge, mark, week_status %}
 {% set nav = 'week' if detail.is_current else 'history' %}
+{% block head %}{% if writing is not none %}<meta http-equiv="refresh" content="6">{% endif %}{% endblock %}
 {% block body_attrs %} data-live{% endblock %}
 {% block content %}
 <div class="page-head">
   <h1 class="page-title">Week {{ detail.number }}</h1>
   <span class="page-meta">{{ fmt.week_range(detail.week.week_start, detail.week.week_end) }}</span>
   <span class="page-meta">{{ week_status(detail) }}</span>
+  {% if detail.players|selectattr('submission')|list %}<a class="page-link link" href="/week/{{ detail.week.week_start }}/breakdown">Trade breakdown</a>{% endif %}
 </div>
 
 {% if saved %}
@@ -125,6 +127,12 @@
 
 <section class="section" id="review" aria-labelledby="review-title">
   <div class="section-head"><h2 class="label" id="review-title">{{ 'Generated review' if review else 'Weekly review' }}</h2></div>
+  {% if writing is not none %}
+  <div class="notice notice-writing" role="status">
+    <p class="notice-title">Writing the review&hellip;</p>
+    <p class="dim">Started {{ writing|int }} seconds ago. Google's model can take a few minutes; this page refreshes by itself.</p>
+  </div>
+  {% endif %}
   {% if review %}
   <div class="prose">
     {% for paragraph in review.text.split('\n') if paragraph.strip() %}<p>{{ paragraph }}</p>{% endfor %}
@@ -133,19 +141,20 @@
     <p class="review-meta">
       <span class="mono">{{ review.model }} &middot; {{ fmt.local_stamp(review.created_at, zone()) }}</span>
       {% if review_stale %}&middot; a submission changed after this was written{% endif %}
-      &middot; <button class="btn-link" type="submit" data-busy="Writing…">Regenerate</button>
+      {% if writing is none %}&middot; <button class="btn-link" type="submit" data-busy="Starting…">Regenerate</button>{% endif %}
     </p>
   </form>
   {% endif %}
   {% if review_error %}
   <form method="post" action="/week/{{ detail.week.week_start }}/review">
     <p class="review-quiet" role="alert">{{ 'Could not write a new review.' if review else 'The review is unavailable.' }} {{ review_error }}
-      <button class="btn-link" type="submit" data-busy="Writing…">Try again</button></p>
+      <button class="btn-link" type="submit" data-busy="Starting…">Try again</button></p>
   </form>
+  {% elif writing is not none %}
   {% elif not review and detail.decided %}
   <form class="actions" method="post" action="/week/{{ detail.week.week_start }}/review">
-    <button class="btn" type="submit" data-busy="Writing the review…">Generate review</button>
-    <span class="field-hint">Uses one model call.</span>
+    <button class="btn btn-primary" type="submit" data-busy="Starting…">Generate review</button>
+    <span class="field-hint">Uses one model call. It is written in the background.</span>
   </form>
   {% elif not review and detail.accepts_submissions %}
   <p class="review-quiet">Available once every player has confirmed this week.</p>

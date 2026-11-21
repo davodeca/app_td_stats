@@ -166,7 +166,7 @@ def test_pages_are_built_for_a_phone():
         assert html.count("<select") == html.count('<span class="select"><select'), name
     # a home-screen app has no reload button: scoreboards refetch on return, forms never do
     live = {name for name, html in TEMPLATES.items() if "{% block body_attrs %} data-live{% endblock %}" in html}
-    assert live == {"index.html", "week.html", "history.html"}
+    assert live == {"index.html", "week.html", "history.html", "breakdown.html"}
     assert "{% block body_attrs %}{% endblock %}" in base and "function freshOnReturn()" in JS
 
 

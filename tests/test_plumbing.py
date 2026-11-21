@@ -141,7 +141,11 @@ def test_review_prompt_carries_the_rules_and_only_compact_json():
     assert prompt.endswith('{"week":"Week 3","players":[{"name":"David","return_pct":"0.24"}]}')
 
     class Echo:
-        def text(self, prompt):
+        def text(self, prompt, patient=False, timeout=None):
+            self.seen = (patient, timeout)
             return "review text"
 
-    assert review.generate_review(Echo(), payload) == "review text"
+    echo = Echo()
+    assert review.generate_review(echo, payload) == "review text"
+    # Written in a background job: it may wait out a busy model, and for longer than a page could.
+    assert echo.seen == (True, review.CALL_TIMEOUT)

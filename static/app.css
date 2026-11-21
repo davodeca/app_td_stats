@@ -717,6 +717,22 @@ tr.is-deleted .cell.is-flagged { box-shadow: none; }
 .notice-error { border-left-color: var(--neg); }
 .notice-ok { border-left-color: var(--pc, var(--pos)); margin-bottom: 16px; }
 .notice-title { font-weight: 600; }
+/* Work going on in the background: the accent edge and a slow pulse. */
+.notice-writing { border-left-color: var(--accent); }
+.notice-writing .notice-title::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--accent-text);
+  vertical-align: 1px;
+  animation: pulse 1.2s ease-in-out infinite;
+}
+@keyframes pulse {
+  50% { opacity: 0.25; }
+}
 .notice ul { list-style: disc; padding-left: 18px; }
 .notice li + li { margin-top: 2px; }
 .notice .check { color: var(--text); padding-top: 8px; font-size: 13px; }

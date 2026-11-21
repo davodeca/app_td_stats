@@ -1,0 +1,571 @@
+"""Trade breakdown: fills grouped into round trips, then risk and habit figures.
+
+Pure Python: no database, no HTTP, no model. Every number on the breakdown page
+and every number the model is shown comes from here. The model only describes
+these figures; it never computes one.
+
+A *trip* is one position from flat to flat in one symbol: the fills that open
+it, add to it, trim it and finally close it. A fill that closes a position and
+keeps going (a flip) ends one trip and opens the next.
+"""
+from __future__ import annotations
+
+import statistics
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+from decimal import Decimal
+from typing import Any, Optional, Sequence
+
+from . import present, scoring
+
+ZERO = Decimal(0)
+HUNDRED = Decimal(100)
+
+# Below this many closed trips a ratio is shown with a "small sample" note;
+# below MIN_TRIPS it is not shown at all.
+SMALL_SAMPLE = 10
+MIN_TRIPS = 3
+
+AFTER_LOSS_WINDOW = timedelta(minutes=60)  # a trip opened this soon after a losing one closed
+BIGGER_FACTOR = Decimal("1.5")  # ... with at least this much more size than the losing trip
+QUICK_TRIP = timedelta(minutes=5)
+LARGE_LOSS_PCT = Decimal(2)  # of the account, one trip
+SEVERE_LOSS_PCT = Decimal(5)
+
+TAG_LABELS = {
+    "carried": "opened in an earlier week",
+    "after_loss": "opened within an hour of a losing trip",
+    "bigger_after_loss": "bigger size straight after a loss",
+    "quick": "under 5 minutes",
+    "stop_exit": "closed by a stop order",
+    "scaled_in": "added to",
+    "scaled_out": "closed in parts",
+    "biggest_win": "biggest win",
+    "biggest_loss": "biggest loss",
+    "large_loss": "lost 2% or more of the account",
+    "oversized": "twice the usual size or more",
+}
+
+
+# ---------------------------------------------------------------------------
+# Round trips
+# ---------------------------------------------------------------------------
+
+@dataclass
+class Trip:
+    symbol: str
+    direction: int  # +1 long, -1 short
+    opened_at: datetime
+    closed_at: Optional[datetime] = None  # None: still open
+    fills: list[int] = field(default_factory=list)  # positions in the fills sequence
+    entries: int = 0
+    exits: int = 0
+    size: Decimal = ZERO  # quantity open right now
+    peak: Decimal = ZERO  # largest quantity open at any moment
+    entry_qty: Decimal = ZERO
+    entry_cost: Decimal = ZERO
+    exit_qty: Decimal = ZERO
+    exit_value: Decimal = ZERO
+    realised: Decimal = ZERO  # P&L of the closing fills (commission on those fills included)
+    opening_commission: Decimal = ZERO
+    commission: Decimal = ZERO
+    exit_type: Optional[str] = None  # order type of the last closing fill
+    # Filled in by analyse(), which knows the account and the other trips:
+    number: int = 0  # 1-based, in closing order within the breakdown
+    size_pct: Optional[Decimal] = None  # peak qty x average entry, as % of the account
+    account_pct: Optional[Decimal] = None  # net P&L as % of the account
+    tags: list[str] = field(default_factory=list)
+
+    @property
+    def side(self) -> str:
+        return "long" if self.direction > 0 else "short"
+
+    @property
+    def entry_price(self) -> Optional[Decimal]:
+        return self.entry_cost / self.entry_qty if self.entry_qty else None
+
+    @property
+    def exit_price(self) -> Optional[Decimal]:
+        return self.exit_value / self.exit_qty if self.exit_qty else None
+
+    @property
+    def net(self) -> Decimal:
+        """Realised P&L less the commission paid to open."""
+        return self.realised - self.opening_commission
+
+    @property
+    def held(self) -> Optional[timedelta]:
+        return None if self.closed_at is None else self.closed_at - self.opened_at
+
+    @property
+    def move_pct(self) -> Optional[Decimal]:
+        """How far price moved in the trip's favour, entry to exit, in percent."""
+        entry, exit_ = self.entry_price, self.exit_price
+        if not entry or exit_ is None:
+            return None
+        return (exit_ - entry) / entry * HUNDRED * self.direction
+
+    @property
+    def outcome(self) -> str:
+        return "win" if self.net > 0 else "loss" if self.net < 0 else "flat"
+
+    @property
+    def tag_labels(self) -> list[str]:
+        return [TAG_LABELS[t] for t in self.tags if t in TAG_LABELS]
+
+
+def build_trips(fills: Sequence[Any]) -> tuple[list[Trip], list[Trip]]:
+    """Group fills into trips. Returns (closed trips in closing order, trips still open).
+
+    Fills are taken in time order, as the FIFO scorer takes them, so a trip's
+    realised P&L is the same per-fill P&L the week page shows.
+    """
+    closures = scoring.pair_fifo(fills)
+    order = sorted(range(len(fills)), key=lambda i: (fills[i].closing_time, i))
+    open_trips: dict[str, Trip] = {}
+    closed: list[Trip] = []
+    for index in order:
+        fill = fills[index]
+        sign = 1 if fill.side == "buy" else -1
+        qty, price = Decimal(fill.qty), Decimal(fill.fill_price)
+        commission = Decimal(fill.commission or 0)
+        trip = open_trips.get(fill.symbol)
+        if trip is not None and trip.direction != sign:
+            take = min(qty, trip.size)
+            trip.fills.append(index)
+            trip.exits += 1
+            trip.exit_qty += take
+            trip.exit_value += take * price
+            trip.size -= take
+            trip.commission += commission
+            trip.realised += scoring.realised_pnl(fill, closures.get(index)) or ZERO
+            trip.exit_type = fill.order_type if getattr(fill, "order_type", None) else trip.exit_type
+            qty -= take
+            commission = ZERO  # a flip's commission is already in the closing P&L
+            if trip.size == 0:
+                trip.closed_at = fill.closing_time
+                closed.append(trip)
+                del open_trips[fill.symbol]
+            trip = None
+        if qty > 0:
+            if trip is None:
+                trip = Trip(fill.symbol, sign, fill.closing_time)
+                open_trips[fill.symbol] = trip
+            trip.fills.append(index)
+            trip.entries += 1
+            trip.entry_qty += qty
+            trip.entry_cost += qty * price
+            trip.size += qty
+            trip.peak = max(trip.peak, trip.size)
+            trip.commission += commission
+            trip.opening_commission += commission
+    still_open = sorted(open_trips.values(), key=lambda t: (t.opened_at, t.symbol))
+    return closed, still_open
+
+
+# ---------------------------------------------------------------------------
+# The breakdown
+# ---------------------------------------------------------------------------
+
+@dataclass
+class Flag:
+    level: str  # good | info | warn | bad
+    code: str
+    text: str
+
+
+@dataclass
+class SideSummary:
+    trips: int = 0
+    wins: int = 0
+    net: Decimal = ZERO
+
+    @property
+    def win_rate(self) -> Optional[Decimal]:
+        return Decimal(self.wins) / self.trips * HUNDRED if self.trips else None
+
+
+@dataclass
+class SymbolRow:
+    symbol: str
+    trips: int
+    wins: int
+    net: Decimal
+    share: Decimal  # of all closed trips, percent
+
+
+@dataclass
+class DayRow:
+    day: date
+    trips: int
+    net: Decimal
+
+
+@dataclass
+class Breakdown:
+    start: date
+    end: date
+    equity_base: Decimal  # account value the percentages are measured against
+    trips: list[Trip] = field(default_factory=list)  # closed inside the window, in closing order
+    open_trips: list[Trip] = field(default_factory=list)  # still open at the end of the window
+    fill_count: int = 0  # fills inside the window
+    wins: int = 0
+    losses: int = 0
+    flats: int = 0
+    net: Decimal = ZERO
+    gross_profit: Decimal = ZERO
+    gross_loss: Decimal = ZERO  # negative or zero
+    win_rate: Optional[Decimal] = None
+    profit_factor: Optional[Decimal] = None  # None when there was no losing trip
+    expectancy: Optional[Decimal] = None  # average net per trip
+    avg_win: Optional[Decimal] = None
+    avg_loss: Optional[Decimal] = None
+    payoff: Optional[Decimal] = None  # average win / |average loss|
+    best: Optional[Trip] = None
+    worst: Optional[Trip] = None
+    max_drawdown: Decimal = ZERO  # deepest fall from a peak of closed-trip results
+    max_drawdown_pct: Optional[Decimal] = None
+    win_streak: int = 0
+    loss_streak: int = 0
+    hold_median: Optional[timedelta] = None
+    hold_win: Optional[timedelta] = None  # median, winning trips
+    hold_loss: Optional[timedelta] = None  # median, losing trips
+    size_median_pct: Optional[Decimal] = None
+    size_max_pct: Optional[Decimal] = None
+    commission: Decimal = ZERO  # on fills inside the window
+    commission_share: Optional[Decimal] = None  # of gross profit, percent
+    long: SideSummary = field(default_factory=SideSummary)
+    short: SideSummary = field(default_factory=SideSummary)
+    by_symbol: list[SymbolRow] = field(default_factory=list)
+    by_day: list[DayRow] = field(default_factory=list)
+    style: str = ""
+    flags: list[Flag] = field(default_factory=list)
+    reconciled: Optional[bool] = None
+
+    @property
+    def count(self) -> int:
+        return len(self.trips)
+
+    @property
+    def enough(self) -> bool:
+        """Enough closed trips for a ratio to be shown at all."""
+        return self.count >= MIN_TRIPS
+
+    @property
+    def small(self) -> bool:
+        """Ratios are shown, with a note that they say little yet."""
+        return self.count < SMALL_SAMPLE
+
+    def trip(self, number: int) -> Optional[Trip]:
+        return next((t for t in self.trips if t.number == number), None)
+
+
+def _pct(part: Decimal, whole: Decimal) -> Optional[Decimal]:
+    return part / whole * HUNDRED if whole else None
+
+
+def _median(values: list) -> Any:
+    return statistics.median(values) if values else None
+
+
+describe_hold = present.hold  # '45 s', '12 min', '3.5 h', '2.1 days': rounded for reading only
+
+
+def _style(b: Breakdown) -> str:
+    if not b.trips:
+        return ""
+    hold = b.hold_median or timedelta(0)
+    if hold < timedelta(minutes=15):
+        pace = "Scalping: most trips last minutes"
+    elif hold < timedelta(days=1):
+        pace = "Day trading: most trips close within the day"
+    else:
+        pace = "Swing trading: most trips are held for days"
+    longs = b.long.trips
+    share = Decimal(longs) / b.count * HUNDRED
+    if share >= 80:
+        bias = "almost all long"
+    elif share <= 20:
+        bias = "almost all short"
+    elif share >= 60:
+        bias = "mostly long"
+    elif share <= 40:
+        bias = "mostly short"
+    else:
+        bias = "long and short alike"
+    symbols = len(b.by_symbol)
+    where = f"{symbols} symbol" if symbols == 1 else f"{symbols} symbols"
+    return f"{pace}; {bias}; {where}."
+
+
+def analyse(
+    fills: Sequence[Any],
+    start: date,
+    end: date,
+    equity_base: Decimal,
+    reconciled: Optional[bool] = None,
+) -> Breakdown:
+    """The breakdown of trips that closed between `start` and `end`, inclusive.
+
+    `fills` should hold the player's fills up to `end`, earlier ones included, so
+    a position opened before `start` is matched to its real entry.
+    """
+    upto = [f for f in fills if f.closing_time.date() <= end]
+    closed, still_open = build_trips(upto)
+    b = Breakdown(start=start, end=end, equity_base=Decimal(equity_base), reconciled=reconciled)
+    b.trips = [t for t in closed if start <= t.closed_at.date() <= end]
+    b.open_trips = still_open
+    in_window = [f for f in upto if f.closing_time.date() >= start]
+    b.fill_count = len(in_window)
+    b.commission = sum((Decimal(f.commission or 0) for f in in_window), ZERO)
+
+    for number, trip in enumerate(b.trips, 1):
+        trip.number = number
+        if trip.opened_at.date() < start:
+            trip.tags.append("carried")
+    for trip in b.trips + b.open_trips:
+        entry = trip.entry_price
+        if entry is not None and b.equity_base:
+            trip.size_pct = _pct(trip.peak * entry, b.equity_base)
+        if trip.closed_at is not None and b.equity_base:
+            trip.account_pct = _pct(trip.net, b.equity_base)
+
+    if not b.trips:
+        b.flags = _flags(b)
+        return b
+
+    nets = [t.net for t in b.trips]
+    wins = [n for n in nets if n > 0]
+    losses = [n for n in nets if n < 0]
+    b.wins, b.losses = len(wins), len(losses)
+    b.flats = len(nets) - b.wins - b.losses
+    b.net = sum(nets, ZERO)
+    b.gross_profit = sum(wins, ZERO)
+    b.gross_loss = sum(losses, ZERO)
+    b.win_rate = Decimal(b.wins) / b.count * HUNDRED
+    b.expectancy = b.net / b.count
+    if wins:
+        b.avg_win = b.gross_profit / len(wins)
+    if losses:
+        b.avg_loss = b.gross_loss / len(losses)
+        b.profit_factor = b.gross_profit / -b.gross_loss
+    if b.avg_win is not None and b.avg_loss:
+        b.payoff = b.avg_win / -b.avg_loss
+    b.best = max(b.trips, key=lambda t: (t.net, -t.number)) if wins else None
+    b.worst = min(b.trips, key=lambda t: (t.net, t.number)) if losses else None
+    if b.best:
+        b.best.tags.append("biggest_win")
+    if b.worst:
+        b.worst.tags.append("biggest_loss")
+
+    # Closed-trip equity curve: how far results fell from their best point.
+    level = peak = b.equity_base
+    for net in nets:
+        level += net
+        peak = max(peak, level)
+        if peak - level > b.max_drawdown:
+            b.max_drawdown = peak - level
+            b.max_drawdown_pct = _pct(peak - level, peak)
+
+    run_kind, run = None, 0
+    for trip in b.trips:
+        kind = trip.outcome
+        run = run + 1 if kind == run_kind else 1
+        run_kind = kind
+        if kind == "win":
+            b.win_streak = max(b.win_streak, run)
+        elif kind == "loss":
+            b.loss_streak = max(b.loss_streak, run)
+
+    b.hold_median = _median([t.held for t in b.trips])
+    b.hold_win = _median([t.held for t in b.trips if t.net > 0])
+    b.hold_loss = _median([t.held for t in b.trips if t.net < 0])
+    sizes = [t.size_pct for t in b.trips if t.size_pct is not None]
+    b.size_median_pct = _median(sizes)
+    b.size_max_pct = max(sizes) if sizes else None
+    if b.gross_profit:
+        b.commission_share = _pct(b.commission, b.gross_profit)
+
+    for trip in b.trips:
+        side = b.long if trip.direction > 0 else b.short
+        side.trips += 1
+        side.wins += trip.net > 0
+        side.net += trip.net
+
+    per_symbol: dict[str, list[Trip]] = defaultdict(list)
+    for trip in b.trips:
+        per_symbol[trip.symbol].append(trip)
+    b.by_symbol = sorted(
+        (
+            SymbolRow(symbol, len(ts), sum(t.net > 0 for t in ts), sum((t.net for t in ts), ZERO),
+                      Decimal(len(ts)) / b.count * HUNDRED)
+            for symbol, ts in per_symbol.items()
+        ),
+        key=lambda row: (-row.trips, -abs(row.net), row.symbol),
+    )
+    per_day: dict[date, list[Trip]] = defaultdict(list)
+    for trip in b.trips:
+        per_day[trip.closed_at.date()].append(trip)
+    b.by_day = [DayRow(d, len(ts), sum((t.net for t in ts), ZERO)) for d, ts in sorted(per_day.items())]
+
+    _tag(b)
+    b.style = _style(b)
+    b.flags = _flags(b)
+    return b
+
+
+def _tag(b: Breakdown) -> None:
+    """Per-trip tags that need the other trips for context."""
+    usual = b.size_median_pct
+    closed_order = sorted(b.trips, key=lambda t: (t.closed_at, t.number))
+    for trip in b.trips:
+        # The trip that closed most recently before this one opened, any symbol.
+        last = next((o for o in reversed(closed_order) if o.closed_at <= trip.opened_at and o is not trip), None)
+        if last is not None and last.net < 0 and trip.opened_at - last.closed_at <= AFTER_LOSS_WINDOW:
+            trip.tags.append("after_loss")
+            if (
+                trip.size_pct is not None and last.size_pct
+                and trip.size_pct >= last.size_pct * BIGGER_FACTOR
+            ):
+                trip.tags.append("bigger_after_loss")
+        held = trip.held
+        if held is not None and held < QUICK_TRIP:
+            trip.tags.append("quick")
+        if trip.exit_type and "stop" in trip.exit_type.lower():
+            trip.tags.append("stop_exit")
+        if trip.entries > 1:
+            trip.tags.append("scaled_in")
+        if trip.exits > 1:
+            trip.tags.append("scaled_out")
+        if trip.account_pct is not None and trip.account_pct <= -LARGE_LOSS_PCT:
+            trip.tags.append("large_loss")
+        if (
+            usual and b.count >= 4 and trip.size_pct is not None
+            and trip.size_pct >= usual * 2
+        ):
+            trip.tags.append("oversized")
+
+
+def _money(value: Decimal) -> str:
+    sign = "−" if value < 0 else "+" if value > 0 else ""
+    return f"{sign}{abs(value):,.2f}"
+
+
+def _p(value: Optional[Decimal], places: int = 1) -> str:
+    return "—" if value is None else f"{value:.{places}f}"
+
+
+def _flags(b: Breakdown) -> list[Flag]:
+    """Plain statements about what the numbers show, most important first."""
+    flags: list[Flag] = []
+    if b.reconciled is False:
+        flags.append(Flag("warn", "unreconciled",
+                          "This week did not reconcile with the equity change, so a trade may be missing "
+                          "or misread. Treat these figures as incomplete."))
+    if not b.trips:
+        if b.open_trips:
+            flags.append(Flag("info", "only_open",
+                              "No position was closed yet; the open ones are listed below."))
+        return flags
+    if b.count < MIN_TRIPS:
+        flags.append(Flag("info", "not_enough",
+                          f"Not enough data: {b.count} closed trip{'s' if b.count != 1 else ''}. "
+                          "Ratios need at least 3 and say little before 10."))
+    elif b.small:
+        flags.append(Flag("info", "small_sample",
+                          f"Small sample: {b.count} closed trips. One more trip can move the ratios a lot."))
+
+    worst = b.worst
+    if worst is not None and worst.account_pct is not None:
+        loss = -worst.account_pct
+        where = f"{worst.symbol}, trip {worst.number}"
+        if loss >= SEVERE_LOSS_PCT:
+            flags.append(Flag("bad", "severe_loss",
+                              f"One trip lost {_p(loss, 2)}% of the account ({where})."))
+        elif loss >= LARGE_LOSS_PCT:
+            flags.append(Flag("warn", "large_loss",
+                              f"One trip lost {_p(loss, 2)}% of the account ({where}). Many traders cap a "
+                              "single loss at 1–2%."))
+        elif b.count >= MIN_TRIPS:
+            flags.append(Flag("good", "losses_small",
+                              f"No trip lost more than {_p(loss, 2)}% of the account."))
+        if b.avg_win and b.count >= MIN_TRIPS and -worst.net > b.gross_profit and b.wins:
+            flags.append(Flag("warn", "loss_ate_wins",
+                              f"The biggest loss ({_money(worst.net)}) was larger than all "
+                              f"{b.wins} winning trip{'s' if b.wins != 1 else ''} together ({_money(b.gross_profit)})."))
+
+    if b.enough and b.expectancy is not None:
+        if b.expectancy < 0 and b.payoff is not None and b.payoff < 1 and b.win_rate is not None and b.win_rate < 50:
+            flags.append(Flag("bad", "negative_edge",
+                              f"Average loss was bigger than average win (payoff {_p(b.payoff, 2)}) and fewer "
+                              f"than half the trips won ({_p(b.win_rate)}%). That combination loses money "
+                              "whichever way the market goes."))
+        elif b.profit_factor is not None and b.profit_factor >= Decimal("1.5") and not b.small:
+            flags.append(Flag("good", "edge",
+                              f"Profit factor {_p(b.profit_factor, 2)} over {b.count} trips: winners "
+                              "outweighed losers by a clear margin."))
+
+    if b.hold_win and b.hold_loss and b.wins >= 3 and b.losses >= 3:
+        if b.hold_loss >= b.hold_win * 1.5:
+            ratio = b.hold_loss / b.hold_win
+            flags.append(Flag("warn", "held_losers",
+                              f"Losing trips were held {ratio:.1f}× longer than winning ones "
+                              f"({describe_hold(b.hold_loss)} against {describe_hold(b.hold_win)}, medians)."))
+        elif b.hold_win >= b.hold_loss * 1.5:
+            flags.append(Flag("good", "held_winners",
+                              f"Winning trips were held longer than losing ones "
+                              f"({describe_hold(b.hold_win)} against {describe_hold(b.hold_loss)}, medians)."))
+
+    bigger = [t for t in b.trips if "bigger_after_loss" in t.tags]
+    after = [t for t in b.trips if "after_loss" in t.tags]
+    if bigger:
+        numbers = ", ".join(str(t.number) for t in bigger[:6])
+        flags.append(Flag("warn", "size_after_loss",
+                          f"Size went up straight after a loss {len(bigger)} time{'s' if len(bigger) != 1 else ''} "
+                          f"(trip {numbers}). After-loss trips: {sum(t.net > 0 for t in after)} of {len(after)} won."))
+
+    if b.loss_streak >= 4:
+        flags.append(Flag("warn", "loss_streak", f"{b.loss_streak} losing trips in a row at one point."))
+
+    if b.commission_share is not None and b.commission_share >= 25:
+        flags.append(Flag("warn", "commission",
+                          f"Commission took {_p(b.commission_share)}% of the gross profit "
+                          f"({_money(-b.commission)} on {b.fill_count} fills)."))
+
+    if b.size_max_pct is not None and b.size_max_pct > 100:
+        flags.append(Flag("info", "leverage",
+                          f"At its largest a position was worth {_p(b.size_max_pct, 0)}% of the account "
+                          "(price × quantity), so leverage was in use."))
+
+    if b.by_symbol and b.count >= 5 and b.by_symbol[0].share >= 60 and len(b.by_symbol) > 1:
+        top = b.by_symbol[0]
+        flags.append(Flag("info", "concentration",
+                          f"{_p(top.share, 0)}% of trips were in {top.symbol} ({_money(top.net)} there)."))
+
+    if b.losses >= 3 and all(t.exit_type for t in b.trips if t.net < 0):
+        stopped = sum("stop_exit" in t.tags for t in b.trips if t.net < 0)
+        if stopped == 0:
+            flags.append(Flag("info", "no_stops",
+                              f"None of the {b.losses} losing trips was closed by a stop order; "
+                              "each was closed by hand or by a limit."))
+        elif stopped == b.losses:
+            flags.append(Flag("good", "stops",
+                              f"All {b.losses} losing trips were closed by a stop order."))
+
+    if len(b.by_day) >= 2:
+        busiest = max(b.by_day, key=lambda d: (d.trips, -d.net))
+        others = [d.trips for d in b.by_day if d is not busiest]
+        if busiest.trips >= 6 and busiest.trips >= 2 * statistics.median(others):
+            flags.append(Flag("info", "busy_day",
+                              f"{busiest.day:%a %b} {busiest.day.day} was the busiest day: {busiest.trips} trips, "
+                              f"{_money(busiest.net)}."))
+
+    if b.open_trips:
+        names = ", ".join(sorted({t.symbol for t in b.open_trips}))
+        flags.append(Flag("info", "open",
+                          f"Still open at the end: {names}. End equity includes their unrealised result; "
+                          "the trip figures do not."))
+
+    order = {"bad": 0, "warn": 1, "info": 2, "good": 3}
+    return sorted(flags, key=lambda f: order[f.level])

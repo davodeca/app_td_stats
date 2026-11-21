@@ -80,10 +80,11 @@ class GeminiClient:
             missing = "GEMINI_API_KEY" if not self.api_key else "GEMINI_MODEL"
             raise GeminiError("not_configured", f"{missing} is not set on the server.")
 
-    def _post_once(self, body: dict) -> str:
+    def _post_once(self, body: dict, timeout: Optional[float] = None) -> str:
         url = f"{API_ROOT}/models/{self.model}:generateContent"
+        extra = {"timeout": timeout} if timeout else {}
         try:
-            response = self._http.post(url, json=body, headers={"x-goog-api-key": self.api_key})
+            response = self._http.post(url, json=body, headers={"x-goog-api-key": self.api_key}, **extra)
         except httpx.HTTPError as exc:
             raise GeminiError("network", f"Could not reach the Gemini API ({type(exc).__name__}).") from exc
         try:
@@ -113,14 +114,14 @@ class GeminiClient:
             raise GeminiError("bad_response", "Gemini returned an empty answer.")
         return text
 
-    def _generate(self, body: dict, patient: bool) -> str:
+    def _generate(self, body: dict, patient: bool, timeout: Optional[float] = None) -> str:
         """One logical call. A patient call waits out per-minute limits and brief outages;
         an impatient one (inside a web request) fails straight away."""
         self._require_ready()
         rate_waits = network_tries = 0
         while True:
             try:
-                return self._post_once(body)
+                return self._post_once(body, timeout)
             except GeminiError as exc:
                 if not patient:
                     raise
@@ -165,13 +166,45 @@ class GeminiClient:
             raise GeminiError("bad_response", "Gemini returned JSON that is not an object.")
         return data
 
-    def text(self, prompt: str) -> str:
-        """One text-only call (the weekly review). Never waits: it runs inside a page request."""
+    def text(self, prompt: str, patient: bool = False, timeout: Optional[float] = None) -> str:
+        """One text-only call (the weekly review). It runs in a background job, so it may be
+        patient and may wait longer than a page request could."""
         body = {
             "contents": [{"role": "user", "parts": [{"text": prompt}]}],
             "generationConfig": {"temperature": 0.4},
         }
-        return self._generate(body, patient=False).strip()
+        return self._generate(body, patient, timeout).strip()
+
+    def structured(
+        self, prompt: str, schema: dict, patient: bool = False, timeout: Optional[float] = None,
+    ) -> dict:
+        """One schema-bound text call (the deep breakdown). It runs in a background job, so it
+        may be patient and may wait longer than a page request could.
+
+        Thinking is asked to stay low: the figures are already computed, and a long think
+        only makes the answer slower. A model that does not take the setting is asked again
+        without it."""
+        config = {
+            "temperature": 0.3,
+            "responseMimeType": "application/json",
+            "responseSchema": schema,
+            "thinkingConfig": {"thinkingLevel": "low"},
+        }
+        body = {"contents": [{"role": "user", "parts": [{"text": prompt}]}], "generationConfig": config}
+        try:
+            text = self._generate(body, patient, timeout)
+        except GeminiError as exc:
+            if exc.kind != "bad_response" or "think" not in str(exc).lower():
+                raise
+            del config["thinkingConfig"]
+            text = self._generate(body, patient, timeout)
+        try:
+            data = json.loads(text)
+        except ValueError as exc:
+            raise GeminiError("bad_response", "Gemini did not return valid JSON for the schema.") from exc
+        if not isinstance(data, dict):
+            raise GeminiError("bad_response", "Gemini returned JSON that is not an object.")
+        return data
 
     def check_model(self) -> tuple[bool, str]:
         """Ask Google whether the key works and the model exists. Uses no generation quota.

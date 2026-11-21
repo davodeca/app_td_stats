@@ -41,6 +41,9 @@ def build_prompt(payload: dict[str, Any]) -> str:
     return REVIEW_INSTRUCTION + json.dumps(payload, separators=(",", ":"), default=str)
 
 
-def generate_review(client: Any, payload: dict[str, Any]) -> str:
+CALL_TIMEOUT = 300.0  # seconds; a busy model has taken minutes to answer
+
+
+def generate_review(client: Any, payload: dict[str, Any], patient: bool = True) -> str:
     """One text call. Raises gemini.GeminiError; the caller keeps the page working."""
-    return client.text(build_prompt(payload))
+    return client.text(build_prompt(payload), patient=patient, timeout=CALL_TIMEOUT)

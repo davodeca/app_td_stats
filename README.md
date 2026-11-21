@@ -3,8 +3,9 @@
 A private weekly paper-trading competition for two friends. Both trade on
 TradingView's paper account. Each week they upload screenshots (or a screen
 recording) of their order history and account summary; the app reads the
-numbers, checks them against each other, scores the week, keeps a season table
-and can write a short review of how each of them traded.
+numbers, checks them against each other, scores the week, keeps a season table,
+breaks every trade down into round trips with risk figures, and can have a
+model describe each player's strategy, risks and individual trades.
 
 TradingView has no API, so the numbers arrive as pictures. The app is built to
 catch its own misreadings rather than to look confident: an uncertain number is
@@ -32,6 +33,19 @@ more.
    about are marked; confirm or correct each one, then save.
 4. When both players have saved, the week has a winner. **Generate review** on
    the week page writes the AI review.
+5. **Breakdown** (in the tabs, or **Trade breakdown** on a week) groups every
+   fill into round trips, one position from flat back to flat, for the week or
+   the season so far: net result, share of the account, size, holding time,
+   win rate, profit factor, drawdown, by symbol and by side, and plain
+   statements about what the numbers show (a loss above 2% of the account,
+   bigger size straight after a loss, losers held longer than winners, ...).
+   **Write the deep breakdown** asks the model, in one call, for each player's
+   strategy, what worked, the risks and a good / fair / poor read on the
+   notable trades. It runs in the background because a busy model can take a
+   few minutes; the page refreshes itself until it is there. Every figure the
+   model sees is computed by `app/analysis.py`; it computes nothing itself, is
+   told to give no investment advice, and anything it says about a player or
+   trip that does not exist is dropped.
 
 ## How wrong numbers get caught
 
@@ -79,6 +93,9 @@ the `DATABASE_URL` that `.env.example` already contains. Stop it with
 Set `PYTHONIOENCODING=utf-8` before running anything that prints.
 
 To read real captures you also need `GEMINI_API_KEY` and `GEMINI_MODEL` in `.env`.
+After pulling a change that adds a migration (for example `0002_insights`, the
+stored deep breakdowns), run `alembic upgrade head` again before starting the
+server; on Render the start script does it.
 
 ## Tests and the end-to-end run
 
@@ -108,15 +125,16 @@ deliberately wrong.
 
 ```
 app/            config, db, models, storage, quality, video, gemini,
-                extraction, checks, scoring, review, services, jobs, doctor, present, main
+                extraction, checks, scoring, analysis, review, insight, services, jobs,
+                doctor, present, main
 templates/      Jinja2 pages          static/     app.css, app.js, sw.js, manifest, icons
 migrations/     Alembic               scripts/    dev database, icons, e2e run, page check, start.sh
 tests/          pytest + fixtures     Dockerfile, render.yaml, DEPLOY.md, ROADMAP.md
 .github/        CI: tests on Linux, Docker build, boot, end-to-end run, page check
 ```
 
-`extraction`, `checks`, `scoring` and `review` are plain functions with no web
-or database imports. The scorer reads only fill rows (`symbol, side, qty,
+`extraction`, `checks`, `scoring`, `analysis`, `review` and `insight` are plain
+functions with no web or database imports. The scorer reads only fill rows (`symbol, side, qty,
 fill_price, commission, pnl, closing_time`), so another data source can insert
 into `trades` without touching it.
 
@@ -194,6 +212,16 @@ parts pulled in different directions, this is what was done and why.
 - **Local Postgres** comes from the `pgserver` wheel because this machine had no
   PostgreSQL or Docker and the spec forbids SQLite.
 - **Python 3.11** is the uv-managed CPython 3.11.15; the system Python is 3.14.
+- **The trade breakdown and the deep breakdown** are not in the spec; the
+  players asked for them (November 2026). They read only the confirmed fills.
+  Position size is quantity × price against the account, which is right for
+  stocks, crypto and forex units but not for futures with a contract
+  multiplier; the page says how it is measured.
+- **The look changed at the players' request** (November 2026): rounded cards,
+  sentence-case labels and one violet accent for what can be pressed, with a
+  press ripple on buttons. PROMPT.md's art direction (no accent, monospace
+  numbers, uppercase labels) is superseded; `tests/test_design.py` holds the
+  current rules.
 
 ## Known limits
 

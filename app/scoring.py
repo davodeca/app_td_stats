@@ -183,6 +183,16 @@ def pair_fifo(fills: Sequence[Any]) -> dict[int, Closure]:
     return closures
 
 
+def realised_pnl(fill: Any, closure: Optional[Closure]) -> Optional[Decimal]:
+    """What one fill realised: the capture's P&L column when it had one, otherwise
+    the FIFO gross less that fill's commission. None for a fill that closed nothing."""
+    if fill.pnl is not None:
+        return Decimal(fill.pnl)
+    if closure is not None:
+        return closure.gross - Decimal(fill.commission or 0)
+    return None
+
+
 def open_positions(fills: Sequence[Any]) -> dict[str, Decimal]:
     """Net signed quantity still open per symbol after all fills."""
     net: dict[str, Decimal] = defaultdict(lambda: ZERO)
@@ -248,13 +258,8 @@ def week_stats(
             commission = ZERO
         commission = Decimal(commission)
         stats.total_commission += commission
-        closure = stats.closures.get(i)
-        if fill.pnl is not None:
-            pnl: Optional[Decimal] = Decimal(fill.pnl)
-        elif closure is not None:
-            pnl = closure.gross - commission
-        else:
-            pnl = None
+        pnl = realised_pnl(fill, stats.closures.get(i))
+        if pnl is None:
             stats.opening_commission += commission
         if pnl is not None:
             stats.trade_pnl[i] = pnl

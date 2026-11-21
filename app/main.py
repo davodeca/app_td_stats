@@ -18,9 +18,9 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import doctor, extraction, jobs, present, services
+from . import doctor, extraction, insight, jobs, present, services
 from .config import BASE_DIR, ConfigError, get_settings
-from .db import get_db
+from .db import get_db, new_session
 from .gemini import GeminiClient
 from .models import Capture, Player, Submission, Week
 from .storage import Storage, StorageError, get_storage
@@ -165,9 +165,7 @@ def late_week(base: dict) -> Optional[dict]:
 
 
 @app.get("/week/{week_start}", response_class=HTMLResponse)
-def week_page(
-    request: Request, week_start: str, review_error: str = "", saved: str = "", db: Session = Depends(get_db),
-):
+def week_page(request: Request, week_start: str, saved: str = "", db: Session = Depends(get_db)):
     base = shell(db)
     if base is None:
         return not_seeded(request)
@@ -175,9 +173,11 @@ def week_page(
     detail = services.week_detail(db, base["data"], week)
     review = services.latest_review(db, week)
     confirmed_times = [pw.submission.confirmed_at for pw in detail.players if pw.submission]
+    key = ("review", week.id)
+    writing = jobs.writing_since(key)
     return render(request, "week.html", {
-        "shell": base, "detail": detail, "review": review,
-        "review_error": review_problem(week.id) if review_error else "",
+        "shell": base, "detail": detail, "review": review, "writing": writing,
+        "review_error": "" if writing is not None else jobs.last_problem(key, review.created_at if review else None),
         # Just confirmed: say so once (app.js drops the query if the page reloads itself later).
         "saved": next((pw for pw in detail.players if str(pw.player.id) == saved and pw.submission), None),
         "review_stale": bool(review and confirmed_times and review.created_at < max(confirmed_times)),
@@ -189,29 +189,109 @@ def week_page(
 def review_generate(
     week_start: str, db: Session = Depends(get_db), gemini: Optional[GeminiClient] = Depends(get_gemini),
 ):
+    """Check what can be checked at once, then write the review in the background."""
     base = shell(db)
     if base is None:
         raise HTTPException(404, "Not set up yet.")
     week = find_week(base, week_start)
     detail = services.week_detail(db, base["data"], week)
-    _, problem = services.generate_week_review(db, gemini, detail)
+    key = ("review", week.id)
+    problem = services.review_blocked(db, gemini, detail)
     if problem:
-        _review_problems[week.id] = (time.monotonic(), problem)
-    suffix = "?review_error=1" if problem else ""
-    return RedirectResponse(f"/week/{week.week_start}{suffix}#review", status_code=303)
+        jobs.note_problem(key, problem)
+    else:
+        week_id = week.id
+
+        def work() -> str:
+            with new_session() as session:
+                ctx = services.load_context(session)
+                target = next(w for w in ctx.weeks if w.id == week_id)
+                fresh = services.week_detail(session, services.load_season(session, ctx), target)
+                return services.generate_week_review(session, gemini, fresh)[1]
+
+        jobs.start_writing(key, work)
+    return RedirectResponse(f"/week/{week.week_start}#review", status_code=303)
 
 
-# Why the last review attempt failed, per week, shown after the redirect. Kept
-# in memory: if it is gone (a restart, another worker) the page says less.
-_review_problems: dict[int, tuple[float, str]] = {}
-REVIEW_PROBLEM_SHOWN_SECONDS = 15 * 60
+def breakdown_path(week: Week, scope: str) -> str:
+    return f"/week/{week.week_start}/breakdown" + ("/season" if scope == "season" else "")
 
 
-def review_problem(week_id: int) -> str:
-    at, problem = _review_problems.get(week_id, (0.0, ""))
-    if problem and time.monotonic() - at <= REVIEW_PROBLEM_SHOWN_SECONDS:
-        return problem
-    return "Try again in a minute."
+@app.get("/breakdown")
+def breakdown_current(db: Session = Depends(get_db)):
+    base = shell(db)
+    if base is None:
+        return RedirectResponse("/", status_code=303)
+    return RedirectResponse(breakdown_path(base["ctx"].current, "week"), status_code=303)
+
+
+def _breakdown(request: Request, week_start: str, scope: str, db: Session):
+    base = shell(db)
+    if base is None:
+        return not_seeded(request)
+    week = find_week(base, week_start)
+    view = services.week_breakdown(db, base["data"], week, scope)
+    stored = services.latest_insight(db, week, scope)
+    stale = bool(stored and stored.input_hash != insight.payload_hash(services.insight_payload(view)))
+    if not stale:
+        services.attach_grades(view, stored)  # trip numbers may have moved if the trades changed
+    key = (week.id, scope)
+    writing = jobs.writing_since(key)
+    return render(request, "breakdown.html", {
+        "shell": base, "view": view, "detail": view.detail, "insight": stored, "insight_stale": stale,
+        "writing": writing,
+        "insight_error": "" if writing is not None else jobs.last_problem(key, stored.created_at if stored else None),
+        "paths": {"week": breakdown_path(week, "week"), "season": breakdown_path(week, "season")},
+        "title": f"Breakdown, week {view.detail.number}" + (" (season)" if scope == "season" else ""),
+    })
+
+
+@app.get("/week/{week_start}/breakdown", response_class=HTMLResponse)
+def breakdown_week(request: Request, week_start: str, db: Session = Depends(get_db)):
+    return _breakdown(request, week_start, "week", db)
+
+
+@app.get("/week/{week_start}/breakdown/season", response_class=HTMLResponse)
+def breakdown_season(request: Request, week_start: str, db: Session = Depends(get_db)):
+    return _breakdown(request, week_start, "season", db)
+
+
+def _insight_generate(week_start: str, scope: str, db: Session, gemini: Optional[GeminiClient]):
+    """Check what can be checked at once, then write the breakdown in the background:
+    a busy model has taken minutes to answer, longer than a phone waits for a page."""
+    base = shell(db)
+    if base is None:
+        raise HTTPException(404, "Not set up yet.")
+    week = find_week(base, week_start)
+    view = services.week_breakdown(db, base["data"], week, scope)
+    key = (week.id, scope)
+    problem = services.insight_blocked(db, gemini, view)
+    if problem:
+        jobs.note_problem(key, problem)
+    else:
+        week_id = week.id
+
+        def work() -> str:
+            with new_session() as session:
+                ctx = services.load_context(session)
+                target = next(w for w in ctx.weeks if w.id == week_id)
+                fresh = services.week_breakdown(session, services.load_season(session, ctx), target, scope)
+                return services.generate_insight(session, gemini, fresh)[1]
+
+        jobs.start_writing(key, work)
+    return RedirectResponse(f"{breakdown_path(week, scope)}#insight", status_code=303)
+
+
+@app.post("/week/{week_start}/breakdown/insight")
+def insight_week(week_start: str, db: Session = Depends(get_db), gemini: Optional[GeminiClient] = Depends(get_gemini)):
+    return _insight_generate(week_start, "week", db, gemini)
+
+
+@app.post("/week/{week_start}/breakdown/season/insight")
+def insight_season(
+    week_start: str, db: Session = Depends(get_db), gemini: Optional[GeminiClient] = Depends(get_gemini),
+):
+    return _insight_generate(week_start, "season", db, gemini)
 
 
 @app.get("/history", response_class=HTMLResponse)
@@ -536,6 +616,16 @@ def status_model_test_get():
 @app.get("/week/{week_start}/review")
 def review_get(week_start: str):
     return RedirectResponse(f"/week/{week_start}#review", status_code=303)
+
+
+@app.get("/week/{week_start}/breakdown/insight")
+def insight_week_get(week_start: str):
+    return RedirectResponse(f"/week/{week_start}/breakdown#insight", status_code=303)
+
+
+@app.get("/week/{week_start}/breakdown/season/insight")
+def insight_season_get(week_start: str):
+    return RedirectResponse(f"/week/{week_start}/breakdown/season#insight", status_code=303)
 
 
 @app.get("/submit/{submission_id}/read")

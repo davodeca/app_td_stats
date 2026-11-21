@@ -52,6 +52,30 @@ def plain_pct(value: Optional[Decimal]) -> str:
     return DASH if value is None else f"{_two_places(value):.2f}%"
 
 
+def ratio(value: Optional[Decimal]) -> str:
+    """A plain ratio such as a profit factor: 1.85."""
+    return DASH if value is None else f"{_two_places(value):,.2f}"
+
+
+def hold(value: Optional[timedelta]) -> str:
+    """How long a trip was held: '45 s', '12 min', '3.5 h', '2.1 days'."""
+    if value is None:
+        return DASH
+    seconds = value.total_seconds()
+    if seconds < 60:
+        return f"{seconds:.0f} s"
+    if seconds < 3600:
+        return f"{seconds / 60:.0f} min"
+    if seconds < 86400:
+        return f"{seconds / 3600:.1f} h"
+    return f"{seconds / 86400:.1f} days"
+
+
+def short_stamp(value: Optional[datetime]) -> str:
+    """A trade time without the seconds and year: 'Mon Nov 9, 10:05'."""
+    return DASH if value is None else f"{value:%a} {value:%b} {value.day}, {value:%H:%M}"
+
+
 def number(value: Optional[Decimal]) -> str:
     """A quantity or price exactly as stored, without padding zeros."""
     if value is None:
@@ -71,6 +95,11 @@ def price(value: Optional[Decimal]) -> str:
 
 def day(value: date) -> str:
     return f"{value:%b} {value.day}"
+
+
+def weekday(value: date) -> str:
+    """'Mon Nov 9'."""
+    return f"{value:%a} {day(value)}"
 
 
 def week_range(start: date, end: date) -> str:

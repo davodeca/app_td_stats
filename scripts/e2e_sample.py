@@ -33,7 +33,7 @@ import httpx  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import func, select  # noqa: E402
 
-from app import quality, services  # noqa: E402
+from app import jobs, quality, services  # noqa: E402
 from app.config import get_settings  # noqa: E402
 from app.db import new_session  # noqa: E402
 from app.gemini import GeminiClient  # noqa: E402
@@ -47,6 +47,30 @@ REPLAY_REVIEW = (
     "No model was called, so it says nothing about the week."
 )
 problems: list[str] = []
+
+
+def replay_insight(prompt: str) -> str:
+    """A deep-breakdown answer shaped by the figures in the prompt, so every name and
+    trip id in it exists. It is a fixture: it says nothing about the trades."""
+    marker = "JSON:\n"
+    payload = json.loads(prompt[prompt.rindex(marker) + len(marker):])
+    players = []
+    for player in payload["players"]:
+        trips = player["trips"]
+        players.append({
+            "name": player["name"],
+            "strategy": "Fixture text from the replay transport: no model was called.",
+            "verdict": "not enough data" if player["summary"]["closed_trips"] < 3 else "mixed",
+            "verdict_reason": "Fixture text.",
+            "strengths": ["Fixture strength."] if trips else [],
+            "risks": ["Fixture risk."],
+            "trades": [{"id": t["id"], "grade": ("good", "fair", "poor")[i % 3], "note": "Fixture note."}
+                       for i, t in enumerate(trips[:3])] + [{"id": "T99", "grade": "good", "note": "dropped"}],
+            "focus": "Fixture focus.",
+        })
+    players.append({"name": "Nobody", "strategy": "", "verdict": "mixed", "verdict_reason": "", "strengths": [],
+                    "risks": [], "trades": [], "focus": ""})  # an invented player is dropped too
+    return json.dumps({"comparison": "Fixture comparison from the replay transport.", "players": players})
 
 
 def expect(condition: bool, what: str) -> None:
@@ -98,6 +122,8 @@ def replay_client(samples) -> GeminiClient:
         if "inline_data" in parts[0]:
             sent = base64.b64decode(parts[0]["inline_data"]["data"])
             text = json.dumps(readings[services.sha256_hex(sent)])
+        elif body["generationConfig"].get("responseSchema"):
+            text = replay_insight(parts[0]["text"])
         else:
             text = REPLAY_REVIEW
         return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": text}]}}]})
@@ -246,7 +272,41 @@ def main() -> None:
     expect(saved.status_code == 303, "the second player's week saves")
 
     review = client.post(f"/week/{monday}/review")
-    print(f"review: POST -> {review.status_code} {review.headers.get('location', '')}")
+    with new_session() as db:
+        week_id = services.load_context(db).current.id
+    started = time.monotonic()
+    while jobs.writing_since(("review", week_id)) is not None and time.monotonic() - started < 600:
+        time.sleep(0.2)  # written in the background; a busy live model can take minutes
+    with new_session() as db:
+        written = services.latest_review(db, services.load_context(db).current)
+    problem = jobs.last_problem(("review", week_id))
+    print(f"review: POST -> {review.status_code} {review.headers.get('location', '')}, written in "
+          f"{time.monotonic() - started:.1f}s{', problem: ' + problem if problem else ''}")
+    expect(written is not None, "the weekly review is written in the background and stored")
+
+    # --- the trade breakdown and its deep read
+    before = calls_counted()
+    deep = client.post(f"/week/{monday}/breakdown/insight")
+    with new_session() as db:
+        key = (services.load_context(db).current.id, "week")
+    started = time.monotonic()
+    while jobs.writing_since(key) is not None and time.monotonic() - started < 600:
+        time.sleep(0.2)  # written in the background; a busy live model can take minutes
+    print(f"deep breakdown: POST -> {deep.status_code} {deep.headers.get('location', '')}, written in "
+          f"{time.monotonic() - started:.1f}s, model calls used: {calls_counted() - before}"
+          f"{', problem: ' + jobs.last_problem(key) if jobs.last_problem(key) else ''}")
+    expect(deep.status_code == 303 and deep.headers.get("location") == f"/week/{monday}/breakdown#insight",
+           "the deep breakdown is written and the page shown")
+    expect(calls_counted() - before == 1, "the deep breakdown costs exactly one model call")
+    with new_session() as db:
+        stored = services.latest_insight(db, services.load_context(db).current, "week")
+        names = [p["name"] for p in (stored.data["players"] if stored else [])]
+        print(f"deep breakdown stored for: {', '.join(names) or 'nobody'}")
+        expect(stored is not None and names == [first_player.name, second_player.name],
+               "the stored breakdown covers both players, in seed order")
+        if replay and stored is not None:
+            ids = [t["id"] for p in stored.data["players"] for t in p["trades"]]
+            expect("T99" not in ids and "Nobody" not in names, "trip ids and players the model invented are dropped")
 
     # --- what is in the database now
     with new_session() as db:
@@ -275,7 +335,8 @@ def main() -> None:
         expect(total == 8, "8 trade rows (6 + 2) for the week")
         expect(detail.decided and detail.winner is not None and detail.winner.id == first_player.id,
                "the week is decided and the first player wins it")
-    for path in ("/", f"/week/{monday}", "/history", "/submit", "/status"):
+    for path in ("/", f"/week/{monday}", f"/week/{monday}/breakdown", f"/week/{monday}/breakdown/season",
+                 "/history", "/submit", "/status"):
         code = client.get(path).status_code
         print(f"GET {path} -> {code}")
         expect(code == 200, f"GET {path} returns 200")

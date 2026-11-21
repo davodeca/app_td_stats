@@ -21,12 +21,12 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import checks, extraction, quality, scoring, video
+from . import analysis, checks, extraction, insight, quality, scoring, video
 from .config import Settings, get_settings
 from .extraction import AGREED, FieldResult, RowResult
 from .gemini import GeminiClient, GeminiError
 from .models import (
-    ApiUsage, Battle, Capture, Extraction, Participant, Player, Review, Season,
+    ApiUsage, Battle, Capture, Extraction, Insight, Participant, Player, Review, Season,
     Submission, Trade, Week, utcnow,
 )
 from .review import build_review_payload, generate_review
@@ -211,6 +211,14 @@ class WeekDetail:
         return [pw.player for pw in self.players if pw.submission is None]
 
 
+def player_fills(db: Session, player_id: int, week_ids: Sequence[int]) -> list[Trade]:
+    """A player's confirmed fills in the given weeks, oldest first."""
+    return list(db.scalars(
+        select(Trade).where(Trade.player_id == player_id, Trade.week_id.in_(week_ids))
+        .order_by(Trade.closing_time, Trade.id)
+    ))
+
+
 def week_detail(db: Session, data: SeasonData, week: Week) -> WeekDetail:
     ctx = data.ctx
     index = next(i for i, w in enumerate(ctx.weeks) if w.id == week.id)
@@ -222,10 +230,7 @@ def week_detail(db: Session, data: SeasonData, week: Week) -> WeekDetail:
         sub = data.confirmed.get((player.id, week.id))
         stats, views = None, []
         if sub is not None:
-            fills = list(db.scalars(
-                select(Trade).where(Trade.player_id == player.id, Trade.week_id.in_(earlier_ids))
-                .order_by(Trade.closing_time, Trade.id)
-            ))
+            fills = player_fills(db, player.id, earlier_ids)
             stats = scoring.week_stats(fills, week.week_start, week.week_end, reconciled=sub.reconciled)
             capture_no = {c.id: n for n, c in enumerate([c for c in sub.captures if c.is_extractable], 1)}
             for position, trade in enumerate(fills):
@@ -258,6 +263,136 @@ def week_detail(db: Session, data: SeasonData, week: Week) -> WeekDetail:
         is_closed=datetime.now(app_tz()) >= week_close(week),
         accepts_submissions=any(w.id == week.id for w in submittable_weeks(ctx)),
     )
+
+
+# ---------------------------------------------------------------------------
+# Trade breakdown
+# ---------------------------------------------------------------------------
+
+SCOPES = ("week", "season")
+
+
+@dataclass
+class PlayerBreakdown:
+    player: Player
+    breakdown: Optional[analysis.Breakdown]  # None: nothing confirmed in the period
+    return_pct: Optional[Decimal]  # the period's return, from the equity chain
+    weeks: int  # confirmed weeks in the period
+    grades: dict[int, dict] = field(default_factory=dict)  # trip number -> the model's read
+
+
+@dataclass
+class BreakdownView:
+    detail: WeekDetail
+    scope: str  # week | season
+    start: date
+    end: date
+    players: list[PlayerBreakdown]
+
+    @property
+    def label(self) -> str:
+        if self.scope == "season":
+            return f"Season to week {self.detail.number} ({self.start} to {self.end})"
+        return f"Week {self.detail.number} ({self.start} to {self.end})"
+
+    @property
+    def has_trips(self) -> bool:
+        return any(pb.breakdown and pb.breakdown.trips for pb in self.players)
+
+
+def week_breakdown(db: Session, data: SeasonData, week: Week, scope: str = "week") -> BreakdownView:
+    """Every participant's trips and risk figures for one week, or for the season up to it."""
+    detail = week_detail(db, data, week)
+    ctx = data.ctx
+    index = next(i for i, w in enumerate(ctx.weeks) if w.id == week.id)
+    upto = ctx.weeks[: index + 1]
+    start = upto[0].week_start if scope == "season" else week.week_start
+    players: list[PlayerBreakdown] = []
+    for pw in detail.players:
+        player = pw.player
+        if scope == "season":
+            subs = [data.confirmed[(player.id, w.id)] for w in upto if (player.id, w.id) in data.confirmed]
+            base = Decimal(player.start_equity)
+            ends = data.summary.players[player.id].chain[: index + 1]
+            last = next((r.end_equity for r in reversed(ends) if r.end_equity is not None), None)
+            ret = scoring.return_pct(base, last) if last is not None and base else None
+            reconciled = all(s.reconciled for s in subs) if subs else None
+        else:
+            subs = [pw.submission] if pw.submission else []
+            base = pw.ret.start_equity
+            ret = pw.ret.return_pct
+            reconciled = pw.submission.reconciled if pw.submission else None
+        breakdown = None
+        if subs:
+            fills = player_fills(db, player.id, [w.id for w in upto])
+            breakdown = analysis.analyse(fills, start, week.week_end, base, reconciled=reconciled)
+        players.append(PlayerBreakdown(player, breakdown, ret, len(subs)))
+    return BreakdownView(detail, scope, start, week.week_end, players)
+
+
+def insight_payload(view: BreakdownView) -> dict:
+    players = [
+        insight.player_payload(pb.player.name, pb.breakdown, pb.return_pct)
+        for pb in view.players if pb.breakdown is not None
+    ]
+    return insight.build_payload(view.label, players)
+
+
+def latest_insight(db: Session, week: Week, scope: str) -> Optional[Insight]:
+    return db.scalar(
+        select(Insight).where(Insight.week_id == week.id, Insight.scope == scope).order_by(Insight.id.desc())
+    )
+
+
+def attach_grades(view: BreakdownView, stored: Optional[Insight]) -> None:
+    """Put the model's per-trip reads next to the trips they are about."""
+    if stored is None:
+        return
+    by_name = {p["name"]: p for p in (stored.data or {}).get("players", [])}
+    for pb in view.players:
+        for read in by_name.get(pb.player.name, {}).get("trades", []):
+            try:
+                pb.grades[int(str(read["id"])[1:])] = read
+            except (KeyError, ValueError):
+                continue
+
+
+def insight_blocked(db: Session, gemini: Optional[GeminiClient], view: BreakdownView) -> str:
+    """Why a deep breakdown cannot be written right now, or an empty string."""
+    if not view.has_trips:
+        return "There are no closed trips in this period yet."
+    if gemini is None or not gemini.ready:
+        return "The server's Gemini settings are incomplete. The Status page shows what is missing."
+    if calls_remaining(db) < 1:
+        return f"Today's model budget is used up. It resets at {quota_reset()}."
+    return ""
+
+
+def generate_insight(
+    db: Session, gemini: Optional[GeminiClient], view: BreakdownView, patient: bool = True,
+) -> tuple[Optional[Insight], str]:
+    """Generate and store a deep breakdown. Returns (insight, problem); the page works either way."""
+    problem = insight_blocked(db, gemini, view)
+    if problem:
+        return None, problem
+    payload = insight_payload(view)
+    try:
+        record_call(db)
+        data = insight.generate(gemini, payload, patient=patient)
+    except GeminiError as exc:
+        message = str(exc).replace("at midnight Pacific time", f"at {quota_reset()}")
+        if exc.kind == "network":
+            message += " Google's model may be busy; try again in a few minutes."
+        return None, message
+    except insight.BadInsight as exc:
+        return None, f"{exc} Try again."
+    stored = Insight(
+        week_id=view.detail.week.id, scope=view.scope, input_hash=insight.payload_hash(payload),
+        data=data, model=gemini.model,
+    )
+    db.add(stored)
+    db.commit()
+    return stored, ""
 
 
 def submittable_weeks(ctx: Context) -> list[Week]:
@@ -1251,19 +1386,32 @@ def latest_review(db: Session, week: Week) -> Optional[Review]:
     return db.scalar(select(Review).where(Review.week_id == week.id).order_by(Review.id.desc()))
 
 
-def generate_week_review(db: Session, gemini: Optional[GeminiClient], detail: WeekDetail) -> tuple[Optional[Review], str]:
-    """Generate and store a review. Returns (review, problem); the page works either way."""
+def review_blocked(db: Session, gemini: Optional[GeminiClient], detail: WeekDetail) -> str:
+    """Why a review cannot be written right now, or an empty string."""
     if not detail.decided:
-        return None, "Every player has to confirm this week first."
+        return "Every player has to confirm this week first."
     if gemini is None or not gemini.ready:
-        return None, "The server's Gemini settings are incomplete. The Status page shows what is missing."
+        return "The server's Gemini settings are incomplete. The Status page shows what is missing."
     if calls_remaining(db) < 1:
-        return None, f"Today's model budget is used up. It resets at {quota_reset()}."
+        return f"Today's model budget is used up. It resets at {quota_reset()}."
+    return ""
+
+
+def generate_week_review(
+    db: Session, gemini: Optional[GeminiClient], detail: WeekDetail, patient: bool = True,
+) -> tuple[Optional[Review], str]:
+    """Generate and store a review. Returns (review, problem); the page works either way."""
+    problem = review_blocked(db, gemini, detail)
+    if problem:
+        return None, problem
     try:
         record_call(db)
-        text = generate_review(gemini, review_payload(detail))
+        text = generate_review(gemini, review_payload(detail), patient=patient)
     except GeminiError as exc:
-        return None, str(exc).replace("at midnight Pacific time", f"at {quota_reset()}")
+        message = str(exc).replace("at midnight Pacific time", f"at {quota_reset()}")
+        if exc.kind == "network":
+            message += " Google's model may be busy; try again in a few minutes."
+        return None, message
     review = Review(week_id=detail.week.id, text=text, model=gemini.model)
     db.add(review)
     db.commit()
