@@ -279,8 +279,11 @@ def model_test(client: Optional[GeminiClient] = None) -> Check:
     except GeminiError as exc:
         fix = {
             "rate_limited": "Wait a minute and try again.",
+            "network": "Google's service is busy or unreachable for the moment. Wait a minute and try again; "
+                       "real submissions wait and retry by themselves.",
             "quota_exhausted": "Try again after midnight Pacific time, or use a model with a larger free quota.",
             "model_not_found": "Set GEMINI_MODEL to a current Flash model id.",
+            "not_configured": "Set GEMINI_API_KEY and GEMINI_MODEL on the server.",
         }.get(exc.kind, "If this mentions the schema or the request, tell whoever maintains the app: the API has changed.")
         return Check(name, FAIL, str(exc), fix)
     rows = reading.get("rows") or []
