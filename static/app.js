@@ -2,7 +2,7 @@
    1 count-up of the return figures · 2 countdown to Sunday close
    3 confirmation table · 4 busy buttons · 5 remembered player
    6 tap-to-read explanations · 7 service worker registration
-   8 fresh figures when the app comes back to the front */
+   8 fresh figures when the app comes back to the front · 9 press ripple on buttons */
 (function () {
   "use strict";
 
@@ -182,7 +182,7 @@
   /* 6. A tap on a badge, a provenance mark, a pip or a status dot shows its
         explanation, which a phone would otherwise never reveal. */
   function tapTips() {
-    var selector = ".badge[title], .src-human[title], .src-confirmed[title], .pip[title], .dot[title]";
+    var selector = ".badge[title], .grade[title], .src-human[title], .src-confirmed[title], .pip[title], .dot[title]";
     var tip = null;
     function hide() {
       if (tip) { tip.remove(); tip = null; }
@@ -245,6 +245,27 @@
     });
   }
 
+  /* 9. A press on a button sends a ripple out from the finger or the pointer.
+        Decoration only: the button works the same without it. */
+  function pressRipple() {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    document.addEventListener("pointerdown", function (event) {
+      var button = event.target.closest && event.target.closest(".btn");
+      if (!button || button.disabled || event.button > 0) return;
+      var box = button.getBoundingClientRect();
+      var size = Math.max(box.width, box.height) * 2;
+      var ripple = document.createElement("span");
+      ripple.className = "ripple";
+      ripple.setAttribute("aria-hidden", "true");
+      ripple.style.width = ripple.style.height = size + "px";
+      ripple.style.left = (event.clientX - box.left - size / 2) + "px";
+      ripple.style.top = (event.clientY - box.top - size / 2) + "px";
+      button.appendChild(ripple);
+      ripple.addEventListener("animationend", function () { ripple.remove(); });
+      window.setTimeout(function () { ripple.remove(); }, 1000);  // in case the animation never ran
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     // iOS applies :active (the tap feedback in app.css) only once a touch listener exists.
     document.addEventListener("touchstart", function () {}, { passive: true });
@@ -256,5 +277,6 @@
     tapTips();
     registerWorker();
     freshOnReturn();
+    pressRipple();
   });
 })();

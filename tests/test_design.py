@@ -14,10 +14,17 @@ ROOT = Path(__file__).resolve().parent.parent
 CSS = (ROOT / "static" / "app.css").read_text(encoding="utf-8")
 TEMPLATES = sorted((ROOT / "templates").glob("*.html"))
 
+# The palette since the 2026-11-21 rework (asked for by the players): neutral surfaces,
+# one violet accent for what can be pressed, player colours for identity, green and
+# red for money. PROMPT.md's original art direction had no accent; the code wins.
 SPEC_TOKENS = {
-    "--bg": "#0B0D10", "--surface": "#14171C", "--surface-2": "#191D23", "--border": "#22272E",
-    "--text": "#E6E9EF", "--text-dim": "#8B93A1", "--text-faint": "#5A6271",
-    "--pos": "#3FB950", "--neg": "#F85149", "--p1": "#FFB224", "--p2": "#3DD6C0",
+    "--bg": "#0B0D10", "--surface": "#14171C", "--surface-2": "#1A1E25", "--surface-3": "#21262E",
+    "--border": "#252A33", "--border-strong": "#313744",
+    "--text": "#E6E9EF", "--text-dim": "#8F97A6", "--text-faint": "#5A6271",
+    "--pos": "#3FB950", "--pos-soft": "#0F2417", "--neg": "#F85149", "--neg-soft": "#2A1416",
+    "--p1": "#FFB224", "--p2": "#3DD6C0",
+    "--accent": "#6B57F5", "--accent-strong": "#5B45EC", "--accent-text": "#A99BFF",
+    "--accent-soft": "#1E1A3D", "--on-accent": "#FFFFFF",
 }
 
 
@@ -53,12 +60,25 @@ def test_no_colour_outside_the_token_set():
 
 def test_all_text_colours_pass_4_5_to_1():
     palette = tokens()
-    for text in ("--text", "--text-dim", "--pos", "--neg", "--p1", "--p2"):
-        for background in ("--bg", "--surface", "--surface-2"):
+    for text in ("--text", "--text-dim", "--pos", "--neg", "--p1", "--p2", "--accent-text"):
+        for background in ("--bg", "--surface", "--surface-2", "--surface-3"):
             ratio = contrast(palette[text], palette[background])
             assert ratio >= 4.5, f"{text} on {background} is {ratio:.2f}:1"
-    assert contrast(palette["--bg"], palette["--text"]) >= 4.5  # primary button
-    assert contrast(palette["--bg"], palette["--text-dim"]) >= 4.5  # primary button, hover
+    pairs = [
+        ("--on-accent", "--accent"), ("--on-accent", "--accent-strong"),  # primary button, and pressed
+        ("--pos", "--pos-soft"), ("--neg", "--neg-soft"),  # good / poor chips
+        ("--accent-text", "--accent-soft"), ("--text", "--accent-soft"),  # selected tab, "watch next"
+    ]
+    for text, background in pairs:
+        ratio = contrast(palette[text], palette[background])
+        assert ratio >= 4.5, f"{text} on {background} is {ratio:.2f}:1"
+
+
+def test_the_accent_is_kept_for_things_you_can_act_on():
+    """Violet marks buttons, links, the current tab and focus; it never colours a figure."""
+    for declaration in re.findall(r"([\w.\-\[\]=\"\s:,()>*#]+)\{([^{}]*var\(--accent\)[^{}]*)\}", CSS):
+        selector = declaration[0]
+        assert not re.search(r"\.(pos|neg|ret-big|tile dd|stats dd)", selector), selector
 
 
 def test_text_faint_is_decoration_only():
@@ -70,7 +90,7 @@ def test_text_faint_is_decoration_only():
 
 
 def test_focus_outline_is_never_removed():
-    assert ":focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }" in CSS
+    assert ":focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }" in CSS
     assert not re.search(r"outline\s*:\s*(0|none)", CSS)
 
 
