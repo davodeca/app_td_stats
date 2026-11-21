@@ -13,7 +13,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Optional
 
-from .extraction import NEEDS_REVIEW, FieldResult, RowResult
+from .extraction import NEEDS_REVIEW, OPTIONAL_COLUMNS, FieldResult, RowResult
 
 PNL_TOLERANCE_PCT = Decimal(1)
 RECONCILE_TOLERANCE_PCT = Decimal(2)
@@ -162,6 +162,10 @@ def _merge_field(name: str, a: FieldResult, b: FieldResult) -> FieldResult:
         if a.value == b.value or name == "closing_time":
             # Times within the duplicate window are the same fill; keep the first.
             return FieldResult(a.value, a.status, None, candidates, confidence)
+        if name in OPTIONAL_COLUMNS and (a.value is None or b.value is None):
+            # One capture shows the column (say, Stop Loss) and the other does not.
+            kept = a if a.value is not None else b
+            return FieldResult(kept.value, kept.status, None, candidates, kept.confidence)
         return FieldResult(None, NEEDS_REVIEW, "duplicate_conflict", candidates, confidence)
     if a.flagged and b.flagged:
         value = a.value if a.value == b.value else None

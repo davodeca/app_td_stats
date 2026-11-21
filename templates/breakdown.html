@@ -128,6 +128,12 @@
     <div class="tile"><dt>Worst trip</dt><dd>{% if b.worst %}{{ delta(b.worst.account_pct, '%') }} <span class="tile-sub">of account</span>{% else %}<span class="tile-sub">no loss</span>{% endif %}</dd></div>
     <div class="tile"><dt>Max drawdown</dt><dd>{% if b.max_drawdown_pct is not none %}{{ fmt.money(b.max_drawdown) }} <span class="tile-sub">{{ fmt.plain_pct(b.max_drawdown_pct) }}</span>{% else %}<span class="tile-sub">none</span>{% endif %}</dd></div>
     <div class="tile"><dt>Median hold</dt><dd>{{ fmt.hold(b.hold_median) }}</dd></div>
+    {% if b.has_stops %}
+    <div class="tile"><dt>Trips with a stop</dt><dd>{{ b.with_stop }} <span class="tile-sub">of {{ b.count }}</span></dd></div>
+    <div class="tile"><dt>Planned risk</dt><dd>{{ fmt.plain_pct(b.risk_avg_pct) }} <span class="tile-sub">average{% if b.with_stop > 1 %} &middot; at most {{ fmt.plain_pct(b.riskiest.risk_pct) }}{% endif %}</span></dd></div>
+    {% if b.r_avg is not none %}<div class="tile"><dt>Average R</dt><dd>{{ delta(b.r_avg, 'R') }}</dd></div>{% endif %}
+    {% if b.planned_rr_avg is not none %}<div class="tile"><dt>Planned reward / risk</dt><dd>{{ fmt.ratio(b.planned_rr_avg) }} <span class="tile-sub">{{ fmt.plural(b.with_target, 'trip') }}</span></dd></div>{% endif %}
+    {% endif %}
   </dl>
 
   {% if b.flags %}
@@ -156,6 +162,11 @@
           <th scope="col" class="num">Qty</th>
           <th scope="col" class="num">Entry</th>
           <th scope="col" class="num">Exit</th>
+          {% if b.has_stops %}
+          <th scope="col" class="num">Stop</th>
+          <th scope="col" class="num">Risk</th>
+          <th scope="col" class="num">R</th>
+          {% endif %}
           <th scope="col" class="num">Size</th>
           <th scope="col">Closed</th>
           <th scope="col">Notes</th>
@@ -175,6 +186,11 @@
           <td class="num">{{ fmt.number(t.peak) }}{% if t.entries > 1 or t.exits > 1 %} <span class="dim">({{ t.entries }}/{{ t.exits }})</span>{% endif %}</td>
           <td class="num">{{ fmt.price(t.entry_price) }}</td>
           <td class="num">{{ fmt.price(t.exit_price) }}</td>
+          {% if b.has_stops %}
+          <td class="num">{{ fmt.price(t.stop) }}</td>
+          <td class="num">{{ fmt.plain_pct(t.risk_pct) }}</td>
+          <td class="num">{% if t.r_multiple is not none %}{{ delta(t.r_multiple, 'R') }}{% else %}&mdash;{% endif %}</td>
+          {% endif %}
           <td class="num">{{ fmt.plain_pct(t.size_pct) }}</td>
           <td>{{ fmt.short_stamp(t.closed_at) }}</td>
           <td class="trip-notes">{{ t.tag_labels|join(' · ') }}</td>
@@ -185,7 +201,10 @@
   </div>
   <p class="legend">A round trip runs from the first fill that opens a position to the fill that closes it.
     Net is after commission. Account is net as a share of the account at the start ({{ fmt.money(b.equity_base) }}).
-    Size is quantity &times; average entry against that account. Qty (in/out) counts the fills that added to and closed the position.</p>
+    Size is quantity &times; average entry against that account. Qty (in/out) counts the fills that added to and closed the position.
+    {% if b.has_stops %}Stop is the first stop level the captures show for the trip: a stop loss on the opening order, or a stop order.
+    Risk is what reaching it would have cost (average entry to stop, times the largest quantity) against the account.
+    R is net divided by that risk: &minus;1R is a loss of exactly the planned risk.{% endif %}</p>
 
   {% if b.count > 1 %}
   <div class="bd-tables">

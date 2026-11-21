@@ -183,3 +183,13 @@ def test_check4_a_clean_copy_settles_a_cell_cut_off_in_the_other_capture():
     unique, merged = checks.dedupe_rows(cut_rows + rows_of(reading([order])))
     assert merged == 1
     assert unique[0].accepted("fill_price") == D("232.10")
+
+
+def test_check4_a_capture_that_shows_the_stop_column_fills_it_in_for_one_that_does_not():
+    entry = next(o for o in sample.DAVID_ORDERS if o.order_id == "2001234549")  # TSLA, stop 352.00
+    without = rows_of(reading([entry]))
+    shown = sample.history_reading([entry], MONDAY, headers=sample.BRACKET_HEADERS)
+    unique, merged = checks.dedupe_rows(without + rows_of(shown))
+    assert merged == 1
+    assert unique[0].fields["stop_loss"].value == D("352.00") and not unique[0].fields["stop_loss"].flagged
+    assert unique[0].accepted("take_profit") == D("341.20")

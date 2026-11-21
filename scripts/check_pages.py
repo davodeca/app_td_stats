@@ -183,7 +183,8 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     snap("home_draft", "/", expect=["has uploaded captures but not confirmed them yet", "Finish confirming"])
     snap("submit_draft", "/submit", expect=["has an unconfirmed upload"])
     snap("confirm_flagged", f"/submit/{david_id}/confirm",
-         expect=["2 of 2 flagged cells to confirm", "The two readings differ", "100,244.00"])
+         expect=["2 of 2 flagged cells to confirm", "The two readings differ", "100,244.00",
+                 "Take profit", "Stop loss"])
     untouched, resolved, _ = e2e.confirmation_form(david_id, e2e.truth_for(sample.DAVID_ORDERS, monday))
     snap("confirm_unconfirmed", f"/submit/{david_id}/confirm", method="post", status=400, data=untouched,
          expect=["Not saved yet."])
@@ -246,7 +247,9 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     bd = f"/week/{monday}/breakdown"
     snap("week_with_breakdown_link", f"/week/{monday}", expect=["Trade breakdown"])
     snap("breakdown", bd, expect=["Write the deep breakdown", "Round trips", "What the numbers show",
-                                  "Swing trading", "biggest loss", "Not enough data: 1 closed trip"])
+                                  "Swing trading", "biggest loss", "Not enough data: 1 closed trip",
+                                  "No stop order or stop-loss level appears in the captures",
+                                  "Planned risk", "Trips with a stop", "no stop seen", "R is net divided by that risk"])
     snap("breakdown_season", f"{bd}/season", expect=["Season so far", "Write the deep breakdown", "1 week confirmed"])
     key = (week_id, "week")
 

@@ -7,6 +7,11 @@ these figures; it never computes one.
 A *trip* is one position from flat to flat in one symbol: the fills that open
 it, add to it, trim it and finally close it. A fill that closes a position and
 keeps going (a flip) ends one trip and opens the next.
+
+Planned risk needs a stop level, and a capture only sometimes shows one: as a
+Stop Loss on the order that opened the trip, or as a stop order (usually one
+that was cancelled when the position closed another way). When neither appears,
+the trip's risk is unknown, which is not the same as "no stop was used".
 """
 from __future__ import annotations
 
@@ -30,8 +35,11 @@ MIN_TRIPS = 3
 AFTER_LOSS_WINDOW = timedelta(minutes=60)  # a trip opened this soon after a losing one closed
 BIGGER_FACTOR = Decimal("1.5")  # ... with at least this much more size than the losing trip
 QUICK_TRIP = timedelta(minutes=5)
-LARGE_LOSS_PCT = Decimal(2)  # of the account, one trip
+LARGE_LOSS_PCT = Decimal(2)  # of the account, one trip (also used for planned risk)
 SEVERE_LOSS_PCT = Decimal(5)
+# A bracket's other leg is cancelled the moment one leg fills; allow for the clock.
+LEG_CANCEL_SLACK = timedelta(minutes=2)
+PAST_STOP_R = Decimal("-1.1")  # lost more than 1.1 times the planned risk
 
 TAG_LABELS = {
     "carried": "opened in an earlier week",
@@ -45,6 +53,13 @@ TAG_LABELS = {
     "biggest_loss": "biggest loss",
     "large_loss": "lost 2% or more of the account",
     "oversized": "twice the usual size or more",
+    "no_stop": "no stop seen",
+    "past_stop": "lost more than planned",
+    "big_risk": "risked 2% or more",
+}
+STOP_SOURCES = {
+    "stop_loss": "stop loss on the opening order",
+    "stop_order": "stop order",
 }
 
 
@@ -59,6 +74,8 @@ class Trip:
     opened_at: datetime
     closed_at: Optional[datetime] = None  # None: still open
     fills: list[int] = field(default_factory=list)  # positions in the fills sequence
+    entry_fills: list[int] = field(default_factory=list)  # the fills that opened or added
+    exit_fills: list[int] = field(default_factory=list)  # the fills that trimmed or closed
     entries: int = 0
     exits: int = 0
     size: Decimal = ZERO  # quantity open right now
@@ -76,6 +93,14 @@ class Trip:
     size_pct: Optional[Decimal] = None  # peak qty x average entry, as % of the account
     account_pct: Optional[Decimal] = None  # net P&L as % of the account
     tags: list[str] = field(default_factory=list)
+    # Planned levels, when a capture shows them (see attach_levels):
+    stop: Optional[Decimal] = None  # the first stop on the losing side of the entry
+    stop_source: Optional[str] = None  # a key of STOP_SOURCES
+    target: Optional[Decimal] = None  # the first take-profit on the winning side
+    risk: Optional[Decimal] = None  # |average entry - stop| x peak quantity
+    risk_pct: Optional[Decimal] = None  # risk as % of the account
+    r_multiple: Optional[Decimal] = None  # net / risk
+    planned_rr: Optional[Decimal] = None  # |target - entry| / |entry - stop|
 
     @property
     def side(self) -> str:
@@ -114,6 +139,10 @@ class Trip:
     def tag_labels(self) -> list[str]:
         return [TAG_LABELS[t] for t in self.tags if t in TAG_LABELS]
 
+    @property
+    def stop_label(self) -> Optional[str]:
+        return STOP_SOURCES.get(self.stop_source or "")
+
 
 def build_trips(fills: Sequence[Any]) -> tuple[list[Trip], list[Trip]]:
     """Group fills into trips. Returns (closed trips in closing order, trips still open).
@@ -134,6 +163,7 @@ def build_trips(fills: Sequence[Any]) -> tuple[list[Trip], list[Trip]]:
         if trip is not None and trip.direction != sign:
             take = min(qty, trip.size)
             trip.fills.append(index)
+            trip.exit_fills.append(index)
             trip.exits += 1
             trip.exit_qty += take
             trip.exit_value += take * price
@@ -153,6 +183,7 @@ def build_trips(fills: Sequence[Any]) -> tuple[list[Trip], list[Trip]]:
                 trip = Trip(fill.symbol, sign, fill.closing_time)
                 open_trips[fill.symbol] = trip
             trip.fills.append(index)
+            trip.entry_fills.append(index)
             trip.entries += 1
             trip.entry_qty += qty
             trip.entry_cost += qty * price
@@ -162,6 +193,88 @@ def build_trips(fills: Sequence[Any]) -> tuple[list[Trip], list[Trip]]:
             trip.opening_commission += commission
     still_open = sorted(open_trips.values(), key=lambda t: (t.opened_at, t.symbol))
     return closed, still_open
+
+
+# ---------------------------------------------------------------------------
+# Planned stop and target
+# ---------------------------------------------------------------------------
+
+def _kind(order: Any) -> str:
+    return (getattr(order, "order_type", None) or "").lower()
+
+
+def _level(order: Any, name: str) -> Optional[Decimal]:
+    value = getattr(order, name, None)
+    return None if value is None else Decimal(value)
+
+
+def _started(order: Any) -> datetime:
+    return getattr(order, "placing_time", None) or order.closing_time
+
+
+def _guards(trip: Trip, order: Any) -> bool:
+    """Was this unfilled order an exit waiting on this trip's position?
+
+    Same symbol, the side that would close the position, and alive while the
+    position was open. Without a placing time, the order must have been
+    cancelled while the trip was open or just as it closed (a bracket's other leg).
+    """
+    if order.symbol != trip.symbol or order.side != ("sell" if trip.direction > 0 else "buy"):
+        return False
+    placed, closed = getattr(order, "placing_time", None), getattr(order, "closing_time", None)
+    if placed is not None:
+        return placed <= trip.closed_at and (closed is None or closed >= trip.opened_at)
+    return closed is not None and trip.opened_at <= closed <= trip.closed_at + LEG_CANCEL_SLACK
+
+
+def attach_levels(trip: Trip, fills: Sequence[Any], orders: Sequence[Any]) -> None:
+    """Find the trip's first stop and first target in what the captures show, then its risk.
+
+    A stop counts only on the losing side of the average entry (below it for a
+    long), so a stop already moved past the entry is not mistaken for the risk
+    taken. A Stop Loss printed on an opening order wins over separate stop orders.
+    """
+    entry = trip.entry_price
+    if entry is None or trip.closed_at is None or not trip.peak:
+        return
+    losing = (lambda level: level < entry) if trip.direction > 0 else (lambda level: level > entry)
+    winning = (lambda level: level > entry) if trip.direction > 0 else (lambda level: level < entry)
+
+    printed = [
+        (fills[i].closing_time, _level(fills[i], "stop_loss")) for i in trip.entry_fills
+        if _level(fills[i], "stop_loss") is not None
+    ]
+    stops = [(when, level, "stop_loss") for when, level in printed if losing(level)]
+    if not stops:
+        exits = [fills[i] for i in trip.exit_fills]
+        waiting = [o for o in orders if _guards(trip, o)]
+        stops = [
+            (_started(o), _level(o, "stop_price"), "stop_order") for o in exits + waiting
+            if "stop" in _kind(o) and _level(o, "stop_price") is not None and losing(_level(o, "stop_price"))
+        ]
+    if stops:
+        _, trip.stop, trip.stop_source = min(stops, key=lambda s: s[0])
+
+    targets = [
+        (fills[i].closing_time, _level(fills[i], "take_profit")) for i in trip.entry_fills
+        if _level(fills[i], "take_profit") is not None and winning(_level(fills[i], "take_profit"))
+    ]
+    if not targets:
+        targets = [
+            (_started(o), _level(o, "limit_price")) for o in orders
+            if _guards(trip, o) and "limit" in _kind(o) and "stop" not in _kind(o)
+            and _level(o, "limit_price") is not None and winning(_level(o, "limit_price"))
+        ]
+    if targets:
+        trip.target = min(targets, key=lambda t: t[0])[1]
+
+    if trip.stop is None:
+        return
+    per_unit = abs(entry - trip.stop)
+    trip.risk = per_unit * trip.peak
+    trip.r_multiple = trip.net / trip.risk
+    if trip.target is not None:
+        trip.planned_rr = abs(trip.target - entry) / per_unit
 
 
 # ---------------------------------------------------------------------------
@@ -242,10 +355,25 @@ class Breakdown:
     style: str = ""
     flags: list[Flag] = field(default_factory=list)
     reconciled: Optional[bool] = None
+    # Planned risk, over the closed trips whose stop the captures show:
+    with_stop: int = 0
+    risk_avg_pct: Optional[Decimal] = None
+    riskiest: Optional[Trip] = None  # the largest planned risk against the account
+    r_avg: Optional[Decimal] = None  # only from MIN_TRIPS trips with a stop
+    with_target: int = 0  # trips with both a stop and a target
+    planned_rr_avg: Optional[Decimal] = None
 
     @property
     def count(self) -> int:
         return len(self.trips)
+
+    @property
+    def has_stops(self) -> bool:
+        return self.with_stop > 0
+
+    @property
+    def without_stop(self) -> int:
+        return self.count - self.with_stop
 
     @property
     def enough(self) -> bool:
@@ -305,11 +433,14 @@ def analyse(
     end: date,
     equity_base: Decimal,
     reconciled: Optional[bool] = None,
+    orders: Sequence[Any] = (),
 ) -> Breakdown:
     """The breakdown of trips that closed between `start` and `end`, inclusive.
 
     `fills` should hold the player's fills up to `end`, earlier ones included, so
-    a position opened before `start` is matched to its real entry.
+    a position opened before `start` is matched to its real entry. `orders` are
+    the unfilled orders over the same weeks; cancelled stops and targets among
+    them give the trips their planned levels.
     """
     upto = [f for f in fills if f.closing_time.date() <= end]
     closed, still_open = build_trips(upto)
@@ -330,6 +461,10 @@ def analyse(
             trip.size_pct = _pct(trip.peak * entry, b.equity_base)
         if trip.closed_at is not None and b.equity_base:
             trip.account_pct = _pct(trip.net, b.equity_base)
+    for trip in b.trips:
+        attach_levels(trip, upto, orders)
+        if trip.risk is not None and b.equity_base:
+            trip.risk_pct = _pct(trip.risk, b.equity_base)
 
     if not b.trips:
         b.flags = _flags(b)
@@ -409,6 +544,19 @@ def analyse(
         per_day[trip.closed_at.date()].append(trip)
     b.by_day = [DayRow(d, len(ts), sum((t.net for t in ts), ZERO)) for d, ts in sorted(per_day.items())]
 
+    stopped = [t for t in b.trips if t.risk is not None]
+    b.with_stop = len(stopped)
+    risks = [t.risk_pct for t in stopped if t.risk_pct is not None]
+    if risks:
+        b.risk_avg_pct = sum(risks, ZERO) / len(risks)
+        b.riskiest = max(stopped, key=lambda t: (t.risk_pct or ZERO, -t.number))
+    if len(stopped) >= MIN_TRIPS:
+        b.r_avg = sum((t.r_multiple for t in stopped), ZERO) / len(stopped)
+    planned = [t.planned_rr for t in stopped if t.planned_rr is not None]
+    b.with_target = len(planned)
+    if planned:
+        b.planned_rr_avg = sum(planned, ZERO) / len(planned)
+
     _tag(b)
     b.style = _style(b)
     b.flags = _flags(b)
@@ -445,11 +593,23 @@ def _tag(b: Breakdown) -> None:
             and trip.size_pct >= usual * 2
         ):
             trip.tags.append("oversized")
+        if b.has_stops and trip.stop is None:
+            trip.tags.append("no_stop")  # only worth saying when other trips show one
+        if trip.r_multiple is not None and trip.r_multiple < PAST_STOP_R:
+            trip.tags.append("past_stop")
+        if trip.risk_pct is not None and trip.risk_pct >= LARGE_LOSS_PCT:
+            trip.tags.append("big_risk")
 
 
 def _money(value: Decimal) -> str:
     sign = "−" if value < 0 else "+" if value > 0 else ""
     return f"{sign}{abs(value):,.2f}"
+
+
+def _r_text(value: Decimal) -> str:
+    """+1.53R / −3.00R, signed the way the page signs money."""
+    sign = "−" if value < 0 else "+" if value > 0 else ""
+    return f"{sign}{abs(value):.2f}R"
 
 
 def _p(value: Optional[Decimal], places: int = 1) -> str:
@@ -494,6 +654,8 @@ def _flags(b: Breakdown) -> list[Flag]:
             flags.append(Flag("warn", "loss_ate_wins",
                               f"The biggest loss ({_money(worst.net)}) was larger than all "
                               f"{b.wins} winning trip{'s' if b.wins != 1 else ''} together ({_money(b.gross_profit)})."))
+
+    flags.extend(_risk_flags(b))
 
     if b.enough and b.expectancy is not None:
         if b.expectancy < 0 and b.payoff is not None and b.payoff < 1 and b.win_rate is not None and b.win_rate < 50:
@@ -569,3 +731,55 @@ def _flags(b: Breakdown) -> list[Flag]:
 
     order = {"bad": 0, "warn": 1, "info": 2, "good": 3}
     return sorted(flags, key=lambda f: order[f.level])
+
+
+def _numbers(trips: list[Trip]) -> str:
+    shown = ", ".join(str(t.number) for t in trips[:6])
+    return f"trip {shown}" + (" and more" if len(trips) > 6 else "")
+
+
+def _risk_flags(b: Breakdown) -> list[Flag]:
+    """What the stops in the captures say about the risk taken before each trip."""
+    if not b.has_stops:
+        return [Flag("info", "risk_unknown",
+                     "No stop order or stop-loss level appears in the captures, so how much each trip "
+                     "risked before it started cannot be measured.")]
+    flags: list[Flag] = []
+    missing = [t for t in b.trips if t.stop is None]
+    if missing:
+        one = len(missing) == 1
+        flags.append(Flag("warn", "stops_missing",
+                          f"{len(missing)} of {b.count} closed trips {'shows' if one else 'show'} no stop in the "
+                          f"captures ({_numbers(missing)}), so how much {'it' if one else 'they'} risked is unknown."))
+    elif b.count > 1:
+        flags.append(Flag("good", "stops_all", f"All {b.count} closed trips show a stop in the captures."))
+
+    top = b.riskiest
+    if top is not None and top.risk_pct is not None:
+        where = f"trip {top.number}, {top.symbol}"
+        if top.risk_pct >= SEVERE_LOSS_PCT:
+            flags.append(Flag("bad", "risk_severe",
+                              f"One trip risked {_p(top.risk_pct, 2)}% of the account to its stop ({where})."))
+        elif top.risk_pct >= LARGE_LOSS_PCT:
+            flags.append(Flag("warn", "risk_large",
+                              f"One trip risked {_p(top.risk_pct, 2)}% of the account to its stop ({where}). "
+                              "Many traders cap the risk on one trade at 1–2%."))
+        elif b.with_stop == 1:
+            flags.append(Flag("good", "risk_small",
+                              f"The trip with a stop risked {_p(top.risk_pct, 2)}% of the account to it ({where})."))
+        else:
+            flags.append(Flag("good", "risk_small",
+                              f"Planned risk averaged {_p(b.risk_avg_pct, 2)}% of the account per trip and was "
+                              f"at most {_p(top.risk_pct, 2)}% ({where})."))
+
+    past = sorted((t for t in b.trips if "past_stop" in t.tags), key=lambda t: t.r_multiple)
+    if past:
+        worst = past[0]
+        flags.append(Flag("warn", "past_stop",
+                          f"{len(past)} trip{'s' if len(past) != 1 else ''} lost more than the stop allowed for "
+                          f"(worst: trip {worst.number}, {_r_text(worst.r_multiple)}): the exit came beyond the stop level."))
+    if b.r_avg is not None:
+        flags.append(Flag("info", "average_r",
+                          f"Average result {_r_text(b.r_avg)} over the {b.with_stop} trips with a stop "
+                          "(R is the net result divided by the planned risk)."))
+    return flags

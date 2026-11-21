@@ -206,3 +206,21 @@ def test_a_breakdown_job_reports_its_problem_and_frees_the_slot():
     assert jobs.writing_since(key) is None
     assert jobs.last_problem(key) == "The model was busy."
     jobs._problems.pop(key)
+
+
+def test_payload_carries_the_planned_risk_of_each_trip():
+    from tests.test_analysis import fill, levels
+
+    fills = [levels(fill("AAPL", "buy", "100", "100", 0), stop_loss="98", take_profit="106"),
+             fill("AAPL", "sell", "100", "104", 60), fill("MSFT", "buy", "10", "50", 90), fill("MSFT", "sell", "10", "49", 120)]
+    p = insight.player_payload("P1", run(fills))
+    aapl, msft = p["trips"]
+    assert (aapl["stop"], aapl["target"], aapl["stop_from"]) == ("98.0000", "106.0000", "stop loss on the opening order")
+    assert (aapl["planned_risk"], aapl["risk_pct_of_account"], aapl["r_multiple"]) == ("200.00", "0.20", "2.00")
+    assert aapl["planned_reward_to_risk"] == "3.00"
+    assert msft["stop"] is None and msft["r_multiple"] is None and "no stop seen" in msft["tags"]
+    summary = p["summary"]
+    assert (summary["trips_with_stop"], summary["trips_without_stop_in_captures"]) == (1, 1)
+    assert summary["max_risk_pct_of_account"] == "0.20" and summary["avg_r_multiple"] is None
+    prompt = insight.build_prompt(insight.build_payload("Week 1", [p]))
+    assert "no stop in the captures" in prompt and "r_multiple" in prompt

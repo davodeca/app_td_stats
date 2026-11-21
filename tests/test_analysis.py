@@ -25,6 +25,10 @@ def run(fills, equity="100000", **kw):
     return analysis.analyse(fills, WEEK_START, WEEK_END, D(equity), **kw)
 
 
+def flag(b, code):
+    return next(f for f in b.flags if f.code == code)
+
+
 # -- trips -------------------------------------------------------------------
 
 def test_one_long_round_trip():
@@ -230,3 +234,130 @@ def test_describe_hold():
     assert analysis.describe_hold(timedelta(hours=3, minutes=30)) == "3.5 h"
     assert analysis.describe_hold(timedelta(days=2, hours=2, minutes=24)) == "2.1 days"
     assert analysis.describe_hold(None) == "—"
+
+
+# -- planned risk: stops and targets ----------------------------------------
+
+def levels(f, **values):
+    """A fill with the optional History columns set (stop_loss, take_profit, stop_price)."""
+    for name, value in values.items():
+        setattr(f, name, D(value))
+    return f
+
+
+def order(symbol, side, order_type, minutes, stop=None, limit=None, placed=None, status="cancelled"):
+    """An unfilled order, as stored from the History tab."""
+    return SimpleNamespace(
+        symbol=symbol, side=side, order_type=order_type, status=status,
+        stop_price=None if stop is None else D(stop), limit_price=None if limit is None else D(limit),
+        placing_time=None if placed is None else MON + timedelta(minutes=placed),
+        closing_time=MON + timedelta(minutes=minutes),
+    )
+
+
+def test_a_stop_loss_on_the_opening_order_gives_risk_r_and_planned_reward():
+    b = run([levels(fill("AAPL", "buy", "100", "100", 0), stop_loss="98", take_profit="106"),
+             fill("AAPL", "sell", "100", "104", 60)])
+    (trip,) = b.trips
+    assert (trip.stop, trip.stop_source, trip.target) == (D(98), "stop_loss", D(106))
+    assert trip.risk == D(200)  # 2.00 to the stop, 100 units
+    assert trip.risk_pct == D("0.2")  # of 100,000
+    assert trip.r_multiple == D(2)  # +400 net on 200 risked
+    assert trip.planned_rr == D(3)  # 6.00 to the target against 2.00 to the stop
+    assert trip.stop_label == "stop loss on the opening order"
+    assert (b.with_stop, b.without_stop, b.risk_avg_pct, b.riskiest) == (1, 0, D("0.2"), trip)
+    assert b.r_avg is None  # an average R needs three trips with a stop
+    assert flag(b, "risk_small").text == "The trip with a stop risked 0.20% of the account to it (trip 1, AAPL)."
+    assert "no_stop" not in trip.tags and "risk_unknown" not in codes(b)
+
+
+def test_a_cancelled_stop_order_is_the_stop_and_wrong_side_or_unrelated_orders_are_not():
+    fills = [fill("AAPL", "buy", "100", "100", 0), fill("AAPL", "sell", "100", "99", 60)]
+    orders = [
+        order("AAPL", "sell", "stop", 61, stop="97"),  # the bracket leg cancelled as the trade closed
+        order("AAPL", "sell", "stop", 30, stop="101"),  # moved past the entry: not the risk taken
+        order("AAPL", "sell", "stop", 60 * 24, stop="90"),  # cancelled a day later: another position
+        order("AAPL", "buy", "stop", 30, stop="95"),  # the side that adds, not the side that exits
+        order("MSFT", "sell", "stop", 30, stop="95"),  # another symbol
+        order("AAPL", "sell", "limit", 61, limit="104"),  # the take-profit leg
+    ]
+    (trip,) = run(fills, orders=orders).trips
+    assert (trip.stop, trip.stop_source, trip.target) == (D(97), "stop_order", D(104))
+    assert trip.risk == D(300) and trip.r_multiple == D(-100) / D(300)
+    assert trip.planned_rr == D(4) / D(3)
+
+
+def test_with_a_placing_time_the_first_stop_placed_wins_even_before_the_entry_filled():
+    fills = [fill("AAPL", "buy", "100", "100", 0), fill("AAPL", "sell", "100", "103", 120)]
+    orders = [
+        order("AAPL", "sell", "stop", 120, stop="99", placed=50),  # trailed up later
+        order("AAPL", "sell", "stop", 50, stop="97", placed=-5),  # placed with the entry order
+        order("AAPL", "sell", "stop", 200, stop="96", placed=121),  # placed after the trip closed
+    ]
+    (trip,) = run(fills, orders=orders).trips
+    assert trip.stop == D(97) and trip.risk == D(300)
+
+
+def test_a_short_trip_has_its_stop_above_the_entry():
+    b = run([levels(fill("TSLA", "sell", "50", "348", 0), stop_loss="352", take_profit="341.20"),
+             fill("TSLA", "buy", "50", "341.20", 60, order_type="limit")])
+    (trip,) = b.trips
+    assert trip.risk == D(200) and trip.r_multiple == D(340) / D(200)
+    assert trip.planned_rr == D("6.80") / D(4)
+    # A "stop loss" printed below a short's entry is not a stop on the losing side.
+    (odd,) = run([levels(fill("TSLA", "sell", "50", "348", 0), stop_loss="340"),
+                  fill("TSLA", "buy", "50", "341.20", 60)]).trips
+    assert odd.stop is None and odd.risk is None
+
+
+def test_a_stop_exit_shows_its_stop_price_and_a_loss_past_the_stop_is_flagged():
+    stopped = levels(fill("AAPL", "sell", "100", "97", 60, order_type="stop"), stop_price="99")
+    b = run([fill("AAPL", "buy", "100", "100", 0), stopped])
+    (trip,) = b.trips
+    assert (trip.stop, trip.stop_source) == (D(99), "stop_order")
+    assert trip.r_multiple == D(-3)  # lost 300 where 100 was planned
+    assert "past_stop" in trip.tags and "stop_exit" in trip.tags
+    assert flag(b, "past_stop").text == (
+        "1 trip lost more than the stop allowed for (worst: trip 1, −3.00R): the exit came beyond the stop level."
+    )
+
+
+def test_no_stop_anywhere_says_risk_cannot_be_measured_without_tagging_every_trip():
+    b = run(trips_from([100, -50, 80]))
+    assert codes(b).count("risk_unknown") == 1
+    assert flag(b, "risk_unknown").level == "info"
+    assert not any("no_stop" in t.tags for t in b.trips)
+    assert (b.with_stop, b.risk_avg_pct, b.riskiest) == (0, None, None)
+
+
+def test_trips_without_a_stop_are_named_when_others_have_one():
+    fills = trips_from([100, -50, 80])
+    levels(fills[0], stop_loss="99")
+    b = run(fills)
+    assert [("no_stop" in t.tags) for t in b.trips] == [False, True, True]
+    assert flag(b, "stops_missing").text == (
+        "2 of 3 closed trips show no stop in the captures (trip 2, 3), so how much they risked is unknown."
+    )
+    levels(fills[2], stop_loss="99")  # trip 2's entry
+    assert flag(run(fills), "stops_missing").text == (
+        "1 of 3 closed trips shows no stop in the captures (trip 3), so how much it risked is unknown."
+    )
+
+
+def test_risk_against_the_account_is_judged_like_a_loss_and_averaged_from_three_trips():
+    fills = trips_from([300, -100, 200])
+    for entry, stop in zip(fills[::2], ("99", "97", "98")):
+        levels(entry, stop_loss=stop)  # 100, 300 and 200 at risk on a 10,000 account
+    b = run(fills, equity="10000")
+    assert [t.risk_pct for t in b.trips] == [D(1), D(3), D(2)]
+    assert b.riskiest.number == 2 and b.risk_avg_pct == D(2)
+    assert flag(b, "risk_large").text.startswith("One trip risked 3.00% of the account to its stop (trip 2, AAA).")
+    assert [("big_risk" in t.tags) for t in b.trips] == [False, True, True]
+    assert b.r_avg == (D(3) + D(-1) / D(3) + D(1)) / 3
+    assert flag(b, "average_r").text == (
+        "Average result +1.22R over the 3 trips with a stop (R is the net result divided by the planned risk)."
+    )
+    assert flag(b, "stops_all").level == "good"
+    small = trips_from([100])
+    levels(small[0], stop_loss="99.40")  # 0.60 x 100 = 60 at risk on a 1,000 account: 6%
+    assert flag(run(small, equity="1000"), "risk_severe").level == "bad"

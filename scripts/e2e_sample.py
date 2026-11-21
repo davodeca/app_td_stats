@@ -23,6 +23,7 @@ import json
 import sys
 import time
 import warnings
+from decimal import Decimal
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -38,7 +39,7 @@ from app.config import get_settings  # noqa: E402
 from app.db import new_session  # noqa: E402
 from app.gemini import GeminiClient  # noqa: E402
 from app.main import app, get_gemini  # noqa: E402
-from app.models import ApiUsage, Submission, Trade  # noqa: E402
+from app.models import ApiUsage, Submission, Trade, UnfilledOrder  # noqa: E402
 from tests import sample  # noqa: E402
 
 REPLAY_MODEL = "fixture-replay (no model was called)"
@@ -87,17 +88,18 @@ def build_samples(monday):
     """(filename, image, pass-1 reading, pass-2 reading) for each player's captures."""
     orders = sample.DAVID_ORDERS
     first, second = orders[:5], orders[3:]
-    reading_1 = sample.history_reading(first, monday, cut_off_bottom=True)
+    columns = sample.BRACKET_HEADERS  # this player's captures show Take Profit and Stop Loss
+    reading_1 = sample.history_reading(first, monday, cut_off_bottom=True, headers=columns)
     unsure = json.loads(json.dumps(reading_1))
     unsure["rows"][2]["fill_price"] = "415.26"  # MSFT sell: the first reading says 415.25
     unsure["rows"][0]["confidence"]["qty"] = 0.62  # AAPL sell: same digits, low confidence
-    reading_2 = sample.history_reading(second, monday, cut_off_top=True)
+    reading_2 = sample.history_reading(second, monday, cut_off_top=True, headers=columns)
     david_account = sample.account_reading(sample.DAVID_END_EQUITY, sample.DAVID_END_EQUITY)
     rival_history = sample.history_reading(sample.RIVAL_ORDERS, monday)
     rival_account = sample.account_reading(sample.RIVAL_END_EQUITY, sample.RIVAL_END_EQUITY)
     david = [
-        ("history_1.png", sample.render_history(first, monday), reading_1, unsure),
-        ("history_2.png", sample.render_history(second, monday), reading_2, reading_2),
+        ("history_1.png", sample.render_history(first, monday, columns), reading_1, unsure),
+        ("history_2.png", sample.render_history(second, monday, columns), reading_2, reading_2),
         ("account_summary.png", sample.render_account(sample.DAVID_END_EQUITY, sample.DAVID_END_EQUITY, "247.00"),
          david_account, david_account),
     ]
@@ -138,6 +140,7 @@ def truth_for(orders, monday) -> dict:
         table[order.order_id] = {
             "symbol": order.symbol, "side": order.side, "order_type": order.order_type, "qty": order.qty,
             "fill_price": order.fill_price or "", "commission": order.commission or "",
+            "take_profit": order.take_profit or "", "stop_loss": order.stop_loss or "",
             "closing_time": order.closing_time(monday), "order_id": order.order_id, "status": order.status,
         }
     return table
@@ -333,13 +336,34 @@ def main() -> None:
         print(f"week decided={detail.decided}, winner={winner}, margin={margin} points")
         print(f"model calls counted today: {services.calls_used(db)} of {settings.gemini_daily_cap}")
         expect(total == 8, "8 trade rows (6 + 2) for the week")
+        levels = {
+            t.order_id: (t.stop_loss, t.take_profit)
+            for t in db.scalars(select(Trade).where(Trade.week_id == ctx.current.id)) if t.stop_loss is not None
+        }
+        expect(levels == {"2001234533": (Decimal("226.00"), Decimal("234.00")),
+                          "2001234549": (Decimal("352.00"), Decimal("341.20"))},
+               "the stop loss and take profit printed on two opening orders are stored with them")
+        unfilled = [o.symbol for o in db.scalars(select(UnfilledOrder).where(UnfilledOrder.week_id == ctx.current.id))]
+        expect(unfilled == ["NVDA"], "the cancelled NVDA order is kept once as an unfilled order, after resubmitting too")
+        view = services.week_breakdown(db, data, ctx.current)
+        david = view.players[0].breakdown
+        risks = [(t.symbol, t.risk_pct, t.r_multiple) for t in david.trips]
+        print(f"planned risk, {first_player.name}: " + ", ".join(
+            f"{s} {'no stop' if r is None else f'{r:.2f}% / {m:+.2f}R'}" for s, r, m in risks))
+        expect([(s, None if r is None else round(r, 2), None if m is None else round(m, 2)) for s, r, m in risks]
+               == [("MSFT", None, None), ("TSLA", Decimal("0.20"), Decimal("1.69")),
+                   ("AAPL", Decimal("0.24"), Decimal("1.53"))],
+               "planned risk and R come from the stop levels: TSLA 0.20% +1.69R, AAPL 0.24% +1.53R, MSFT none")
         expect(detail.decided and detail.winner is not None and detail.winner.id == first_player.id,
                "the week is decided and the first player wins it")
     for path in ("/", f"/week/{monday}", f"/week/{monday}/breakdown", f"/week/{monday}/breakdown/season",
                  "/history", "/submit", "/status"):
-        code = client.get(path).status_code
-        print(f"GET {path} -> {code}")
-        expect(code == 200, f"GET {path} returns 200")
+        response = client.get(path)
+        print(f"GET {path} -> {response.status_code}")
+        expect(response.status_code == 200, f"GET {path} returns 200")
+        if path == f"/week/{monday}/breakdown":
+            expect(all(text in response.text for text in ("Planned risk", "+1.53R", "no stop seen")),
+                   "the breakdown page shows the planned risk, the R of each trip and the trip with no stop")
 
     if problems:
         print(f"\nFAILED: {len(problems)} expectation(s) not met")

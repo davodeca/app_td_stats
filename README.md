@@ -25,7 +25,9 @@ more.
 
 1. In TradingView, screenshot the **History** tab of the trading panel (column
    headers visible; overlap the screenshots if the list is long) and the
-   **Account Summary**.
+   **Account Summary**. If the History tab shows the **Stop Price**, **Take
+   Profit**, **Stop Loss** or **Placing Time** columns, keep them in the
+   screenshot: they let the breakdown measure the risk of each trade.
 2. On **Submit**: pick your name, type your end-of-week equity, choose the files.
    The upload returns straight away and a progress page shows the captures
    being read; that takes a minute or two.
@@ -39,6 +41,14 @@ more.
    win rate, profit factor, drawdown, by symbol and by side, and plain
    statements about what the numbers show (a loss above 2% of the account,
    bigger size straight after a loss, losers held longer than winners, ...).
+   When the captures show a trip's stop (a Stop Loss on the order that opened
+   it, or a stop order, often one cancelled when the trade closed another
+   way), the page also gives its planned risk: entry to stop times size, as a
+   share of the account, the result in R (net ÷ planned risk, so −1R is a
+   loss of exactly what was planned) and the planned reward / risk when a
+   take-profit shows too. Cancelled and rejected orders are kept for this,
+   with only the values both readings agreed on, and never scored. A trip
+   with no stop in the captures is called that, not "no stop used".
    **Write the deep breakdown** asks the model, in one call, for each player's
    strategy, what worked, the risks and a good / fair / poor read on the
    notable trades. It runs in the background because a busy model can take a
@@ -93,9 +103,9 @@ the `DATABASE_URL` that `.env.example` already contains. Stop it with
 Set `PYTHONIOENCODING=utf-8` before running anything that prints.
 
 To read real captures you also need `GEMINI_API_KEY` and `GEMINI_MODEL` in `.env`.
-After pulling a change that adds a migration (for example `0002_insights`, the
-stored deep breakdowns), run `alembic upgrade head` again before starting the
-server; on Render the start script does it.
+After pulling a change that adds a migration (for example `0003_order_levels`,
+the stop and take-profit columns), run `alembic upgrade head` again before
+starting the server; on Render the start script does it.
 
 ## Tests and the end-to-end run
 

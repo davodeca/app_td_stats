@@ -12,12 +12,20 @@ from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any, Optional
 
-# Field order is also the column order of the confirmation table.
+# The cells read from each History row. stop_price, take_profit, stop_loss and
+# placing_time are optional: many captures do not show those columns, and they
+# only feed the risk figures of the trade breakdown, never the score.
 FIELDS = (
-    "symbol", "side", "order_type", "qty", "limit_price", "fill_price",
-    "commission", "pnl", "status", "closing_time", "order_id",
+    "symbol", "side", "order_type", "qty", "limit_price", "stop_price", "fill_price",
+    "take_profit", "stop_loss", "commission", "pnl", "status", "placing_time",
+    "closing_time", "order_id",
 )
-NUMERIC_FIELDS = frozenset({"qty", "limit_price", "fill_price", "commission", "pnl"})
+NUMERIC_FIELDS = frozenset({
+    "qty", "limit_price", "stop_price", "fill_price", "take_profit", "stop_loss", "commission", "pnl",
+})
+TIME_FIELDS = frozenset({"placing_time", "closing_time"})
+# Columns a capture may simply not show: an empty reading there is no evidence either way.
+OPTIONAL_COLUMNS = frozenset({"limit_price", "stop_price", "take_profit", "stop_loss", "placing_time"})
 REQUIRED_FIELDS = ("symbol", "side", "qty", "fill_price", "closing_time")
 ACCOUNT_FIELDS = ("balance", "equity")
 CONFIDENCE_FLOOR = 0.9
@@ -52,6 +60,9 @@ RULES
 9. rows: one object per table row in an order_history screen, top to bottom, including
    cancelled and rejected orders. Use an empty list for other screens.
    pnl is only for a P&L / Profit column that is printed in the table; null otherwise.
+   stop_price, take_profit, stop_loss and placing_time are only for columns printed as
+   Stop Price, Take Profit, Stop Loss and Placing Time; null when the column is absent or
+   the cell is empty. Never put a fill price, limit price or closing time in them.
 10. account: for an account_summary screen, copy "balance" (Account Balance) and
    "equity" exactly as printed. Use null values for other screens.
 """
@@ -179,7 +190,7 @@ def normalise(field_name: str, raw: Any) -> Any:
     """
     if field_name in NUMERIC_FIELDS or field_name in ACCOUNT_FIELDS:
         return parse_number(raw)
-    if field_name == "closing_time":
+    if field_name in TIME_FIELDS:
         parsed = parse_time(raw)
         return parsed.isoformat(timespec="seconds") if parsed else None
     text = _clean(raw)
@@ -282,6 +293,9 @@ def _lone_field(name: str, raw: Any, conf: float) -> FieldResult:
         value = normalise(name, raw)
     except Unparseable:
         value = None
+    else:
+        if value is None and name in OPTIONAL_COLUMNS:
+            return FieldResult()  # an empty optional cell: nothing to confirm
     return FieldResult(None, NEEDS_REVIEW, "unpaired_row", [] if value is None else [value], 0.0)
 
 
@@ -333,10 +347,14 @@ HEADER_NAMES: dict[str, tuple[str, ...]] = {
     "order_type": ("type", "order type"),
     "qty": ("qty", "quantity", "size", "filled qty"),
     "limit_price": ("limit price", "limit"),
+    "stop_price": ("stop price", "stop"),
     "fill_price": ("fill price", "avg fill price", "filled price", "avg price", "price"),
+    "take_profit": ("take profit", "tp", "profit target"),
+    "stop_loss": ("stop loss", "sl"),
     "commission": ("commission", "fee", "fees"),
     "pnl": ("p&l", "pnl", "p/l", "profit", "realized p&l", "net p&l"),
     "status": ("status",),
+    "placing_time": ("placing time", "place time", "placed", "created", "creation time"),
     "closing_time": ("closing time", "close time", "time", "update time", "date"),
     "order_id": ("order id", "id"),
 }
@@ -377,7 +395,11 @@ def compare_passes(pass1: dict, pass2: dict) -> ImageResult:
     for row1, row2 in _pair_rows(rows1, rows2):
         results: dict[str, FieldResult] = {}
         for name in FIELDS:
-            if row1 is not None and row2 is not None:
+            if all(row is None or name not in row for row in (row1, row2)):
+                # Read before this field existed (a stored older reading): nothing was read,
+                # which is not the same as a doubtful empty cell.
+                results[name] = FieldResult()
+            elif row1 is not None and row2 is not None:
                 results[name] = compare_field(
                     name, row1.get(name), _confidence(row1, name), row2.get(name), _confidence(row2, name)
                 )

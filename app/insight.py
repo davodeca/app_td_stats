@@ -29,25 +29,37 @@ Do not calculate anything, do not estimate, and quote numbers exactly as they ap
 
 For each player in "players", return:
 - strategy: 2 to 3 sentences on how this player traded: pace (see "style"), instruments,
-  direction, position size against the account, how they exited. Describe, do not judge.
+  direction, position size against the account, whether stops show up, how they exited.
+  Describe, do not judge.
 - verdict: is this way of trading working on these numbers? One of "working", "mixed",
   "not working", "not enough data". Use "not enough data" when summary.closed_trips is
   under 3. Under 10 trips, prefer "mixed" unless the figures are one-sided.
 - verdict_reason: one sentence tied to the figures that decided the verdict.
 - strengths: up to 3 short points, each tied to a figure (profit_factor, payoff,
-  losses kept small, holding winners longer, stops used, ...). Empty if none.
+  losses kept small, holding winners longer, stops in place, small planned risk, ...).
+  Empty if none.
 - risks: up to 3 short points about risk, each tied to a figure: largest loss against the
-  account, drawdown, size after losses, concentration in one symbol, leverage, holding
-  losers longer, commission drag, positions left open. Use the "flags" list. Empty if none.
+  account, planned risk per trip against the account, trips with no stop in the captures,
+  losses past the stop, drawdown, size after losses, concentration in one symbol, leverage,
+  holding losers longer, commission drag, positions left open. Use the "flags" list.
+  Empty if none.
 - trades: a read on the trips listed for this player, at most 8: the biggest win, the
   biggest loss and any trip with tags, then others if useful. For each, "id" exactly as
   given (for example "T3"), a grade and one sentence. Grade the decision process given
-  what the player knew at the time (size against the account, how the loss was contained,
-  how long it was held, whether it came straight after a loss), not only the result:
+  what the player knew at the time (size against the account, how much was risked to the
+  stop, whether the loss stayed within it, how long it was held, whether it came straight
+  after a loss), not only the result:
   "good" = sized and managed well whatever the outcome; "fair" = acceptable with one flaw;
   "poor" = oversized, a loss allowed to grow, revenge-style re-entry, or similar.
 - focus: one habit to watch next time, about process (sizing, exits, pacing), in one
   sentence.
+
+Risk figures: a trip's "stop" is the first stop level the captures show for it, and
+"planned_risk" is what hitting it would have cost: |entry - stop| x qty. "risk_pct_of_account"
+is that as a share of the account, "r_multiple" is net / planned_risk (-1 means the loss was
+exactly the planned risk; below -1 the exit came beyond the stop), and "planned_reward_to_risk"
+compares the first take-profit with the stop. A null stop means no stop appears in the
+captures; that does not prove none was used, so say "no stop in the captures".
 
 Also return "comparison": 2 to 3 sentences on how the players' approaches differed in this
 period and which figures explain the result. With one player, describe that player's period.
@@ -118,7 +130,8 @@ def chosen_trips(b: analysis.Breakdown) -> list[analysis.Trip]:
     """All trips when they fit; otherwise the biggest results and every tagged trip."""
     if len(b.trips) <= MAX_TRIPS_SHOWN:
         return list(b.trips)
-    notable = {t.number for t in b.trips if set(t.tags) - {"carried", "scaled_in", "scaled_out", "quick"}}
+    routine = {"carried", "scaled_in", "scaled_out", "quick", "no_stop"}  # common; counted in the summary
+    notable = {t.number for t in b.trips if set(t.tags) - routine}
     by_size = sorted(b.trips, key=lambda t: abs(t.net), reverse=True)
     keep = set(list(notable)[: MAX_TRIPS_SHOWN // 2])
     for trip in by_size:
@@ -165,6 +178,13 @@ def player_payload(name: str, b: analysis.Breakdown, return_pct: Optional[Decima
             "commission_pct_of_gross_profit": _r(b.commission_share),
             "long": side(b.long),
             "short": side(b.short),
+            "trips_with_stop": b.with_stop,
+            "trips_without_stop_in_captures": b.without_stop,
+            "avg_risk_pct_of_account": _r(b.risk_avg_pct),
+            "max_risk_pct_of_account": _r(b.riskiest.risk_pct) if b.riskiest else None,
+            "avg_r_multiple": _r(b.r_avg),
+            "trips_with_stop_and_target": b.with_target,
+            "avg_planned_reward_to_risk": _r(b.planned_rr_avg),
         },
         "by_symbol": [
             {"symbol": r.symbol, "trips": r.trips, "wins": r.wins, "net": _r(r.net)} for r in b.by_symbol[:8]
@@ -191,6 +211,13 @@ def player_payload(name: str, b: analysis.Breakdown, return_pct: Optional[Decima
                 "size_pct_of_account": _r(t.size_pct),
                 "price_move_pct": _r(t.move_pct),
                 "exit_order": t.exit_type,
+                "stop": _r(t.stop, "0.0001"),
+                "stop_from": t.stop_label,
+                "target": _r(t.target, "0.0001"),
+                "planned_risk": _r(t.risk),
+                "risk_pct_of_account": _r(t.risk_pct),
+                "r_multiple": _r(t.r_multiple),
+                "planned_reward_to_risk": _r(t.planned_rr),
                 "tags": t.tag_labels,
             }
             for t in shown

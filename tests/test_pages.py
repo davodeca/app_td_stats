@@ -159,7 +159,8 @@ def test_pages_are_built_for_a_phone():
     assert "@media (max-width: 480px) {\n  .col-dates { display: none; }" in CSS
     # the iPhone decimal keypad has no minus key: P&L, often negative, must get the full keyboard
     confirm = TEMPLATES["confirm.html"]
-    assert "{% set keypad_fields = ('qty', 'fill_price', 'commission') %}" in confirm
+    keypad = re.search(r"\{% set keypad_fields = \(([^)]*)\) %\}", confirm).group(1)
+    assert "'qty'" in keypad and "'fill_price'" in keypad and "'pnl'" not in keypad
     assert all("keypad_fields" in line for line in confirm.splitlines() if 'inputmode="decimal"' in line and "{%" in line)
     # selects lose their native arrow in the reset, so every one must sit in the wrapper that draws one
     for name, html in TEMPLATES.items():

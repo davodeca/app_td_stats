@@ -5,6 +5,12 @@ require the data to be stored and section 3 has nowhere to put it:
     submissions.checks     every cross-check result (section 4: "store every check result")
     trades.field_sources   per-field provenance, model vs human (section 4, confirmation step)
     trades.flags           which cross-checks flagged this row
+Later additions for the trade breakdown, outside the spec:
+    insights               stored AI deep breakdowns
+    trades.stop_price / take_profit / stop_loss / placing_time
+                           optional History columns, when a capture shows them
+    unfilled_orders        cancelled or rejected orders (a cancelled stop shows
+                           where the player meant to get out); never scored
 Nothing in section 3 is removed or renamed. trades.entry_price / exit_price
 (both in the spec) are filled by FIFO pairing at confirmation time.
 """
@@ -120,6 +126,9 @@ class Submission(Base):
     trades: Mapped[list["Trade"]] = relationship(
         back_populates="submission", cascade="all, delete-orphan", order_by="Trade.closing_time"
     )
+    unfilled_orders: Mapped[list["UnfilledOrder"]] = relationship(
+        back_populates="submission", cascade="all, delete-orphan", order_by="UnfilledOrder.id"
+    )
 
 
 class Capture(Base):
@@ -178,12 +187,48 @@ class Trade(Base):
     pnl: Mapped[Optional[Decimal]] = mapped_column(QTY, nullable=True)
     closing_time: Mapped[datetime] = mapped_column(DateTime(timezone=False))
     order_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    # Optional History columns; they feed the breakdown's risk figures, never the score.
+    stop_price: Mapped[Optional[Decimal]] = mapped_column(QTY, nullable=True)
+    take_profit: Mapped[Optional[Decimal]] = mapped_column(QTY, nullable=True)
+    stop_loss: Mapped[Optional[Decimal]] = mapped_column(QTY, nullable=True)
+    placing_time: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=False), nullable=True)
     confidence: Mapped[Optional[float]] = mapped_column(Numeric(4, 3), nullable=True)
     needs_review: Mapped[bool] = mapped_column(Boolean, default=False)
     human_edited: Mapped[bool] = mapped_column(Boolean, default=False)
     field_sources: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     flags: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
     submission: Mapped[Submission] = relationship(back_populates="trades")
+
+
+class UnfilledOrder(Base):
+    """An order the History tab lists as not filled: cancelled, rejected, expired.
+
+    Kept for the trade breakdown only. A cancelled stop or take-profit order shows
+    where the player meant to get out of a position. The scorer never reads this
+    table. Only values both readings agreed on are kept; anything doubtful is empty.
+    """
+
+    __tablename__ = "unfilled_orders"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    submission_id: Mapped[int] = mapped_column(ForeignKey("submissions.id"), index=True)
+    player_id: Mapped[int] = mapped_column(ForeignKey("players.id"), index=True)
+    week_id: Mapped[int] = mapped_column(ForeignKey("weeks.id"), index=True)
+    capture_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("captures.id", ondelete="SET NULL"), nullable=True
+    )
+    symbol: Mapped[str] = mapped_column(String(40))
+    side: Mapped[str] = mapped_column(String(8))
+    order_type: Mapped[Optional[str]] = mapped_column(String(24), nullable=True)
+    qty: Mapped[Optional[Decimal]] = mapped_column(QTY, nullable=True)
+    limit_price: Mapped[Optional[Decimal]] = mapped_column(QTY, nullable=True)
+    stop_price: Mapped[Optional[Decimal]] = mapped_column(QTY, nullable=True)
+    take_profit: Mapped[Optional[Decimal]] = mapped_column(QTY, nullable=True)
+    stop_loss: Mapped[Optional[Decimal]] = mapped_column(QTY, nullable=True)
+    status: Mapped[Optional[str]] = mapped_column(String(24), nullable=True)
+    placing_time: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=False), nullable=True)
+    closing_time: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=False), nullable=True)
+    order_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    submission: Mapped[Submission] = relationship(back_populates="unfilled_orders")
 
 
 class Review(Base):

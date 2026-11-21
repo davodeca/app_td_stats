@@ -119,8 +119,44 @@ def test_a_row_seen_by_only_one_pass_is_flagged_entirely():
     two["rows"].pop()
     result = compare_passes(one, two)
     assert len(result.rows) == 4
-    assert all(f.reason == "unpaired_row" for f in result.rows[-1].fields.values())
+    lone = result.rows[-1].fields
+    assert all(f.reason == "unpaired_row" for name, f in lone.items() if name not in extraction.OPTIONAL_COLUMNS)
+    # Columns this capture does not show (stop loss, take profit...) have nothing to confirm.
+    assert not any(lone[name].flagged for name in extraction.OPTIONAL_COLUMNS)
     assert any("different number of rows" in note for note in result.notes)
+
+
+def test_a_stored_reading_from_before_the_stop_columns_is_not_flagged_for_them():
+    # The committed fixtures are older readings: their rows have no stop_loss key at all.
+    one = load_pass("history_2.pass1.json")
+    assert "stop_loss" not in one["rows"][0]
+    for row in compare_passes(one, copy.deepcopy(one)).rows:
+        for name in ("stop_price", "take_profit", "stop_loss", "placing_time"):
+            assert row.fields[name].status == AGREED and row.fields[name].value is None
+
+
+def test_stop_take_profit_and_placing_time_are_read_from_their_own_columns():
+    one = load_pass("history_2.pass1.json")
+    one["headers_seen"] += ["Stop Price", "Take Profit", "Stop Loss", "Placing Time"]
+    for row in one["rows"]:
+        for name in ("stop_price", "take_profit", "stop_loss", "placing_time"):
+            row[name] = None
+            row["confidence"][name] = 1.0
+    entry = one["rows"][-1]
+    entry.update(stop_loss="226.00", take_profit="1,234.00", placing_time="2026-11-09 14:30:55")
+    entry["confidence"].update(stop_loss=0.99, take_profit=0.99, placing_time=0.99)
+    row = compare_passes(one, copy.deepcopy(one)).rows[-1]
+    assert row.accepted("stop_loss") == Decimal("226.00")
+    assert row.accepted("take_profit") == Decimal("1234.00")
+    assert row.accepted("placing_time") == "2026-11-09T14:30:55"
+    assert extraction.fields_backed_by_headers(["Stop Price", "Take Profit", "Stop Loss", "Placing Time"]) == {
+        "stop_price", "take_profit", "stop_loss", "placing_time",
+    }
+    # Without the printed header, a stop-loss reading is not trusted.
+    one["headers_seen"].remove("Stop Loss")
+    assert compare_passes(one, copy.deepcopy(one)).rows[-1].fields["stop_loss"].reason == "header_unverified"
+    # "Profit" alone is still the P&L column, and "Placing Time" is not the closing time.
+    assert extraction.fields_backed_by_headers(["Profit", "Placing Time"]) == {"pnl", "placing_time"}
 
 
 def test_rows_are_paired_by_order_id_not_by_position():

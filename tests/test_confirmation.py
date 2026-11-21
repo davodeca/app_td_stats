@@ -5,6 +5,7 @@ flagged cell cannot be saved unconfirmed and that provenance is recorded.
 """
 from __future__ import annotations
 
+import copy
 from decimal import Decimal
 
 import pytest
@@ -14,6 +15,7 @@ from app.models import Capture, Extraction, Player, Submission, Week
 from tests.conftest import WEEK_END, WEEK_START, load_pass
 
 D = Decimal
+WEEK = Week(id=1, season_id=1, week_start=WEEK_START, week_end=WEEK_END)
 
 
 def make_submission(end_equity: str = "100244.00", stems=("history_1", "history_2", "account_summary")) -> Submission:
@@ -201,3 +203,59 @@ def test_agreed_value_that_fails_a_sanity_check_is_flagged_in_the_draft():
     submission.week = Week(id=2, season_id=1, week_start=WEEK_START.replace(day=16), week_end=WEEK_END.replace(day=22))
     draft = services.build_draft(submission, submission.week)  # captures are from the week before
     assert all(row.fields["closing_time"].reason == "out_of_bounds" for row in draft.rows)
+
+
+def with_bracket_columns(submission: Submission, stops: dict) -> Submission:
+    """Give the History captures Take Profit and Stop Loss columns, levels keyed by order id."""
+    for capture in submission.captures:
+        for extraction in capture.extractions:
+            data = copy.deepcopy(extraction.raw_json)
+            if data["screen_type"] == "order_history":
+                data["headers_seen"] += ["Take Profit", "Stop Loss"]
+                for row in data["rows"]:
+                    take_profit, stop_loss = stops.get(row["order_id"], (None, None))
+                    row.update(take_profit=take_profit, stop_loss=stop_loss)
+                    row["confidence"].update(take_profit=1.0 if take_profit is None else 0.99,
+                                             stop_loss=1.0 if stop_loss is None else 0.99)
+            extraction.raw_json = data
+    return submission
+
+
+def test_stop_and_target_columns_are_shown_only_when_captured_and_then_stored():
+    plain = services.build_draft(make_submission(), WEEK)
+    assert "stop_loss" not in plain.fields and "placing_time" not in plain.fields
+    submission = with_bracket_columns(make_submission(), {"2001234533": ("234.00", "226.00")})
+    draft = services.build_draft(submission, submission.week)
+    assert draft.fields == ["symbol", "side", "order_type", "qty", "fill_price", "take_profit", "stop_loss",
+                            "commission", "closing_time", "order_id"]
+    parsed = services.parse_confirmation(draft, resolved_form(draft, submission), submission.week)
+    assert parsed.errors == {}
+    aapl_buy = next(row for row in parsed.rows if row.values["order_id"] == "2001234533")
+    assert (aapl_buy.values["stop_loss"], aapl_buy.values["take_profit"]) == (D("226.00"), D("234.00"))
+    assert aapl_buy.sources["stop_loss"] == "model" and aapl_buy.values["placing_time"] is None
+    assert all(row.values["stop_loss"] is None for row in parsed.rows if row is not aapl_buy)
+
+
+def test_orders_that_were_not_filled_are_kept_with_agreed_values_only():
+    submission = make_submission()
+    draft = services.build_draft(submission, submission.week)
+    parsed = services.parse_confirmation(draft, resolved_form(draft, submission), submission.week)
+    (nvda,) = services.unfilled_orders(submission, draft, parsed)
+    assert (nvda.symbol, nvda.side, nvda.order_type, nvda.status) == ("NVDA", "buy", "limit", "cancelled")
+    assert nvda.qty == D("20") and nvda.closing_time.isoformat() == "2026-11-11T11:20:00"
+    assert (nvda.player_id, nvda.week_id, nvda.capture_id) == (1, 1, 1)
+
+
+def test_a_row_the_player_marks_as_not_filled_is_kept_as_an_unfilled_order():
+    submission = make_submission()
+    for capture in submission.captures[:1]:
+        data = copy.deepcopy(capture.extractions[1].raw_json)
+        data["rows"][1]["status"] = "Cancelled"  # TSLA buy: the two readings disagree on the status
+        capture.extractions[1].raw_json = data
+    draft = services.build_draft(submission, submission.week)
+    assert draft.show_status
+    form = resolved_form(draft, submission)
+    form.update({"r1.status": "cancelled", "r1.status.ok": "1"})
+    parsed = services.parse_confirmation(draft, form, submission.week)
+    assert parsed.errors == {} and parsed.not_filled == [1]
+    assert [o.symbol for o in services.unfilled_orders(submission, draft, parsed)] == ["NVDA", "TSLA"]

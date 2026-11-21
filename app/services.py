@@ -27,7 +27,7 @@ from .extraction import AGREED, FieldResult, RowResult
 from .gemini import GeminiClient, GeminiError
 from .models import (
     ApiUsage, Battle, Capture, Extraction, Insight, Participant, Player, Review, Season,
-    Submission, Trade, Week, utcnow,
+    Submission, Trade, UnfilledOrder, Week, utcnow,
 )
 from .review import build_review_payload, generate_review
 from .storage import Storage, StorageError
@@ -42,15 +42,18 @@ EXT_BY_MIME = {"image/png": ".png", "image/jpeg": ".jpg", "video/mp4": ".mp4", "
 MIME_BY_EXT = {ext: mime for mime, ext in EXT_BY_MIME.items()}
 
 # Columns of the confirmation table, in order. limit_price is read (it helps the
-# model keep columns apart) but is not stored, so it is not shown.
+# model keep columns apart) but is not stored for fills, so it is not shown.
+# The stop, take-profit and placing-time columns appear only when a capture shows them.
 CONFIRM_FIELDS = (
-    "symbol", "side", "order_type", "qty", "fill_price", "commission", "pnl",
-    "status", "closing_time", "order_id",
+    "symbol", "side", "order_type", "qty", "stop_price", "fill_price", "take_profit", "stop_loss",
+    "commission", "pnl", "status", "placing_time", "closing_time", "order_id",
 )
+SHOWN_WHEN_READ = ("stop_price", "take_profit", "stop_loss", "placing_time")
 FIELD_LABELS = {
     "symbol": "Symbol", "side": "Side", "order_type": "Type", "qty": "Qty",
-    "fill_price": "Fill price", "commission": "Comm.", "pnl": "P&L",
-    "status": "Status", "closing_time": "Closing time", "order_id": "Order ID",
+    "stop_price": "Stop price", "fill_price": "Fill price", "take_profit": "Take profit",
+    "stop_loss": "Stop loss", "commission": "Comm.", "pnl": "P&L",
+    "status": "Status", "placing_time": "Placing time", "closing_time": "Closing time", "order_id": "Order ID",
 }
 REASON_TEXT = {
     "disagree": "The two readings differ",
@@ -219,6 +222,14 @@ def player_fills(db: Session, player_id: int, week_ids: Sequence[int]) -> list[T
     ))
 
 
+def player_orders(db: Session, player_id: int, week_ids: Sequence[int]) -> list[UnfilledOrder]:
+    """A player's unfilled orders (cancelled stops and targets among them) in the given weeks."""
+    return list(db.scalars(
+        select(UnfilledOrder).where(UnfilledOrder.player_id == player_id, UnfilledOrder.week_id.in_(week_ids))
+        .order_by(UnfilledOrder.closing_time, UnfilledOrder.id)
+    ))
+
+
 def week_detail(db: Session, data: SeasonData, week: Week) -> WeekDetail:
     ctx = data.ctx
     index = next(i for i, w in enumerate(ctx.weeks) if w.id == week.id)
@@ -324,8 +335,11 @@ def week_breakdown(db: Session, data: SeasonData, week: Week, scope: str = "week
             reconciled = pw.submission.reconciled if pw.submission else None
         breakdown = None
         if subs:
-            fills = player_fills(db, player.id, [w.id for w in upto])
-            breakdown = analysis.analyse(fills, start, week.week_end, base, reconciled=reconciled)
+            week_ids = [w.id for w in upto]
+            breakdown = analysis.analyse(
+                player_fills(db, player.id, week_ids), start, week.week_end, base, reconciled=reconciled,
+                orders=player_orders(db, player.id, week_ids),
+            )
         players.append(PlayerBreakdown(player, breakdown, ret, len(subs)))
     return BreakdownView(detail, scope, start, week.week_end, players)
 
@@ -834,10 +848,11 @@ class Draft:
     unread: int  # stills still missing a pass
     show_pnl: bool
     show_status: bool
+    shown_when_read: frozenset = frozenset()  # optional columns some row has a reading for
 
     @property
     def fields(self) -> list[str]:
-        hidden = set()
+        hidden = {name for name in SHOWN_WHEN_READ if name not in self.shown_when_read}
         if not self.show_pnl:
             hidden.add("pnl")
         if not self.show_status:
@@ -944,6 +959,10 @@ def build_draft(submission: Submission, week: Week) -> Draft:
         unread=unread,
         show_pnl=any(r.fields["pnl"].flagged or r.fields["pnl"].value is not None for r in included),
         show_status=any(r.fields["status"].flagged for r in included),
+        shown_when_read=frozenset(
+            name for name in SHOWN_WHEN_READ
+            if any(r.fields[name].flagged or r.fields[name].value is not None for r in included)
+        ),
     )
 
 
@@ -1138,6 +1157,7 @@ class ParsedConfirmation:
     rows: list[FinalRow]
     end_equity: Optional[Decimal]
     errors: dict[str, str]  # cell name -> message
+    not_filled: list[int] = field(default_factory=list)  # draft rows the player marked as not filled
 
 
 def parse_confirmation(draft: Draft, form: Mapping[str, str], week: Week) -> ParsedConfirmation:
@@ -1148,6 +1168,7 @@ def parse_confirmation(draft: Draft, form: Mapping[str, str], week: Week) -> Par
     """
     errors: dict[str, str] = {}
     rows: list[FinalRow] = []
+    not_filled: list[int] = []
     stored = [n for n in CONFIRM_FIELDS if n != "status"]
 
     def read(cell: str, name: str) -> Any:
@@ -1172,6 +1193,8 @@ def parse_confirmation(draft: Draft, form: Mapping[str, str], week: Week) -> Par
             for name, message in problems.items():
                 errors.setdefault(f"{key}.{name}", message)
         values["closing_time"] = closing
+        placed = values.get("placing_time")
+        values["placing_time"] = datetime.fromisoformat(placed) if isinstance(placed, str) else None
         rows.append(FinalRow(key, values, sources, capture_id, confidence))
 
     for index, row in enumerate(draft.rows):
@@ -1185,6 +1208,8 @@ def parse_confirmation(draft: Draft, form: Mapping[str, str], week: Week) -> Par
             if (form.get(cell, "").strip().lower() or None) != "filled":
                 if not form.get(cell, "").strip():
                     errors.setdefault(cell, "Type filled if the order was filled, or delete the row.")
+                else:
+                    not_filled.append(index)
                 continue  # the player says this order was not filled
         values: dict[str, Any] = {}
         sources: dict[str, str] = {}
@@ -1225,7 +1250,7 @@ def parse_confirmation(draft: Draft, form: Mapping[str, str], week: Week) -> Par
         end_equity = None
     elif equity_status(draft, end_equity)[0] in ("differs", "unreadable") and not form.get("end_equity.ok"):
         errors["end_equity"] = "Confirm or correct your end equity."
-    return ParsedConfirmation(rows, end_equity, errors)
+    return ParsedConfirmation(rows, end_equity, errors, not_filled)
 
 
 @dataclass
@@ -1306,6 +1331,34 @@ def evaluate(db: Session, player: Player, week: Week, rows: Sequence[FinalRow], 
     return Evaluation(start, reconciliation, closures, pnl_checks, scoring.open_positions(fills))
 
 
+def _stamp(value: Any) -> Optional[datetime]:
+    return datetime.fromisoformat(value) if isinstance(value, str) else None
+
+
+def unfilled_orders(submission: Submission, draft: Draft, parsed: ParsedConfirmation) -> list[UnfilledOrder]:
+    """Orders that were not filled, kept for the breakdown's stop and target levels.
+
+    Only values both readings agreed on are kept: these rows are not put to the
+    player for confirmation, so nothing doubtful is stored. A row without an
+    agreed symbol and side cannot be matched to a position and is dropped.
+    """
+    kept = []
+    for row in draft.excluded + [draft.rows[i] for i in parsed.not_filled]:
+        value = row.accepted
+        if not value("symbol") or value("side") not in ("buy", "sell"):
+            continue
+        kept.append(UnfilledOrder(
+            player_id=submission.player_id, week_id=submission.week_id,
+            capture_id=row.capture_ids[0] if row.capture_ids else None,
+            symbol=value("symbol"), side=value("side"), order_type=value("order_type"), qty=value("qty"),
+            limit_price=value("limit_price"), stop_price=value("stop_price"),
+            take_profit=value("take_profit"), stop_loss=value("stop_loss"), status=value("status"),
+            placing_time=_stamp(value("placing_time")), closing_time=_stamp(value("closing_time")),
+            order_id=value("order_id"),
+        ))
+    return kept
+
+
 def confirm_submission(
     db: Session, submission: Submission, draft: Draft, parsed: ParsedConfirmation, evaluation: Evaluation,
 ) -> None:
@@ -1323,10 +1376,14 @@ def confirm_submission(
             exit_price=v["fill_price"] if closure else None,
             fill_price=v["fill_price"], commission=v["commission"], pnl=v["pnl"],
             closing_time=v["closing_time"], order_id=v["order_id"],
+            stop_price=v.get("stop_price"), take_profit=v.get("take_profit"), stop_loss=v.get("stop_loss"),
+            placing_time=v.get("placing_time"),
             confidence=row.confidence, needs_review=bool(flags),
             human_edited=any(source == "human" for source in row.sources.values()),
             field_sources=row.sources, flags=flags,
         ))
+    submission.unfilled_orders.clear()
+    submission.unfilled_orders.extend(unfilled_orders(submission, draft, parsed))
     status, message = equity_status(draft, parsed.end_equity)
     submission.end_equity = parsed.end_equity
     submission.confirmed_at = utcnow()
