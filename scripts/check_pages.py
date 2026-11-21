@@ -105,6 +105,10 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
         ctx = services.load_context(db)
         first, second = ctx.players
         monday = ctx.current.week_start
+        friday_close = services.breakdown_opens(ctx.current)
+    # The breakdown opens at Friday's market close. Pages are checked as on the Saturday after,
+    # whatever day this runs, and the locked state on the Wednesday before.
+    services.now = lambda: friday_close + timedelta(hours=20)
     david_samples, rival_samples = e2e.build_samples(monday)
     web.app.dependency_overrides[web.get_gemini] = lambda: e2e.replay_client(david_samples + rival_samples)
     client = TestClient(web.app, follow_redirects=False)
@@ -245,6 +249,16 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
 
     # 5b. The trade breakdown and its deep read
     bd = f"/week/{monday}/breakdown"
+    services.now = lambda: friday_close - timedelta(days=2, hours=3)
+    snap("week_breakdown_not_yet", f"/week/{monday}", expect=["Breakdown opens Friday at the market close"])
+    snap("breakdown_locked", bd, expect=["Opens when the market closes on Friday", "(16:00 in New York), in 2d 03h",
+                                         "Until then the week page has the live scores."])
+    snap("breakdown_locked_season", f"{bd}/season", expect=["The season breakdown and its deep read appear on"])
+    locked = client.post(f"{bd}/insight")
+    assert locked.status_code == 303 and jobs.writing_since((week_id, "week")) is None, "a locked breakdown was written"
+    redirect = client.get("/breakdown")
+    assert redirect.headers["location"] == bd, redirect.headers["location"]  # nothing earlier is open yet
+    services.now = lambda: friday_close + timedelta(hours=20)
     snap("week_with_breakdown_link", f"/week/{monday}", expect=["Trade breakdown"])
     snap("breakdown", bd, expect=["Write the deep breakdown", "Round trips", "What the numbers show",
                                   "Swing trading", "biggest loss", "Not enough data: 1 closed trip",

@@ -199,3 +199,28 @@ def test_a_week_with_no_closed_trades_has_no_win_rate():
     assert stats.win_rate is None and stats.avg_win is None
     assert stats.opening_commission == D("1")
     assert scoring.week_stats([], date(2026, 11, 9), date(2026, 11, 15)).trade_count == 0
+
+
+# -- when the breakdown opens -------------------------------------------------
+
+def test_the_breakdown_opens_at_fridays_us_market_close(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    from app import services
+    from app.models import Week
+
+    november = Week(id=1, season_id=1, week_start=date(2026, 11, 16), week_end=date(2026, 11, 22))
+    july = Week(id=2, season_id=1, week_start=date(2026, 7, 13), week_end=date(2026, 7, 19))
+    # 16:00 in New York: 21:00 UTC in winter time, 20:00 UTC in summer time.
+    assert services.breakdown_opens(november).astimezone(timezone.utc) == datetime(2026, 11, 20, 21, 0, tzinfo=timezone.utc)
+    assert services.breakdown_opens(july).astimezone(timezone.utc) == datetime(2026, 7, 17, 20, 0, tzinfo=timezone.utc)
+
+    close = services.breakdown_opens(november)
+    monkeypatch.setattr(services, "now", lambda: close - timedelta(seconds=1))
+    assert not services.breakdown_open(november) and services.breakdown_open(july)
+    ctx = SimpleNamespace(weeks=[july, november], current=november)
+    assert services.latest_open_week(ctx) is july  # mid-week, the newest open breakdown is last week's
+    monkeypatch.setattr(services, "now", lambda: close)
+    assert services.breakdown_open(november) and services.latest_open_week(ctx) is november
+    monkeypatch.setattr(services, "now", lambda: datetime(2026, 7, 1, tzinfo=timezone.utc))
+    assert services.latest_open_week(ctx) is november  # nothing open yet: the current week says when

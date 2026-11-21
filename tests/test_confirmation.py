@@ -259,3 +259,22 @@ def test_a_row_the_player_marks_as_not_filled_is_kept_as_an_unfilled_order():
     parsed = services.parse_confirmation(draft, form, submission.week)
     assert parsed.errors == {} and parsed.not_filled == [1]
     assert [o.symbol for o in services.unfilled_orders(submission, draft, parsed)] == ["NVDA", "TSLA"]
+
+
+def test_a_balance_history_capture_is_named_and_nothing_is_read_from_it():
+    submission = make_submission(stems=("history_1", "history_2"))
+    balance = {
+        "screen_type": "balance_history", "headers_seen": ["Time", "Balance Before", "Balance After", "Realized P&L"],
+        "cut_off_top": False, "cut_off_bottom": False,
+        # Even if the model put rows in, a Balance History has no orders to confirm.
+        "rows": load_pass("history_2.pass1.json")["rows"][:1],
+        "account": {"balance": None, "equity": None, "confidence": {"balance": 1.0, "equity": 1.0}},
+    }
+    capture = Capture(id=9, kind="image", stored_path="sub1/balance.png", sha256="balance", frame_index=None)
+    capture.extractions = [Extraction(pass_no=1, raw_json=balance, model="fixture"),
+                           Extraction(pass_no=2, raw_json=balance, model="fixture")]
+    submission.captures.append(capture)
+    draft = services.build_draft(submission, submission.week)
+    assert len(draft.rows) == 6  # the History captures, nothing more
+    assert any(note.startswith("Capture 3 is the Balance History tab.") and "Upload the History tab" in note
+               for note in draft.notes)

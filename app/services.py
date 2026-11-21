@@ -9,7 +9,7 @@ import hashlib
 import io
 import tempfile
 from dataclasses import dataclass, field
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Mapping, Optional, Sequence
@@ -95,6 +95,30 @@ def today() -> date:
 
 def monday_of(day: date) -> date:
     return day - timedelta(days=day.weekday())
+
+
+# The breakdown is a weekly read: it opens when the US stock market closes on Friday.
+MARKET_TZ = ZoneInfo("America/New_York")
+MARKET_CLOSE = time(16, 0)
+
+
+def now() -> datetime:
+    """The current instant. The breakdown's opening time reads the clock here, so checks can set it."""
+    return datetime.now(timezone.utc)
+
+
+def breakdown_opens(week: Week) -> datetime:
+    """Friday 16:00 New York time in the given week."""
+    return datetime.combine(week.week_start + timedelta(days=4), MARKET_CLOSE, tzinfo=MARKET_TZ)
+
+
+def breakdown_open(week: Week) -> bool:
+    return now() >= breakdown_opens(week)
+
+
+def latest_open_week(ctx: "Context") -> Week:
+    """The newest week whose breakdown is open; the current week when none is yet."""
+    return next((w for w in reversed(ctx.weeks) if breakdown_open(w)), ctx.current)
 
 
 def week_close(week: Week) -> datetime:
@@ -373,6 +397,8 @@ def attach_grades(view: BreakdownView, stored: Optional[Insight]) -> None:
 
 def insight_blocked(db: Session, gemini: Optional[GeminiClient], view: BreakdownView) -> str:
     """Why a deep breakdown cannot be written right now, or an empty string."""
+    if not breakdown_open(view.detail.week):
+        return "The breakdown opens when the market closes on Friday."
     if not view.has_trips:
         return "There are no closed trips in this period yet."
     if gemini is None or not gemini.ready:
@@ -879,6 +905,13 @@ def build_draft(submission: Submission, week: Week) -> Draft:
             reading = result.account.get("equity")
             if reading is not None and (equity is None or (equity.flagged and not reading.flagged)):
                 equity = reading
+        elif result.screen_type == "balance_history":
+            notes.append(
+                f"Capture {number} is the Balance History tab. It shows how the balance changed, not the "
+                "orders behind it, so nothing was read from it. Upload the History tab (the orders) and the "
+                "Account Summary instead."
+            )
+            continue
         elif result.screen_type == "other":
             notes.append(
                 f"Capture {number} does not look like the History tab or the Account Summary. "

@@ -229,7 +229,8 @@ parts pulled in different directions, this is what was done and why.
   multiplier; the page says how it is measured.
 - **The look changed at the players' request** (November 2026): rounded cards,
   sentence-case labels and one violet accent for what can be pressed, with a
-  press ripple on buttons. PROMPT.md's art direction (no accent, monospace
+  press ripple on buttons; then softer, balanced colours of one lightness
+  (sand and sky for the players, mint and coral for money) and larger corners. PROMPT.md's art direction (no accent, monospace
   numbers, uppercase labels) is superseded; `tests/test_design.py` holds the
   current rules.
 

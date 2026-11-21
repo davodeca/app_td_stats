@@ -31,6 +31,7 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
 templates.env.globals["fmt"] = present
 templates.env.globals["zone"] = services.app_tz  # the battle's timezone, for times the app records
+templates.env.globals["breakdown_open"] = services.breakdown_open  # Friday's market close has passed
 templates.env.globals["quota_reset"] = services.quota_reset  # "10:00 EET (midnight Pacific time)"
 
 
@@ -222,7 +223,7 @@ def breakdown_current(db: Session = Depends(get_db)):
     base = shell(db)
     if base is None:
         return RedirectResponse("/", status_code=303)
-    return RedirectResponse(breakdown_path(base["ctx"].current, "week"), status_code=303)
+    return RedirectResponse(breakdown_path(services.latest_open_week(base["ctx"]), "week"), status_code=303)
 
 
 def _breakdown(request: Request, week_start: str, scope: str, db: Session):
@@ -231,6 +232,20 @@ def _breakdown(request: Request, week_start: str, scope: str, db: Session):
         return not_seeded(request)
     week = find_week(base, week_start)
     view = services.week_breakdown(db, base["data"], week, scope)
+    paths = {"week": breakdown_path(week, "week"), "season": breakdown_path(week, "season")}
+    title = f"Breakdown, week {view.detail.number}" + (" (season)" if scope == "season" else "")
+    if not services.breakdown_open(week):
+        # Before Friday's close the page says when it opens and nothing else: a weekly read, not a running one.
+        opens = services.breakdown_opens(week)
+        ctx = base["ctx"]
+        earlier = [w for w in ctx.weeks if w.week_start < week.week_start and services.breakdown_open(w)]
+        previous = earlier[-1] if earlier else None
+        return render(request, "breakdown.html", {
+            "shell": base, "view": view, "detail": view.detail, "paths": paths, "title": title,
+            "locked": True, "opens": opens, "countdown": present.countdown(opens, services.now()),
+            "previous": {"path": breakdown_path(previous, scope),
+                         "number": services.week_number(ctx.season, previous)} if previous else None,
+        })
     stored = services.latest_insight(db, week, scope)
     stale = bool(stored and stored.input_hash != insight.payload_hash(services.insight_payload(view)))
     if not stale:
@@ -241,8 +256,7 @@ def _breakdown(request: Request, week_start: str, scope: str, db: Session):
         "shell": base, "view": view, "detail": view.detail, "insight": stored, "insight_stale": stale,
         "writing": writing,
         "insight_error": "" if writing is not None else jobs.last_problem(key, stored.created_at if stored else None),
-        "paths": {"week": breakdown_path(week, "week"), "season": breakdown_path(week, "season")},
-        "title": f"Breakdown, week {view.detail.number}" + (" (season)" if scope == "season" else ""),
+        "paths": paths, "title": title, "locked": False,
     })
 
 
@@ -263,6 +277,8 @@ def _insight_generate(week_start: str, scope: str, db: Session, gemini: Optional
     if base is None:
         raise HTTPException(404, "Not set up yet.")
     week = find_week(base, week_start)
+    if not services.breakdown_open(week):
+        return RedirectResponse(breakdown_path(week, scope), status_code=303)  # the page says when it opens
     view = services.week_breakdown(db, base["data"], week, scope)
     key = (week.id, scope)
     problem = services.insight_blocked(db, gemini, view)

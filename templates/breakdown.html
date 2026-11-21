@@ -3,7 +3,7 @@
 {% set nav = 'breakdown' %}
 {% set season = view.scope == 'season' %}
 {% set here = paths[view.scope] %}
-{% block head %}{% if writing is not none %}<meta http-equiv="refresh" content="6">{% endif %}{% endblock %}
+{% block head %}{% if not locked and writing is not none %}<meta http-equiv="refresh" content="6">{% endif %}{% endblock %}
 {% block body_attrs %} data-live{% endblock %}
 {% block content %}
 <div class="page-head">
@@ -17,6 +17,14 @@
   <a class="seg-item" href="{{ paths.season }}"{% if season %} aria-current="page"{% endif %}>Season so far</a>
 </nav>
 
+{% if locked %}
+<section class="section" aria-labelledby="locked-title">
+  <div class="section-head"><h2 class="section-title" id="locked-title">Opens when the market closes on Friday</h2></div>
+  <p class="prose">The {{ 'season' if season else 'week ' ~ detail.number }} breakdown and its deep read appear on {{ fmt.local_stamp(opens, zone()) }} (16:00 in New York), in {{ countdown }}.
+    It is a read of the whole week, so it waits for the week's trading to end. Until then the week page has the live scores.</p>
+  {% if previous %}<p class="actions"><a class="link" href="{{ previous.path }}">Week {{ previous.number }} breakdown</a></p>{% endif %}
+</section>
+{% else %}
 {# ---- The model's read first: it is the answer, the figures below are the evidence. ---- #}
 <section class="section" id="insight" aria-labelledby="insight-title">
   <div class="section-head">
@@ -265,4 +273,5 @@
   {% endif %}
 </section>
 {% endfor %}
+{% endif %}
 {% endblock %}

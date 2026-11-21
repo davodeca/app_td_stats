@@ -8,7 +8,7 @@
   <h1 class="page-title">Week {{ detail.number }}</h1>
   <span class="page-meta">{{ fmt.week_range(detail.week.week_start, detail.week.week_end) }}</span>
   <span class="page-meta">{{ week_status(detail) }}</span>
-  {% if detail.players|selectattr('submission')|list %}<a class="page-link link" href="/week/{{ detail.week.week_start }}/breakdown">Trade breakdown</a>{% endif %}
+  {% if detail.players|selectattr('submission')|list %}{% if breakdown_open(detail.week) %}<a class="page-link link" href="/week/{{ detail.week.week_start }}/breakdown">Trade breakdown</a>{% else %}<span class="page-meta">Breakdown opens Friday at the market close</span>{% endif %}{% endif %}
 </div>
 
 {% if saved %}

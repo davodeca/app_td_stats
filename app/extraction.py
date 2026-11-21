@@ -55,8 +55,10 @@ RULES
    image, exactly as written, left to right. If none are visible, return an empty list.
 7. cut_off_top / cut_off_bottom: true if the table visibly continues beyond the top
    or bottom edge of the image, or a row is only partly visible there.
-8. screen_type: "order_history" for the History / Order History table,
-   "account_summary" for the Account Summary (balance, equity), otherwise "other".
+8. screen_type: "order_history" for the History / Order History table of orders,
+   "account_summary" for the Account Summary (balance, equity), "balance_history" for the
+   Balance History tab (balance before and after each change, no order details),
+   otherwise "other".
 9. rows: one object per table row in an order_history screen, top to bottom, including
    cancelled and rejected orders. Use an empty list for other screens.
    pnl is only for a P&L / Profit column that is printed in the table; null otherwise.
@@ -94,7 +96,9 @@ def response_schema() -> dict:
     return {
         "type": "OBJECT",
         "properties": {
-            "screen_type": {"type": "STRING", "enum": ["order_history", "account_summary", "other"]},
+            "screen_type": {
+                "type": "STRING", "enum": ["order_history", "account_summary", "balance_history", "other"],
+            },
             "headers_seen": {"type": "ARRAY", "items": {"type": "STRING"}},
             "cut_off_top": {"type": "BOOLEAN"},
             "cut_off_bottom": {"type": "BOOLEAN"},

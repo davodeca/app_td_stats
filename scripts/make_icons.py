@@ -12,8 +12,8 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-BG, SURFACE, BORDER = "#0B0D10", "#14171C", "#22272E"
-P1, P2 = "#FFB224", "#3DD6C0"
+BG, SURFACE, BORDER = "#0D0E13", "#16171C", "#33353D"
+P1, P2 = "#E6BB76", "#81C5E8"
 OUT = Path(__file__).resolve().parent.parent / "static" / "icons"
 
 
@@ -31,10 +31,11 @@ def draw(size: int, inset: float) -> Image.Image:
     x1 = left + (width - 2 * bar - gap) / 2
     x2 = x1 + bar + gap
     height = base - top
-    pen.rectangle([x1, top + height * 0.08, x1 + bar, base], fill=P1)
-    pen.rectangle([x2, top + height * 0.42, x2 + bar, base], fill=P2)
+    radius = bar * 0.22  # soft corners, like the cards
+    pen.rounded_rectangle([x1, top + height * 0.08, x1 + bar, base], radius, fill=P1, corners=(True, True, False, False))
+    pen.rounded_rectangle([x2, top + height * 0.42, x2 + bar, base], radius, fill=P2, corners=(True, True, False, False))
     line = max(scale, round(s * 0.012))
-    pen.rectangle([left, base, right, base + line], fill=BORDER)
+    pen.rounded_rectangle([left, base, right, base + line], line / 2, fill=BORDER)
     return image.resize((size, size), Image.Resampling.LANCZOS)
 
 

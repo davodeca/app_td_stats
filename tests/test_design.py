@@ -16,15 +16,16 @@ TEMPLATES = sorted((ROOT / "templates").glob("*.html"))
 
 # The palette since the 2026-11-21 rework (asked for by the players): neutral surfaces,
 # one violet accent for what can be pressed, player colours for identity, green and
-# red for money. PROMPT.md's original art direction had no accent; the code wins.
+# red for money; then softened the same day to balanced colours of one lightness.
+# PROMPT.md's original art direction had no accent; the code wins.
 SPEC_TOKENS = {
-    "--bg": "#0B0D10", "--surface": "#14171C", "--surface-2": "#1A1E25", "--surface-3": "#21262E",
-    "--border": "#252A33", "--border-strong": "#313744",
-    "--text": "#E6E9EF", "--text-dim": "#8F97A6", "--text-faint": "#5A6271",
-    "--pos": "#3FB950", "--pos-soft": "#0F2417", "--neg": "#F85149", "--neg-soft": "#2A1416",
-    "--p1": "#FFB224", "--p2": "#3DD6C0",
-    "--accent": "#6B57F5", "--accent-strong": "#5B45EC", "--accent-text": "#A99BFF",
-    "--accent-soft": "#1E1A3D", "--on-accent": "#FFFFFF",
+    "--bg": "#0D0E13", "--surface": "#16171C", "--surface-2": "#1C1E24", "--surface-3": "#24262D",
+    "--border": "#23252B", "--border-strong": "#33353D",
+    "--text": "#E9EBF1", "--text-dim": "#A1A4AF", "--text-faint": "#5D606A",
+    "--pos": "#72CE9B", "--pos-soft": "#162A1F", "--neg": "#EC8781", "--neg-soft": "#341E1D",
+    "--p1": "#E6BB76", "--p2": "#81C5E8",
+    "--accent": "#795EC9", "--accent-strong": "#6A50B6", "--accent-text": "#BFB3F6",
+    "--accent-soft": "#28233E", "--on-accent": "#FFFFFF",
 }
 
 

@@ -23,6 +23,7 @@ import json
 import sys
 import time
 import warnings
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -221,6 +222,9 @@ def main() -> None:
         monday = ctx.current.week_start
     david_samples, rival_samples = build_samples(monday)
     replay = not args.live
+    # The breakdown opens at Friday's market close: run as if this week's trading were over.
+    friday_close = services.breakdown_opens(ctx.current)
+    services.now = lambda: max(friday_close + timedelta(hours=1), datetime.now(timezone.utc))
 
     if args.live:
         if not (settings.gemini_api_key and settings.gemini_model):
