@@ -68,7 +68,9 @@ a phone. Every other player gets a passcode from you.
 
 ## 1. Database: Neon
 
-1. Sign up at neon.tech and create a project. Pick a region near you.
+1. Sign up at neon.tech and create a project. Pick the region **AWS Europe
+   Central 1 (Frankfurt)**: the Render service runs in Frankfurt too
+   (`render.yaml`), so every page's database calls stay in one city.
 2. On the project dashboard click **Connect** and copy the connection string.
    It starts with `postgresql://`. Either the pooled or the direct string works.
 3. Paste it into `prod.env` as `DATABASE_URL=`.
@@ -112,8 +114,10 @@ That is a real upload, download and delete with your keys.
 **Supabase Storage instead of R2:** create a private bucket, then under
 **Storage → Settings → S3 Connection** enable it, copy the endpoint and the
 region, and generate an access key pair. Use the region Supabase shows for
-`S3_REGION`. Supabase pauses free projects that go about a week without
-activity, which is why R2 is the first choice for an app used once a week.
+`S3_REGION`, and after step 4 set the same value for `S3_REGION` in Render's
+**Environment** tab (`render.yaml` sets `auto`, which is right only for R2).
+Supabase pauses free projects that go about a week without activity, which is
+why R2 is the first choice for an app used once a week.
 
 ## 3. Reading the captures: Gemini
 

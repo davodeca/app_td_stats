@@ -84,6 +84,7 @@ def test_deploy_config_installs_ffmpeg_and_runs_migrations():
     assert start.index("app.doctor") < start.index("alembic upgrade") < start.index("app.seed") < start.index("uvicorn")
     blueprint = text_of("render.yaml")
     assert "runtime: docker" in blueprint and "plan: free" in blueprint
+    assert "region: frankfurt" in blueprint and "Frankfurt" in text_of("DEPLOY.md")  # next to the Neon database
     assert "autoDeployTrigger: commit" in blueprint and "autoDeploy:" not in blueprint  # the old key is deprecated
     # no secret has a value in the blueprint
     for key in ("DATABASE_URL", "GEMINI_API_KEY", "S3_SECRET_ACCESS_KEY", "S3_ACCESS_KEY_ID"):

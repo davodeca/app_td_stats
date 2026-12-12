@@ -7,6 +7,8 @@ services:
     name: tradebattle
     runtime: docker
     plan: free
+    # Next to the database (Neon, AWS Frankfurt). Render cannot move a service later.
+    region: frankfurt
     dockerfilePath: ./Dockerfile
     healthCheckPath: /healthz
     autoDeployTrigger: commit
