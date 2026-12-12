@@ -81,7 +81,8 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     # Blank, not removed: app.config loads .env, which would put a real key back.
     os.environ.update(GEMINI_API_KEY="", GEMINI_MODEL="", ADMIN_PASSCODE=ADMIN_CODE,
                       # Groq answers from recorded readings (below); the secret is for this database only.
-                      GROQ_API_KEY="replay", GROQ_MODEL="fixture-replay-groq", KEY_ENCRYPTION_SECRET=KEY_SECRET)
+                      GROQ_API_KEY="replay", GROQ_MODEL="fixture-replay-groq", KEY_ENCRYPTION_SECRET=KEY_SECRET,
+                      RESEND_API_KEY="", FEEDBACK_EMAIL_TO="", FEEDBACK_EMAIL_FROM="")
     long_names = variant == "long"
     p1, p2 = ("Maximilian", "Alexandria-Rose") if long_names else ("David", "Rival")
     seed = [sys.executable, "-m", "app.seed", "--player1", p1, "--player2", p2]
@@ -107,7 +108,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     from app.db import new_session
     from app.config import get_settings
     from app.models import (
-        ApiUsage, Extraction, Insight, Participant, Player, PlayerKey, Season, SignIn, Submission, Trade,
+        ApiUsage, Extraction, Feedback, Insight, Participant, Player, PlayerKey, Season, SignIn, Submission, Trade,
     )
     from tests import sample
 
@@ -308,11 +309,55 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
         stored_secret = db.scalar(select(PlayerKey.secret).where(PlayerKey.player_id == second.id))
     must(OWN_KEY not in stored_secret and keys.decrypt(get_settings(), stored_secret) == OWN_KEY,
          "the key should be stored encrypted, and only the server's secret should open it")
-    snap("admin_own_key", "/admin", expect=["own key: Groq"])
+    snap("admin_own_key", "/admin", expect=["own key: Groq", "Nothing yet. Players send feedback",
+                                            "Feedback is not emailed yet"])
     must(OWN_KEY not in pages[-1][3], "the admin must not see a player's key")
     must("Groq key saved" not in client.get("/keys").text, "a key belongs to the player who saved it")
     with budget_spent():
         snap("submit_own_key", "/submit", by=rival, expect=["your own key too", "read on your own key"])
+
+    # 3c. Feedback: the AI's read, the player's answer, the admin's inbox
+    snap("feedback_empty", "/feedback?page=/history", by=rival,
+         expect=["Tell us", "Something is broken", "Send feedback"])
+    must('name="page" value="/history"' in pages[-1][3], "the feedback form should remember the page it came from")
+    snap("feedback_blank", "/feedback", method="post", status=400, by=rival, data={"kind": "bug", "text": "  "},
+         expect=["Write what you would like to tell us."])
+    sent_fb = rival.post("/feedback", data={"kind": "bug", "text": "The history page <b>jumps</b> when I scroll.",
+                                            "page": "/history"})
+    must(sent_fb.status_code == 303 and sent_fb.headers["location"].startswith("/feedback?sent="),
+         f"sending feedback redirected to {sent_fb.headers.get('location')}")
+    fb_id = int(sent_fb.headers["location"].rsplit("=", 1)[1])
+    for _ in range(100):
+        with new_session() as db:
+            if db.get(Feedback, fb_id).ai_state != "pending":
+                break
+        time.sleep(0.05)
+    with new_session() as db:
+        fb = db.get(Feedback, fb_id)
+        must(fb.ai_state == "done" and fb.ai_model == e2e.REPLAY_MODEL, f"feedback read by {fb.ai_model}: {fb.ai_error}")
+        must(fb.emailed_at is None and "not set up" in fb.email_error, "without Resend nothing should be emailed")
+    snap("feedback_answered", f"/feedback?sent={fb_id}", by=rival,
+         expect=["Thank you, it is sent.", "What you sent", "Something is broken",
+                 "Fixture reply from the replay transport", "The history page <b>jumps</b> when I scroll."])
+    must("&lt;b&gt;jumps&lt;/b&gt;" in pages[-1][3], "feedback text must be escaped, never markup")
+    snap("admin_feedback", "/admin", expect=["1 to look at", "Fixture thinking from the replay transport",
+                                             "Told {p2}:", "on /history", "Mark as seen to"])
+    must(client.post(f"/admin/feedback/{fb_id}/handled").headers["location"] == f"/admin#feedback-{fb_id}",
+         "marking feedback should return to it")
+    snap("admin_feedback_handled", "/admin", expect=["0 to look at", "Mark as new"])
+    snap("feedback_handled", "/feedback", by=rival, expect=["seen to"])
+    refused_fb = rival.post(f"/admin/feedback/{fb_id}/handled")
+    must(refused_fb.status_code == 403, "only the admin may handle feedback")
+    with budget_spent():
+        rival.post("/feedback", data={"kind": "idea", "text": "Dark mode for charts.", "page": ""})
+        for _ in range(100):
+            with new_session() as db:
+                last_fb = db.scalar(select(Feedback).order_by(Feedback.id.desc()))
+                if last_fb.ai_state != "pending":
+                    break
+            time.sleep(0.05)
+        must(last_fb.ai_state == "failed" and "used up" in last_fb.ai_error, "a spent budget should skip the read")
+    snap("feedback_unanswered", "/feedback", by=rival, expect=["No automatic answer this time; it was still passed on."])
 
     # 4. One player confirmed
     snap("home_one", "/", expect=["Waiting for {p2}", "Win rate"])

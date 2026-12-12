@@ -20,6 +20,8 @@ Sign-in, added when the battle went online:
 Two readers, added with Groq:
     api_usage.provider     today's calls are counted per reader
     player_keys            a player's own key, for when the shared ones run out
+Feedback:
+    feedback               what a player told the admin, the AI's read, the email
 Nothing in section 3 is removed or renamed. trades.entry_price / exit_price
 (both in the spec) are filled by FIFO pairing at confirmation time.
 """
@@ -295,6 +297,30 @@ class ApiUsage(Base):
     day: Mapped[date] = mapped_column(Date, primary_key=True)
     provider: Mapped[str] = mapped_column(String(16), primary_key=True, default="gemini")
     calls: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class Feedback(Base):
+    """What a player told whoever runs the battle, the AI's read of it, and whether it was emailed."""
+
+    __tablename__ = "feedback"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    player_id: Mapped[int] = mapped_column(ForeignKey("players.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(16))  # improve | bug | idea | other
+    text: Mapped[str] = mapped_column(Text)
+    page: Mapped[str] = mapped_column(String(120), default="")  # where they were, if they came from a page
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    ai_state: Mapped[str] = mapped_column(String(16), default="pending")  # pending | done | failed
+    ai_reply: Mapped[str] = mapped_column(Text, default="")  # to the player
+    ai_understanding: Mapped[str] = mapped_column(Text, default="")
+    ai_thinking: Mapped[str] = mapped_column(Text, default="")  # for the admin
+    ai_area: Mapped[str] = mapped_column(String(120), default="")
+    ai_priority: Mapped[str] = mapped_column(String(16), default="")
+    ai_model: Mapped[str] = mapped_column(String(80), default="")
+    ai_error: Mapped[str] = mapped_column(String(300), default="")
+    emailed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    email_error: Mapped[str] = mapped_column(String(300), default="")
+    handled_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    player: Mapped["Player"] = relationship()
 
 
 class PlayerKey(Base):

@@ -49,7 +49,7 @@ def test_deploy_guide_lists_exactly_the_values_render_will_ask_for():
     step = deploy.split("## 4. Render", 1)[1].split("\n## ", 1)[0]
     listed = re.findall(r"`([A-Z0-9_]+)`", step.split("Render asks for", 1)[1].split("Click **Apply**", 1)[0])
     assert sorted(asked) == sorted(listed)
-    assert f"asks for {['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'][len(asked)]} values" in step
+    assert f"asks for {['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen'][len(asked)]} values" in step
 
 
 def test_deploy_guide_quotes_the_preflight_lines_the_code_prints():

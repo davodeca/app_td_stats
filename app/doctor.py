@@ -230,6 +230,19 @@ def check_own_keys() -> Check:
                  "Set it to a long random value and never change it (Render generates one from render.yaml).")
 
 
+def check_feedback_email() -> Check:
+    name = "Feedback email"
+    settings = get_settings()
+    if settings.resend_api_key and settings.feedback_email_to:
+        # The address is private: it is never printed, here or on the Status page.
+        return Check(name, OK, "RESEND_API_KEY and FEEDBACK_EMAIL_TO are set (not contacted), so feedback is emailed to you.")
+    missing = [n for n, v in (("RESEND_API_KEY", settings.resend_api_key),
+                              ("FEEDBACK_EMAIL_TO", settings.feedback_email_to)) if not v]
+    verb = "are" if len(missing) > 1 else "is"
+    return Check(name, WARN, f"{' and '.join(missing)} {verb} not set, so feedback is kept on the Admin page but not emailed.",
+                 "Create a free Resend account with the address you want it sent to, then set both (DEPLOY.md, step 3).")
+
+
 def check_budget() -> Check:
     name = "Daily model budget"
     settings = get_settings()
@@ -271,6 +284,7 @@ def run_checks(contact: bool = True) -> list[Check]:
         check_gemini(contact=contact),
         check_groq(contact=contact),
         check_own_keys(),
+        check_feedback_email(),
         check_budget(),
         check_ffmpeg(),
         check_timezone(),
@@ -391,7 +405,7 @@ def main() -> None:
     if args.startup:
         database = check_database(expect_schema=False)
         others = [check_storage(round_trip=False), check_gemini(contact=False), check_groq(contact=False),
-                  check_own_keys(), check_timezone()]
+                  check_own_keys(), check_feedback_email(), check_timezone()]
         report([database] + others)
         if database.status == FAIL:
             print("\nCannot start: the database is not usable. Fix DATABASE_URL and redeploy.", flush=True)

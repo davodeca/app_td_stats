@@ -600,40 +600,42 @@ def sha256_hex(data: bytes) -> str:
 
 
 def _prepare_video(upload: Upload, label: str, settings: Settings) -> tuple[list[Prepared], list[str]]:
+    """Pick one sharp frame per screenful of the scrolled table (app/video.py) and
+    take only those from the recording, at full resolution."""
     suffix = Path(upload.filename).suffix.lower()
     suffix = suffix if suffix in VIDEO_EXTS else ".mp4"
+    fps = settings.video_fps
     with tempfile.TemporaryDirectory(prefix="tradebattle_") as scratch:
         source = Path(scratch) / f"input{suffix}"
         source.write_bytes(upload.data)
-        frame_paths = video.sample_frames(
-            source, Path(scratch) / "frames", settings.video_fps, settings.max_video_frames, settings.ffmpeg_bin
-        )
-        # Hash one frame at a time; only the survivors are kept in memory.
-        hashes, size = [], None
-        for path in frame_paths:
-            with Image.open(path) as frame:
-                size = frame.size
-                hashes.append(video.frame_hash(frame))
-        if min(size) < quality.MIN_EDGE:
-            raise quality.QualityRejected(
-                f"{label} is {size[0]}x{size[1]}px; the shortest edge must be at least {quality.MIN_EDGE}px.",
-                "Record at your phone's full resolution, or send screenshots instead.",
-            )
-        keep = video.unique_frame_indexes(hashes)
-        if len(keep) > settings.max_images_per_submission:
+        sampled = video.sample_frames(source, Path(scratch) / "look", fps, settings.max_video_frames, settings.ffmpeg_bin)
+        chosen = video.plan(sampled.frames)
+        start, times, length = sampled.times[0], sampled.times, sampled.seconds
+        del sampled
+        if len(chosen.picks) > settings.max_images_per_submission:
             raise video.VideoError(
-                f"{len(keep)} distinct frames were found, and the limit is "
-                f"{settings.max_images_per_submission} images per submission. "
-                "Upload a shorter recording, or screenshots instead."
+                f"It takes {len(chosen.picks)} screenfuls to show this recording, and the limit is "
+                f"{settings.max_images_per_submission} images per submission. Upload a shorter recording "
+                "(only the History tab and the Account Summary), or screenshots instead."
             )
         frames: list[Prepared] = []
-        for index in keep:
-            with Image.open(frame_paths[index]) as frame:
+        for shot in chosen.picks:
+            path = video.frame_at(source, times[shot.index], Path(scratch) / f"frame_{shot.index:05d}.png",
+                                  settings.ffmpeg_bin)
+            with Image.open(path) as frame:
                 image = frame.convert("RGB")
+            if min(image.size) < quality.MIN_EDGE:
+                raise quality.QualityRejected(
+                    f"{label} is {image.width}x{image.height}px; the shortest edge must be at least {quality.MIN_EDGE}px.",
+                    "Record at your phone's full resolution, or send screenshots instead.",
+                )
             if not quality.looks_tabular(image):
                 continue
             png = quality.to_png(image)
-            frames.append(Prepared("video", sha256_hex(png), png, "image/png", index, image, f"{label}, frame {index + 1}"))
+            # frame_index counts 1/VIDEO_FPS steps from the start, so the confirm page can say when.
+            moment = times[shot.index] - start
+            frames.append(Prepared("video", sha256_hex(png), png, "image/png", round(moment * fps), image,
+                                   f"{label} at {clip_time(moment)}"))
     if not frames:
         raise quality.QualityRejected(
             f"{label} has no frame that shows a table.",
@@ -642,11 +644,27 @@ def _prepare_video(upload: Upload, label: str, settings: Settings) -> tuple[list
     original = Prepared(
         "video", sha256_hex(upload.data), upload.data, MIME_BY_EXT.get(suffix, "video/mp4"), None, None, label
     )
-    note = (
-        f"{label}: {len(frame_paths)} frames sampled, {len(keep)} distinct after removing "
-        f"near-duplicates, {len(frames)} showing a table."
-    )
-    return [original] + frames, [note]
+    notes = [
+        f"{label}: {clip_time(length)} looked at, {fmt_count(len(chosen.picks), 'screenful')} picked "
+        f"to cover the scrolled pages, {len(frames)} showing a table."
+    ]
+    if chosen.fast_jumps:
+        when = ", ".join(clip_time(times[index] - start) for index in chosen.fast_jumps)
+        notes.append(
+            f"{label}: the screen scrolled too fast to follow at {when}. If rows are missing on the confirm "
+            "page, record that part again scrolling slower, or add a screenshot of those rows."
+        )
+    return [original] + frames, notes
+
+
+def clip_time(seconds: float) -> str:
+    """'0:07', '1:58': a moment in a recording."""
+    minutes, rest = divmod(int(round(seconds)), 60)
+    return f"{minutes}:{rest:02d}"
+
+
+def fmt_count(count: int, noun: str) -> str:
+    return f"{count} {noun}" + ("" if count == 1 else "s")
 
 
 def prepare_uploads(uploads: Sequence[Upload], settings: Settings) -> tuple[list[Prepared], list[str]]:

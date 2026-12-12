@@ -82,6 +82,47 @@
   </form>
 </section>
 
+<section class="section" id="feedback" aria-labelledby="feedback-title">
+  <div class="section-head"><h2 class="label" id="feedback-title">Feedback</h2>
+    <span class="page-meta">{{ unhandled }} to look at</span></div>
+  {% if not can_email %}<p class="field-hint">Feedback is not emailed yet: RESEND_API_KEY and FEEDBACK_EMAIL_TO are not
+    both set on the server. It is all kept here.</p>{% endif %}
+  {% if inbox %}
+  <ul class="feedback-list">
+    {% for e in inbox %}
+    <li class="feedback-item{% if e.handled_at %} is-handled{% endif %}" id="feedback-{{ e.id }}">
+      <p class="feedback-meta"><strong>{{ e.player.name }}</strong> · {{ kinds[e.kind] }} ·
+        {{ fmt.local_stamp(e.created_at, zone()) }}{% if e.page %} · on <span class="mono">{{ e.page }}</span>{% endif %}</p>
+      <p class="feedback-text">{{ e.text }}</p>
+      {% if e.ai_state == 'done' %}
+      <div class="feedback-ai">
+        <p><span class="dim">AI read ({{ e.ai_priority }}, {{ e.ai_area }}):</span> {{ e.ai_understanding }}</p>
+        <p><span class="dim">Its thinking:</span> {{ e.ai_thinking }}</p>
+        <p><span class="dim">Told {{ e.player.name }}:</span> {{ e.ai_reply }}</p>
+      </div>
+      {% elif e.ai_state == 'failed' %}
+      <p class="field-hint">No AI read: {{ e.ai_error }}.</p>
+      {% endif %}
+      <div class="actions feedback-actions">
+        <form method="post" action="/admin/feedback/{{ e.id }}/handled">
+          <button class="btn" type="submit">{{ 'Mark as new' if e.handled_at else 'Mark as seen to' }}</button>
+        </form>
+        {% if e.emailed_at %}<span class="field-hint">Emailed {{ fmt.local_stamp(e.emailed_at, zone()) }}</span>
+        {% elif can_email %}
+        <form method="post" action="/admin/feedback/{{ e.id }}/email">
+          <button class="btn-link" type="submit">Email it again</button>
+        </form>
+        {% if e.email_error %}<span class="field-hint key-error">Not emailed: {{ e.email_error }}</span>{% endif %}
+        {% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="prose dim">Nothing yet. Players send feedback from the Feedback link at the bottom of every page.</p>
+  {% endif %}
+</section>
+
 <section class="section" aria-labelledby="status-title">
   <div class="section-head"><h2 class="label" id="status-title">Status</h2></div>
   <p class="prose">Whether the database, the capture storage and Gemini are set up, and how much of today's model

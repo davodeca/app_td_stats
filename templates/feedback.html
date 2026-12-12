@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block head %}{% if refresh %}<meta http-equiv="refresh" content="{{ refresh }}">{% endif %}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1 class="page-title">Feedback</h1>
+  <span class="page-meta">Goes to whoever runs the battle</span>
+</div>
+
+{% if sent %}<div class="notice notice-ok notice-top" role="status"><p>Thank you, it is sent. A first answer appears below in a moment.</p></div>{% endif %}
+
+<section class="section" aria-labelledby="write-title">
+  <div class="section-head"><h2 class="label" id="write-title">Tell us</h2></div>
+  <p class="prose dim">Something broken, confusing or missing, or an idea. An AI reads it first and answers you
+    here; whoever runs the battle gets your words and that read by email.</p>
+  {% if error %}<div class="notice notice-error" role="alert"><p>{{ error }}</p></div>{% endif %}
+  <form class="form" method="post" action="/feedback">
+    <div class="field">
+      <label class="label" for="kind">What is it?</label>
+      <span class="select"><select id="kind" name="kind" required>
+        {% for key, label in kinds.items() %}
+        <option value="{{ key }}"{% if values.get('kind', 'improve') == key %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select></span>
+    </div>
+    <div class="field">
+      <label class="label" for="text">Your feedback</label>
+      <textarea id="text" name="text" rows="6" maxlength="{{ max_text }}" required
+                placeholder="What happened, on which page, and what you expected.">{{ values.get('text', '') }}</textarea>
+      <span class="field-hint">Up to {{ max_text }} characters. Please leave out passwords and API keys.</span>
+    </div>
+    <input type="hidden" name="page" value="{{ values.get('page', '') }}">
+    <div><button class="btn btn-primary" type="submit" data-busy="Sending…">Send feedback</button></div>
+  </form>
+</section>
+
+{% if entries %}
+<section class="section" aria-labelledby="mine-title">
+  <div class="section-head"><h2 class="label" id="mine-title">What you sent</h2></div>
+  <ul class="feedback-list">
+    {% for e in entries %}
+    <li class="feedback-item{% if e.id == sent %} is-new{% endif %}">
+      <p class="feedback-meta">{{ kinds[e.kind] }} · {{ fmt.local_stamp(e.created_at, zone()) }}{% if e.handled_at %} · <span class="feedback-done">seen to</span>{% endif %}</p>
+      <p class="feedback-text">{{ e.text }}</p>
+      {% if e.ai_state == 'done' %}
+      <p class="feedback-reply"><span class="dim">Answer:</span> {{ e.ai_reply }}</p>
+      {% elif e.id in waiting %}
+      <p class="feedback-reply dim">Reading it…</p>
+      {% else %}
+      <p class="feedback-reply dim">No automatic answer this time; it was still passed on.</p>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}

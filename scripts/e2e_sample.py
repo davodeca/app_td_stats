@@ -52,6 +52,22 @@ REPLAY_REVIEW = (
 problems: list[str] = []
 
 
+REPLAY_FEEDBACK = {
+    "reply": "Fixture reply from the replay transport: thank you.",
+    "understanding": "Fixture understanding.",
+    "thinking": "Fixture thinking from the replay transport: no model was called.",
+    "area": "Fixture area",
+    "priority": "medium",
+}
+
+
+def replay_text(prompt: str) -> str:
+    """A schema-bound text answer: the feedback read, or the deep breakdown."""
+    if "You read feedback that a player" in prompt:
+        return json.dumps(REPLAY_FEEDBACK)
+    return replay_insight(prompt)
+
+
 def replay_insight(prompt: str) -> str:
     """A deep-breakdown answer shaped by the figures in the prompt, so every name and
     trip id in it exists. It is a fixture: it says nothing about the trades."""
@@ -127,7 +143,7 @@ def replay_client(samples) -> GeminiClient:
             sent = base64.b64decode(parts[0]["inline_data"]["data"])
             text = json.dumps(readings[services.sha256_hex(sent)])
         elif body["generationConfig"].get("responseSchema"):
-            text = replay_insight(parts[0]["text"])
+            text = replay_text(parts[0]["text"])
         else:
             text = REPLAY_REVIEW
         return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": text}]}}]})
@@ -147,9 +163,12 @@ def replay_groq_client(samples, model: str = REPLAY_GROQ_MODEL) -> GroqClient:
 
     def handler(request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content)
-        url = body["messages"][0]["content"][1]["image_url"]["url"]
-        sent = base64.b64decode(url.split(",", 1)[1])
-        text = json.dumps(readings[services.sha256_hex(sent)])
+        content = body["messages"][0]["content"]
+        if isinstance(content, str):  # a text call: the feedback read
+            text = replay_text(content)
+        else:
+            sent = base64.b64decode(content[1]["image_url"]["url"].split(",", 1)[1])
+            text = json.dumps(readings[services.sha256_hex(sent)])
         return httpx.Response(200, json={"choices": [{"message": {"role": "assistant", "content": text}}]})
 
     return GroqClient("replay", model, http=httpx.Client(transport=httpx.MockTransport(handler)))

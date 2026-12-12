@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import os
 import shutil
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
@@ -43,20 +43,25 @@ def _int(name: str, default: int) -> int:
 
 @dataclass(frozen=True)
 class Settings:
-    database_url: str
-    gemini_api_key: str
+    # Secrets and the admin's address are left out of repr(), so a traceback or a log line
+    # that prints the settings never shows them.
+    database_url: str = field(repr=False)
+    gemini_api_key: str = field(repr=False)
     gemini_model: str
     gemini_daily_cap: int
-    groq_api_key: str
+    groq_api_key: str = field(repr=False)
     groq_model: str
     groq_daily_cap: int
-    key_encryption_secret: str
+    key_encryption_secret: str = field(repr=False)
+    resend_api_key: str = field(repr=False)
+    feedback_email_to: str = field(repr=False)
+    feedback_email_from: str
     storage_backend: str
     storage_local_dir: Path
     s3_endpoint_url: str
     s3_bucket: str
-    s3_access_key_id: str
-    s3_secret_access_key: str
+    s3_access_key_id: str = field(repr=False)
+    s3_secret_access_key: str = field(repr=False)
     s3_region: str
     app_timezone: str
     max_images_per_submission: int
@@ -64,7 +69,7 @@ class Settings:
     video_fps: int
     max_upload_mb: int
     ffmpeg_bin: str
-    admin_passcode: str
+    admin_passcode: str = field(repr=False)
 
 
 @lru_cache
@@ -84,6 +89,13 @@ def get_settings() -> Settings:
         groq_daily_cap=_int("GROQ_DAILY_CAP", 300),
         # Encrypts players' own API keys in the database (app/keys.py). Without it they cannot be saved.
         key_encryption_secret=os.getenv("KEY_ENCRYPTION_SECRET", "").strip(),
+        # Feedback email (app/feedback.py), sent through Resend. The address is private:
+        # it lives only here, in the environment, and is never shown on a page or logged.
+        resend_api_key=os.getenv("RESEND_API_KEY", "").strip(),
+        feedback_email_to=os.getenv("FEEDBACK_EMAIL_TO", "").strip(),
+        # Resend's shared test sender delivers only to the Resend account's own address,
+        # which is exactly the admin's case. A verified domain of your own can replace it.
+        feedback_email_from=os.getenv("FEEDBACK_EMAIL_FROM", "").strip() or "TradeBattle <onboarding@resend.dev>",
         storage_backend=os.getenv("STORAGE_BACKEND", "local").strip().lower(),
         storage_local_dir=Path(os.getenv("STORAGE_LOCAL_DIR", str(BASE_DIR / "storage"))),
         s3_endpoint_url=os.getenv("S3_ENDPOINT_URL", "").strip(),
@@ -94,8 +106,10 @@ def get_settings() -> Settings:
         app_timezone=os.getenv("APP_TIMEZONE", "UTC").strip() or "UTC",
         # Two model calls per image, so 8 images fit inside the default daily cap.
         max_images_per_submission=_int("MAX_IMAGES_PER_SUBMISSION", 8),
-        max_video_frames=_int("MAX_VIDEO_FRAMES", 120),
-        video_fps=_int("VIDEO_FPS", 2),
+        # Frames looked at per second of a recording (small and grey: only the picked
+        # screenfuls are taken at full size), and the cap: 480 at 4 per second is 2 minutes.
+        max_video_frames=_int("MAX_VIDEO_FRAMES", 480),
+        video_fps=_int("VIDEO_FPS", 4),
         max_upload_mb=_int("MAX_UPLOAD_MB", 60),
         ffmpeg_bin=os.getenv("FFMPEG_BIN", "").strip() or (shutil.which("ffmpeg") or "ffmpeg"),
         # The admin's passcode, applied at every start (app/seed.py). Changing it and

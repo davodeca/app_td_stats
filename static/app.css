@@ -604,6 +604,24 @@ figcaption.label { color: var(--text-dim); font-size: 12px; }
 .dev-title { font-size: 14px; font-weight: 600; padding-bottom: 6px; }
 .btn-danger { color: var(--neg); border-color: var(--neg); }
 
+/* Feedback: what a player sent, the AI's read and, for the admin, what to do with it. */
+.feedback-list { list-style: none; padding: 0; display: grid; gap: 12px; }
+.feedback-item {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 14px 16px;
+  display: grid;
+  gap: 8px;
+}
+.feedback-item.is-new { border-color: var(--accent); }
+.feedback-item.is-handled { opacity: 0.6; }
+.feedback-meta { color: var(--text-dim); font-size: 12px; }
+.feedback-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.feedback-reply, .feedback-ai { font-size: 14px; }
+.feedback-ai { display: grid; gap: 6px; padding-left: 12px; border-left: 2px solid var(--border-strong); }
+.feedback-done { color: var(--pos); }
+.feedback-actions { padding-top: 2px; }
+
 .form { display: grid; gap: 16px; max-width: 560px; }
 .field { display: grid; gap: 6px; }
 .field-hint { color: var(--text-dim); font-size: 12px; }

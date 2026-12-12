@@ -195,6 +195,28 @@ class GroqClient:
             raise GroqError("bad_response", "Groq returned JSON that is not an object.")
         return parsed
 
+    def structured(self, prompt: str, schema: dict, patient: bool = False, timeout: Optional[float] = None) -> dict:
+        """One schema-bound text call (no image). The timeout is the client's own."""
+        def body(text: str, response_format: dict) -> dict:
+            return {"model": self.model, "temperature": 0.3, "messages": [{"role": "user", "content": text}],
+                    "response_format": response_format}
+
+        shaped = {"type": "json_schema", "json_schema": {"name": "answer", "schema": json_schema(schema), "strict": False}}
+        try:
+            text = self._generate(body(prompt, shaped), patient)
+        except GroqError as exc:
+            if exc.kind != "bad_response" or "schema" not in str(exc).lower() and "response_format" not in str(exc).lower():
+                raise
+            spelled = prompt + "\nAnswer with one JSON object that follows this JSON Schema:\n" + json.dumps(json_schema(schema))
+            text = self._generate(body(spelled, {"type": "json_object"}), patient)
+        try:
+            parsed = json.loads(text)
+        except ValueError as exc:
+            raise GroqError("bad_response", "Groq did not return valid JSON for the schema.") from exc
+        if not isinstance(parsed, dict):
+            raise GroqError("bad_response", "Groq returned JSON that is not an object.")
+        return parsed
+
     def check_model(self) -> tuple[bool, str]:
         """Ask Groq whether the key works and the model exists. Uses no generation quota."""
         if not self.api_key:

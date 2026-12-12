@@ -108,10 +108,11 @@ the `DATABASE_URL` that `.env.example` already contains. Stop it with
 `scripts\dev_postgres.py --stop`. ffmpeg must be on PATH (or set `FFMPEG_BIN`).
 Set `PYTHONIOENCODING=utf-8` before running anything that prints.
 
-To read real captures you also need `GEMINI_API_KEY` and `GEMINI_MODEL` in `.env`.
-After pulling a change that adds a migration (for example `0005_readers`, the
-passcodes), run `alembic upgrade head` again before starting the server; on
-Render the start script does it.
+To read real captures you also need `GEMINI_API_KEY` and `GEMINI_MODEL` in `.env`;
+`GROQ_API_KEY` and `GROQ_MODEL` add the second reader, and `KEY_ENCRYPTION_SECRET`
+(any long random text) lets players save their own key. After pulling a change
+that adds a migration (for example `0006_feedback`), run `alembic upgrade head`
+again before starting the server; on Render the start script does it.
 
 ## Tests and the end-to-end run
 
@@ -170,10 +171,14 @@ parts pulled in different directions, this is what was done and why.
   requires, but it stores a token key (`p1`, `p2`) instead of a hex value. A hex
   value from the database could only reach the page through an inline style.
 - **Section 4 "max 120 frames per submission" vs "images capped per submission"
-  under the API budget.** 120 is the cap on *sampled* frames (60 seconds at
-  2 fps), enforced before extraction. The number of images actually sent to the
-  model is capped separately by `MAX_IMAGES_PER_SUBMISSION` (default 8, two
-  calls each), because 120 frames would be 240 calls.
+  under the API budget, and recordings up to two minutes.** The cap on frames
+  *looked at* is now 480 (`MAX_VIDEO_FRAMES`: two minutes at `VIDEO_FPS` 4),
+  enforced before extraction; those frames are small and grey and only measure
+  the scroll. What is sent to the model is one sharp frame per screenful of the
+  scrolled table (each overlapping the one before by a quarter of the table),
+  taken from the recording at full size and capped by
+  `MAX_IMAGES_PER_SUBMISSION` (default 8, two calls each). The 120 in the spec
+  was 60 seconds at 2 fps; two minutes was asked for later, and code wins.
 - **Section 8 "one stylesheet link" and "one stylesheet, static/app.css".** The
   font import lives inside `app.css`, so every page has exactly one stylesheet
   link.

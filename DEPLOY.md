@@ -15,6 +15,25 @@ the test suite on Linux, the Docker image building, and that image starting the
 way Render starts it (migrate, seed, serve) against a real PostgreSQL. What has
 not: your Neon, bucket, Gemini and Render accounts, because those are yours.
 
+## The accounts, at a glance
+
+All have a free tier. Cloudflare R2 asks for a card even on its free tier
+(Supabase Storage is the no-card alternative in step 2). Sign up with your
+own email; nothing here is ever put in the repository.
+
+| Account | What for | Needed? | Step |
+|---|---|---|---|
+| neon.tech | the database | yes | 1 |
+| Cloudflare R2, or Supabase Storage | the uploaded captures | yes | 2 |
+| aistudio.google.com | Gemini, the first reader | yes | 3 |
+| console.groq.com | Groq, the second reader | recommended | 3 |
+| resend.com | feedback emailed to you | optional | 3 |
+| render.com (sign in with GitHub) | runs the app | yes | 4 |
+
+Order: fill in `prod.env` step by step and run the doctor after each, then
+create the Render service last. About an hour in all, most of it waiting for
+sign-up emails.
+
 ## Before you start
 
 In the project folder, on your own computer:
@@ -161,20 +180,38 @@ captures. Render generates `KEY_ENCRYPTION_SECRET` for you from `render.yaml`;
 never change it afterwards, or saved keys can no longer be read (players would
 simply save theirs again).
 
+### Feedback by email: Resend (optional)
+
+Players send feedback from the **Feedback** link at the bottom of every page.
+An AI reads it first (one model call), answers the player, and the feedback
+with the AI's read is emailed to you. Without email set up it is still kept
+on the Admin page.
+
+1. Sign up at resend.com (free, no card) **with the address you want the
+   feedback sent to**. Open **API Keys**, create one with "Sending access" and
+   put it in `prod.env` as `RESEND_API_KEY=`.
+2. Put that same address in `prod.env` as `FEEDBACK_EMAIL_TO=`. It goes only
+   into `prod.env` and Render's settings, never into the repository; no page
+   shows it.
+3. Leave `FEEDBACK_EMAIL_FROM` unset. Resend's test sender
+   (`onboarding@resend.dev`) delivers only to the address of the Resend account,
+   which is exactly you. Look in your spam folder the first time.
+
 ## 4. Render
 
 1. In Render choose **New → Blueprint** and pick the `app_td_stats` repository.
    Render reads `render.yaml`: one web service, Docker, free plan.
-2. Render asks for eleven values. Each has the same name in `prod.env`; copy the
-   value across (leave the two Groq ones empty if you skipped Groq):
+2. Render asks for thirteen values. Each has the same name in `prod.env`; copy
+   the value across (leave the Groq and Resend ones empty if you skipped them):
 
    `DATABASE_URL`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `GROQ_API_KEY`,
    `GROQ_MODEL`, `S3_ENDPOINT_URL`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`,
-   `S3_SECRET_ACCESS_KEY`, `APP_TIMEZONE`, `ADMIN_PASSCODE`.
+   `S3_SECRET_ACCESS_KEY`, `APP_TIMEZONE`, `ADMIN_PASSCODE`, `RESEND_API_KEY`,
+   `FEEDBACK_EMAIL_TO`.
 
 3. Click **Apply**. The first build takes a few minutes (it installs ffmpeg).
 
-Render only asks for those eleven values the first time. To change one later,
+Render only asks for those thirteen values the first time. To change one later,
 edit it in the service's **Environment** tab and save; Render restarts the
 service with the new value.
 
@@ -252,6 +289,9 @@ Open the site in **Safari** on the iPhone, tap **Share**, then
 | `GROQ_MODEL` | with the key | | A Groq vision model id (console.groq.com/docs/vision). No default. |
 | `GROQ_DAILY_CAP` | no | `300` | Groq calls allowed per day on the server's key. |
 | `KEY_ENCRYPTION_SECRET` | no | | Encrypts players' own keys. Render generates it; never change it. Without it, own keys cannot be saved. |
+| `RESEND_API_KEY` | no | | Resend key for emailing feedback to you. |
+| `FEEDBACK_EMAIL_TO` | with the key | | Your address for feedback. Private: only in `prod.env` and Render. |
+| `FEEDBACK_EMAIL_FROM` | no | `onboarding@resend.dev` | Sender; only change it for a domain you verified in Resend. |
 | `STORAGE_BACKEND` | yes | `s3` | `s3` in production. `local` is for development only. |
 | `S3_ENDPOINT_URL` | yes | `https://<account>.r2.cloudflarestorage.com` | Bucket endpoint. |
 | `S3_BUCKET` | yes | `tradebattle-captures` | Bucket name. |
@@ -260,8 +300,8 @@ Open the site in **Safari** on the iPhone, tap **Share**, then
 | `S3_REGION` | no | `auto` | `auto` for R2; the project region for Supabase. |
 | `APP_TIMEZONE` | no | `Europe/London` | IANA timezone the week runs in. Default `UTC`. |
 | `MAX_IMAGES_PER_SUBMISSION` | no | `8` | Images read per submission (two model calls each). |
-| `MAX_VIDEO_FRAMES` | no | `120` | Sampled-frame cap for a recording (60 s at 2 fps). |
-| `VIDEO_FPS` | no | `2` | Frames sampled per second. |
+| `MAX_VIDEO_FRAMES` | no | `480` | Cap on frames looked at in a recording (2 minutes at 4 per second). |
+| `VIDEO_FPS` | no | `4` | Frames looked at per second, small and grey; only the picked screenfuls are taken at full size. |
 | `MAX_UPLOAD_MB` | no | `60` | Largest single file accepted. |
 | `ADMIN_PASSCODE` | yes | | The admin's passcode (the first player). Applied at every start; at least 8 characters. |
 | `SEED_PLAYER_1` | no | `David` | The admin's name when the database is created. After that, rename players on the admin page. |

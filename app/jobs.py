@@ -66,6 +66,25 @@ def start_reading(submission_id: int, storage: Storage, gemini: Optional[GeminiC
     return True
 
 
+def start_feedback(entry_id: int, gemini, groq, admin_url: str) -> None:
+    """Read a feedback entry with the AI and email it to the admin, in the background."""
+    from . import feedback  # here, not at the top: feedback imports nothing from jobs, but keep the graph flat
+    from .config import get_settings
+
+    def work() -> None:
+        try:
+            with new_session() as db:
+                settings = get_settings()
+                readers = [(client, services.calls_remaining(db, settings, client.provider) > 0)
+                           for client in (gemini, groq) if client is not None and client.ready]
+                feedback.process(db, entry_id, readers, settings, admin_url,
+                                 count_call=lambda provider: services.record_call(db, provider))
+        except Exception:  # noqa: BLE001 - the entry stays in the inbox either way
+            log.exception("feedback %s stopped unexpectedly", entry_id)
+
+    threading.Thread(target=work, name=f"feedback-{entry_id}", daemon=True).start()
+
+
 # ---------------------------------------------------------------------------
 # Written text (the weekly review, the deep breakdown): one model call each,
 # which has taken minutes when Google is busy

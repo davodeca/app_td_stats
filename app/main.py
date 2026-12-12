@@ -20,12 +20,12 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import admin, auth, doctor, extraction, insight, jobs, keys, present, services, shared
+from . import admin, auth, doctor, extraction, feedback, insight, jobs, keys, present, services, shared
 from .config import BASE_DIR, ConfigError, get_settings
 from .db import get_db, new_session
 from .gemini import GeminiClient
 from .groq import GroqClient
-from .models import Capture, Player, Submission, Week
+from .models import Capture, Feedback, Player, Submission, Week, utcnow
 from .storage import Storage, StorageError, get_storage
 
 STATIC_DIR = BASE_DIR / "static"
@@ -86,6 +86,7 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
 templates.env.globals["fmt"] = present
 templates.env.globals["zone"] = services.app_tz  # the battle's timezone, for times the app records
+templates.env.globals["clip_time"] = lambda frame_index: services.clip_time(frame_index / get_settings().video_fps)
 templates.env.globals["breakdown_open"] = services.breakdown_open  # Friday's market close has passed
 templates.env.globals["quota_reset"] = services.quota_reset  # "10:00 EET (midnight Pacific time)"
 
@@ -491,7 +492,7 @@ def history(request: Request, db: Session = Depends(get_db)):
     data, ctx = base["data"], base["ctx"]
     open_ids = {w.id for w in services.submittable_weeks(ctx)}
     columns = ctx.season_players()
-    now = datetime.now(services.app_tz())
+    now = utcnow()
     rows = []
     for index in range(len(ctx.weeks) - 1, -1, -1):
         week = ctx.weeks[index]
@@ -719,6 +720,80 @@ def keys_form_get(provider: str):
 
 # The one small call that checks a pasted key; the page checker replaces it so no key leaves the machine.
 key_checker = keys.check
+
+
+# ---------------------------------------------------------------------------
+# Feedback: to whoever runs the battle, with the AI's first read, by email
+# ---------------------------------------------------------------------------
+
+def feedback_page(request: Request, db: Session, *, error: str = "", values=None, sent: Optional[int] = None,
+                  status_code: int = 200):
+    viewer = viewer_of(request)
+    entries = feedback.mine(db, viewer.id)
+    waiting = {e.id for e in entries if feedback.still_reading(e)}
+    return render(request, "feedback.html", {
+        "shell": shell(db), "kinds": feedback.KINDS, "entries": entries, "error": error, "waiting": waiting,
+        "values": values or {}, "sent": sent, "max_text": feedback.MAX_TEXT, "refresh": 4 if waiting else None,
+        "title": "Feedback",
+    }, status_code=status_code)
+
+
+@app.get("/feedback", response_class=HTMLResponse)
+def feedback_get(request: Request, sent: int = 0, page: str = "", db: Session = Depends(get_db)):
+    return feedback_page(request, db, sent=sent or None, values={"page": page})
+
+
+@app.post("/feedback")
+def feedback_post(
+    request: Request, kind: str = Form(""), text: str = Form(""), page: str = Form(""),
+    db: Session = Depends(get_db), gemini: Optional[GeminiClient] = Depends(get_gemini),
+    groq: Optional[GroqClient] = Depends(get_groq),
+):
+    viewer = viewer_of(request)
+    try:
+        entry = feedback.add(db, viewer.id, kind, text, page)
+    except feedback.FeedbackProblem as exc:
+        db.rollback()
+        return feedback_page(request, db, error=str(exc), values={"kind": kind, "text": text, "page": page},
+                             status_code=400)
+    jobs.start_feedback(entry.id, gemini, groq, str(request.base_url) + "admin#feedback")
+    return RedirectResponse(f"/feedback?sent={entry.id}", status_code=303)
+
+
+def admin_feedback(db: Session, entry_id: int) -> Feedback:
+    entry = db.get(Feedback, entry_id)
+    if entry is None:
+        raise HTTPException(404, "That feedback does not exist.")
+    return entry
+
+
+@app.post("/admin/feedback/{entry_id}/handled")
+def admin_feedback_handled(request: Request, entry_id: int, db: Session = Depends(get_db)):
+    require_admin(request)
+    entry = admin_feedback(db, entry_id)
+    entry.handled_at = None if entry.handled_at else utcnow()
+    db.commit()
+    return RedirectResponse(f"/admin#feedback-{entry_id}", status_code=303)
+
+
+@app.post("/admin/feedback/{entry_id}/email")
+def admin_feedback_email(request: Request, entry_id: int, db: Session = Depends(get_db)):
+    require_admin(request)
+    entry = admin_feedback(db, entry_id)
+    failure = feedback.send(get_settings(), feedback.email_for(entry, entry.player, str(request.base_url) + "admin#feedback"))
+    if failure:
+        entry.email_error = failure[:300]
+        db.commit()
+        return admin_note(request, error=f"The email was not sent: {failure}.")
+    entry.emailed_at, entry.email_error = utcnow(), ""
+    db.commit()
+    return admin_note(request, done="The feedback was emailed to you.")
+
+
+@app.get("/admin/feedback/{entry_id}/handled")
+@app.get("/admin/feedback/{entry_id}/email")
+def admin_feedback_get(entry_id: int):
+    return RedirectResponse("/admin#feedback", status_code=303)
 
 
 @app.get("/install", response_class=HTMLResponse)
@@ -971,6 +1046,8 @@ def admin_page(request: Request, db: Session = Depends(get_db)):
     return render(request, "admin.html", {
         "shell": base, "rows": admin.roster(db, ctx), "note": note,
         "own_keys": admin.own_keys(db),
+        "inbox": feedback.inbox(db), "kinds": feedback.KINDS, "unhandled": feedback.unhandled(db),
+        "can_email": feedback.can_email(get_settings()),
         "week_number": services.week_number(ctx.season, ctx.current),
         "submissions": sum(1 for _ in base["data"].confirmed) + len(base["data"].drafts),
         "reset_word": admin.RESET_WORD, "name_max": admin.NAME_MAX,
@@ -1033,7 +1110,7 @@ def admin_remove(request: Request, player_id: int, db: Session = Depends(get_db)
 @app.get("/admin/backup")
 def admin_backup(request: Request, db: Session = Depends(get_db)):
     require_admin(request)
-    stamp = datetime.now(services.app_tz()).strftime("%Y-%m-%d-%H%M")
+    stamp = utcnow().strftime("%Y-%m-%d-%H%M")
     return Response(admin.backup(db), media_type="application/json", headers={
         "Content-Disposition": f'attachment; filename="tradebattle-backup-{stamp}.json"',
         "Cache-Control": "no-store",

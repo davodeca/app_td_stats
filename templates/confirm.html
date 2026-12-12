@@ -76,7 +76,7 @@
   <aside class="capture-pane" aria-label="Uploaded captures">
     {% for capture in draft.captures %}
     <figure id="cap-{{ capture.id }}">
-      <figcaption class="label">Capture {{ loop.index }}{% if capture.frame_index is not none %} &middot; frame {{ capture.frame_index + 1 }}{% endif %}
+      <figcaption class="label">Capture {{ loop.index }}{% if capture.frame_index is not none %} &middot; at {{ clip_time(capture.frame_index) }} in the recording{% endif %}
         &middot; <a class="link" href="/capture/{{ capture.id }}" target="_blank" rel="noopener">full size</a></figcaption>
       <img src="/capture/{{ capture.id }}" alt="Capture {{ loop.index }} as uploaded" loading="lazy">
     </figure>

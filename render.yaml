@@ -28,6 +28,11 @@ services:
       # Encrypts players' own API keys. Generated once by Render; never change it.
       - key: KEY_ENCRYPTION_SECRET
         generateValue: true
+      # Feedback email through Resend. Your address lives only here, in Render's settings.
+      - key: RESEND_API_KEY
+        sync: false
+      - key: FEEDBACK_EMAIL_TO
+        sync: false
       - key: STORAGE_BACKEND
         value: s3
       - key: S3_ENDPOINT_URL
