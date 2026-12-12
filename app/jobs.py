@@ -33,6 +33,18 @@ def is_running(submission_id: int) -> bool:
         return submission_id in _running
 
 
+def busy() -> bool:
+    """Whether anything is being read or written in the background right now."""
+    with _lock:
+        return bool(_running or _writing)
+
+
+def forget_problems() -> None:
+    """Drop remembered failures (after the weeks they were about are cleared)."""
+    with _lock:
+        _problems.clear()
+
+
 def start_reading(submission_id: int, storage: Storage, gemini: Optional[GeminiClient]) -> bool:
     """Start reading a submission's captures. Returns False if it is already being read."""
     with _lock:

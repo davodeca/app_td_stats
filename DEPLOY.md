@@ -235,7 +235,7 @@ Open the site in **Safari** on the iPhone, tap **Share**, then
 | `VIDEO_FPS` | no | `2` | Frames sampled per second. |
 | `MAX_UPLOAD_MB` | no | `60` | Largest single file accepted. |
 | `ADMIN_PASSCODE` | yes | | The admin's passcode (the first player). Applied at every start; at least 8 characters. |
-| `SEED_PLAYER_1` | no | `David` | The admin's name. Applied at every start. |
+| `SEED_PLAYER_1` | no | `David` | The admin's name when the database is created. After that, rename players on the admin page. |
 | `SEED_PLAYER_2` | no | | A second player for local test scripts. On the server, the admin adds players. |
 | `SEED_START_EQUITY` | no | `100000` | Starting equity, the same for every player. Used only when the database is first created. |
 | `SEED_BATTLE`, `SEED_SEASON` | no | `TradeBattle`, `Season 1` | Names shown in the top bar. |

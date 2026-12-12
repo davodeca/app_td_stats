@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import json
 import os
 import re
 import shutil
@@ -37,9 +38,7 @@ from urllib.parse import urlsplit, urlunsplit
 ROOT = Path(__file__).resolve().parent.parent
 PAGES_DB = "tradebattle_pages"
 # Passcodes for the throw-away database only (made up for these checks, never used anywhere else).
-ADMIN_CODE, RIVAL_CODE, THIRD_CODE, GONE_CODE = (
-    "check-pages-admin-11", "check-pages-rival-22", "check-pages-third-33", "check-pages-gone-44",
-)
+ADMIN_CODE, RIVAL_CODE, GONE_CODE = "check-pages-admin-11", "check-pages-rival-22", "check-pages-gone-44"
 
 # Text that should never reach a page. Checked against the visible text only.
 SUSPICIOUS = [
@@ -96,13 +95,13 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     from contextlib import contextmanager
 
     from fastapi.testclient import TestClient
-    from sqlalchemy import delete, select
+    from sqlalchemy import delete, func, select
 
     from app import auth, doctor, jobs, services
     from app import main as web
     from app.db import new_session
     from app.config import get_settings
-    from app.models import ApiUsage, Extraction, Insight, Participant, Player, Season, SignIn, Submission
+    from app.models import ApiUsage, Extraction, Insight, Participant, Player, Season, SignIn, Submission, Trade
     from tests import sample
 
     with new_session() as db:
@@ -179,9 +178,9 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
 
     # 1. Nothing submitted yet, and the error pages
     snap("home_empty", "/", expect=["Waiting for {p1} and {p2}", "upload the History tab", "Signed in as {p1}",
-                                    "(admin)", "Sign out", "Status"])
+                                    "(admin)", "Sign out", "Admin"])
     snap("home_empty_player", "/", by=rival, expect=["Signed in as {p2}", "Sign out"])
-    must('href="/status"' not in pages[-1][3], "a player should not see the Status tab")
+    must('href="/admin"' not in pages[-1][3], "a player should not see the Admin tab")
     snap("submit_player", "/submit", by=rival, expect=["Uploading as {p2}"])
     must('name="player_id" value="' in pages[-1][3] and "<select id=\"player_id\"" not in pages[-1][3],
          "a player's Submit form should have no player choice")
@@ -400,27 +399,41 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
         if response.status_code != 303 or response.headers.get("location") != target:
             raise SystemExit(f"{variant}: GET {path} should redirect to {target}")
 
-    # 8. More players: one joins this week, one has left. The late notice for week 9 still
-    #    names only {p2}: the newcomer was not part of it.
+    # 8. The admin page adds a player, who takes part from this week. One more player left
+    #    before the season. The late notice for week 9 still names only {p2}.
     third_name = "Bartholomew" if long_names else "Cleo"
+    snap("admin", "/admin", expect=["Players", "(you, the admin)", "Plays from week 1", "passcode set",
+                                    "1 device signed in", "Add a player", "Download a backup", "Clear all weeks",
+                                    "Type RESET to confirm"])
+    snap("admin_player", "/admin", by=rival, status=403, expect=["Only the admin can open this page."])
+    must(rival.post("/admin/players", data={"name": "Mallory"}).status_code == 403, "a player should not add players")
+    client.post("/admin/players", data={"name": "  "})
+    snap("admin_name_missing", "/admin", expect=["Type a name."])
+    client.post("/admin/players", data={"name": p2.upper()})
+    snap("admin_name_taken", "/admin", expect=[f"There is already a player called {p2}."])
+    added = client.post("/admin/players", data={"name": third_name})
+    must(added.status_code == 303 and added.headers["location"] == "/admin", "adding a player should go back to /admin")
+    snap("admin_added", "/admin", expect=[f"{third_name} is in the battle from this week.", f"{third_name}'s passcode:",
+                                          "It is shown only this once", "Plays from week 10", "0 devices signed in"])
+    code = re.search(r'class="mono passcode">([a-z0-9-]+)<', pages[-1][3]).group(1)
+    must(code not in client.get("/admin").text, "a passcode should be shown only once")
     with new_session() as db:
-        battle_id = services.load_context(db).battle.id
-        for name, code, joined, left in ((third_name, THIRD_CODE, weeks[-1], None),
-                                         ("Gone", GONE_CODE, None, weeks[0])):
-            player = Player(name=name, accent_color="p3" if left is None else "p4", start_equity=Decimal("100000"))
-            db.add(player)
-            db.flush()
-            db.add(Participant(battle_id=battle_id, player_id=player.id, joined_on=joined, left_on=left))
-            auth.set_passcode(db, player, code)
+        third_id = db.scalar(select(Player.id).where(Player.name == third_name))
+        gone_player = Player(name="Gone", accent_color="p4", start_equity=Decimal("100000"))
+        db.add(gone_player)
+        db.flush()
+        db.add(Participant(battle_id=services.load_context(db).battle.id, player_id=gone_player.id, left_on=weeks[0]))
+        auth.set_passcode(db, gone_player, GONE_CODE)
         db.commit()
     gone = TestClient(web.app, follow_redirects=False)
     refused = gone.post("/login", data={"passcode": GONE_CODE, "next": "/"})
     must(refused.status_code == 400 and auth.COOKIE not in gone.cookies, "a player who left should not sign in")
     third = TestClient(web.app, follow_redirects=False)
-    sign_in(third, THIRD_CODE)
+    sign_in(third, code)
     snap("three_home", "/", by=third, expect=[f"Signed in as {third_name}", "0 weeks won", "Waiting for " + third_name])
     must(f"Submit {third_name}" not in visible_text(pages[-1][3]), "the newcomer has no week 9 to submit")
     must("sb-grid is-versus" not in pages[-1][3], "three players should not get the two-player scoreboard")
+    must('href="/admin"' not in pages[-1][3], "a player should not see the Admin tab")
     snap("three_home_admin", "/", expect=["Submit {p2}'s week 9", "0 weeks won", "Waiting for " + third_name])
     snap("three_submit", "/submit", by=third, expect=[f"Uploading as {third_name}", "(this week)"])
     must("(last week, late)" not in visible_text(pages[-1][3]), "the newcomer should only be offered this week")
@@ -428,11 +441,35 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     web._status_cache["checks"] = None  # the checks are kept a minute; the players just changed
     snap("three_status", "/status", expect=[f"Players: {p1}, {p2}, {third_name}."])
 
-    # 9. Signing out, and a sign-in that ran out
-    left = third.post("/logout")
-    must(left.status_code == 303 and left.headers["location"] == "/login" and auth.COOKIE not in third.cookies,
+    # 9. Rename, a new passcode, remove
+    client.post(f"/admin/players/{third_id}/rename", data={"name": third_name + " Two"})
+    snap("admin_renamed", "/admin", expect=[f"{third_name} is now called {third_name} Two."])
+    client.post(f"/admin/players/{third_id}/rename", data={"name": third_name})
+    client.post(f"/admin/players/{third_id}/passcode")
+    snap("admin_new_passcode", "/admin", expect=[f"{third_name} has a new passcode.", "their devices are signed out"])
+    new_code = re.search(r'class="mono passcode">([a-z0-9-]+)<', pages[-1][3]).group(1)
+    must(third.get("/").status_code == 303, "a new passcode should sign the player's devices out")
+    must(third.post("/login", data={"passcode": code, "next": "/"}).status_code == 400, "the old passcode should stop working")
+    sign_in(third, new_code)
+    client.post(f"/admin/players/{first.id}/passcode")
+    snap("admin_own_passcode", "/admin", expect=["Your own passcode is ADMIN_PASSCODE on the server."])
+    client.post(f"/admin/players/{first.id}/remove")
+    snap("admin_remove_self", "/admin", expect=["The admin cannot be removed."])
+    client.post(f"/admin/players/{third_id}/remove")
+    snap("admin_removed", "/admin", expect=[f"{third_name} is out of the battle from week 10.", "Left: out from week 10"])
+    must(third.get("/").status_code == 303, "a removed player should be signed out")
+    must(third.post("/login", data={"passcode": new_code, "next": "/"}).status_code == 400,
+         "a removed player should not sign in again")
+    must(third_name not in visible_text(client.get("/").text), "a removed player should leave this week's scoreboard")
+
+    # 10. Signing out, and a sign-in that ran out
+    second_device = TestClient(web.app, follow_redirects=False)
+    sign_in(second_device, ADMIN_CODE)
+    left = second_device.post("/logout")
+    must(left.status_code == 303 and left.headers["location"] == "/login" and auth.COOKIE not in second_device.cookies,
          "signing out should drop the cookie")
-    must(third.get("/").status_code == 303, "a signed-out browser should be sent to sign in")
+    must(second_device.get("/").status_code == 303, "a signed-out browser should be sent to sign in")
+    must(client.get("/").status_code == 200, "signing out one device should leave the others signed in")
     with new_session() as db:  # a visit after a day away pushes the year out again
         for row in db.scalars(select(SignIn).where(SignIn.player_id == second.id)):
             row.last_seen_at = datetime.now(timezone.utc) - timedelta(days=2)
@@ -447,6 +484,30 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
         db.commit()
     expired = rival.get("/")
     must(expired.status_code == 303 and expired.headers["location"] == "/login", "an expired sign-in should end")
+    sign_in(rival, RIVAL_CODE)
+
+    # 11. Dev options: a backup, then clearing every week
+    must(rival.get("/admin/backup").status_code == 403, "a player should not download the backup")
+    dump = client.get("/admin/backup")
+    must(dump.status_code == 200 and dump.headers["content-type"].startswith("application/json")
+         and "attachment" in dump.headers.get("content-disposition", ""), "the backup should download as a file")
+    tables = json.loads(dump.text)["tables"]
+    must(len(tables["submissions"]) > 0 and len(tables["trades"]) > 0 and "sign_ins" not in tables
+         and all("passcode_hash" not in row for row in tables["players"]), "the backup should hold the weeks, no passcodes")
+    client.post("/admin/reset", data={"confirm": "reset"})
+    snap("admin_reset_refused", "/admin", expect=["Nothing was cleared: type RESET in capitals to confirm."])
+    must(rival.post("/admin/reset", data={"confirm": "RESET"}).status_code == 403, "a player should not clear weeks")
+    with new_session() as db:
+        must(db.scalar(select(func.count()).select_from(Submission)) > 0, "a refused reset should clear nothing")
+    client.post("/admin/reset", data={"confirm": "RESET"})
+    snap("admin_reset", "/admin", expect=["Cleared 10 weeks and", "The season starts again this week, as week 1."])
+    snap("home_after_reset", "/", expect=["Week 1", "Waiting for {p1} and {p2}"])
+    with new_session() as db:
+        must(db.scalar(select(func.count()).select_from(Submission)) == 0
+             and db.scalar(select(func.count()).select_from(Trade)) == 0, "the reset should clear uploads and trades")
+        must(db.scalar(select(Season)).started_on == services.monday_of(services.today()),
+             "after a reset the season should start this week")
+        must(db.scalar(select(func.count()).select_from(Player)) == 4, "a reset should keep the players")
 
     problems = 0
     for state, status, path, html in pages:

@@ -222,6 +222,12 @@ parts pulled in different directions, this is what was done and why.
   (the free host has no shell).
 - **Any number of players.** A player who joins mid-season is only expected in
   the weeks from their first one; one who leaves keeps their past weeks.
+- **The admin page** (`/admin`, the admin's own tab) adds, renames and removes
+  players and makes passcodes; a new passcode is shown once, then only its hash
+  is kept. Its dev options download a JSON backup of every table (no passcodes,
+  no capture images) and clear every week after you type RESET: uploads,
+  readings, trades, reviews and capture files go, players and passcodes stay,
+  and the season starts again at week 1.
 - **No server-side prepared statements**, because Neon and Supabase hand out
   PgBouncer connection strings by default and prepared statements fail there.
 - **Daily call counter** follows Pacific time, when Google's quota resets;

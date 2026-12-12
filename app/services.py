@@ -148,6 +148,10 @@ class Context:
         """The players a week is between: those who take part in it."""
         return [p for p in self.players if self.plays(p.id, week)]
 
+    def season_players(self) -> list[Player]:
+        """Everyone who takes part in at least one week of the season so far."""
+        return [p for p in self.players if any(self.plays(p.id, w) for w in self.weeks)]
+
 
 def load_context(db: Session, on: Optional[date] = None) -> Optional[Context]:
     """The active season, its participants and its weeks. None before seeding."""

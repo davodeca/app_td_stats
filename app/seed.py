@@ -1,14 +1,16 @@
 """Create the battle, season, ruleset and the admin player; later, rename them and
 apply the admin's passcode.
 
-    python -m app.seed                          create if empty, otherwise apply SEED_* names
+    python -m app.seed                          create if empty, otherwise apply the admin passcode
     python -m app.seed --player2 "Sam"          also create (or rename) a second player
     python -m app.seed --battle "Us vs Them"    rename the battle
 
 Values come from the command line first, then from the SEED_* environment
 variables, then (only when creating) from the defaults below. On an existing
 database only what was given explicitly is changed, and nothing is ever deleted.
-The server runs this at every start.
+Player names from SEED_PLAYER_* apply only when the database is created: after
+that the admin page names players, and a restart must not undo it. The server
+runs this at every start.
 
 The first player runs the battle (the admin). Everyone else is added on the admin
 page, which hands out their passcodes; SEED_PLAYER_2 is only for local scripts.
@@ -125,12 +127,13 @@ def main() -> None:
             select(Player).join(Participant, Participant.player_id == Player.id)
             .where(Participant.battle_id == battle.id).order_by(Player.id)
         ))
+        typed = {key: (getattr(args, key) or "").strip() for key in ("player1", "player2")}  # command line only
         for player, key in zip(players, ("player1", "player2")):
-            if explicit[key] and player.name != explicit[key]:
-                changed.append(f"{player.name} -> {explicit[key]}")
-                player.name = explicit[key]
-        if len(players) == 1 and explicit["player2"]:  # a second player for local scripts
-            second = Player(name=explicit["player2"], accent_color="p2", start_equity=players[0].start_equity)
+            if typed[key] and player.name != typed[key]:
+                changed.append(f"{player.name} -> {typed[key]}")
+                player.name = typed[key]
+        if len(players) == 1 and typed["player2"]:  # a second player for local scripts
+            second = Player(name=typed["player2"], accent_color="p2", start_equity=players[0].start_equity)
             db.add(second)
             db.flush()
             db.add(Participant(battle_id=battle.id, player_id=second.id))

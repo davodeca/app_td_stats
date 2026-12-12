@@ -169,7 +169,7 @@ def test_every_page_needs_a_sign_in():
     assert login.status_code == 200 and 'name="passcode"' in login.text and 'action="/login"' in login.text
     assert 'class="subnav"' not in login.text  # no tabs until signed in
     base = TEMPLATES["base.html"]
-    assert "{% if me.is_admin %}{% set tabs = tabs + [('status'" in base  # Status is the admin's tab
+    assert "{% if me.is_admin %}{% set tabs = tabs + [('admin', '/admin'" in base  # the admin's own tab
 
 
 def test_signed_in_pages_show_who_and_offer_to_sign_out():

@@ -14,7 +14,7 @@
         <th scope="col" class="num">Week</th>
         <th scope="col" class="col-dates">Dates</th>
         <th scope="col">Winner</th>
-        {% for player in shell.ctx.players %}
+        {% for player in columns %}
         <th scope="col" class="num pc-{{ fmt.player_token(player.accent_color) }}"><span class="who-name">{{ player.name }}</span></th>
         {% endfor %}
         <th scope="col">Data</th>

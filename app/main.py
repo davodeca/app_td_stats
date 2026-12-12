@@ -20,7 +20,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import auth, doctor, extraction, insight, jobs, present, services
+from . import admin, auth, doctor, extraction, insight, jobs, present, services
 from .config import BASE_DIR, ConfigError, get_settings
 from .db import get_db, new_session
 from .gemini import GeminiClient
@@ -197,10 +197,11 @@ def not_seeded(request: Request) -> HTMLResponse:
 
 def standings(base: dict) -> list[dict]:
     data = base["data"]
-    players = {p.id: p for p in base["ctx"].players}
+    players = {p.id: p for p in base["ctx"].season_players()}  # not someone added and removed before playing
+    ranked = [pid for pid in data.summary.ranking if pid in players]
     return [
         {"rank": rank, "player": players[pid], "season": data.summary.players[pid]}
-        for rank, pid in enumerate(data.summary.ranking, 1)
+        for rank, pid in enumerate(ranked, 1)
     ]
 
 
@@ -469,6 +470,7 @@ def history(request: Request, db: Session = Depends(get_db)):
         return not_seeded(request)
     data, ctx = base["data"], base["ctx"]
     open_ids = {w.id for w in services.submittable_weeks(ctx)}
+    columns = ctx.season_players()
     now = datetime.now(services.app_tz())
     rows = []
     for index in range(len(ctx.weeks) - 1, -1, -1):
@@ -483,12 +485,12 @@ def history(request: Request, db: Session = Depends(get_db)):
             "number": services.week_number(ctx.season, week),
             "decided": data.summary.decided[index],
             "winner": next((p for p in ctx.players if p.id == winner_id), None),
-            "returns": [(p, data.summary.players[p.id].chain[index].return_pct) for p in ctx.players],
+            "returns": [(p, data.summary.players[p.id].chain[index].return_pct) for p in columns],
             "gaps": gaps,
             "open": week.id in open_ids,  # still takes submissions (this week, or last week late)
             "running": now < services.week_close(week),  # a lead, not yet a win
         })
-    return render(request, "history.html", {"shell": base, "rows": rows, "title": "History"})
+    return render(request, "history.html", {"shell": base, "rows": rows, "columns": columns, "title": "History"})
 
 
 # ---------------------------------------------------------------------------
@@ -805,7 +807,150 @@ def status_model_test(
     return RedirectResponse("/status#model-test", status_code=303)
 
 
+# ---------------------------------------------------------------------------
+# Admin: players, passcodes, backup and reset
+# ---------------------------------------------------------------------------
+
+# What the last admin action wants to say, shown once by the next GET /admin. A new
+# passcode travels only here, in memory, never in an address. Keyed by the admin's
+# sign-in, so another device never sees it. One server process, so memory is enough.
+_admin_notes: dict[str, tuple[float, dict]] = {}
+ADMIN_NOTE_SECONDS = 10 * 60
+
+
+def _note_key(request: Request) -> str:
+    return auth.token_hash(request.cookies.get(auth.COOKIE, ""))
+
+
+def admin_note(request: Request, **note) -> RedirectResponse:
+    now = time.monotonic()
+    for key in [k for k, (at, _) in _admin_notes.items() if now - at > ADMIN_NOTE_SECONDS]:
+        _admin_notes.pop(key, None)
+    _admin_notes[_note_key(request)] = (now, note)
+    return RedirectResponse("/admin", status_code=303)
+
+
+def admin_player(db: Session, ctx: Optional[services.Context], player_id: int) -> Player:
+    player = next((p for p in ctx.players if p.id == player_id), None) if ctx else None
+    if player is None:
+        raise HTTPException(404, "That player is not in this battle.")
+    return player
+
+
+@app.get("/admin", response_class=HTMLResponse)
+def admin_page(request: Request, db: Session = Depends(get_db)):
+    require_admin(request)
+    base = shell(db)
+    if base is None:
+        return not_seeded(request)
+    stamp, note = _admin_notes.pop(_note_key(request), (0.0, {}))
+    if time.monotonic() - stamp > ADMIN_NOTE_SECONDS:
+        note = {}
+    ctx = base["ctx"]
+    return render(request, "admin.html", {
+        "shell": base, "rows": admin.roster(db, ctx), "note": note,
+        "week_number": services.week_number(ctx.season, ctx.current),
+        "submissions": sum(1 for _ in base["data"].confirmed) + len(base["data"].drafts),
+        "reset_word": admin.RESET_WORD, "name_max": admin.NAME_MAX,
+        "title": "Admin",
+    })
+
+
+@app.post("/admin/players")
+def admin_add(request: Request, name: str = Form(""), db: Session = Depends(get_db)):
+    require_admin(request)
+    ctx = services.load_context(db)
+    if ctx is None:
+        return not_seeded(request)
+    try:
+        player, code = admin.add_player(db, ctx, name)
+    except admin.AdminError as exc:
+        return admin_note(request, error=str(exc), name=name)
+    return admin_note(request, done=f"{player.name} is in the battle from this week.",
+                      passcode=code, passcode_for=player.name)
+
+
+@app.post("/admin/players/{player_id}/rename")
+def admin_rename(request: Request, player_id: int, name: str = Form(""), db: Session = Depends(get_db)):
+    require_admin(request)
+    ctx = services.load_context(db)
+    player = admin_player(db, ctx, player_id)
+    try:
+        old = admin.rename_player(db, ctx, player, name)
+    except admin.AdminError as exc:
+        return admin_note(request, error=str(exc))
+    return admin_note(request, done=f"{old} is now called {player.name}." if old != player.name else "Nothing changed.")
+
+
+@app.post("/admin/players/{player_id}/passcode")
+def admin_passcode(request: Request, player_id: int, db: Session = Depends(get_db)):
+    viewer = require_admin(request)
+    ctx = services.load_context(db)
+    player = admin_player(db, ctx, player_id)
+    if player.id == viewer.id:
+        return admin_note(request, error="Your own passcode is ADMIN_PASSCODE on the server. Change it there and restart.")
+    code = admin.new_passcode(db, player)
+    return admin_note(request, done=f"{player.name} has a new passcode. The old one no longer works, "
+                                    f"and their devices are signed out.", passcode=code, passcode_for=player.name)
+
+
+@app.post("/admin/players/{player_id}/remove")
+def admin_remove(request: Request, player_id: int, db: Session = Depends(get_db)):
+    require_admin(request)
+    ctx = services.load_context(db)
+    player = admin_player(db, ctx, player_id)
+    try:
+        out_from = admin.remove_player(db, ctx, player)
+    except admin.AdminError as exc:
+        return admin_note(request, error=str(exc))
+    return admin_note(request, done=f"{player.name} is out of the battle from week {out_from}. "
+                                    "Their past weeks stay in the history.")
+
+
+@app.get("/admin/backup")
+def admin_backup(request: Request, db: Session = Depends(get_db)):
+    require_admin(request)
+    stamp = datetime.now(services.app_tz()).strftime("%Y-%m-%d-%H%M")
+    return Response(admin.backup(db), media_type="application/json", headers={
+        "Content-Disposition": f'attachment; filename="tradebattle-backup-{stamp}.json"',
+        "Cache-Control": "no-store",
+    })
+
+
+@app.post("/admin/reset")
+def admin_reset(request: Request, confirm: str = Form(""), db: Session = Depends(get_db)):
+    require_admin(request)
+    if confirm.strip() != admin.RESET_WORD:
+        return admin_note(request, error=f"Nothing was cleared: type {admin.RESET_WORD} in capitals to confirm.")
+    if jobs.busy():
+        return admin_note(request, error="Nothing was cleared: captures are being read or a review is being "
+                                         "written. Try again in a minute.")
+    ctx = services.load_context(db)
+    if ctx is None:
+        return not_seeded(request)
+    try:
+        storage: Optional[Storage] = get_storage()
+    except ConfigError:
+        storage = None
+    result = admin.reset_season(db, ctx, storage)
+    jobs.forget_problems()
+    done = (f"Cleared {present.plural(result.weeks, 'week')} and {present.plural(result.submissions, 'upload')}. "
+            "The season starts again this week, as week 1.")
+    if result.files_left:
+        done += f" {present.plural(result.files_left, 'capture file')} could not be deleted from storage."
+    return admin_note(request, done=done)
+
+
 # Form targets that a bookmark or a typed address may open with GET: go to the page instead.
+@app.get("/admin/players")
+@app.get("/admin/players/{player_id}/rename")
+@app.get("/admin/players/{player_id}/passcode")
+@app.get("/admin/players/{player_id}/remove")
+@app.get("/admin/reset")
+def admin_form_get():
+    return RedirectResponse("/admin", status_code=303)
+
+
 @app.get("/status/model-test")
 def status_model_test_get():
     return RedirectResponse("/status", status_code=303)
