@@ -58,6 +58,8 @@ def classify_429(payload: dict) -> GeminiError:
 
 
 class GeminiClient:
+    provider = "gemini"
+
     def __init__(
         self, api_key: str, model: str, http: Optional[httpx.Client] = None, timeout: float = 120.0,
         sleep: Callable[[float], None] = time.sleep,

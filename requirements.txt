@@ -13,4 +13,5 @@ pillow-heif==1.8.1
 numpy==2.4.6
 httpx==0.28.1
 boto3==1.44.3
+cryptography==49.0.0
 tzdata==2026.6

@@ -28,6 +28,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from . import extraction
 from .config import BASE_DIR, ConfigError, get_settings, normalise_database_url
 from .gemini import GeminiClient, GeminiError
+from .groq import GroqClient
 from .storage import StorageError, get_storage
 
 OK, WARN, FAIL = "ok", "warn", "fail"
@@ -203,15 +204,44 @@ def check_gemini(contact: bool = True, client: Optional[GeminiClient] = None) ->
     return Check(name, FAIL, detail, "Set GEMINI_MODEL to one of the listed names, or fix the key (DEPLOY.md step 3).")
 
 
+def check_groq(contact: bool = True, client: Optional[GroqClient] = None) -> Check:
+    """The second reader is optional: without it Gemini reads both passes."""
+    name = "Groq (second reader)"
+    settings = get_settings()
+    client = client or GroqClient(settings.groq_api_key, settings.groq_model)
+    if not client.api_key and not client.model:
+        return Check(name, WARN, "Not set up, so Gemini reads both passes and there is no stand-in when it is used up.",
+                     "Create a free key at console.groq.com, set GROQ_API_KEY and GROQ_MODEL (DEPLOY.md step 3).")
+    if not client.api_key or not client.model:
+        missing = "GROQ_API_KEY" if not client.api_key else "GROQ_MODEL"
+        return Check(name, FAIL, f"{missing} is not set, so Groq is not used.",
+                     "Set both, or neither (DEPLOY.md step 3).")
+    if not contact:
+        return Check(name, OK, f"Key and model '{client.model}' are set (not contacted).")
+    ok, detail = client.check_model()
+    return Check(name, OK, detail) if ok else Check(name, FAIL, detail, "Fix GROQ_MODEL or the key (DEPLOY.md step 3).")
+
+
+def check_own_keys() -> Check:
+    name = "Players' own keys"
+    if get_settings().key_encryption_secret:
+        return Check(name, OK, "KEY_ENCRYPTION_SECRET is set, so players can save their own key when the shared ones run out.")
+    return Check(name, WARN, "KEY_ENCRYPTION_SECRET is not set, so players cannot save their own key.",
+                 "Set it to a long random value and never change it (Render generates one from render.yaml).")
+
+
 def check_budget() -> Check:
     name = "Daily model budget"
     settings = get_settings()
     full = 2 * settings.max_images_per_submission
+    groq = bool(settings.groq_api_key and settings.groq_model)
+    per_day = settings.gemini_daily_cap + (settings.groq_daily_cap if groq else 0)
     detail = (
-        f"{settings.gemini_daily_cap} calls a day; up to {settings.max_images_per_submission} images "
-        f"per submission ({full} calls)."
+        f"Gemini {settings.gemini_daily_cap} calls a day"
+        + (f", Groq {settings.groq_daily_cap}" if groq else "")
+        + f"; up to {settings.max_images_per_submission} images per submission ({full} calls)."
     )
-    if full > settings.gemini_daily_cap:
+    if full > per_day:
         return Check(
             name, WARN, detail + " A full-size submission would not fit in one day.",
             "Lower MAX_IMAGES_PER_SUBMISSION or raise GEMINI_DAILY_CAP (never above your tier's daily limit).",
@@ -239,6 +269,8 @@ def run_checks(contact: bool = True) -> list[Check]:
         check_database(),
         check_storage(round_trip=contact),
         check_gemini(contact=contact),
+        check_groq(contact=contact),
+        check_own_keys(),
         check_budget(),
         check_ffmpeg(),
         check_timezone(),
@@ -358,7 +390,8 @@ def main() -> None:
 
     if args.startup:
         database = check_database(expect_schema=False)
-        others = [check_storage(round_trip=False), check_gemini(contact=False), check_timezone()]
+        others = [check_storage(round_trip=False), check_gemini(contact=False), check_groq(contact=False),
+                  check_own_keys(), check_timezone()]
         report([database] + others)
         if database.status == FAIL:
             print("\nCannot start: the database is not usable. Fix DATABASE_URL and redeploy.", flush=True)

@@ -3,7 +3,7 @@
 {% block content %}
 <div class="page-head">
   <h1 class="page-title">Submit your week</h1>
-  <span class="page-meta">{{ calls_left }} of {{ calls_cap }} model calls left today</span>
+  <span class="page-meta">{{ calls_left }} of {{ calls_cap }} shared readings left today{% if own_keys %} &middot; your own key too{% endif %}</span>
 </div>
 
 {% if errors %}
@@ -13,11 +13,15 @@
   <p class="dim">Choose the capture files again: a browser forgets them after a failed upload.</p>
 </div>
 {% endif %}
-{% if calls_left == 0 %}
-<div class="notice"><p>Today's model budget is used up, so new captures cannot be read until {{ quota_reset() }}.
-  Captures that were already read cost nothing to upload again.</p></div>
+{% if own_keys %}
+{% if calls_left == 0 %}<div class="notice"><p>Today's shared readings are used up, so your captures are read on your own key.</p></div>{% endif %}
+{% elif calls_left == 0 %}
+<div class="notice notice-late"><p>Today's shared readings are used up, so new captures cannot be read until {{ quota_reset() }}.
+  Captures that were already read cost nothing to upload again.</p>
+  <p><a class="link" href="/keys">Add your own free Gemini or Groq key</a> to read yours now.</p></div>
 {% elif calls_left < 4 %}
-<div class="notice"><p>Only {{ fmt.plural(calls_left, 'model call') }} left today. Each new capture takes two, so this reads at most {{ fmt.plural(calls_left // 2, 'capture') }}.</p></div>
+<div class="notice"><p>Only {{ fmt.plural(calls_left, 'shared reading') }} left today. Each new capture takes two, so this reads at most {{ fmt.plural(calls_left // 2, 'capture') }}.
+  <a class="link" href="/keys">A key of your own</a> keeps you going.</p></div>
 {% endif %}
 {% if key_missing %}
 <div class="notice"><p>The server's Gemini key or model name is not set yet, so new captures cannot be read.

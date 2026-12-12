@@ -19,6 +19,15 @@ services:
         sync: false
       - key: GEMINI_DAILY_CAP
         value: "18"
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        sync: false
+      - key: GROQ_DAILY_CAP
+        value: "300"
+      # Encrypts players' own API keys. Generated once by Render; never change it.
+      - key: KEY_ENCRYPTION_SECRET
+        generateValue: true
       - key: STORAGE_BACKEND
         value: s3
       - key: S3_ENDPOINT_URL

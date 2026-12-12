@@ -17,6 +17,9 @@ Sign-in, added when the battle went online:
     participants.joined_on / left_on
                            a player who joins mid-season, or leaves, is only
                            expected in the weeks they take part in
+Two readers, added with Groq:
+    api_usage.provider     today's calls are counted per reader
+    player_keys            a player's own key, for when the shared ones run out
 Nothing in section 3 is removed or renamed. trades.entry_price / exit_price
 (both in the spec) are filled by FIFO pairing at confirmation time.
 """
@@ -286,6 +289,23 @@ class Insight(Base):
 
 
 class ApiUsage(Base):
+    """Model calls made today with the server's own keys, per reader ("gemini", "groq")."""
+
     __tablename__ = "api_usage"
     day: Mapped[date] = mapped_column(Date, primary_key=True)
+    provider: Mapped[str] = mapped_column(String(16), primary_key=True, default="gemini")
     calls: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class PlayerKey(Base):
+    """A player's own Gemini or Groq key, encrypted (app/keys.py). Used only for their uploads."""
+
+    __tablename__ = "player_keys"
+    __table_args__ = (UniqueConstraint("player_id", "provider", name="uq_player_keys_player_provider"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    player_id: Mapped[int] = mapped_column(ForeignKey("players.id", ondelete="CASCADE"), index=True)
+    provider: Mapped[str] = mapped_column(String(16))
+    secret: Mapped[str] = mapped_column(Text)  # the key, encrypted with KEY_ENCRYPTION_SECRET; never shown again
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_used_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str] = mapped_column(String(300), default="")

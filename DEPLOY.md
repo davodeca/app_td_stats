@@ -136,20 +136,45 @@ model usually has a much larger one. The trade is reading accuracy: you get
 more cells to confirm by hand, not silent errors, because every capture is read
 twice and cross-checked. If you switch, raise `GEMINI_DAILY_CAP` to match.
 
+### The second reader: Groq (optional, recommended)
+
+With Groq set up, each capture is read once by Gemini and once by Groq. Two
+different models misread different things, so the cross-check catches more,
+and when Gemini's daily calls run out Groq reads both passes instead.
+
+1. Go to console.groq.com, sign up (free, no card) and open **API Keys**. Put
+   the key in `prod.env` as `GROQ_API_KEY=`.
+2. Open console.groq.com/docs/vision and copy the id of a vision model (one
+   that takes images, written like `vendor/model-name`). Set `GROQ_MODEL=`.
+3. `GROQ_DAILY_CAP` (default 300) is how many Groq calls the app makes per day;
+   the free tier allows about 1,000 requests a day per model.
+
+The doctor shows `[ OK ] Groq (second reader)` once both are right.
+
+### Players' own keys
+
+When both shared readers are used up for the day, a player can paste a free
+Gemini or Groq key of their own on the **Your keys** page. It is checked with
+one request that costs no quota, stored encrypted with `KEY_ENCRYPTION_SECRET`,
+never shown again (not even to the admin), and used only for that player's
+captures. Render generates `KEY_ENCRYPTION_SECRET` for you from `render.yaml`;
+never change it afterwards, or saved keys can no longer be read (players would
+simply save theirs again).
+
 ## 4. Render
 
 1. In Render choose **New → Blueprint** and pick the `app_td_stats` repository.
    Render reads `render.yaml`: one web service, Docker, free plan.
-2. Render asks for nine values. Each has the same name in `prod.env`; copy the
-   value across:
+2. Render asks for eleven values. Each has the same name in `prod.env`; copy the
+   value across (leave the two Groq ones empty if you skipped Groq):
 
-   `DATABASE_URL`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `S3_ENDPOINT_URL`,
-   `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `APP_TIMEZONE`,
-   `ADMIN_PASSCODE`.
+   `DATABASE_URL`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `GROQ_API_KEY`,
+   `GROQ_MODEL`, `S3_ENDPOINT_URL`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`,
+   `S3_SECRET_ACCESS_KEY`, `APP_TIMEZONE`, `ADMIN_PASSCODE`.
 
 3. Click **Apply**. The first build takes a few minutes (it installs ffmpeg).
 
-Render only asks for those nine values the first time. To change one later,
+Render only asks for those eleven values the first time. To change one later,
 edit it in the service's **Environment** tab and save; Render restarts the
 service with the new value.
 
@@ -223,6 +248,10 @@ Open the site in **Safari** on the iPhone, tap **Share**, then
 | `GEMINI_API_KEY` | yes | | Google AI Studio key. Server-side only. |
 | `GEMINI_MODEL` | yes | | Flash model id. No default: the doctor lists valid names. |
 | `GEMINI_DAILY_CAP` | no | `18` | Model calls allowed per day before the app refuses politely. |
+| `GROQ_API_KEY` | no | | Groq key for the second reader. Without it Gemini reads both passes. |
+| `GROQ_MODEL` | with the key | | A Groq vision model id (console.groq.com/docs/vision). No default. |
+| `GROQ_DAILY_CAP` | no | `300` | Groq calls allowed per day on the server's key. |
+| `KEY_ENCRYPTION_SECRET` | no | | Encrypts players' own keys. Render generates it; never change it. Without it, own keys cannot be saved. |
 | `STORAGE_BACKEND` | yes | `s3` | `s3` in production. `local` is for development only. |
 | `S3_ENDPOINT_URL` | yes | `https://<account>.r2.cloudflarestorage.com` | Bucket endpoint. |
 | `S3_BUCKET` | yes | `tradebattle-captures` | Bucket name. |

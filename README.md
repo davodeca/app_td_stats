@@ -109,7 +109,7 @@ the `DATABASE_URL` that `.env.example` already contains. Stop it with
 Set `PYTHONIOENCODING=utf-8` before running anything that prints.
 
 To read real captures you also need `GEMINI_API_KEY` and `GEMINI_MODEL` in `.env`.
-After pulling a change that adds a migration (for example `0004_sign_in`, the
+After pulling a change that adds a migration (for example `0005_readers`, the
 passcodes), run `alembic upgrade head` again before starting the server; on
 Render the start script does it.
 
@@ -220,6 +220,15 @@ parts pulled in different directions, this is what was done and why.
   from its last visit. The admin's own passcode comes from `ADMIN_PASSCODE`,
   applied at every start, so a forgotten one is a setting change plus restart
   (the free host has no shell).
+- **Two readers.** With Groq set up (`GROQ_API_KEY`, `GROQ_MODEL`), pass 1 of
+  every capture is read by Gemini and pass 2 by Groq, so two different models
+  cross-check each other; when one is used up for the day, the other reads
+  both passes. Calls are counted per reader (`api_usage.provider`).
+- **A player's own key.** When the shared readers run out, a player can save a
+  free Gemini or Groq key on **Your keys** (`/keys`). It is checked with one
+  request that costs no quota, stored encrypted (Fernet, under
+  `KEY_ENCRYPTION_SECRET`), never shown again, and used first for that
+  player's own captures only. The admin sees who has one, never the key.
 - **An app on the phone.** `/install` (open without signing in, so it can be
   sent with a passcode) shows the iPhone steps (Safari, Share, Add to Home
   Screen) and, on Android, an Install button. Installed on Android, the app is

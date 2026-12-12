@@ -39,6 +39,8 @@ ROOT = Path(__file__).resolve().parent.parent
 PAGES_DB = "tradebattle_pages"
 # Passcodes for the throw-away database only (made up for these checks, never used anywhere else).
 ADMIN_CODE, RIVAL_CODE, GONE_CODE = "check-pages-admin-11", "check-pages-rival-22", "check-pages-gone-44"
+KEY_SECRET = "check-pages-only-key-encryption-secret"
+OWN_KEY = "own-key-for-check-pages-0123456789"  # never sent anywhere: the key check is replaced below
 
 # Text that should never reach a page. Checked against the visible text only.
 SUSPICIOUS = [
@@ -77,7 +79,9 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     os.environ.update(DATABASE_URL=target, STORAGE_BACKEND="local", STORAGE_LOCAL_DIR=str(storage),
                       APP_TIMEZONE="Europe/Sofia")
     # Blank, not removed: app.config loads .env, which would put a real key back.
-    os.environ.update(GEMINI_API_KEY="", GEMINI_MODEL="", ADMIN_PASSCODE=ADMIN_CODE)
+    os.environ.update(GEMINI_API_KEY="", GEMINI_MODEL="", ADMIN_PASSCODE=ADMIN_CODE,
+                      # Groq answers from recorded readings (below); the secret is for this database only.
+                      GROQ_API_KEY="replay", GROQ_MODEL="fixture-replay-groq", KEY_ENCRYPTION_SECRET=KEY_SECRET)
     long_names = variant == "long"
     p1, p2 = ("Maximilian", "Alexandria-Rose") if long_names else ("David", "Rival")
     seed = [sys.executable, "-m", "app.seed", "--player1", p1, "--player2", p2]
@@ -97,11 +101,14 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     from fastapi.testclient import TestClient
     from sqlalchemy import delete, func, select
 
-    from app import auth, doctor, jobs, services
+    from app import auth, doctor, jobs, keys, services
     from app import main as web
+    from app.groq import GroqClient
     from app.db import new_session
     from app.config import get_settings
-    from app.models import ApiUsage, Extraction, Insight, Participant, Player, Season, SignIn, Submission, Trade
+    from app.models import (
+        ApiUsage, Extraction, Insight, Participant, Player, PlayerKey, Season, SignIn, Submission, Trade,
+    )
     from tests import sample
 
     with new_session() as db:
@@ -118,6 +125,19 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     services.now = lambda: friday_close + timedelta(hours=20)
     david_samples, rival_samples = e2e.build_samples(monday)
     web.app.dependency_overrides[web.get_gemini] = lambda: e2e.replay_client(david_samples + rival_samples)
+    web.app.dependency_overrides[web.get_groq] = lambda: e2e.replay_groq_client(david_samples + rival_samples)
+    # Nothing here may reach Groq: the Status page's key check and a player's key check answer locally.
+    GroqClient.check_model = lambda self: (True, f"The key is accepted and the model '{self.model}' exists.")
+    checked: list[str] = []
+
+    def fake_key_check(provider: str, key: str, settings) -> None:
+        checked.append(provider)
+        if key != OWN_KEY:
+            raise keys.KeyProblem(f"{keys.PROVIDERS[provider]} did not accept this key. Copy it again from {keys.WHERE_TO_GET[provider]}.")
+
+    web.key_checker = fake_key_check
+    services.own_client = lambda provider, key, settings: e2e.replay_groq_client(
+        david_samples + rival_samples, model="fixture-replay-own-key")
     client = TestClient(web.app, follow_redirects=False)  # the first player, the admin
     rival = TestClient(web.app, follow_redirects=False)   # the second player
     pages: list[tuple[str, int, str, str]] = []  # (state, status, path, html)
@@ -131,20 +151,23 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
         expected[state] = [e.format(p1=p1, p2=p2) for e in expect]
 
     @contextmanager
-    def budget_spent():
-        """Use up today's model calls, so a page shows the failure a player really meets."""
+    def budget_spent(providers=("gemini", "groq")):
+        """Use up today's shared model calls, so a page shows the failure a player really meets."""
+        before = {}
+        day = services.quota_day()
         with new_session() as db:
-            day = services.quota_day()
-            usage = db.get(ApiUsage, day) or ApiUsage(day=day, calls=0)
-            calls_before = usage.calls
-            usage.calls = get_settings().gemini_daily_cap
-            db.add(usage)
+            for provider in providers:
+                usage = db.get(ApiUsage, (day, provider)) or ApiUsage(day=day, provider=provider, calls=0)
+                before[provider] = usage.calls
+                usage.calls = services.daily_cap(provider, get_settings())
+                db.add(usage)
             db.commit()
         try:
             yield
         finally:
             with new_session() as db:
-                db.get(ApiUsage, day).calls = calls_before
+                for provider, calls in before.items():
+                    db.get(ApiUsage, (day, provider)).calls = calls
                 db.commit()
 
     def settle(submission_id: int) -> None:
@@ -211,6 +234,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     with new_session() as db:
         sub = db.get(Submission, david_id)
         last = [c for c in sub.captures if c.is_extractable][-1]
+        last_id = last.id
         db.execute(delete(Extraction).where(Extraction.capture_id == last.id, Extraction.pass_no == 2))
         db.commit()
         db.refresh(sub)
@@ -225,9 +249,20 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
         client.post(f"/submit/{david_id}/read")
         settle(david_id)
         snap("reading_failed", f"/submit/{david_id}/confirm",
-             expect=["model calls is used up. It resets at", "Come back after the reset", "Read the rest"])
-    client.post(f"/submit/{david_id}/read")
-    e2e.wait_for_reading(client, david_id)
+             expect=["shared readings are used up (Gemini 18 of 18, Groq 300 of 300 calls)",
+                     "Add your own free Gemini or Groq key on the Your keys page", "resets at", "Read the rest"])
+        snap("submit_spent", "/submit", expect=["0 of 318 shared readings left today",
+                                                "Add your own free Gemini or Groq key"])
+    # Gemini used up, Groq not: Groq reads both passes of the capture
+    with new_session() as db:
+        db.execute(delete(Extraction).where(Extraction.capture_id == last_id))
+        db.commit()
+    with budget_spent(("gemini",)):
+        client.post(f"/submit/{david_id}/read")
+        e2e.wait_for_reading(client, david_id)
+    with new_session() as db:
+        models = sorted(db.scalars(select(Extraction.model).where(Extraction.capture_id == last_id)))
+    must(models == [e2e.REPLAY_GROQ_MODEL] * 2, f"Groq should stand in for a used-up Gemini, read by {models}")
 
     # 3. A draft waiting to be confirmed
     snap("home_draft", "/", expect=["has uploaded captures but not confirmed them yet", "Finish confirming"])
@@ -235,7 +270,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     must(f"/submit/{david_id}/confirm" not in pages[-1][3], "another player's draft should not be linked")
     snap("confirm_not_yours", f"/submit/{david_id}/confirm", by=rival, status=403,
          expect=["This upload belongs to another player."])
-    snap("submit_draft", "/submit", expect=["has an unconfirmed upload"])
+    snap("submit_draft", "/submit", expect=["has an unconfirmed upload", "of 318 shared readings left today"])
     snap("confirm_flagged", f"/submit/{david_id}/confirm",
          expect=["2 of 2 flagged cells to confirm", "The two readings differ", "100,244.00",
                  "Take profit", "Stop loss"])
@@ -255,6 +290,29 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     assert done.status_code == 303, done.status_code
     snap("week_saved", done.headers["location"],
          expect=["{p1}'s week is confirmed and on the scoreboard.", "It is decided once {p2} confirms too."])
+
+    # 3b. A player's own key: checked, stored encrypted, never shown again
+    snap("keys_empty", "/keys", by=rival, expect=["Your keys", "Why a key of your own", "Gemini", "Groq",
+                                                   "Check and save", "console.groq.com",
+                                                   "The server has no Gemini model set"])
+    snap("keys_refused", "/keys/groq", method="post", status=400, by=rival, data={"key": "not-a-real-key"},
+         expect=["Groq did not accept this key."])
+    snap("keys_blank", "/keys/gemini", method="post", status=400, by=rival, data={"key": "   "},
+         expect=["Paste your Gemini key."])
+    saved_key = rival.post("/keys/groq", data={"key": f"  {OWN_KEY}  "})
+    must(saved_key.status_code == 303 and saved_key.headers["location"] == "/keys?saved=groq", "a good key should save")
+    snap("keys_saved", "/keys?saved=groq", by=rival, expect=["Your Groq key is saved.", "Groq key saved",
+                                                              "Replace key", "Remove my Groq key"])
+    must(OWN_KEY not in pages[-1][3], "a saved key must never be shown again")
+    with new_session() as db:
+        stored_secret = db.scalar(select(PlayerKey.secret).where(PlayerKey.player_id == second.id))
+    must(OWN_KEY not in stored_secret and keys.decrypt(get_settings(), stored_secret) == OWN_KEY,
+         "the key should be stored encrypted, and only the server's secret should open it")
+    snap("admin_own_key", "/admin", expect=["own key: Groq"])
+    must(OWN_KEY not in pages[-1][3], "the admin must not see a player's key")
+    must("Groq key saved" not in client.get("/keys").text, "a key belongs to the player who saved it")
+    with budget_spent():
+        snap("submit_own_key", "/submit", by=rival, expect=["your own key too", "read on your own key"])
 
     # 4. One player confirmed
     snap("home_one", "/", expect=["Waiting for {p2}", "Win rate"])

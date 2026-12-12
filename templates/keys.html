@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <h1 class="page-title">Your keys</h1>
+  <span class="page-meta">{{ calls_left }} of {{ calls_cap }} shared readings left today</span>
+</div>
+
+{% if note %}<div class="notice notice-ok notice-top" role="status"><p>{{ note }}</p></div>{% endif %}
+
+<section class="section" aria-labelledby="why-title">
+  <div class="section-head"><h2 class="label" id="why-title">Why a key of your own</h2></div>
+  <div class="prose">
+    <p>Captures are read by Gemini and Groq on the server's keys, which everyone shares and which allow only so many
+      readings a day. With a free key of your own, your captures are read on your key first, so they never wait for the
+      shared count to reset, and the shared readings last longer for everyone else.</p>
+    <p class="dim">The key is checked with one small request that uses none of its quota, then stored encrypted. Nobody
+      can see it again, not you and not whoever runs the battle: this page only says that one is saved. It reads only
+      your own captures. Remove it here whenever you like.</p>
+  </div>
+</section>
+
+{% if not can_store %}
+<div class="notice"><p>The server cannot store keys yet (KEY_ENCRYPTION_SECRET is not set).
+  {% if me.is_admin %}The <a class="link" href="/status">Status page</a> says how to set it.{% else %}Tell whoever runs the battle.{% endif %}</p></div>
+{% endif %}
+
+{% for provider, label in providers.items() %}
+<section class="section" aria-labelledby="key-{{ provider }}-title">
+  <div class="section-head"><h2 class="label" id="key-{{ provider }}-title">{{ label }}</h2></div>
+  {% set row = saved.get(provider) %}
+  {% if error and error_for == provider %}<div class="notice notice-error" role="alert"><p>{{ error }}</p></div>{% endif %}
+  {% if row %}
+  <p class="key-saved">{{ label }} key saved{% if row.last_used_at %}, last used {{ fmt.local_stamp(row.last_used_at, zone()) }}{% endif %}.</p>
+  {% if row.last_error %}<p class="field-hint key-error">Last time it was used: {{ row.last_error }}</p>{% endif %}
+  {% endif %}
+  {% if not models[provider] %}
+  <p class="field-hint">The server has no {{ label }} model set, so a {{ label }} key cannot be used yet.</p>
+  {% elif can_store %}
+  <form class="form key-form" method="post" action="/keys/{{ provider }}">
+    <div class="field">
+      <label class="label" for="key-{{ provider }}">{{ 'Replace it with a new key' if row else 'Your ' ~ label ~ ' API key' }}</label>
+      <input class="input mono" id="key-{{ provider }}" name="key" type="password" required autocomplete="off"
+             autocapitalize="none" autocorrect="off" spellcheck="false">
+      <span class="field-hint">Free from {{ where[provider] }}.</span>
+    </div>
+    <div><button class="btn{% if not row %} btn-primary{% endif %}" type="submit" data-busy="Checking…">{{ 'Replace key' if row else 'Check and save' }}</button></div>
+  </form>
+  {% endif %}
+  {% if row %}
+  <form class="key-remove" method="post" action="/keys/{{ provider }}/remove">
+    <button class="btn-link" type="submit">Remove my {{ label }} key</button>
+  </form>
+  {% endif %}
+</section>
+{% endfor %}
+{% endblock %}

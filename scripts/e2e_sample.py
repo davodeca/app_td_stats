@@ -39,6 +39,7 @@ from app import auth, jobs, quality, services  # noqa: E402
 from app.config import get_settings  # noqa: E402
 from app.db import new_session  # noqa: E402
 from app.gemini import GeminiClient  # noqa: E402
+from app.groq import GroqClient  # noqa: E402
 from app.main import app, get_gemini  # noqa: E402
 from app.models import ApiUsage, Player, Submission, Trade, UnfilledOrder  # noqa: E402
 from tests import sample  # noqa: E402
@@ -132,6 +133,26 @@ def replay_client(samples) -> GeminiClient:
         return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": text}]}}]})
 
     return GeminiClient("replay", REPLAY_MODEL, http=httpx.Client(transport=httpx.MockTransport(handler)))
+
+
+REPLAY_GROQ_MODEL = "fixture-replay-groq (no model was called)"
+
+
+def replay_groq_client(samples, model: str = REPLAY_GROQ_MODEL) -> GroqClient:
+    """A Groq client whose transport answers from the same recorded readings, keyed by the image sent."""
+    readings = {}
+    for _, image, first, second in samples:
+        readings[services.sha256_hex(png(image))] = first
+        readings[services.sha256_hex(quality.second_pass_png(image))] = second
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        url = body["messages"][0]["content"][1]["image_url"]["url"]
+        sent = base64.b64decode(url.split(",", 1)[1])
+        text = json.dumps(readings[services.sha256_hex(sent)])
+        return httpx.Response(200, json={"choices": [{"message": {"role": "assistant", "content": text}}]})
+
+    return GroqClient("replay", model, http=httpx.Client(transport=httpx.MockTransport(handler)))
 
 
 def truth_for(orders, monday) -> dict:

@@ -6,7 +6,7 @@
   <span class="page-meta">
     {% if all_ok %}everything is wired up{% elif any_failed %}setup is not finished{% else %}working, with warnings{% endif %}
   </span>
-  {% if calls_used is not none %}<span class="page-meta">{{ calls_used }} of {{ calls_cap }} model calls used today</span>{% endif %}
+  {% if usage is not none %}<span class="page-meta">{% for name, used, cap in usage %}{{ name }} {{ used }} of {{ cap }}{{ ', ' if not loop.last }}{% endfor %} shared calls used today</span>{% endif %}
 </div>
 
 <div class="table-scroll">

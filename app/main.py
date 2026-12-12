@@ -20,10 +20,11 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import admin, auth, doctor, extraction, insight, jobs, present, services, shared
+from . import admin, auth, doctor, extraction, insight, jobs, keys, present, services, shared
 from .config import BASE_DIR, ConfigError, get_settings
 from .db import get_db, new_session
 from .gemini import GeminiClient
+from .groq import GroqClient
 from .models import Capture, Player, Submission, Week
 from .storage import Storage, StorageError, get_storage
 
@@ -139,6 +140,20 @@ def sign_in_key(request: Request) -> str:
 def get_gemini() -> Optional[GeminiClient]:
     settings = get_settings()
     return GeminiClient(settings.gemini_api_key, settings.gemini_model)
+
+
+def get_groq() -> Optional[GroqClient]:
+    """The second reader; None when it is not set up (Gemini then reads both passes)."""
+    settings = get_settings()
+    client = GroqClient(settings.groq_api_key, settings.groq_model)
+    return client if client.ready else None
+
+
+def shared_providers() -> list[str]:
+    """The server's readers that are set up, for the budget shown on pages."""
+    settings = get_settings()
+    groq = ["groq"] if settings.groq_api_key and settings.groq_model else []
+    return ["gemini"] + groq
 
 
 def storage_dependency() -> Storage:
@@ -511,6 +526,16 @@ def uploaders(request: Request, ctx: services.Context) -> list[Player]:
     return [p for p in ctx.players if viewer.may_act_for(p.id) and any(ctx.plays(p.id, w) for w in weeks)]
 
 
+def reading_budget(request: Request, db: Session) -> dict:
+    """Today's shared readings for the Submit page, and whether this player has an own key."""
+    budget = services.shared_budget(db, get_settings(), shared_providers())
+    viewer = viewer_of(request)
+    return {
+        "calls_left": sum(left for _, left, _ in budget), "calls_cap": sum(cap for _, _, cap in budget),
+        "own_keys": sorted(keys.saved(db, viewer.id)) if viewer else [],
+    }
+
+
 def submit_form(request: Request, base: dict, db: Session, *, errors=(), values=None, status_code=200):
     ctx = base["ctx"]
     players = uploaders(request, ctx)
@@ -529,7 +554,7 @@ def submit_form(request: Request, base: dict, db: Session, *, errors=(), values=
         "shell": base, "players": players, "weeks": weeks, "errors": list(errors), "values": values,
         "week_numbers": {w.id: services.week_number(ctx.season, w) for w in weeks},
         "drafts": drafts,
-        "calls_left": services.calls_remaining(db), "calls_cap": settings.gemini_daily_cap,
+        **reading_budget(request, db),
         "max_images": settings.max_images_per_submission,
         "max_seconds": settings.max_video_frames // settings.video_fps,
         "key_missing": not (settings.gemini_api_key and settings.gemini_model),
@@ -557,6 +582,7 @@ def submit_upload(
     files: list[UploadFile] = File(default=[]),
     db: Session = Depends(get_db),
     gemini: Optional[GeminiClient] = Depends(get_gemini),
+    groq: Optional[GroqClient] = Depends(get_groq),
 ):
     base = shell(db)
     if base is None:
@@ -604,6 +630,7 @@ def submit_upload(
     try:
         submission = services.store_submission(
             db, storage, gemini, player=player, week=week, end_equity=equity, notes=notes.strip(), uploads=uploads,
+            groq=groq,
         )
     except services.SubmissionError as exc:
         db.rollback()
@@ -613,7 +640,7 @@ def submit_upload(
     # The captures are stored. Reading them is slow, so it happens in the
     # background while the confirmation page shows progress.
     if not services.reading_progress(submission).finished:
-        jobs.start_reading(submission.id, storage, gemini)
+        jobs.start_reading(submission.id, storage, gemini, groq)
     return RedirectResponse(f"/submit/{submission.id}/confirm", status_code=303)
 
 
@@ -635,6 +662,63 @@ def share_clear(request: Request):
 @app.get("/share/clear")
 def share_get():
     return RedirectResponse("/submit", status_code=303)
+
+
+# ---------------------------------------------------------------------------
+# A player's own API keys, for when the shared readers are used up
+# ---------------------------------------------------------------------------
+
+def keys_page(request: Request, db: Session, *, note: str = "", error: str = "", provider: str = "", status_code=200):
+    viewer = viewer_of(request)
+    settings = get_settings()
+    return render(request, "keys.html", {
+        "shell": shell(db), "saved": keys.saved(db, viewer.id), "providers": keys.PROVIDERS,
+        "where": keys.WHERE_TO_GET, "can_store": keys.can_store(settings),
+        "models": {p: keys.server_model(p, settings) for p in keys.PROVIDERS},
+        "note": note, "error": error, "error_for": provider,
+        **reading_budget(request, db),
+        "title": "Your keys",
+    }, status_code=status_code)
+
+
+@app.get("/keys", response_class=HTMLResponse)
+def keys_get(request: Request, saved: str = "", removed: str = "", db: Session = Depends(get_db)):
+    name = keys.PROVIDERS.get(saved or removed, "")
+    note = (f"Your {name} key is saved. It reads only your own captures, and only when the shared readers are used up "
+            "or you have none of today's left." if saved and name else
+            f"Your {name} key is removed from the server." if removed and name else "")
+    return keys_page(request, db, note=note)
+
+
+@app.post("/keys/{provider}")
+def keys_save(request: Request, provider: str, key: str = Form(""), db: Session = Depends(get_db)):
+    if provider not in keys.PROVIDERS:
+        raise HTTPException(404, "There is no such reader.")
+    viewer = viewer_of(request)
+    try:
+        keys.save(db, viewer.id, provider, key, get_settings(), checker=key_checker)
+    except keys.KeyProblem as exc:
+        db.rollback()
+        return keys_page(request, db, error=str(exc), provider=provider, status_code=400)
+    return RedirectResponse(f"/keys?saved={provider}", status_code=303)
+
+
+@app.post("/keys/{provider}/remove")
+def keys_remove(request: Request, provider: str, db: Session = Depends(get_db)):
+    if provider not in keys.PROVIDERS:
+        raise HTTPException(404, "There is no such reader.")
+    keys.remove(db, viewer_of(request).id, provider)
+    return RedirectResponse(f"/keys?removed={provider}", status_code=303)
+
+
+@app.get("/keys/{provider}")
+@app.get("/keys/{provider}/remove")
+def keys_form_get(provider: str):
+    return RedirectResponse("/keys", status_code=303)
+
+
+# The one small call that checks a pasted key; the page checker replaces it so no key leaves the machine.
+key_checker = keys.check
 
 
 @app.get("/install", response_class=HTMLResponse)
@@ -667,7 +751,7 @@ def reading_page(request: Request, base: dict, submission: Submission, progress:
 @app.post("/submit/{submission_id}/read")
 def read_again(
     request: Request, submission_id: int, db: Session = Depends(get_db),
-    gemini: Optional[GeminiClient] = Depends(get_gemini),
+    gemini: Optional[GeminiClient] = Depends(get_gemini), groq: Optional[GroqClient] = Depends(get_groq),
 ):
     """Read whatever is still unread. Only ever started by the player pressing the button."""
     submission = load_submission(db, submission_id)
@@ -675,7 +759,7 @@ def read_again(
     if submission.confirmed_at is None and not jobs.is_running(submission.id):
         if not services.reading_progress(submission, job_alive=False).finished:
             services.set_reading(db, submission, "running")
-            jobs.start_reading(submission.id, get_storage(), gemini)
+            jobs.start_reading(submission.id, get_storage(), gemini, groq)
     return RedirectResponse(f"/submit/{submission.id}/confirm", status_code=303)
 
 
@@ -799,13 +883,13 @@ def status_response(request: Request, db: Session):
     checks = list(status_checks())
     try:  # this page must render even when the database is the thing that is broken
         base = shell(db)
-        used = services.calls_used(db)
+        usage = [(name, cap - left, cap) for name, left, cap in services.shared_budget(db, get_settings(), shared_providers())]
     except Exception:
         db.rollback()
-        base, used = None, None
+        base, usage = None, None
     settings = get_settings()
     return render(request, "status.html", {
-        "shell": base, "checks": checks, "calls_used": used, "calls_cap": settings.gemini_daily_cap,
+        "shell": base, "checks": checks, "usage": usage,
         "all_ok": all(check.status == doctor.OK for check in checks),
         "any_failed": any(check.status == doctor.FAIL for check in checks),
         "gemini_ready": bool(settings.gemini_api_key and settings.gemini_model),
@@ -886,6 +970,7 @@ def admin_page(request: Request, db: Session = Depends(get_db)):
     ctx = base["ctx"]
     return render(request, "admin.html", {
         "shell": base, "rows": admin.roster(db, ctx), "note": note,
+        "own_keys": admin.own_keys(db),
         "week_number": services.week_number(ctx.season, ctx.current),
         "submissions": sum(1 for _ in base["data"].confirmed) + len(base["data"].drafts),
         "reset_word": admin.RESET_WORD, "name_max": admin.NAME_MAX,

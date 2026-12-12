@@ -47,6 +47,10 @@ class Settings:
     gemini_api_key: str
     gemini_model: str
     gemini_daily_cap: int
+    groq_api_key: str
+    groq_model: str
+    groq_daily_cap: int
+    key_encryption_secret: str
     storage_backend: str
     storage_local_dir: Path
     s3_endpoint_url: str
@@ -72,6 +76,14 @@ def get_settings() -> Settings:
         gemini_model=os.getenv("GEMINI_MODEL", "").strip(),
         # Free Flash tiers have been as low as 20 requests per day; stay under that.
         gemini_daily_cap=_int("GEMINI_DAILY_CAP", 18),
+        # The second reader. Optional: without it Gemini reads both passes, as before.
+        groq_api_key=os.getenv("GROQ_API_KEY", "").strip(),
+        # No default model either: a vision model id from console.groq.com/docs/vision.
+        groq_model=os.getenv("GROQ_MODEL", "").strip(),
+        # Groq's free tier allows about 1,000 requests a day per model; stay well under it.
+        groq_daily_cap=_int("GROQ_DAILY_CAP", 300),
+        # Encrypts players' own API keys in the database (app/keys.py). Without it they cannot be saved.
+        key_encryption_secret=os.getenv("KEY_ENCRYPTION_SECRET", "").strip(),
         storage_backend=os.getenv("STORAGE_BACKEND", "local").strip().lower(),
         storage_local_dir=Path(os.getenv("STORAGE_LOCAL_DIR", str(BASE_DIR / "storage"))),
         s3_endpoint_url=os.getenv("S3_ENDPOINT_URL", "").strip(),

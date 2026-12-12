@@ -594,6 +594,10 @@ figcaption.label { color: var(--text-dim); font-size: 12px; }
 .passcode { color: var(--text); font-size: 20px; font-weight: 600; letter-spacing: 0.02em; user-select: all; }
 .dev-option + .dev-option { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--border); }
 .dev-option p + p, .dev-option p + form { margin-top: 10px; }
+.key-saved { font-weight: 600; }
+.key-error { color: var(--neg); }
+.key-form { padding-top: 10px; }
+.key-remove { padding-top: 10px; }
 .shared-list { list-style: none; padding: 4px 0 0; display: grid; gap: 4px; }
 .shared-list li { overflow-wrap: anywhere; }
 .passcode-url { color: var(--text); user-select: all; overflow-wrap: anywhere; }

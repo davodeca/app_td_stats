@@ -45,7 +45,7 @@ def forget_problems() -> None:
         _problems.clear()
 
 
-def start_reading(submission_id: int, storage: Storage, gemini: Optional[GeminiClient]) -> bool:
+def start_reading(submission_id: int, storage: Storage, gemini: Optional[GeminiClient], groq=None) -> bool:
     """Start reading a submission's captures. Returns False if it is already being read."""
     with _lock:
         if submission_id in _running:
@@ -55,7 +55,7 @@ def start_reading(submission_id: int, storage: Storage, gemini: Optional[GeminiC
     def work() -> None:
         try:
             with new_session() as db:
-                services.read_captures(db, storage, gemini, submission_id)
+                services.read_captures(db, storage, gemini, submission_id, groq=groq)
         except Exception:  # read_captures has already recorded the failure on the submission
             log.exception("reading submission %s stopped unexpectedly", submission_id)
         finally:

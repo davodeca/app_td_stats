@@ -21,7 +21,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import analysis, checks, extraction, insight, quality, scoring, video
+from . import analysis, checks, extraction, insight, keys, quality, scoring, video
 from .config import Settings, get_settings
 from .extraction import AGREED, FieldResult, RowResult
 from .gemini import GeminiClient, GeminiError
@@ -479,23 +479,97 @@ def quota_reset(now: Optional[datetime] = None) -> str:
     return f"{local:%H:%M} {local.tzname()} (midnight Pacific time)"
 
 
-def calls_used(db: Session) -> int:
-    row = db.get(ApiUsage, quota_day())
+def daily_cap(provider: str, settings: Settings) -> int:
+    return settings.gemini_daily_cap if provider == "gemini" else settings.groq_daily_cap
+
+
+def calls_used(db: Session, provider: str = "gemini") -> int:
+    row = db.get(ApiUsage, (quota_day(), provider))
     return row.calls if row else 0
 
 
-def calls_remaining(db: Session, settings: Optional[Settings] = None) -> int:
+def calls_remaining(db: Session, settings: Optional[Settings] = None, provider: str = "gemini") -> int:
+    """Calls left today on the server's own key for this reader. Players' own keys are not counted."""
     settings = settings or get_settings()
-    return max(0, settings.gemini_daily_cap - calls_used(db))
+    return max(0, daily_cap(provider, settings) - calls_used(db, provider))
 
 
-def record_call(db: Session) -> None:
+def record_call(db: Session, provider: str = "gemini") -> None:
     """Count one model call, committed immediately so a later failure cannot lose it."""
-    statement = pg_insert(ApiUsage).values(day=quota_day(), calls=1).on_conflict_do_update(
-        index_elements=[ApiUsage.day], set_={"calls": ApiUsage.calls + 1}
+    statement = pg_insert(ApiUsage).values(day=quota_day(), provider=provider, calls=1).on_conflict_do_update(
+        index_elements=[ApiUsage.day, ApiUsage.provider], set_={"calls": ApiUsage.calls + 1}
     )
     db.execute(statement)
     db.commit()
+
+
+# ---------------------------------------------------------------------------
+# Readers: who reads each pass of a capture
+# ---------------------------------------------------------------------------
+
+READER_NAMES = {"gemini": "Gemini", "groq": "Groq"}
+# How a player's own key becomes a client; tests replace it with a recorded one.
+own_client = keys.client
+
+
+@dataclass
+class Reader:
+    client: Any  # GeminiClient or GroqClient
+    own_key_id: Optional[int] = None  # the player's own key (PlayerKey.id); None: the server's
+
+    @property
+    def provider(self) -> str:
+        return self.client.provider
+
+    @property
+    def shared(self) -> bool:
+        return self.own_key_id is None
+
+    @property
+    def name(self) -> str:
+        return READER_NAMES[self.provider] + ("" if self.shared else " (own key)")
+
+
+def readers_for(db: Session, player_id: int, gemini: Any, groq: Any, settings: Settings) -> list[Reader]:
+    """Everyone who may read this player's captures: the server's readers, then the player's own keys."""
+    readers = [Reader(c) for c in (gemini, groq) if c is not None and c.ready]
+    for own in keys.usable(db, player_id, settings):
+        readers.append(Reader(own_client(own.provider, own.key, settings), own.row_id))
+    return readers
+
+
+def reader_order(readers: Sequence[Reader], pass_no: int) -> list[Reader]:
+    """Pass 1 prefers Gemini and pass 2 Groq, so the two readings come from different models
+    when both are set up. A player's own key goes before the shared one of the same reader:
+    it spares the budget everyone shares."""
+    prefer = "gemini" if pass_no == 1 else "groq"
+    return sorted(readers, key=lambda r: (r.provider != prefer, r.shared))
+
+
+def shared_left(db: Session, settings: Settings, readers: Sequence[Reader]) -> int:
+    return sum(calls_remaining(db, settings, r.provider) for r in readers if r.shared)
+
+
+def shared_budget(db: Session, settings: Settings, providers: Sequence[str]) -> list[tuple[str, int, int]]:
+    """(name, calls left today, daily cap) for each of the server's readers that is set up."""
+    return [(READER_NAMES[p], calls_remaining(db, settings, p), daily_cap(p, settings)) for p in providers]
+
+
+def out_of_readers(db: Session, settings: Settings, readers: Sequence[Reader], stopped: dict[int, GeminiError]) -> GeminiError:
+    """The error to show when no reader is left for a pass."""
+    errors = list(stopped.values())
+    if errors and all(e.kind == "quota_exhausted" for e in errors):
+        used = ", ".join(f"{READER_NAMES[r.provider]} {calls_used(db, r.provider)} of {daily_cap(r.provider, settings)}"
+                         for r in readers if r.shared)
+        own = [r for r in readers if not r.shared]
+        message = f"Today's shared readings are used up ({used} calls)." if used else "Every reader is used up for today."
+        if own:
+            message += " Your own key is used up too."
+        else:
+            message += " Add your own free Gemini or Groq key on the Your keys page to read the rest now."
+        message += f" The shared count resets at {quota_reset()}."
+        return GeminiError("quota_exhausted", message)
+    return errors[-1] if errors else GeminiError("not_configured", "No reader is set up on the server.")
 
 
 # ---------------------------------------------------------------------------
@@ -643,7 +717,7 @@ def cached_extractions(db: Session, hashes: set[str]) -> dict[str, dict[int, tup
     return found
 
 
-def run_pass(gemini: GeminiClient, item: Prepared, pass_no: int) -> dict:
+def run_pass(gemini: Any, item: Prepared, pass_no: int) -> dict:
     """One extraction call. Pass 2 reads a resampled copy of the image (see quality.second_pass_png)."""
     schema = extraction.response_schema()
     if pass_no == 1:
@@ -657,7 +731,7 @@ def run_pass(gemini: GeminiClient, item: Prepared, pass_no: int) -> dict:
 def store_submission(
     db: Session, storage: Storage, gemini: Optional[GeminiClient], *,
     player: Player, week: Week, end_equity: Decimal, notes: str, uploads: Sequence[Upload],
-    settings: Optional[Settings] = None,
+    settings: Optional[Settings] = None, groq: Any = None,
 ) -> Submission:
     """Gate and store a player's captures for a week. Returns the draft submission.
 
@@ -677,17 +751,18 @@ def store_submission(
     cache = cached_extractions(db, {p.sha256 for p in readable})
     needed = sum(2 - len(cache.get(sha, {})) for sha in {p.sha256 for p in readable})
     if needed:
-        if gemini is None or not gemini.ready:
+        readers = readers_for(db, player.id, gemini, groq, settings)
+        if not readers:
             raise SubmissionError(
                 "The server's Gemini settings are incomplete (GEMINI_API_KEY and GEMINI_MODEL), "
                 "so captures cannot be read. Nothing was saved. The Status page shows what is missing."
             )
-        remaining = calls_remaining(db, settings)
-        if needed > remaining:
+        remaining = shared_left(db, settings, readers)
+        if needed > remaining and all(r.shared for r in readers):
             raise SubmissionError(
-                f"Reading these captures takes {needed} model calls and only {remaining} of today's "
-                f"{settings.gemini_daily_cap} are left. Nothing was saved. The count resets at "
-                f"{quota_reset()}; try again then, or upload fewer images."
+                f"Reading these captures takes {needed} model calls and only {remaining} of today's shared "
+                f"readings are left. Nothing was saved. Add your own free Gemini or Groq key on the Your keys "
+                f"page to read them now, or try again after {quota_reset()}, or upload fewer images."
             )
 
     submission = db.scalar(
@@ -811,7 +886,7 @@ def load_capture(storage: Storage, capture: Capture) -> Prepared:
 
 def read_captures(
     db: Session, storage: Storage, gemini: Optional[GeminiClient], submission_id: int,
-    settings: Optional[Settings] = None,
+    settings: Optional[Settings] = None, groq: Any = None,
 ) -> ReadingProgress:
     """Run every missing model pass for a stored submission.
 
@@ -832,30 +907,45 @@ def read_captures(
     if not missing:
         set_reading(db, submission, "done")
         return reading_progress(submission)
-    if gemini is None or not gemini.ready:
+    readers = readers_for(db, submission.player_id, gemini, groq, settings)
+    if not readers:
         set_reading(db, submission, "failed", "The server's Gemini settings are incomplete. See the Status page.")
         return reading_progress(submission)
 
     def waiting(seconds: float, reason: str) -> None:
         set_reading(db, submission, "running", note=f"Waiting about {round(seconds)} seconds for {reason}.")
 
-    gemini.on_wait = waiting
+    for reader in readers:
+        reader.client.on_wait = waiting
     set_reading(db, submission, "running")
     loaded: dict[int, Prepared] = {}
+    stopped: dict[int, GeminiError] = {}  # readers that failed in this run: id(reader) -> why
     try:
         for capture, pass_no in missing:
             hit = cached_extractions(db, {capture.sha256}).get(capture.sha256, {}).get(pass_no)
-            if hit is None:
-                if calls_remaining(db, settings) < 1:
-                    raise GeminiError(
-                        "quota_exhausted",
-                        f"Today's budget of {settings.gemini_daily_cap} model calls is used up. "
-                        f"It resets at {quota_reset()}.",
-                    )
+            for reader in ([] if hit else reader_order(readers, pass_no)):
+                if id(reader) in stopped:
+                    continue
+                if reader.shared and calls_remaining(db, settings, reader.provider) < 1:
+                    stopped[id(reader)] = GeminiError("quota_exhausted", f"Today's shared {reader.name} readings are used up.")
+                    continue
                 if capture.id not in loaded:
                     loaded[capture.id] = load_capture(storage, capture)
-                record_call(db)
-                hit = (run_pass(gemini, loaded[capture.id], pass_no), gemini.model)
+                if reader.shared:
+                    record_call(db, reader.provider)
+                try:
+                    raw = run_pass(reader.client, loaded[capture.id], pass_no)
+                except GeminiError as exc:  # this reader is done for this run; the next one takes over
+                    stopped[id(reader)] = exc
+                    if not reader.shared:
+                        keys.note_use(db, reader.own_key_id, str(exc))
+                    continue
+                if not reader.shared:
+                    keys.note_use(db, reader.own_key_id)
+                hit = (raw, reader.client.model)
+                break
+            if hit is None:
+                raise out_of_readers(db, settings, readers, stopped)
             capture.extractions.append(Extraction(pass_no=pass_no, raw_json=hit[0], model=hit[1]))
             set_reading(db, submission, "running")  # commits the pass and refreshes the heartbeat
     except (GeminiError, StorageError) as exc:
@@ -863,7 +953,7 @@ def read_captures(
         advice = {
             "rate_limited": "Wait a minute, then press the button to read the rest.",
             "network": "Wait a minute, then press the button to read the rest.",
-            "quota_exhausted": "Come back after the reset and press the button to read the rest.",
+            "quota_exhausted": "Then press the button to read the rest.",
             "model_not_found": "Fix GEMINI_MODEL on the server (the Status page lists valid names), then try again.",
             "not_configured": "Finish the server's Gemini settings, then try again.",
         }.get(getattr(exc, "kind", ""), "Press the button to try again.")

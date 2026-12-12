@@ -17,7 +17,8 @@ from sqlalchemy.orm import Session
 from . import auth, present
 from .db import Base
 from .models import (
-    Capture, Extraction, Insight, Participant, Player, Review, SignIn, Submission, Trade, UnfilledOrder, Week,
+    Capture, Extraction, Insight, Participant, Player, PlayerKey, Review, SignIn, Submission, Trade, UnfilledOrder,
+    Week,
 )
 from .services import Context, monday_of, today
 from .storage import Storage, StorageError
@@ -66,6 +67,14 @@ def roster(db: Session, ctx: Context) -> list[PlayerRow]:
             left_week=week_number_of(ctx, left),
         ))
     return rows
+
+
+def own_keys(db: Session) -> dict[int, list[str]]:
+    """Which readers each player has their own key for ("Gemini", "Groq"). Never the keys."""
+    out: dict[int, list[str]] = {}
+    for player_id, provider in db.execute(select(PlayerKey.player_id, PlayerKey.provider).order_by(PlayerKey.provider)):
+        out.setdefault(player_id, []).append({"gemini": "Gemini", "groq": "Groq"}.get(provider, provider))
+    return out
 
 
 def clean_name(ctx: Context, name: str, keep: Optional[Player] = None) -> str:
@@ -137,6 +146,7 @@ def remove_player(db: Session, ctx: Context, player: Player) -> int:
     )
     span.left_on = this_week + timedelta(days=7) if confirmed else this_week
     auth.sign_out_everywhere(db, player.id)
+    db.execute(delete(PlayerKey).where(PlayerKey.player_id == player.id))  # their own keys leave with them
     db.commit()
     return week_number_of(ctx, span.left_on)
 
@@ -145,7 +155,7 @@ def remove_player(db: Session, ctx: Context, player: Player) -> int:
 # Backup and reset
 # ---------------------------------------------------------------------------
 
-SKIPPED_TABLES = {"sign_ins"}  # signed-in devices are not data worth restoring
+SKIPPED_TABLES = {"sign_ins", "player_keys"}  # signed-in devices, and players' own keys (secrets)
 SKIPPED_COLUMNS = {("players", "passcode_hash")}  # passcodes are handed out again instead
 
 

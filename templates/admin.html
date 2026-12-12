@@ -38,6 +38,7 @@
         {% else %}Plays from week 1{% endif %}
         &middot; {{ 'passcode set' if p.passcode_hash else 'no passcode yet' }}
         &middot; {{ fmt.plural(row.devices, 'device') }} signed in
+        {% if own_keys.get(p.id) %}&middot; own key: {{ own_keys[p.id]|join(', ') }}{% endif %}
       </p>
       {% if row.playing %}
       <div class="admin-actions">
