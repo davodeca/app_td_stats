@@ -14,7 +14,9 @@
   <p>{{ note.done }}</p>
   {% if note.passcode %}
   <p class="passcode-line">{{ note.passcode_for }}'s passcode: <span class="mono passcode">{{ note.passcode }}</span></p>
-  <p class="dim">Send it to {{ note.passcode_for }} now. It is shown only this once; if it gets lost, make a new one.</p>
+  <p class="dim">Send it to {{ note.passcode_for }} now, with the address of the app:
+    <span class="mono passcode-url">{{ install_url }}</span> (that page shows how to install it on a phone).
+    The passcode is shown only this once; if it gets lost, make a new one.</p>
   {% endif %}
 </div>
 {% endif %}

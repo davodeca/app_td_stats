@@ -560,6 +560,7 @@ figcaption.label { color: var(--text-dim); font-size: 12px; }
 
 /* Sign-in: one narrow card. Under every page: who is signed in on this device. */
 .login { max-width: 440px; }
+.login-install { padding-top: 14px; }
 .signed-in {
   display: flex;
   flex-wrap: wrap;
@@ -593,6 +594,9 @@ figcaption.label { color: var(--text-dim); font-size: 12px; }
 .passcode { color: var(--text); font-size: 20px; font-weight: 600; letter-spacing: 0.02em; user-select: all; }
 .dev-option + .dev-option { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--border); }
 .dev-option p + p, .dev-option p + form { margin-top: 10px; }
+.shared-list { list-style: none; padding: 4px 0 0; display: grid; gap: 4px; }
+.shared-list li { overflow-wrap: anywhere; }
+.passcode-url { color: var(--text); user-select: all; overflow-wrap: anywhere; }
 .dev-title { font-size: 14px; font-weight: 600; padding-bottom: 6px; }
 .btn-danger { color: var(--neg); border-color: var(--neg); }
 
@@ -682,6 +686,17 @@ figcaption.label { color: var(--text-dim); font-size: 12px; }
   font-weight: 600;
 }
 .checklist strong { font-weight: 600; }
+.checklist.is-steps li::before { content: counter(step); }
+
+/* Install page: the guide for this phone comes first (app.js sets data-platform). */
+[hidden] { display: none !important; }
+.install-guides { display: flex; flex-direction: column; }
+.install[data-platform="android"] .install-android, .install[data-platform="ios"] .install-ios { order: -1; }
+.install .field-hint { display: block; max-width: 66ch; padding-top: 10px; }
+.install-action { padding-bottom: 12px; }
+.install-back { padding-top: 12px; }
+.install-link { margin-left: auto; }
+@media (display-mode: standalone) { .install-link { display: none; } }
 
 /* Confirmation table */
 .confirm-table td { padding: 5px 6px; vertical-align: top; }

@@ -172,6 +172,10 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
          expect=["That passcode does not match anyone."])
     snap("login_empty", "/login", method="post", status=400, data={"passcode": " ", "next": "/"},
          expect=["Type your passcode."])
+    snap("install", "/install", by=TestClient(web.app, follow_redirects=False),
+         expect=["Install TradeBattle", "iPhone", "Add to Home Screen", "Android", "Install app", "share sheet"])
+    must("Signed in as" not in pages[-1][3], "the install page is open to anyone and names nobody")
+    must('href="/install"' in client.get("/login").text, "the sign-in page should link to the install page")
     sign_in(client, " Check Pages ADMIN 11 ")  # capitals and spaces do not matter
     sign_in(rival, RIVAL_CODE)
     must(client.get("/login").status_code == 303, "the sign-in page should send a signed-in player on")
@@ -258,8 +262,28 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
                                                "Note from {p1}: sample week from scripts/e2e_sample.py"])
     snap("history_one", "/history")
 
-    # 5. Both confirmed
-    rival_id = e2e.upload(rival, second, monday, rival_samples, sample.RIVAL_END_EQUITY)
+    # 5. Both confirmed. The second player shares the captures from the phone's share sheet.
+    shared_files = [("files", (name, e2e.png(image), "image/png")) for name, image, _, _ in rival_samples]
+    sent = rival.post("/share", files=shared_files)
+    must(sent.status_code == 303 and sent.headers["location"] == "/submit", "sharing should land on the Submit page")
+    snap("submit_shared", "/submit", by=rival, expect=["Shared from your phone", rival_samples[0][0], "KB",
+                                                        "Remove them", "More captures (optional)"])
+    must('name="use_shared" value="1"' in pages[-1][3], "the form should send the shared files along")
+    rival.post("/share/clear")
+    must("Shared from your phone" not in rival.get("/submit").text, "Remove them should drop the shared files")
+    must("Shared from your phone" not in client.get("/submit").text, "shared files belong to the device that shared")
+    rival.post("/share", files=shared_files)
+    snap("submit_shared_refused", "/submit", method="post", status=400, by=rival,
+         data={"week_start": str(monday), "end_equity": "abc", "use_shared": "1"},
+         expect=["Enter your end-of-week equity", "Shared from your phone"])
+    posted = rival.post("/submit", data={"week_start": str(monday), "end_equity": sample.RIVAL_END_EQUITY,
+                                         "notes": "", "use_shared": "1"})
+    must(posted.status_code == 303, f"submitting shared files answered {posted.status_code}")
+    rival_id = int(posted.headers["location"].split("/")[2])
+    e2e.wait_for_reading(rival, rival_id)
+    must("Shared from your phone" not in rival.get("/submit").text, "an upload should use up the shared files")
+    expired = rival.post("/submit", data={"week_start": str(monday), "end_equity": "100", "use_shared": "1"})
+    must(expired.status_code == 400 and "no longer here" in expired.text, "shared files that are gone should be said")
     _, resolved, _ = e2e.confirmation_form(rival_id, e2e.truth_for(sample.RIVAL_ORDERS, monday))
     snap("confirm_clean", f"/submit/{rival_id}/confirm", by=rival,
          expect=["every cell read cleanly", "Both readings agreed on every cell."])
@@ -414,7 +438,8 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     added = client.post("/admin/players", data={"name": third_name})
     must(added.status_code == 303 and added.headers["location"] == "/admin", "adding a player should go back to /admin")
     snap("admin_added", "/admin", expect=[f"{third_name} is in the battle from this week.", f"{third_name}'s passcode:",
-                                          "It is shown only this once", "Plays from week 10", "0 devices signed in"])
+                                          "shown only this once", "http://testserver/install",
+                                          "Plays from week 10", "0 devices signed in"])
     code = re.search(r'class="mono passcode">([a-z0-9-]+)<', pages[-1][3]).group(1)
     must(code not in client.get("/admin").text, "a passcode should be shown only once")
     with new_session() as db:

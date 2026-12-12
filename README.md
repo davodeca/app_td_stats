@@ -220,6 +220,12 @@ parts pulled in different directions, this is what was done and why.
   from its last visit. The admin's own passcode comes from `ADMIN_PASSCODE`,
   applied at every start, so a forgotten one is a setting change plus restart
   (the free host has no shell).
+- **An app on the phone.** `/install` (open without signing in, so it can be
+  sent with a passcode) shows the iPhone steps (Safari, Share, Add to Home
+  Screen) and, on Android, an Install button. Installed on Android, the app is
+  in the share sheet: screenshots or a recording shared to it wait on the
+  Submit page (on disk, for an hour, for that device only) while the player
+  picks the week and types the equity.
 - **Any number of players.** A player who joins mid-season is only expected in
   the weeks from their first one; one who leaves keeps their past weeks.
 - **The admin page** (`/admin`, the admin's own tab) adds, renames and removes

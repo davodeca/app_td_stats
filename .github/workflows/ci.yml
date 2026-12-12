@@ -93,7 +93,7 @@ jobs:
           code=$(curl -s -c jar -o /dev/null -w '%{http_code}' --data-urlencode "passcode=$ADMIN_PASSCODE" http://127.0.0.1:10000/login)
           echo "$code POST /login"
           [ "$code" = "303" ] || failed=1
-          for path in / /submit /history /status /admin /login /manifest.json /sw.js /static/app.css /static/app.js /favicon.ico /apple-touch-icon.png; do
+          for path in / /submit /history /status /admin /install /login /manifest.json /sw.js /static/app.css /static/app.js /favicon.ico /apple-touch-icon.png; do
             code=$(curl -s -b jar -o /dev/null -w '%{http_code}' "http://127.0.0.1:10000$path")
             [ "$path" = "/login" ] && expected=303 || expected=200  # a signed-in browser is sent on from /login
             echo "$code $path"

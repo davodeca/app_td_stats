@@ -266,6 +266,41 @@
     });
   }
 
+  // Android Chrome offers to install once it sees the app is installable. Kept from
+  // the start: the event can come before the page has finished loading.
+  var installOffer = null;
+  window.addEventListener("beforeinstallprompt", function (event) {
+    event.preventDefault();
+    installOffer = event;
+    var button = document.querySelector("[data-install-button]");
+    if (button) button.hidden = false;
+  });
+
+  function installGuide() {
+    var box = document.querySelector("[data-install]");
+    if (!box) return;
+    var done = box.querySelector("[data-install-done]");
+    var button = box.querySelector("[data-install-button]");
+    var standalone = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches)
+      || (window.navigator && window.navigator.standalone === true);
+    if (standalone) {
+      done.hidden = false;
+      return;
+    }
+    var agent = navigator.userAgent || "";
+    box.setAttribute("data-platform", /iPhone|iPad|iPod/.test(agent) ? "ios" : /Android/.test(agent) ? "android" : "other");
+    if (installOffer) button.hidden = false;
+    button.addEventListener("click", function () {
+      if (!installOffer) return;
+      installOffer.prompt();
+      installOffer.userChoice.then(function () { installOffer = null; button.hidden = true; });
+    });
+    window.addEventListener("appinstalled", function () {
+      button.hidden = true;
+      done.hidden = false;
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     // iOS applies :active (the tap feedback in app.css) only once a touch listener exists.
     document.addEventListener("touchstart", function () {}, { passive: true });
@@ -278,5 +313,6 @@
     registerWorker();
     freshOnReturn();
     pressRipple();
+    installGuide();
   });
 })();

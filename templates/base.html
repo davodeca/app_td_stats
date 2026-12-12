@@ -88,6 +88,7 @@
   {% if me %}
   <form class="signed-in" method="post" action="/logout">
     <span>Signed in as <span class="pc-{{ fmt.player_token(me.accent_color) }} signed-in-name">{{ me.name }}</span>{% if me.is_admin %} (admin){% endif %}</span>
+    <a class="link install-link" href="/install">Install the app</a>
     <button class="btn-link" type="submit">Sign out</button>
   </form>
   {% endif %}

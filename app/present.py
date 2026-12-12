@@ -159,6 +159,13 @@ def plural(count: int, one: str, many: Optional[str] = None) -> str:
     return f"{count} {one if count == 1 else (many or one + 's')}"
 
 
+def file_size(size: int) -> str:
+    """'840 KB', '3.2 MB'. Under 1 KB still shows as 1 KB."""
+    if size < 1024 * 1024:
+        return f"{max(1, round(size / 1024))} KB"
+    return f"{size / (1024 * 1024):.1f} MB"
+
+
 def countdown(close: datetime, now: datetime) -> str:
     """Server-rendered fallback for the live countdown: '2d 14h', '14h 03m', '03m' or 'closed'.
 

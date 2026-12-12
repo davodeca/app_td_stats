@@ -79,12 +79,32 @@
              placeholder="101234.50" value="{{ values.get('end_equity', '') }}">
       <span class="field-hint">The Equity figure from your Account Summary. It is checked against the capture.</span>
     </div>
+    {% if shared and shared.files %}
+    <div class="field">
+      <input type="hidden" name="use_shared" value="1">
+      <span class="label">Shared from your phone</span>
+      <ul class="shared-list">
+        {% for item in shared.files %}<li><span class="mono">{{ item.name }}</span> <span class="dim">{{ fmt.file_size(item.size) }}</span></li>{% endfor %}
+      </ul>
+      {% for message in shared.refused %}<p class="field-hint">{{ message }}</p>{% endfor %}
+      <span class="field-hint">These go with this form. <button class="btn-link" type="submit" form="share-clear">Remove them</button></span>
+    </div>
+    <div class="field">
+      <label class="label" for="files">More captures (optional)</label>
+      <input id="files" name="files" type="file" multiple
+             accept="image/png,image/jpeg,image/heic,image/heif,video/mp4,video/quicktime,.png,.jpg,.jpeg,.heic,.heif,.mp4,.mov">
+    </div>
+    {% else %}
+    {% if shared and shared.refused %}
+    <div class="notice notice-error">{% for message in shared.refused %}<p>{{ message }}</p>{% endfor %}</div>
+    {% endif %}
     <div class="field">
       <label class="label" for="files">Captures</label>
       <input id="files" name="files" type="file" multiple required
              accept="image/png,image/jpeg,image/heic,image/heif,video/mp4,video/quicktime,.png,.jpg,.jpeg,.heic,.heif,.mp4,.mov">
       <span class="field-hint">Select the History and Account Summary captures together.</span>
     </div>
+    {% endif %}
     <div class="field">
       <label class="label" for="notes">Notes (optional)</label>
       <textarea id="notes" name="notes" maxlength="500" aria-describedby="notes-hint">{{ values.get('notes', '') }}</textarea>
@@ -93,6 +113,7 @@
     <p class="field-hint">Uploading again for the same week replaces what you sent before, and it has to be confirmed again. After the upload you will see the captures being read; that can take a minute or two.</p>
     <div><button class="btn btn-primary" type="submit" data-busy="Uploading…">Upload and read captures</button></div>
   </form>
+  {% if shared and shared.files %}<form id="share-clear" method="post" action="/share/clear"></form>{% endif %}
 </section>
 {% endif %}
 {% endblock %}

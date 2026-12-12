@@ -20,7 +20,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import admin, auth, doctor, extraction, insight, jobs, present, services
+from . import admin, auth, doctor, extraction, insight, jobs, present, services, shared
 from .config import BASE_DIR, ConfigError, get_settings
 from .db import get_db, new_session
 from .gemini import GeminiClient
@@ -34,7 +34,7 @@ STATIC_DIR = BASE_DIR / "static"
 # Sign-in: every page needs it, except these (and /static/*, which is a mount)
 # ---------------------------------------------------------------------------
 
-OPEN_PATHS = {"/login", "/healthz", "/manifest.json", "/sw.js", "/favicon.ico", "/apple-touch-icon.png"}
+OPEN_PATHS = {"/login", "/install", "/healthz", "/manifest.json", "/sw.js", "/favicon.ico", "/apple-touch-icon.png"}
 
 
 class SignInRequired(Exception):
@@ -129,6 +129,11 @@ def set_sign_in_cookie(request: Request, response: Response, token: str) -> None
 
 def viewer_of(request: Request) -> Optional[auth.Viewer]:
     return getattr(request.state, "viewer", None)
+
+
+def sign_in_key(request: Request) -> str:
+    """This device's sign-in, as a key for things kept in memory for it (never the token itself)."""
+    return auth.token_hash(request.cookies.get(auth.COOKIE, ""))
 
 
 def get_gemini() -> Optional[GeminiClient]:
@@ -520,6 +525,7 @@ def submit_form(request: Request, base: dict, db: Session, *, errors=(), values=
         values["player_id"] = str(players[0].id)
     settings = get_settings()
     return render(request, "submit.html", {
+        "shared": shared.held(sign_in_key(request)),
         "shell": base, "players": players, "weeks": weeks, "errors": list(errors), "values": values,
         "week_numbers": {w.id: services.week_number(ctx.season, w) for w in weeks},
         "drafts": drafts,
@@ -547,6 +553,7 @@ def submit_upload(
     week_start: str = Form(""),
     end_equity: str = Form(""),
     notes: str = Form(""),
+    use_shared: str = Form(""),
     files: list[UploadFile] = File(default=[]),
     db: Session = Depends(get_db),
     gemini: Optional[GeminiClient] = Depends(get_gemini),
@@ -580,11 +587,17 @@ def submit_upload(
         pass
     if equity is None or equity <= 0:
         errors.append("Enter your end-of-week equity as a number, for example 101234.50.")
-    uploads = [
+    uploads = []
+    if use_shared:  # files shared from the phone's share sheet, waiting on the server
+        uploads = [services.Upload(name, data, kind) for name, data, kind in shared.read(sign_in_key(request))]
+        if not uploads:
+            errors.append("The files you shared are no longer here: they are kept for an hour. "
+                          "Share them again, or choose them below.")
+    uploads += [
         services.Upload(f.filename or "file", f.file.read(), f.content_type or "")
         for f in files if f.filename
     ]
-    if not uploads:
+    if not uploads and not use_shared:
         errors.append("Choose your captures: the History tab and the Account Summary.")
     if errors:
         return submit_form(request, base, db, errors=errors, values=values, status_code=400)
@@ -595,11 +608,39 @@ def submit_upload(
     except services.SubmissionError as exc:
         db.rollback()
         return submit_form(request, shell(db), db, errors=exc.messages, values=values, status_code=400)
+    if use_shared:
+        shared.drop(sign_in_key(request))
     # The captures are stored. Reading them is slow, so it happens in the
     # background while the confirmation page shows progress.
     if not services.reading_progress(submission).finished:
         jobs.start_reading(submission.id, storage, gemini)
     return RedirectResponse(f"/submit/{submission.id}/confirm", status_code=303)
+
+
+@app.post("/share")
+def share_target(request: Request, files: list[UploadFile] = File(default=[])):
+    """Where the phone's share sheet sends screenshots and recordings (Android, installed app)."""
+    limit = get_settings().max_upload_mb * 1024 * 1024
+    shared.hold(sign_in_key(request), [(f.filename, f.content_type or "", f.file) for f in files if f.filename], limit)
+    return RedirectResponse("/submit", status_code=303)
+
+
+@app.post("/share/clear")
+def share_clear(request: Request):
+    shared.drop(sign_in_key(request))
+    return RedirectResponse("/submit", status_code=303)
+
+
+@app.get("/share")
+@app.get("/share/clear")
+def share_get():
+    return RedirectResponse("/submit", status_code=303)
+
+
+@app.get("/install", response_class=HTMLResponse)
+def install_page(request: Request):
+    """How to put the app on a phone's home screen. Open without signing in: it is sent with the passcode."""
+    return render(request, "install.html", {"title": "Install the app"})
 
 
 def load_submission(db: Session, submission_id: int) -> Submission:
@@ -818,15 +859,11 @@ _admin_notes: dict[str, tuple[float, dict]] = {}
 ADMIN_NOTE_SECONDS = 10 * 60
 
 
-def _note_key(request: Request) -> str:
-    return auth.token_hash(request.cookies.get(auth.COOKIE, ""))
-
-
 def admin_note(request: Request, **note) -> RedirectResponse:
     now = time.monotonic()
     for key in [k for k, (at, _) in _admin_notes.items() if now - at > ADMIN_NOTE_SECONDS]:
         _admin_notes.pop(key, None)
-    _admin_notes[_note_key(request)] = (now, note)
+    _admin_notes[sign_in_key(request)] = (now, note)
     return RedirectResponse("/admin", status_code=303)
 
 
@@ -843,7 +880,7 @@ def admin_page(request: Request, db: Session = Depends(get_db)):
     base = shell(db)
     if base is None:
         return not_seeded(request)
-    stamp, note = _admin_notes.pop(_note_key(request), (0.0, {}))
+    stamp, note = _admin_notes.pop(sign_in_key(request), (0.0, {}))
     if time.monotonic() - stamp > ADMIN_NOTE_SECONDS:
         note = {}
     ctx = base["ctx"]
@@ -852,6 +889,7 @@ def admin_page(request: Request, db: Session = Depends(get_db)):
         "week_number": services.week_number(ctx.season, ctx.current),
         "submissions": sum(1 for _ in base["data"].confirmed) + len(base["data"].drafts),
         "reset_word": admin.RESET_WORD, "name_max": admin.NAME_MAX,
+        "install_url": str(request.base_url) + "install",
         "title": "Admin",
     })
 
