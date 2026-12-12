@@ -89,27 +89,38 @@ def check_database(expect_schema: bool = True) -> Check:
                     "They are created when the server starts. Locally: python -m alembic upgrade head",
                 )
             revision = connection.execute(text("select version_num from alembic_version")).scalar()
-            players = [row[0] for row in connection.execute(text("select name from players order by id"))]
+            head = _migration_head()
+            if head and revision != head:
+                return Check(
+                    name, WARN, f"Connected. The schema is at '{revision}' but the code expects '{head}'.",
+                    "Restart the server (it migrates at start), or run: python -m alembic upgrade head",
+                )
+            # Everyone still in the battle: (name, has a passcode, is the admin).
+            players = list(connection.execute(text(
+                "select p.name, p.passcode_hash is not null, p.is_admin from players p "
+                "where p.is_admin or exists (select 1 from participants t where t.player_id = p.id "
+                "and (t.left_on is null or t.left_on > current_date)) order by p.id"
+            )))
     except SQLAlchemyError as exc:
         what, fix = _database_reason(exc)
         return Check(name, FAIL, what, fix)
-    head = _migration_head()
-    if head and revision != head:
-        return Check(
-            name, WARN, f"Connected. The schema is at '{revision}' but the code expects '{head}'.",
-            "Restart the server (it migrates at start), or run: python -m alembic upgrade head",
-        )
     if not players:
         return Check(
             name, WARN, "Connected and migrated, but there are no players yet.",
-            "They are created when the server starts, from SEED_PLAYER_1 and SEED_PLAYER_2.",
+            "The admin is created when the server starts, from SEED_PLAYER_1.",
         )
-    if "Player 2" in players:
+    names = ", ".join(row[0] for row in players)
+    admin = next((row for row in players if row[2]), None)
+    if admin is None or not admin[1]:
         return Check(
-            name, WARN, f"Connected and migrated. Players: {', '.join(players)}.",
-            "The second player still has the placeholder name. Set SEED_PLAYER_2 and restart.",
+            name, WARN, f"Connected and migrated. Players: {names}. Nobody can sign in yet: the admin has no passcode.",
+            "Set ADMIN_PASSCODE and restart the server.",
         )
-    return Check(name, OK, f"Connected and migrated. Players: {', '.join(players)}.")
+    waiting = [row[0] for row in players if not row[1]]
+    detail = f"Connected and migrated. Players: {names}."
+    if waiting:
+        detail += f" Without a passcode yet: {', '.join(waiting)}."
+    return Check(name, OK, detail)
 
 
 def _migration_head() -> Optional[str]:

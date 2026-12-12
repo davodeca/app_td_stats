@@ -96,6 +96,12 @@ venv\Scripts\python.exe -m app.seed --player2 "Their name"
 venv\Scripts\python.exe -m uvicorn app.main:app --port 8000
 ```
 
+Every page asks for a passcode. Before the seed step, put your own in `.env`
+as `ADMIN_PASSCODE=` (at least 8 characters, for example three words and a
+number): the seed makes it the first player's passcode, and that player is the
+admin. Changing it later takes `app.seed` again (the server start does that on
+Render).
+
 `scripts\dev_postgres.py` starts a real PostgreSQL from the `pgserver` wheel on
 `127.0.0.1:54329` (data in `.pgdata\`, nothing installed system-wide) and prints
 the `DATABASE_URL` that `.env.example` already contains. Stop it with
@@ -103,9 +109,9 @@ the `DATABASE_URL` that `.env.example` already contains. Stop it with
 Set `PYTHONIOENCODING=utf-8` before running anything that prints.
 
 To read real captures you also need `GEMINI_API_KEY` and `GEMINI_MODEL` in `.env`.
-After pulling a change that adds a migration (for example `0003_order_levels`,
-the stop and take-profit columns), run `alembic upgrade head` again before
-starting the server; on Render the start script does it.
+After pulling a change that adds a migration (for example `0004_sign_in`, the
+passcodes), run `alembic upgrade head` again before starting the server; on
+Render the start script does it.
 
 ## Tests and the end-to-end run
 
@@ -118,15 +124,15 @@ venv\Scripts\python.exe scripts\check_pages.py
 The tests need no database and no network; with Node installed they also run
 `static/app.js` against stub browser objects (`tests/js/`) to check when a
 page reloads itself. `scripts\check_pages.py` renders
-every page in every state a week can be in (nothing submitted, reading,
-flagged cells, a gap, one or both confirmed, late and missed weeks, a ten-week
-season, errors), once with ordinary names and once with long names and a
+every page in every state a week can be in (signed out, nothing submitted,
+reading, flagged cells, a gap, one or both confirmed, late and missed weeks, a
+ten-week season, a third player joining, errors), as the admin and as a player, once with ordinary names and once with long names and a
 four-figure return, in a throw-away database of its own. It parses each page
 and fails on repaired markup, labels or links that point at nothing, template
 leftovers, or a state that does not show the sentence it should; `--out DIR`
 keeps the HTML. `scripts\e2e_sample.py` drives the
 real app over HTTP against the local database with a sample week for both
-players. By default the Gemini transport replays recorded readings, so it costs
+players, each signed in as themselves. By default the Gemini transport replays recorded readings, so it costs
 nothing; `--live` calls the real API. Fixtures are synthetic TradingView
 captures drawn by `tests/sample.py`, plus the model readings for them, some
 deliberately wrong.
@@ -136,7 +142,7 @@ deliberately wrong.
 ```
 app/            config, db, models, storage, quality, video, gemini,
                 extraction, checks, scoring, analysis, review, insight, services, jobs,
-                doctor, present, main
+                auth, doctor, present, main
 templates/      Jinja2 pages          static/     app.css, app.js, sw.js, manifest, icons
 migrations/     Alembic               scripts/    dev database, icons, e2e run, page check, start.sh
 tests/          pytest + fixtures     Dockerfile, render.yaml, DEPLOY.md, ROADMAP.md
@@ -209,8 +215,13 @@ parts pulled in different directions, this is what was done and why.
 - **A Status page and a preflight command** were added. They are not in the
   spec's page list; they exist so a wrong setting is named instead of surfacing
   as a failed submission.
-- **Player names follow `SEED_PLAYER_1` / `SEED_PLAYER_2` at every start**, so
-  renaming is a setting change plus restart (the free host has no shell).
+- **Signing in is by passcode**, one per player, made by the admin (the first
+  player) and stored only as a scrypt hash. A device stays signed in for a year
+  from its last visit. The admin's own passcode comes from `ADMIN_PASSCODE`,
+  applied at every start, so a forgotten one is a setting change plus restart
+  (the free host has no shell).
+- **Any number of players.** A player who joins mid-season is only expected in
+  the weeks from their first one; one who leaves keeps their past weeks.
 - **No server-side prepared statements**, because Neon and Supabase hand out
   PgBouncer connection strings by default and prepared statements fail there.
 - **Daily call counter** follows Pacific time, when Google's quota resets;
@@ -258,8 +269,6 @@ parts pulled in different directions, this is what was done and why.
   CI too), and the phone layout was worked out from the CSS and font metrics
   (names up to 8 letters fit the top bar at 360px), but none of it has been
   seen on a screen.
-- **Second player's name.** The seed uses "Player 2" until you run
-  `python -m app.seed --player2 "Name"` (or set `SEED_PLAYER_2` before first start).
 - **Resubmitting an earlier week** does not re-run the reconciliation of later
   weeks that started from its equity.
 - **Open positions at week end** move equity without a closed trade, so they

@@ -36,6 +36,10 @@ from urllib.parse import urlsplit, urlunsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 PAGES_DB = "tradebattle_pages"
+# Passcodes for the throw-away database only (made up for these checks, never used anywhere else).
+ADMIN_CODE, RIVAL_CODE, THIRD_CODE, GONE_CODE = (
+    "check-pages-admin-11", "check-pages-rival-22", "check-pages-third-33", "check-pages-gone-44",
+)
 
 # Text that should never reach a page. Checked against the visible text only.
 SUSPICIOUS = [
@@ -74,7 +78,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     os.environ.update(DATABASE_URL=target, STORAGE_BACKEND="local", STORAGE_LOCAL_DIR=str(storage),
                       APP_TIMEZONE="Europe/Sofia")
     # Blank, not removed: app.config loads .env, which would put a real key back.
-    os.environ.update(GEMINI_API_KEY="", GEMINI_MODEL="")
+    os.environ.update(GEMINI_API_KEY="", GEMINI_MODEL="", ADMIN_PASSCODE=ADMIN_CODE)
     long_names = variant == "long"
     p1, p2 = ("Maximilian", "Alexandria-Rose") if long_names else ("David", "Rival")
     seed = [sys.executable, "-m", "app.seed", "--player1", p1, "--player2", p2]
@@ -94,11 +98,11 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     from fastapi.testclient import TestClient
     from sqlalchemy import delete, select
 
-    from app import doctor, jobs, services
+    from app import auth, doctor, jobs, services
     from app import main as web
     from app.db import new_session
     from app.config import get_settings
-    from app.models import ApiUsage, Extraction, Insight, Season, Submission
+    from app.models import ApiUsage, Extraction, Insight, Participant, Player, Season, SignIn, Submission
     from tests import sample
 
     with new_session() as db:
@@ -106,17 +110,22 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
         first, second = ctx.players
         monday = ctx.current.week_start
         friday_close = services.breakdown_opens(ctx.current)
+        if not (first.is_admin and not second.is_admin):
+            raise SystemExit(f"{variant}: the seed should make the first player the admin")
+        auth.set_passcode(db, db.get(Player, second.id), RIVAL_CODE)
+        db.commit()
     # The breakdown opens at Friday's market close. Pages are checked as on the Saturday after,
     # whatever day this runs, and the locked state on the Wednesday before.
     services.now = lambda: friday_close + timedelta(hours=20)
     david_samples, rival_samples = e2e.build_samples(monday)
     web.app.dependency_overrides[web.get_gemini] = lambda: e2e.replay_client(david_samples + rival_samples)
-    client = TestClient(web.app, follow_redirects=False)
+    client = TestClient(web.app, follow_redirects=False)  # the first player, the admin
+    rival = TestClient(web.app, follow_redirects=False)   # the second player
     pages: list[tuple[str, int, str, str]] = []  # (state, status, path, html)
     expected: dict[str, list[str]] = {}
 
-    def snap(state: str, path: str, method: str = "get", status: int = 200, expect=(), **kw) -> None:
-        response = getattr(client, method)(path, **kw)
+    def snap(state: str, path: str, method: str = "get", status: int = 200, expect=(), by=None, **kw) -> None:
+        response = getattr(by or client, method)(path, **kw)
         if response.status_code != status:
             raise SystemExit(f"{variant}/{state}: {method.upper()} {path} answered {response.status_code}, expected {status}")
         pages.append((state, response.status_code, path, response.text))
@@ -146,10 +155,40 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
                 raise SystemExit(f"{variant}: reading never stopped")
             time.sleep(0.1)
 
+    def sign_in(browser, code: str, state: str = "") -> None:
+        response = browser.post("/login", data={"passcode": code, "next": "/"})
+        if response.status_code != 303 or auth.COOKIE not in browser.cookies:
+            raise SystemExit(f"{variant}: signing in with {code} answered {response.status_code}")
+
+    def must(condition: bool, what: str) -> None:
+        if not condition:
+            raise SystemExit(f"{variant}: {what}")
+
+    # 0. Signing in
+    away = client.get("/history")
+    must(away.status_code == 303 and away.headers["location"] == "/login?next=%2Fhistory",
+         "a signed-out visit should go to the sign-in page and back")
+    snap("login", "/login?next=/history", expect=["Sign in", "Passcode", "stays signed in for a year"])
+    snap("login_wrong", "/login", method="post", status=400, data={"passcode": "maple-river-42", "next": "/"},
+         expect=["That passcode does not match anyone."])
+    snap("login_empty", "/login", method="post", status=400, data={"passcode": " ", "next": "/"},
+         expect=["Type your passcode."])
+    sign_in(client, " Check Pages ADMIN 11 ")  # capitals and spaces do not matter
+    sign_in(rival, RIVAL_CODE)
+    must(client.get("/login").status_code == 303, "the sign-in page should send a signed-in player on")
+
     # 1. Nothing submitted yet, and the error pages
-    snap("home_empty", "/", expect=["Waiting for {p1} and {p2}", "upload the History tab"])
+    snap("home_empty", "/", expect=["Waiting for {p1} and {p2}", "upload the History tab", "Signed in as {p1}",
+                                    "(admin)", "Sign out", "Status"])
+    snap("home_empty_player", "/", by=rival, expect=["Signed in as {p2}", "Sign out"])
+    must('href="/status"' not in pages[-1][3], "a player should not see the Status tab")
+    snap("submit_player", "/submit", by=rival, expect=["Uploading as {p2}"])
+    must('name="player_id" value="' in pages[-1][3] and "<select id=\"player_id\"" not in pages[-1][3],
+         "a player's Submit form should have no player choice")
+    snap("status_player", "/status", by=rival, status=403, expect=["Only the admin can open this page."])
     snap("history_empty", "/history", expect=["waiting"])
-    snap("submit_empty", "/submit", expect=["What to capture in TradingView", "Gemini key or model name is not set"])
+    snap("submit_empty", "/submit", expect=["What to capture in TradingView", "Gemini key or model name is not set",
+                                            "As the admin you can upload for anyone"])
     snap("week_empty", f"/week/{monday}", expect=["Available once every player has confirmed this week."])
     snap("status", "/status", expect=["GEMINI_API_KEY is not set", "Needs GEMINI_API_KEY and GEMINI_MODEL."])
     snap("not_found_week", "/week/2020-01-06", status=404, expect=["That week is not part of this season."])
@@ -158,7 +197,11 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     snap("not_allowed", "/history", method="post", status=405, expect=["only takes form submissions"])
     snap("submit_refused", "/submit", method="post", status=400,
          data={"player_id": "", "week_start": "", "end_equity": "abc"},
-         expect=["Nothing was submitted.", "Choose the capture files again"])
+         expect=["Nothing was submitted.", "Choose the capture files again",
+                 "Choose which player you are uploading for."])
+    snap("submit_refused_player", "/submit", method="post", status=400, by=rival,
+         data={"player_id": str(first.id), "week_start": str(monday), "end_equity": "100"},
+         expect=["You can only upload your own captures."])
 
     # 2. The first player uploads: the reading page in each of its states
     david_id = e2e.upload(client, first, monday, david_samples, sample.DAVID_END_EQUITY)
@@ -185,6 +228,10 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
 
     # 3. A draft waiting to be confirmed
     snap("home_draft", "/", expect=["has uploaded captures but not confirmed them yet", "Finish confirming"])
+    snap("home_draft_player", "/", by=rival, expect=["has uploaded captures but not confirmed them yet"])
+    must(f"/submit/{david_id}/confirm" not in pages[-1][3], "another player's draft should not be linked")
+    snap("confirm_not_yours", f"/submit/{david_id}/confirm", by=rival, status=403,
+         expect=["This upload belongs to another player."])
     snap("submit_draft", "/submit", expect=["has an unconfirmed upload"])
     snap("confirm_flagged", f"/submit/{david_id}/confirm",
          expect=["2 of 2 flagged cells to confirm", "The two readings differ", "100,244.00",
@@ -213,15 +260,16 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     snap("history_one", "/history")
 
     # 5. Both confirmed
-    rival_id = e2e.upload(client, second, monday, rival_samples, sample.RIVAL_END_EQUITY)
+    rival_id = e2e.upload(rival, second, monday, rival_samples, sample.RIVAL_END_EQUITY)
     _, resolved, _ = e2e.confirmation_form(rival_id, e2e.truth_for(sample.RIVAL_ORDERS, monday))
-    snap("confirm_clean", f"/submit/{rival_id}/confirm",
+    snap("confirm_clean", f"/submit/{rival_id}/confirm", by=rival,
          expect=["every cell read cleanly", "Both readings agreed on every cell."])
-    saved = client.post(f"/submit/{rival_id}/confirm", data=resolved)
+    saved = rival.post(f"/submit/{rival_id}/confirm", data=resolved)
     if saved.status_code != 303:
         raise SystemExit(f"{variant}: confirming {p2} answered {saved.status_code}: {visible_text(saved.text)[:1500]}")
     snap("home_both", "/", expect=["{p1} leads by 0.53 percentage points", "Leading", "W1", "L1"])
-    snap("week_saved_last", saved.headers["location"], expect=["{p2}'s week is confirmed and on the scoreboard."])
+    snap("week_saved_last", saved.headers["location"], by=rival,
+         expect=["{p2}'s week is confirmed and on the scoreboard."])
     snap("week_both", f"/week/{monday}", expect=["Generate review", "no hand-entered values"])
     with new_session() as db:
         week_id = services.load_context(db).current.id
@@ -351,6 +399,54 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
         response = client.get(path)
         if response.status_code != 303 or response.headers.get("location") != target:
             raise SystemExit(f"{variant}: GET {path} should redirect to {target}")
+
+    # 8. More players: one joins this week, one has left. The late notice for week 9 still
+    #    names only {p2}: the newcomer was not part of it.
+    third_name = "Bartholomew" if long_names else "Cleo"
+    with new_session() as db:
+        battle_id = services.load_context(db).battle.id
+        for name, code, joined, left in ((third_name, THIRD_CODE, weeks[-1], None),
+                                         ("Gone", GONE_CODE, None, weeks[0])):
+            player = Player(name=name, accent_color="p3" if left is None else "p4", start_equity=Decimal("100000"))
+            db.add(player)
+            db.flush()
+            db.add(Participant(battle_id=battle_id, player_id=player.id, joined_on=joined, left_on=left))
+            auth.set_passcode(db, player, code)
+        db.commit()
+    gone = TestClient(web.app, follow_redirects=False)
+    refused = gone.post("/login", data={"passcode": GONE_CODE, "next": "/"})
+    must(refused.status_code == 400 and auth.COOKIE not in gone.cookies, "a player who left should not sign in")
+    third = TestClient(web.app, follow_redirects=False)
+    sign_in(third, THIRD_CODE)
+    snap("three_home", "/", by=third, expect=[f"Signed in as {third_name}", "0 weeks won", "Waiting for " + third_name])
+    must(f"Submit {third_name}" not in visible_text(pages[-1][3]), "the newcomer has no week 9 to submit")
+    must("sb-grid is-versus" not in pages[-1][3], "three players should not get the two-player scoreboard")
+    snap("three_home_admin", "/", expect=["Submit {p2}'s week 9", "0 weeks won", "Waiting for " + third_name])
+    snap("three_submit", "/submit", by=third, expect=[f"Uploading as {third_name}", "(this week)"])
+    must("(last week, late)" not in visible_text(pages[-1][3]), "the newcomer should only be offered this week")
+    snap("three_history", "/history", by=third, expect=[third_name])
+    web._status_cache["checks"] = None  # the checks are kept a minute; the players just changed
+    snap("three_status", "/status", expect=[f"Players: {p1}, {p2}, {third_name}."])
+
+    # 9. Signing out, and a sign-in that ran out
+    left = third.post("/logout")
+    must(left.status_code == 303 and left.headers["location"] == "/login" and auth.COOKIE not in third.cookies,
+         "signing out should drop the cookie")
+    must(third.get("/").status_code == 303, "a signed-out browser should be sent to sign in")
+    with new_session() as db:  # a visit after a day away pushes the year out again
+        for row in db.scalars(select(SignIn).where(SignIn.player_id == second.id)):
+            row.last_seen_at = datetime.now(timezone.utc) - timedelta(days=2)
+        db.commit()
+    back = rival.get("/")
+    must(back.status_code == 200 and "max-age=31536000" in back.headers.get("set-cookie", "").lower(),
+         "a returning player's sign-in should be renewed")
+    must("set-cookie" not in rival.get("/").headers, "the sign-in should be renewed at most once a day")
+    with new_session() as db:
+        for row in db.scalars(select(SignIn).where(SignIn.player_id == second.id)):
+            row.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+        db.commit()
+    expired = rival.get("/")
+    must(expired.status_code == 303 and expired.headers["location"] == "/login", "an expired sign-in should end")
 
     problems = 0
     for state, status, path, html in pages:

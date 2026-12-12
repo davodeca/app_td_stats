@@ -134,9 +134,19 @@ def week_number(season: Season, week: Week) -> int:
 class Context:
     battle: Battle
     season: Season
-    players: list[Player]
+    players: list[Player]  # everyone who has been in the battle, in the order they were added
     weeks: list[Week]  # every week of the season so far, oldest first
     current: Week
+    spans: dict[int, Participant] = field(default_factory=dict)  # player id -> when they joined and left
+
+    def plays(self, player_id: int, week: Week) -> bool:
+        """Whether this player takes part in this week (joined by then, not left yet)."""
+        span = self.spans.get(player_id)
+        return span is None or span.plays(week.week_start)
+
+    def roster(self, week: Week) -> list[Player]:
+        """The players a week is between: those who take part in it."""
+        return [p for p in self.players if self.plays(p.id, week)]
 
 
 def load_context(db: Session, on: Optional[date] = None) -> Optional[Context]:
@@ -144,10 +154,12 @@ def load_context(db: Session, on: Optional[date] = None) -> Optional[Context]:
     season = db.scalar(select(Season).order_by(Season.ended_on.is_(None).desc(), Season.id.desc()))
     if season is None:
         return None
-    players = list(db.scalars(
-        select(Player).join(Participant, Participant.player_id == Player.id)
+    rows = list(db.execute(
+        select(Player, Participant).join(Participant, Participant.player_id == Player.id)
         .where(Participant.battle_id == season.battle_id).order_by(Player.id)
     ))
+    players = [player for player, _ in rows]
+    spans = {player.id: participant for player, participant in rows}
     day = on or today()
     if season.ended_on and day > season.ended_on:
         day = season.ended_on
@@ -165,7 +177,7 @@ def load_context(db: Session, on: Optional[date] = None) -> Optional[Context]:
             db.rollback()
         weeks = list(db.scalars(select(Week).where(Week.season_id == season.id).order_by(Week.week_start)))
     current = next((w for w in weeks if w.week_start == last), weeks[-1])
-    return Context(season.battle, season, players, weeks, current)
+    return Context(season.battle, season, players, weeks, current, spans)
 
 
 # ---------------------------------------------------------------------------
@@ -197,7 +209,8 @@ def load_season(db: Session, ctx: Context) -> SeasonData:
         ]
         for p in ctx.players
     }
-    return SeasonData(ctx, confirmed, drafts, scoring.season_summary(start, ends))
+    plays = {p.id: [ctx.plays(p.id, w) for w in ctx.weeks] for p in ctx.players}
+    return SeasonData(ctx, confirmed, drafts, scoring.season_summary(start, ends, plays))
 
 
 @dataclass
@@ -260,7 +273,7 @@ def week_detail(db: Session, data: SeasonData, week: Week) -> WeekDetail:
     earlier_ids = [w.id for w in ctx.weeks[: index + 1]]
     winner_id = data.summary.winners[index]
     players: list[PlayerWeek] = []
-    for player in ctx.players:
+    for player in ctx.roster(week):
         season = data.summary.players[player.id]
         sub = data.confirmed.get((player.id, week.id))
         stats, views = None, []
@@ -435,9 +448,11 @@ def generate_insight(
     return stored, ""
 
 
-def submittable_weeks(ctx: Context) -> list[Week]:
-    """The weeks the submit form offers: this week and, for a late submission, last week."""
-    return list(reversed(ctx.weeks[-2:]))
+def submittable_weeks(ctx: Context, player: Optional[Player] = None) -> list[Week]:
+    """The weeks the submit form offers: this week and, for a late submission, last week.
+    For one player, only the weeks they take part in."""
+    weeks = list(reversed(ctx.weeks[-2:]))
+    return [w for w in weeks if player is None or ctx.plays(player.id, w)]
 
 
 # ---------------------------------------------------------------------------

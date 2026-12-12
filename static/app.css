@@ -4,7 +4,7 @@
    soft 1px borders and rounded-xl cards (12px; nested corners follow the parent:
    inner radius = outer radius - padding). Emerald is a gain, muted rose a loss (and, on
    the small LONG / SHORT and BUY / SELL badges, the direction, as TradingView shows it).
-   Sand and sky are the two players, for identity only. One soft violet marks what can be
+   Sand, sky, peach and pistachio are the players, for identity only. One soft violet marks what can be
    pressed: buttons, links, the current tab, focus. Every text colour is 5:1 or better.
    The font import is the only external request; it sits here so every page has
    exactly one stylesheet link. Two families, two weights each. */
@@ -29,6 +29,8 @@
   --neg-soft:      #2E161B;
   --p1:            #E6BB76;   /* player 1 identity, sand */
   --p2:            #81C5E8;   /* player 2 identity, sky */
+  --p3:            #EFA683;   /* player 3 identity, peach */
+  --p4:            #C4D68C;   /* player 4 identity, pistachio (a fifth player takes sand again) */
   --accent:        #7559D1;   /* buttons and the current tab: what can be pressed */
   --accent-strong: #664ABF;   /* the same, hovered or pressed */
   --accent-text:   #C1B5F7;   /* links and focus rings: 8:1 or better on every surface */
@@ -44,7 +46,7 @@
   --gutter: 20px;
   --bar-h: 52px;
   --tabbar-h: 0px;     /* the bottom tab bar's height on a phone */
-  --pc: var(--text-dim);   /* current player colour; set by .pc-p1 / .pc-p2 */
+  --pc: var(--text-dim);   /* current player colour; set by .pc-p1 to .pc-p4 */
 
   color-scheme: dark;      /* native controls, scrollbars and pickers render dark too */
 }
@@ -52,6 +54,8 @@
 /* A player's identity colour, chosen by a class that comes from the database. */
 .pc-p1 { --pc: var(--p1); }
 .pc-p2 { --pc: var(--p2); }
+.pc-p3 { --pc: var(--p3); }
+.pc-p4 { --pc: var(--p4); }
 
 /* ==========================================================================
    2. RESET
@@ -301,9 +305,11 @@ body {
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
 }
-.sb-score .pc-p1, .sb-score .pc-p2 { color: var(--pc); }
+.sb-score .pc-p1, .sb-score .pc-p2, .sb-score .pc-p3, .sb-score .pc-p4 { color: var(--pc); }
 .sb-colon { color: var(--text-dim); font-weight: 400; }
 .sb-score-label { color: var(--text-dim); font-size: 12px; }
+.sb-won { color: var(--text-dim); font-size: 12px; font-variant-numeric: tabular-nums; }   /* three or more players */
+.uploading-as { color: var(--text-dim); font-size: 14px; }
 .sb-status { color: var(--text-dim); font-size: 13px; padding: 12px 0 14px; border-top: 1px solid var(--border); }
 
 /* One card per player under the scoreboard. */
@@ -551,6 +557,22 @@ figcaption.label { color: var(--text-dim); font-size: 12px; }
   text-underline-offset: 3px;
   transition: color 160ms var(--ease), text-decoration-color 160ms var(--ease);
 }
+
+/* Sign-in: one narrow card. Under every page: who is signed in on this device. */
+.login { max-width: 440px; }
+.signed-in {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin-top: 40px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  color: var(--text-dim);
+  font-size: 13px;
+}
+.signed-in-name { color: var(--pc); font-weight: 600; }
+.signed-in .btn-link { font-size: 13px; }
 
 .form { display: grid; gap: 16px; max-width: 560px; }
 .field { display: grid; gap: 6px; }
@@ -899,6 +921,7 @@ tr.is-deleted .cell.is-flagged { box-shadow: none; }
   .tb-season, .tb-dates { display: none; }
   .tb-record { font-size: 12px; gap: 5px; padding: 2px 9px; }
   .tb-name { max-width: 8ch; }
+  .tb-record.is-many { display: none; }   /* three or more names do not fit; the scoreboard lists each one's wins */
   .tb-week { gap: 8px; }
   .page-head { padding: 18px 0 12px; }
   .page-title { font-size: 20px; }
@@ -915,7 +938,8 @@ tr.is-deleted .cell.is-flagged { box-shadow: none; }
     bottom: 0;
     z-index: 10;
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);   /* four tabs for a player, five for the admin */
     gap: 0;
     width: auto;
     max-width: none;
@@ -963,6 +987,7 @@ tr.is-deleted .cell.is-flagged { box-shadow: none; }
   .sb-grid { gap: 14px; padding: 14px 0 12px; }
   .sb-grid.is-versus { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "rec rec" "a b"; }
   .sb-record { grid-area: rec; }
+  .sb-grid:not(.is-versus) { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }   /* three or four players: two by two */
   .sb-score { font-size: 26px; }
   .ret-big { font-size: min(40px, 16cqi); padding: 6px 0 8px; }
 }

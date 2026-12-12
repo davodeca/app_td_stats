@@ -21,11 +21,11 @@
 {% endif %}
 {% if key_missing %}
 <div class="notice"><p>The server's Gemini key or model name is not set yet, so new captures cannot be read.
-  The <a class="link" href="/status">Status page</a> shows what is missing.</p></div>
+  {% if me.is_admin %}The <a class="link" href="/status">Status page</a> shows what is missing.{% else %}Tell whoever runs the battle.{% endif %}</p></div>
 {% endif %}
 {% if storage_problem %}
 <div class="notice"><p>Capture storage is not set up yet, so uploads cannot be saved ({{ storage_problem }}).
-  The <a class="link" href="/status">Status page</a> shows what is missing.</p></div>
+  {% if me.is_admin %}The <a class="link" href="/status">Status page</a> shows what is missing.{% else %}Tell whoever runs the battle.{% endif %}</p></div>
 {% endif %}
 {% for player, week, submission_id in drafts %}
 <div class="notice pc-{{ fmt.player_token(player.accent_color) }}">
@@ -44,18 +44,27 @@
   <p class="field-hint">Use your phone's screenshot, not a photo of the screen. A screen recording under {{ max_seconds }} seconds works too. Up to {{ max_images }} images per submission.</p>
 </section>
 
+{% if not players or not weeks %}
+<div class="notice"><p>There is no week you can submit for: you are not part of this week or last week.</p></div>
+{% else %}
 <section class="section" aria-labelledby="form-title">
   <div class="section-head"><h2 class="label" id="form-title">Your submission</h2></div>
   <form class="form" method="post" action="/submit" enctype="multipart/form-data">
+    {% if players|length == 1 %}
+    <input type="hidden" name="player_id" value="{{ players[0].id }}">
+    <p class="uploading-as">Uploading as <span class="pc-{{ fmt.player_token(players[0].accent_color) }} signed-in-name">{{ players[0].name }}</span></p>
+    {% else %}
     <div class="field">
       <label class="label" for="player_id">Player</label>
-      <span class="select"><select id="player_id" name="player_id" required data-remember="player">
+      <span class="select"><select id="player_id" name="player_id" required>
         <option value="">Choose</option>
-        {% for player in shell.ctx.players %}
-        <option value="{{ player.id }}"{% if values.get('player_id') == player.id|string %} selected{% endif %}>{{ player.name }}</option>
+        {% for player in players %}
+        <option value="{{ player.id }}"{% if values.get('player_id') == player.id|string %} selected{% endif %}>{{ player.name }}{{ ' (you)' if player.id == me.id else '' }}</option>
         {% endfor %}
       </select></span>
+      <span class="field-hint">As the admin you can upload for anyone, for example when their phone will not.</span>
     </div>
+    {% endif %}
     <div class="field">
       <label class="label" for="week_start">Week</label>
       <span class="select"><select id="week_start" name="week_start" required>
@@ -79,10 +88,11 @@
     <div class="field">
       <label class="label" for="notes">Notes (optional)</label>
       <textarea id="notes" name="notes" maxlength="500" aria-describedby="notes-hint">{{ values.get('notes', '') }}</textarea>
-      <span class="field-hint" id="notes-hint">Shown with your week on its page, for the other player to read.</span>
+      <span class="field-hint" id="notes-hint">Shown with your week on its page, for the other players to read.</span>
     </div>
     <p class="field-hint">Uploading again for the same week replaces what you sent before, and it has to be confirmed again. After the upload you will see the captures being read; that can take a minute or two.</p>
     <div><button class="btn btn-primary" type="submit" data-busy="Uploading…">Upload and read captures</button></div>
   </form>
 </section>
+{% endif %}
 {% endblock %}

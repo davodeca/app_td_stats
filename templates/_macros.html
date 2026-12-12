@@ -82,6 +82,7 @@ No result: {{ fmt.names(detail.missing) }} did not submit
       <div class="sb-who">
         <h2 class="sb-name">{{ pw.player.name }}</h2>
         {% if pw.is_winner %}<span class="winner-label">{{ 'Week winner' if detail.is_closed else 'Leading' }}</span>{% endif %}
+        {% if not two %}<span class="sb-won">{{ fmt.plural(wins.get(pw.player.id, 0), 'week') }} won</span>{% endif %}
       </div>
       {% if pw.submission %}
       <p class="ret-big {{ fmt.sign_class(pw.ret.return_pct) }}" data-countup="{{ '%.4f'|format(pw.ret.return_pct) }}">{{ fmt.pct(pw.ret.return_pct) }}</p>
@@ -130,10 +131,10 @@ No result: {{ fmt.names(detail.missing) }} did not submit
     </dl>
     {% elif pw.draft_id %}
     <p class="waiting-line dim">{{ pw.player.name }} has uploaded captures but not confirmed them yet.
-      <a class="link" href="/submit/{{ pw.draft_id }}/confirm">Finish confirming</a></p>
+      {% if me and me.may_act_for(pw.player.id) %}<a class="link" href="/submit/{{ pw.draft_id }}/confirm">Finish confirming</a>{% endif %}</p>
     {% elif detail.accepts_submissions %}
     <p class="waiting-line dim">Waiting for {{ pw.player.name }}: upload the History tab and the Account Summary, then confirm.
-      <a class="link" href="/submit?player={{ pw.player.id }}&amp;week={{ detail.week.week_start }}">Submit{{ ' late' if not detail.is_current }}</a></p>
+      {% if me and me.may_act_for(pw.player.id) %}<a class="link" href="/submit?player={{ pw.player.id }}&amp;week={{ detail.week.week_start }}">Submit{{ ' late' if not detail.is_current }}</a>{% endif %}</p>
     {% else %}
     <p class="waiting-line dim">{{ pw.player.name }} did not submit this week, so it has no result.</p>
     {% endif %}

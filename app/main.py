@@ -7,6 +7,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Optional
+from urllib.parse import urlencode
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
@@ -14,11 +15,12 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import doctor, extraction, insight, jobs, present, services
+from . import auth, doctor, extraction, insight, jobs, present, services
 from .config import BASE_DIR, ConfigError, get_settings
 from .db import get_db, new_session
 from .gemini import GeminiClient
@@ -26,7 +28,59 @@ from .models import Capture, Player, Submission, Week
 from .storage import Storage, StorageError, get_storage
 
 STATIC_DIR = BASE_DIR / "static"
-app = FastAPI(title="TradeBattle", docs_url=None, redoc_url=None, openapi_url=None)
+
+
+# ---------------------------------------------------------------------------
+# Sign-in: every page needs it, except these (and /static/*, which is a mount)
+# ---------------------------------------------------------------------------
+
+OPEN_PATHS = {"/login", "/healthz", "/manifest.json", "/sw.js", "/favicon.ico", "/apple-touch-icon.png"}
+
+
+class SignInRequired(Exception):
+    """Raised by the guard; answered with a trip to the sign-in page."""
+
+
+def _database_answers() -> bool:
+    try:
+        with new_session() as db:
+            db.execute(text("SELECT 1"))
+        return True
+    except (DBAPIError, ConfigError):
+        return False
+
+
+def current_viewer(request: Request) -> Optional[auth.Viewer]:
+    """Who is signed in, for every route. Nobody: off to /login.
+
+    The database is only opened when the browser holds a sign-in cookie. The one
+    exception to signing in is the Status page while the database is down: it is
+    the page that says so, and nobody could sign in to see it.
+    """
+    path = request.url.path
+    if path in OPEN_PATHS:
+        return None
+    token = request.cookies.get(auth.COOKIE, "")
+    if not token:
+        if path == "/status" and not _database_answers():
+            return None
+        raise SignInRequired()
+    try:
+        with new_session() as db:
+            viewer, refreshed = auth.viewer_for(db, token, services.monday_of(services.today()))
+    except (DBAPIError, ConfigError):
+        if path == "/status":
+            return None
+        raise
+    if viewer is None:
+        raise SignInRequired()
+    request.state.viewer = viewer
+    request.state.refresh_sign_in = refreshed
+    return viewer
+
+
+app = FastAPI(title="TradeBattle", docs_url=None, redoc_url=None, openapi_url=None,
+              dependencies=[Depends(current_viewer)])
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
 templates.env.globals["fmt"] = present
@@ -55,6 +109,8 @@ CONTENT_SECURITY_POLICY = (
 @app.middleware("http")
 async def response_headers(request: Request, call_next):
     response = await call_next(request)
+    if getattr(request.state, "refresh_sign_in", False):  # a visit keeps the device signed in for another year
+        set_sign_in_cookie(request, response, request.cookies.get(auth.COOKIE, ""))
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Referrer-Policy", "same-origin")
     if response.headers.get("content-type", "").startswith("text/html"):
@@ -62,6 +118,17 @@ async def response_headers(request: Request, call_next):
         response.headers["Cache-Control"] = "no-store"
         response.headers["Content-Security-Policy"] = CONTENT_SECURITY_POLICY
     return response
+
+
+def set_sign_in_cookie(request: Request, response: Response, token: str) -> None:
+    response.set_cookie(
+        auth.COOKIE, token, max_age=int(auth.LIFETIME.total_seconds()), path="/",
+        httponly=True, samesite="lax", secure=request.url.scheme == "https",
+    )
+
+
+def viewer_of(request: Request) -> Optional[auth.Viewer]:
+    return getattr(request.state, "viewer", None)
 
 
 def get_gemini() -> Optional[GeminiClient]:
@@ -92,11 +159,13 @@ def shell(db: Session) -> Optional[dict]:
         return None
     data = services.load_season(db, ctx)
     close = services.week_close(ctx.current)
+    playing = ctx.roster(ctx.current)
     return {
         "ctx": ctx,
         "data": data,
-        "record": [(p, data.summary.players[p.id].weeks_won) for p in ctx.players],
-        "confirmed_now": {p.id: (p.id, ctx.current.id) in data.confirmed for p in ctx.players},
+        "playing": playing,  # who this week is between
+        "record": [(p, data.summary.players[p.id].weeks_won) for p in playing],
+        "confirmed_now": {p.id: (p.id, ctx.current.id) in data.confirmed for p in playing},
         "close_iso": close.isoformat(),
         "countdown": present.countdown(close, datetime.now(close.tzinfo)),
         "current_number": services.week_number(ctx.season, ctx.current),
@@ -104,7 +173,22 @@ def shell(db: Session) -> Optional[dict]:
 
 
 def render(request: Request, name: str, context: dict, status_code: int = 200) -> HTMLResponse:
+    context.setdefault("me", viewer_of(request))
     return templates.TemplateResponse(request, name, context, status_code=status_code)
+
+
+def require_admin(request: Request) -> auth.Viewer:
+    viewer = viewer_of(request)
+    if viewer is None or not viewer.is_admin:
+        raise HTTPException(403, "Only the admin can open this page.")
+    return viewer
+
+
+def require_owner(request: Request, player_id: int) -> None:
+    """Uploads and confirmations belong to the player (or the admin, who can fix anyone's)."""
+    viewer = viewer_of(request)
+    if viewer is None or not viewer.may_act_for(player_id):
+        raise HTTPException(403, "This upload belongs to another player.")
 
 
 def not_seeded(request: Request) -> HTMLResponse:
@@ -140,6 +224,74 @@ def healthz() -> dict:
     return {"ok": True}
 
 
+# ---------------------------------------------------------------------------
+# Signing in and out
+# ---------------------------------------------------------------------------
+
+def login_page(request: Request, *, next_path: str = "/", error: str = "", status_code: int = 200,
+               nobody: bool = False) -> HTMLResponse:
+    return render(request, "login.html", {
+        "shell": None, "next": auth.safe_next(next_path), "error": error, "nobody": nobody, "title": "Sign in",
+    }, status_code=status_code)
+
+
+def client_key(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
+
+
+@app.get("/login", response_class=HTMLResponse)
+def login_get(request: Request, next: str = "/"):
+    token = request.cookies.get(auth.COOKIE, "")
+    nobody = False
+    try:
+        with new_session() as db:
+            if token and auth.viewer_for(db, token, services.monday_of(services.today()))[0] is not None:
+                return RedirectResponse(auth.safe_next(next), status_code=303)  # already signed in
+            nobody = not auth.anyone_can_sign_in(db)
+    except (DBAPIError, ConfigError):
+        pass  # the form still shows; signing in will say what is wrong
+    return login_page(request, next_path=next, nobody=nobody)
+
+
+@app.post("/login")
+def login_post(request: Request, passcode: str = Form(""), next: str = Form("/")):
+    key = client_key(request)
+    wait = auth.throttle.blocked_for(key)
+    if wait:
+        minutes = max(1, -(-wait // 60))
+        return login_page(request, next_path=next, status_code=429,
+                          error=f"Too many wrong passcodes. Try again in {present.plural(minutes, 'minute')}.")
+    if not auth.normalise(passcode):
+        return login_page(request, next_path=next, error="Type your passcode.", status_code=400)
+    with new_session() as db:
+        player = auth.find_player(db, passcode, services.monday_of(services.today()))
+        if player is None:
+            auth.throttle.failed(key)
+            return login_page(request, next_path=next, status_code=400,
+                              error="That passcode does not match anyone. Check it with whoever runs the battle.")
+        auth.throttle.succeeded(key)
+        token = auth.sign_in(db, player, device=request.headers.get("user-agent", ""))
+    response = RedirectResponse(auth.safe_next(next), status_code=303)
+    set_sign_in_cookie(request, response, token)
+    return response
+
+
+@app.post("/logout")
+def logout(request: Request):
+    token = request.cookies.get(auth.COOKIE, "")
+    if token:
+        with new_session() as db:
+            auth.sign_out(db, token)
+    response = RedirectResponse("/login", status_code=303)
+    response.delete_cookie(auth.COOKIE, path="/")
+    return response
+
+
+@app.get("/logout")
+def logout_get():
+    return RedirectResponse("/", status_code=303)
+
+
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request, db: Session = Depends(get_db)):
     base = shell(db)
@@ -158,7 +310,7 @@ def late_week(base: dict) -> Optional[dict]:
     if len(ctx.weeks) < 2:
         return None
     week = ctx.weeks[-2]
-    missing = [p for p in ctx.players if (p.id, week.id) not in data.confirmed]
+    missing = [p for p in ctx.roster(week) if (p.id, week.id) not in data.confirmed]
     if not missing:
         return None
     entries = [(p, data.drafts.get((p.id, week.id))) for p in missing]  # (player, unconfirmed upload or None)
@@ -343,17 +495,30 @@ def history(request: Request, db: Session = Depends(get_db)):
 # Submit and confirm
 # ---------------------------------------------------------------------------
 
+def uploaders(request: Request, ctx: services.Context) -> list[Player]:
+    """Whom this viewer may upload for: themselves, or anyone taking part for the admin."""
+    viewer = viewer_of(request)
+    if viewer is None:
+        return []
+    weeks = services.submittable_weeks(ctx)
+    return [p for p in ctx.players if viewer.may_act_for(p.id) and any(ctx.plays(p.id, w) for w in weeks)]
+
+
 def submit_form(request: Request, base: dict, db: Session, *, errors=(), values=None, status_code=200):
     ctx = base["ctx"]
-    weeks = services.submittable_weeks(ctx)
+    players = uploaders(request, ctx)
+    weeks = [w for w in services.submittable_weeks(ctx) if any(ctx.plays(p.id, w) for p in players)]
     waiting = base["data"].drafts
     drafts = [
-        (player, week, waiting[(player.id, week.id)]) for week in weeks for player in ctx.players
+        (player, week, waiting[(player.id, week.id)]) for week in weeks for player in players
         if (player.id, week.id) in waiting
     ]
+    values = dict(values or {})
+    if len(players) == 1:
+        values["player_id"] = str(players[0].id)
     settings = get_settings()
     return render(request, "submit.html", {
-        "shell": base, "weeks": weeks, "errors": list(errors), "values": values or {},
+        "shell": base, "players": players, "weeks": weeks, "errors": list(errors), "values": values,
         "week_numbers": {w.id: services.week_number(ctx.season, w) for w in weeks},
         "drafts": drafts,
         "calls_left": services.calls_remaining(db), "calls_cap": settings.gemini_daily_cap,
@@ -396,10 +561,14 @@ def submit_upload(
         ], status_code=503)
     values = {"player_id": player_id, "week_start": week_start, "end_equity": end_equity, "notes": notes}
     errors = []
-    player = next((p for p in ctx.players if str(p.id) == player_id), None)
+    players = uploaders(request, ctx)
+    if len(players) == 1 and not player_id:  # a player uploads for themselves; the form has no choice to make
+        player_id = str(players[0].id)
+    player = next((p for p in players if str(p.id) == player_id), None)
     if player is None:
-        errors.append("Choose which player you are.")
-    week = next((w for w in services.submittable_weeks(ctx) if w.week_start.isoformat() == week_start), None)
+        errors.append("Choose which player you are uploading for." if len(players) > 1
+                      else "You can only upload your own captures.")
+    week = next((w for w in services.submittable_weeks(ctx, player) if w.week_start.isoformat() == week_start), None)
     if week is None:
         errors.append("Choose the week you are submitting for.")
     equity: Optional[Decimal] = None
@@ -454,10 +623,12 @@ def reading_page(request: Request, base: dict, submission: Submission, progress:
 
 @app.post("/submit/{submission_id}/read")
 def read_again(
-    submission_id: int, db: Session = Depends(get_db), gemini: Optional[GeminiClient] = Depends(get_gemini),
+    request: Request, submission_id: int, db: Session = Depends(get_db),
+    gemini: Optional[GeminiClient] = Depends(get_gemini),
 ):
     """Read whatever is still unread. Only ever started by the player pressing the button."""
     submission = load_submission(db, submission_id)
+    require_owner(request, submission.player_id)
     if submission.confirmed_at is None and not jobs.is_running(submission.id):
         if not services.reading_progress(submission, job_alive=False).finished:
             services.set_reading(db, submission, "running")
@@ -485,6 +656,7 @@ def confirm_get(request: Request, submission_id: int, db: Session = Depends(get_
     submission = load_submission(db, submission_id)
     if submission.confirmed_at is not None:
         return RedirectResponse(f"/week/{submission.week.week_start}", status_code=303)
+    require_owner(request, submission.player_id)
     progress = services.reading_progress(submission, job_alive=jobs.is_running(submission.id))
     if not progress.finished:
         return reading_page(request, base, submission, progress)
@@ -509,6 +681,7 @@ def _confirm_post(request: Request, submission_id: int, form: dict, db: Session)
     submission, draft = load_draft(db, submission_id)
     if submission.confirmed_at is not None:
         return RedirectResponse(f"/week/{submission.week.week_start}", status_code=303)
+    require_owner(request, submission.player_id)
     progress = services.reading_progress(submission, job_alive=jobs.is_running(submission.id))
     if not progress.finished:
         return reading_page(request, base, submission, progress)
@@ -532,10 +705,14 @@ async def confirm_post(request: Request, submission_id: int, db: Session = Depen
 
 
 @app.get("/capture/{capture_id}")
-def capture_file(capture_id: int, db: Session = Depends(get_db), storage: Storage = Depends(storage_dependency)):
+def capture_file(
+    request: Request, capture_id: int, db: Session = Depends(get_db), storage: Storage = Depends(storage_dependency),
+):
     capture = db.get(Capture, capture_id)
     if capture is None:
         raise HTTPException(404, "That capture does not exist.")
+    if capture.submission.confirmed_at is None:  # confirmed captures back up the week page, for everyone
+        require_owner(request, capture.submission.player_id)
     try:
         data = storage.get(capture.stored_path)
     except StorageError as exc:
@@ -596,11 +773,16 @@ def status_response(request: Request, db: Session):
 
 @app.get("/status", response_class=HTMLResponse)
 def status_page(request: Request, db: Session = Depends(get_db)):
+    if viewer_of(request) is not None:  # nobody is signed in only while the database is down
+        require_admin(request)
     return status_response(request, db)
 
 
 @app.post("/status/model-test")
-def status_model_test(db: Session = Depends(get_db), gemini: Optional[GeminiClient] = Depends(get_gemini)):
+def status_model_test(
+    request: Request, db: Session = Depends(get_db), gemini: Optional[GeminiClient] = Depends(get_gemini),
+):
+    require_admin(request)
     """One real read of a built-in test image. Costs one model call, so it is a button, never automatic.
 
     The result is kept for a while and the browser is sent back to /status, so
@@ -675,6 +857,19 @@ def apple_touch_icon():
     return FileResponse(STATIC_DIR / "icons" / "icon-180.png", media_type="image/png")
 
 
+@app.exception_handler(SignInRequired)
+def sign_in_required(request: Request, exc: SignInRequired):
+    """Not signed in: to the sign-in page, then back here. A stale cookie is dropped on the way."""
+    target = request.url.path if request.method == "GET" else "/"
+    if request.method == "GET" and request.url.query:
+        target += "?" + request.url.query
+    response = RedirectResponse("/login" + ("" if target == "/" else "?" + urlencode({"next": target})),
+                                status_code=303)
+    if request.cookies.get(auth.COOKIE):
+        response.delete_cookie(auth.COOKIE, path="/")
+    return response
+
+
 @app.exception_handler(DBAPIError)
 def database_unavailable(request: Request, exc: DBAPIError):
     """The database did not answer: say so plainly instead of a bare 500."""
@@ -721,6 +916,10 @@ def http_error(request: Request, exc: StarletteHTTPException):
             "message": "The form did not arrive complete, often because the connection dropped during the "
                        "upload. Go back, check it and send it again.",
         }, status_code=400)
+    if exc.status_code == 403:
+        return render(request, "error.html", {
+            "shell": None, "title": "Not yours to open", "message": str(exc.detail),
+        }, status_code=403)
     if exc.status_code != 404:
         return render(request, "error.html", {
             "shell": None, "title": "Something went wrong",

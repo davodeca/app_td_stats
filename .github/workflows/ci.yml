@@ -62,6 +62,8 @@ jobs:
     env:
       # A throwaway database that exists only for this job.
       DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+      # The admin's passcode in that throwaway database, made up for this job.
+      ADMIN_PASSCODE: ci-admin-passcode-11
     steps:
       - uses: actions/checkout@v5
 
@@ -73,6 +75,7 @@ jobs:
           docker run -d --name app --network host \
             -e PORT=10000 -e DATABASE_URL="$DATABASE_URL" \
             -e STORAGE_BACKEND=local -e SEED_PLAYER_1=David -e SEED_PLAYER_2=Rival \
+            -e ADMIN_PASSCODE="$ADMIN_PASSCODE" \
             tradebattle
           for attempt in $(seq 1 45); do
             if curl -fsS http://127.0.0.1:10000/healthz > /dev/null; then echo "up after $attempt tries"; break; fi
@@ -81,13 +84,20 @@ jobs:
           docker logs app
           curl -fsS http://127.0.0.1:10000/healthz
 
-      - name: Every page answers 200
+      - name: Every page answers 200 once signed in, and only then
         run: |
           failed=0
-          for path in / /submit /history /status /manifest.json /sw.js /static/app.css /static/app.js /favicon.ico /apple-touch-icon.png; do
-            code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:10000$path")
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:10000/history)
+          echo "$code /history (signed out)"
+          [ "$code" = "303" ] || failed=1
+          code=$(curl -s -c jar -o /dev/null -w '%{http_code}' --data-urlencode "passcode=$ADMIN_PASSCODE" http://127.0.0.1:10000/login)
+          echo "$code POST /login"
+          [ "$code" = "303" ] || failed=1
+          for path in / /submit /history /status /login /manifest.json /sw.js /static/app.css /static/app.js /favicon.ico /apple-touch-icon.png; do
+            code=$(curl -s -b jar -o /dev/null -w '%{http_code}' "http://127.0.0.1:10000$path")
+            [ "$path" = "/login" ] && expected=303 || expected=200  # a signed-in browser is sent on from /login
             echo "$code $path"
-            [ "$code" = "200" ] || failed=1
+            [ "$code" = "$expected" ] || failed=1
           done
           exit $failed
 

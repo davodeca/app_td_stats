@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="login">
+  <div class="page-head"><h1 class="page-title">Sign in</h1></div>
+  <form class="form section" method="post" action="/login">
+    {% if error %}<p class="notice notice-error" role="alert">{{ error }}</p>{% endif %}
+    {% if nobody %}
+    <p class="notice notice-late">Nobody has a passcode yet. Whoever runs the battle sets <span class="mono">ADMIN_PASSCODE</span>
+      on the server and restarts it, then hands out passcodes to the others.</p>
+    {% endif %}
+    <div class="field">
+      <label for="passcode">Passcode</label>
+      <input class="input" id="passcode" name="passcode" type="password" required autofocus
+             autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false"
+             placeholder="maple-river-42">
+      <span class="field-hint">The one whoever runs the battle gave you. Capitals and spaces do not matter.</span>
+    </div>
+    <input type="hidden" name="next" value="{{ next }}">
+    <div><button class="btn btn-primary" type="submit">Sign in</button></div>
+    <p class="field-hint">This device stays signed in for a year from your last visit.</p>
+  </form>
+</div>
+{% endblock %}

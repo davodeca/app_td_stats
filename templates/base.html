@@ -29,7 +29,7 @@
       <span class="tb-battle">{{ shell.ctx.battle.name }}</span>
       <span class="tb-season">{{ shell.ctx.season.name }}</span>
     </a>
-    <div class="tb-record" role="group" aria-label="Weeks won this season">
+    <div class="tb-record{% if shell.record|length > 2 %} is-many{% endif %}" role="group" aria-label="Weeks won this season">
       {% if shell.record|length == 2 %}
         {% set left, right = shell.record[0], shell.record[1] %}
         <span class="tb-name pc-{{ fmt.player_token(left[0].accent_color) }}">{{ left[0].name }}</span>
@@ -47,7 +47,7 @@
     </div>
     <div class="tb-week">
       <span class="tb-dots">
-        {% for player in shell.ctx.players %}
+        {% for player in shell.playing %}
         {% set done = shell.confirmed_now[player.id] %}
         <span class="dot pc-{{ fmt.player_token(player.accent_color) }}{% if done %} is-filled{% endif %}"
               title="{{ player.name }} {{ 'has confirmed this week' if done else 'has not confirmed this week' }}">
@@ -64,14 +64,15 @@
   </div>
 </header>
 <div class="wrap">
+  {% if me %}
   <nav class="subnav" aria-label="Pages">
     {% set tabs = [
       ('week', '/', 'This week', 'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM17 6h2.5a.5.5 0 0 1 .5.5V8a3 3 0 0 1-3 3M7 6H4.5a.5.5 0 0 0-.5.5V8a3 3 0 0 0 3 3'),
       ('submit', '/submit', 'Submit', 'M12 15V4M7.5 8.5 12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3'),
       ('breakdown', '/breakdown', 'Breakdown', 'M4 20h16M7 16v-4M12 16V7M17 16v-7'),
       ('history', '/history', 'History', 'M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17zM12 7.5V12l3 2'),
-      ('status', '/status', 'Status', 'M3 12h4l2.5-6 5 12 2.5-6H21'),
     ] %}
+    {% if me.is_admin %}{% set tabs = tabs + [('status', '/status', 'Status', 'M3 12h4l2.5-6 5 12 2.5-6H21')] %}{% endif %}
     {% for key, href, label, icon in tabs %}
     <a href="{{ href }}"{% if nav == key %} aria-current="page"{% endif %}>
       <span class="tab-ink" aria-hidden="true"></span>
@@ -80,9 +81,16 @@
     </a>
     {% endfor %}
   </nav>
+  {% endif %}
   <main>
   {% block content %}{% endblock %}
   </main>
+  {% if me %}
+  <form class="signed-in" method="post" action="/logout">
+    <span>Signed in as <span class="pc-{{ fmt.player_token(me.accent_color) }} signed-in-name">{{ me.name }}</span>{% if me.is_admin %} (admin){% endif %}</span>
+    <button class="btn-link" type="submit">Sign out</button>
+  </form>
+  {% endif %}
 </div>
 </body>
 </html>

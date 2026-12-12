@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import scoreboard, player_cards, side, delta, gap_badge, mark %}
+{% from "_macros.html" import scoreboard, player_cards, side, delta, gap_badge, mark with context %}
 {% set nav = 'week' if detail.is_current else 'history' %}
 {% block head %}{% if writing is not none %}<meta http-equiv="refresh" content="6">{% endif %}{% endblock %}
 {% block body_attrs %} data-live{% endblock %}
@@ -54,7 +54,7 @@
       <p class="note"><span class="dim">Note from {{ pw.player.name }}:</span> {{ pw.submission.notes.strip() }}</p>
       {% endif %}
       {% elif pw.draft_id %}
-      <p class="dim">Uploaded but not confirmed yet. <a class="link" href="/submit/{{ pw.draft_id }}/confirm">Finish confirming</a></p>
+      <p class="dim">Uploaded but not confirmed yet.{% if me.may_act_for(pw.player.id) %} <a class="link" href="/submit/{{ pw.draft_id }}/confirm">Finish confirming</a>{% endif %}</p>
       {% elif detail.accepts_submissions %}
       <p class="dim">No confirmed submission yet.</p>
       {% else %}

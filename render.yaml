@@ -35,7 +35,7 @@ services:
         sync: false
       - key: SEED_PLAYER_1
         value: David
-      - key: SEED_PLAYER_2
+      - key: ADMIN_PASSCODE
         sync: false
       - key: SEED_START_EQUITY
         value: "100000"

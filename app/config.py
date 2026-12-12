@@ -60,6 +60,7 @@ class Settings:
     video_fps: int
     max_upload_mb: int
     ffmpeg_bin: str
+    admin_passcode: str
 
 
 @lru_cache
@@ -85,4 +86,7 @@ def get_settings() -> Settings:
         video_fps=_int("VIDEO_FPS", 2),
         max_upload_mb=_int("MAX_UPLOAD_MB", 60),
         ffmpeg_bin=os.getenv("FFMPEG_BIN", "").strip() or (shutil.which("ffmpeg") or "ffmpeg"),
+        # The admin's passcode, applied at every start (app/seed.py). Changing it and
+        # restarting is how the admin gets back in; it signs the admin's devices out.
+        admin_passcode=os.getenv("ADMIN_PASSCODE", "").strip(),
     )

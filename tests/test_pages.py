@@ -20,7 +20,10 @@ with warnings.catch_warnings():  # starlette's notice about its httpx-based clie
     warnings.simplefilter("ignore")
     from fastapi.testclient import TestClient
 
+from fastapi import Request
+
 from app import present
+from app.auth import Viewer
 from app.main import app
 from app.services import Cell, ConfirmRow, ConfirmView
 
@@ -109,9 +112,10 @@ def test_error_pages_explain_instead_of_echoing_the_framework():
     assert "Not Found" not in missing.text
     wrong = client.post("/history")
     assert wrong.status_code == 405 and "only takes form submissions" in wrong.text
-    from app.main import get_db
+    from app.main import current_viewer, get_db
 
     app.dependency_overrides[get_db] = lambda: None  # these routes open a session first; no database here
+    app.dependency_overrides[current_viewer] = signed_in_as(Viewer(1, "Ann", True, "p1"))
     try:
         for path in ("/submit/abc/confirm", "/capture/abc"):  # a mistyped id: a page, never FastAPI's JSON
             typo = client.get(path)
@@ -121,17 +125,57 @@ def test_error_pages_explain_instead_of_echoing_the_framework():
                               headers={"content-type": "multipart/form-data; boundary=x"})
         assert cut_off.status_code == 400 and "did not arrive complete" in cut_off.text
         assert cut_off.headers["content-type"].startswith("text/html")
+        for path, target in (
+            ("/status/model-test", "/status"),
+            ("/week/2026-11-16/review", "/week/2026-11-16#review"),
+            ("/submit/5/read", "/submit/5/confirm"),
+        ):
+            response = client.get(path, follow_redirects=False)
+            assert response.status_code == 303 and response.headers["location"] == target, path
     finally:
         app.dependency_overrides.pop(get_db, None)
+        app.dependency_overrides.pop(current_viewer, None)
     # a home-screen app has no reload button, so the "database is waking up" page carries one
     assert "{% if retry %}<a class=\"link\" href=\"\">Try again</a>" in TEMPLATES["error.html"]
+
+
+def signed_in_as(viewer: Viewer):
+    """Stand-in for the sign-in guard: this viewer, without a database."""
+    def guard(request: Request) -> Viewer:
+        request.state.viewer = viewer
+        return viewer
+    return guard
+
+
+def test_every_page_needs_a_sign_in():
+    client = TestClient(app)
     for path, target in (
-        ("/status/model-test", "/status"),
-        ("/week/2026-11-16/review", "/week/2026-11-16#review"),
-        ("/submit/5/read", "/submit/5/confirm"),
+        ("/", "/login"),
+        ("/history?x=1", "/login?next=%2Fhistory%3Fx%3D1"),  # back to the same page afterwards
+        ("/status/model-test", "/login?next=%2Fstatus%2Fmodel-test"),
+        ("/submit/5/confirm", "/login?next=%2Fsubmit%2F5%2Fconfirm"),
     ):
         response = client.get(path, follow_redirects=False)
         assert response.status_code == 303 and response.headers["location"] == target, path
+    posted = client.post("/submit", follow_redirects=False)
+    assert posted.status_code == 303 and posted.headers["location"] == "/login"
+    # a cookie that no longer signs anyone in is dropped on the way (no database: nobody is found)
+    stale = TestClient(app, cookies={"tb_session": "x"}).get("/", follow_redirects=False)
+    assert stale.status_code in (303, 503)
+    # what a phone needs before it can sign in
+    for path in ("/healthz", "/manifest.json", "/sw.js", "/favicon.ico", "/apple-touch-icon.png", "/static/app.css"):
+        assert client.get(path).status_code == 200, path
+    login = client.get("/login")
+    assert login.status_code == 200 and 'name="passcode"' in login.text and 'action="/login"' in login.text
+    assert 'class="subnav"' not in login.text  # no tabs until signed in
+    base = TEMPLATES["base.html"]
+    assert "{% if me.is_admin %}{% set tabs = tabs + [('status'" in base  # Status is the admin's tab
+
+
+def test_signed_in_pages_show_who_and_offer_to_sign_out():
+    base = TEMPLATES["base.html"]
+    assert '<form class="signed-in" method="post" action="/logout">' in base
+    assert "Signed in as" in base
 
 
 def test_pages_are_built_for_a_phone():

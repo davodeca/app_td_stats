@@ -11,6 +11,12 @@ Later additions for the trade breakdown, outside the spec:
                            optional History columns, when a capture shows them
     unfilled_orders        cancelled or rejected orders (a cancelled stop shows
                            where the player meant to get out); never scored
+Sign-in, added when the battle went online:
+    players.passcode_hash / is_admin, sign_ins
+                           a passcode per player, handed out by the admin
+    participants.joined_on / left_on
+                           a player who joins mid-season, or leaves, is only
+                           expected in the weeks they take part in
 Nothing in section 3 is removed or renamed. trades.entry_price / exit_price
 (both in the spec) are filled by FIFO pairing at confirmation time.
 """
@@ -53,6 +59,9 @@ class Player(Base):
     accent_color: Mapped[str] = mapped_column(String(16))
     start_equity: Mapped[Decimal] = mapped_column(MONEY)
     auth_identity: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    # scrypt hash of the player's passcode (app/auth.py); NULL: cannot sign in yet.
+    passcode_hash: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -91,7 +100,30 @@ class Participant(Base):
     __tablename__ = "participants"
     battle_id: Mapped[int] = mapped_column(ForeignKey("battles.id"), primary_key=True)
     player_id: Mapped[int] = mapped_column(ForeignKey("players.id"), primary_key=True)
+    # The Monday of the first week the player takes part in; NULL: from the season's start.
+    joined_on: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    # The Monday of the first week the player no longer takes part in; NULL: still playing.
+    left_on: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     battle: Mapped[Battle] = relationship(back_populates="participants")
+    player: Mapped[Player] = relationship()
+
+    def plays(self, week_start: date) -> bool:
+        return (self.joined_on is None or self.joined_on <= week_start) and (
+            self.left_on is None or week_start < self.left_on
+        )
+
+
+class SignIn(Base):
+    """One signed-in device. The cookie holds a random token; only its SHA-256 is stored."""
+
+    __tablename__ = "sign_ins"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    player_id: Mapped[int] = mapped_column(ForeignKey("players.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    device: Mapped[str] = mapped_column(String(120), default="")
     player: Mapped[Player] = relationship()
 
 

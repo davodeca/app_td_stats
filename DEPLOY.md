@@ -38,12 +38,14 @@ In `prod.env`, set these three now:
 ```
 STORAGE_BACKEND=s3
 APP_TIMEZONE=Europe/London
-SEED_PLAYER_2=Their name
+ADMIN_PASSCODE=three-words-42
 ```
 
 `APP_TIMEZONE` is your own timezone as an IANA name (`Europe/London`,
 `America/New_York`, ...): the week closes on Sunday at midnight there.
-`SEED_PLAYER_2` is the name the second player will see in the app.
+`ADMIN_PASSCODE` is the passcode you sign in with (you are the admin, the
+first player). Make up your own: three words and a number are easy to type on
+a phone. Every other player gets a passcode from you.
 
 ## 1. Database: Neon
 
@@ -143,7 +145,7 @@ twice and cross-checked. If you switch, raise `GEMINI_DAILY_CAP` to match.
 
    `DATABASE_URL`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `S3_ENDPOINT_URL`,
    `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `APP_TIMEZONE`,
-   `SEED_PLAYER_2`.
+   `ADMIN_PASSCODE`.
 
 3. Click **Apply**. The first build takes a few minutes (it installs ffmpeg).
 
@@ -161,7 +163,8 @@ Open the service's **Logs** tab. A healthy first start reads:
 [ OK ] Gemini           Key and model '...' are set (not contacted).
 [ OK ] Timezone         Europe/London: it is Monday 19:26 there; weeks close on Sunday at midnight.
 INFO  [alembic.runtime.migration] Running upgrade  -> 0001_initial, Initial schema: ...
-created: battle 'TradeBattle', season 'Season 1', players David and <name>, start equity 100000
+created: battle 'TradeBattle', season 'Season 1', players David, start equity 100000
+sign-in: David's passcode set from ADMIN_PASSCODE
 INFO:     Uvicorn running on http://0.0.0.0:10000 (Press CTRL+C to quit)
 ```
 
@@ -208,7 +211,8 @@ Open the site in **Safari** on the iPhone, tap **Share**, then
 | Reading page: "Reading stopped at 3 of 6" | Daily quota, or the server restarted mid-read | Press **Read the rest**. What was read is kept and is not paid for twice. |
 | Reading page sits on "Waiting about N seconds" | Per-minute limit on the free tier | Nothing. It continues by itself. |
 | First page load takes about a minute | The free service was asleep | Normal. It sleeps after 15 minutes without visitors. |
-| Second player shows as "Player 2" | `SEED_PLAYER_2` was left empty | Set it in the Environment tab and save; the restart renames the player. |
+| Status: "Nobody can sign in yet" | `ADMIN_PASSCODE` was left empty | Set it in the Environment tab and save; the restart applies it. |
+| Forgot your own passcode | | Set a new `ADMIN_PASSCODE` and save. The restart applies it and signs your other devices out. |
 | Weeks close at the wrong hour | `APP_TIMEZONE` is empty (UTC is used) or misspelt (Status shows a warning) | Set it to your IANA timezone name. |
 
 ## Every setting
@@ -230,9 +234,10 @@ Open the site in **Safari** on the iPhone, tap **Share**, then
 | `MAX_VIDEO_FRAMES` | no | `120` | Sampled-frame cap for a recording (60 s at 2 fps). |
 | `VIDEO_FPS` | no | `2` | Frames sampled per second. |
 | `MAX_UPLOAD_MB` | no | `60` | Largest single file accepted. |
-| `SEED_PLAYER_1` | no | `David` | Player 1's name. Applied at every start. |
-| `SEED_PLAYER_2` | yes | | Player 2's name. Applied at every start. |
-| `SEED_START_EQUITY` | no | `100000` | Starting equity, the same for both. Used only when the database is first created. |
+| `ADMIN_PASSCODE` | yes | | The admin's passcode (the first player). Applied at every start; at least 8 characters. |
+| `SEED_PLAYER_1` | no | `David` | The admin's name. Applied at every start. |
+| `SEED_PLAYER_2` | no | | A second player for local test scripts. On the server, the admin adds players. |
+| `SEED_START_EQUITY` | no | `100000` | Starting equity, the same for every player. Used only when the database is first created. |
 | `SEED_BATTLE`, `SEED_SEASON` | no | `TradeBattle`, `Season 1` | Names shown in the top bar. |
 | `PORT` | set by Render | `10000` | Port the server binds. |
 | `FFMPEG_BIN` | no | | Only if ffmpeg is not on PATH. The Docker image installs it. |

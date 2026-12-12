@@ -8,7 +8,7 @@ from typing import Optional, Sequence
 MINUS = "−"  # a real minus sign, the same width as "+" in the mono face
 DASH = "—"
 CENT = Decimal("0.01")
-PLAYER_TOKENS = ("p1", "p2")  # the identity colours defined in static/app.css
+PLAYER_TOKENS = ("p1", "p2", "p3", "p4")  # the identity colours defined in static/app.css
 
 
 def _two_places(value: Decimal) -> Decimal:
@@ -181,6 +181,11 @@ def countdown(close: datetime, now: datetime) -> str:
 def player_token(accent_color: str) -> str:
     """Map a player's stored accent to a known design token; never emit raw colours."""
     return accent_color if accent_color in PLAYER_TOKENS else PLAYER_TOKENS[0]
+
+
+def next_player_token(taken: Sequence[str]) -> str:
+    """The identity colour for a new player: the first one nobody has, else the least used."""
+    return min(PLAYER_TOKENS, key=lambda token: (list(taken).count(token), PLAYER_TOKENS.index(token)))
 
 
 def sparkline(values: Sequence[Optional[Decimal]], width: int = 160, height: int = 36, pad: int = 4) -> dict:

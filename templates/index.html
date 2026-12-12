@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import scoreboard, player_cards, delta, pips %}
+{% from "_macros.html" import scoreboard, player_cards, delta, pips with context %}
 {% set nav = 'week' %}
 {% block body_attrs %} data-live{% endblock %}
 {% block content %}
@@ -9,9 +9,10 @@
 <div class="notice notice-late">
   <p>Week {{ late.number }} ({{ fmt.week_range(late.week.week_start, late.week.week_end) }}) still has no confirmed
     submission from {{ fmt.names(late.missing) }}. Late submissions are open until this week closes.
-    {% for player, draft_id in late.entries %}
-    {% if draft_id %}<a class="link" href="/submit/{{ draft_id }}/confirm">Finish confirming {{ player.name }}'s upload</a>
-    {%- else %}<a class="link" href="/submit?player={{ player.id }}&amp;week={{ late.week.week_start }}">Submit {{ player.name }}'s week {{ late.number }}</a>
+    {% for player, draft_id in late.entries if me.may_act_for(player.id) %}
+    {% set yours = player.id == me.id %}
+    {% if draft_id %}<a class="link" href="/submit/{{ draft_id }}/confirm">Finish confirming {{ 'your' if yours else player.name ~ "'s" }} upload</a>
+    {%- else %}<a class="link" href="/submit?player={{ player.id }}&amp;week={{ late.week.week_start }}">Submit {{ 'your' if yours else player.name ~ "'s" }} week {{ late.number }}</a>
     {%- endif %}{% if not loop.last %} &middot;{% endif %}
     {% endfor %}
   </p>

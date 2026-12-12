@@ -1,17 +1,22 @@
-"""Create the battle, season, ruleset and the two players; later, rename them.
+"""Create the battle, season, ruleset and the admin player; later, rename them and
+apply the admin's passcode.
 
     python -m app.seed                          create if empty, otherwise apply SEED_* names
-    python -m app.seed --player2 "Sam"          rename the second player
+    python -m app.seed --player2 "Sam"          also create (or rename) a second player
     python -m app.seed --battle "Us vs Them"    rename the battle
 
 Values come from the command line first, then from the SEED_* environment
 variables, then (only when creating) from the defaults below. On an existing
 database only what was given explicitly is changed, and nothing is ever deleted.
-The server runs this at every start, so changing SEED_PLAYER_2 in the host's
-settings and restarting renames the player.
+The server runs this at every start.
 
-Both players start with the same equity. Start equity is set once, at
-creation: changing it later would silently rewrite every past result.
+The first player runs the battle (the admin). Everyone else is added on the admin
+page, which hands out their passcodes; SEED_PLAYER_2 is only for local scripts.
+ADMIN_PASSCODE, when set, becomes the admin's passcode at every start: changing it
+and restarting is how the admin gets back in (it signs the admin's devices out).
+
+Every player starts with the same equity. Start equity is set once, at creation:
+changing it later would silently rewrite every past result.
 """
 from __future__ import annotations
 
@@ -22,11 +27,13 @@ from typing import Optional
 
 from sqlalchemy import select
 
+from . import auth
+from .config import get_settings
 from .db import new_session
 from .models import Battle, Participant, Player, Ruleset, Season
 from .services import monday_of, today
 
-DEFAULTS = {"player1": "David", "player2": "Player 2", "equity": "100000", "battle": "TradeBattle", "season": "Season 1"}
+DEFAULTS = {"player1": "David", "player2": "", "equity": "100000", "battle": "TradeBattle", "season": "Season 1"}
 ENV = {"player1": "SEED_PLAYER_1", "player2": "SEED_PLAYER_2", "equity": "SEED_START_EQUITY",
        "battle": "SEED_BATTLE", "season": "SEED_SEASON"}
 
@@ -37,6 +44,29 @@ def given(args: argparse.Namespace, name: str) -> Optional[str]:
     if value is None:
         value = os.getenv(ENV[name], "")
     return value.strip() or None
+
+
+def apply_admin_passcode(db, players: list[Player]) -> str:
+    """Make sure one player is the admin and holds ADMIN_PASSCODE. Returns what was done."""
+    if not players:
+        return ""
+    admin = next((p for p in players if p.is_admin), None)
+    note = []
+    if admin is None:
+        admin = players[0]
+        admin.is_admin = True
+        note.append(f"{admin.name} is the admin")
+    code = get_settings().admin_passcode
+    if not code:
+        if admin.passcode_hash is None:
+            note.append("ADMIN_PASSCODE is not set, so nobody can sign in yet")
+        return "; ".join(note)
+    if len(auth.normalise(code)) < auth.MIN_LENGTH:
+        note.append(f"ADMIN_PASSCODE is shorter than {auth.MIN_LENGTH} characters and was not applied")
+    elif not auth.verify_passcode(code, admin.passcode_hash):
+        auth.set_passcode(db, admin, code)
+        note.append(f"{admin.name}'s passcode set from ADMIN_PASSCODE")
+    return "; ".join(note)
 
 
 def main() -> None:
@@ -67,14 +97,20 @@ def main() -> None:
             db.flush()
             db.add(Season(battle_id=battle.id, name=values["season"], ruleset_id=ruleset.id,
                           started_on=monday_of(today())))
-            for name, token in ((values["player1"], "p1"), (values["player2"], "p2")):
-                player = Player(name=name, accent_color=token, start_equity=equity)
+            names = [values["player1"]] + ([values["player2"]] if values["player2"] else [])
+            players = []
+            for name, token in zip(names, ("p1", "p2")):
+                player = Player(name=name, accent_color=token, start_equity=equity, is_admin=not players)
                 db.add(player)
                 db.flush()
                 db.add(Participant(battle_id=battle.id, player_id=player.id))
+                players.append(player)
+            note = apply_admin_passcode(db, players)
             db.commit()
             print(f"created: battle '{values['battle']}', season '{values['season']}', "
-                  f"players {values['player1']} and {values['player2']}, start equity {equity}")
+                  f"players {' and '.join(names)}, start equity {equity}")
+            if note:
+                print(f"sign-in: {note}")
             return
 
         changed = []
@@ -93,10 +129,20 @@ def main() -> None:
             if explicit[key] and player.name != explicit[key]:
                 changed.append(f"{player.name} -> {explicit[key]}")
                 player.name = explicit[key]
+        if len(players) == 1 and explicit["player2"]:  # a second player for local scripts
+            second = Player(name=explicit["player2"], accent_color="p2", start_equity=players[0].start_equity)
+            db.add(second)
+            db.flush()
+            db.add(Participant(battle_id=battle.id, player_id=second.id))
+            players.append(second)
+            changed.append(f"added {second.name}")
+        note = apply_admin_passcode(db, players)
         db.commit()
-        names = " and ".join(player.name for player in players)
+        names = ", ".join(player.name for player in players)
         print(f"{'updated: ' + ', '.join(changed) if changed else 'already set up; nothing changed'} "
               f"(battle '{battle.name}', players {names})")
+        if note:
+            print(f"sign-in: {note}")
 
 
 if __name__ == "__main__":

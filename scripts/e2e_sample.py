@@ -35,12 +35,12 @@ import httpx  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import func, select  # noqa: E402
 
-from app import jobs, quality, services  # noqa: E402
+from app import auth, jobs, quality, services  # noqa: E402
 from app.config import get_settings  # noqa: E402
 from app.db import new_session  # noqa: E402
 from app.gemini import GeminiClient  # noqa: E402
 from app.main import app, get_gemini  # noqa: E402
-from app.models import ApiUsage, Submission, Trade, UnfilledOrder  # noqa: E402
+from app.models import ApiUsage, Player, Submission, Trade, UnfilledOrder  # noqa: E402
 from tests import sample  # noqa: E402
 
 REPLAY_MODEL = "fixture-replay (no model was called)"
@@ -152,6 +152,15 @@ def calls_counted() -> int:
         return db.scalar(select(func.coalesce(func.sum(ApiUsage.calls), 0))) or 0
 
 
+def signed_in_client(player_id: int, device: str = "scripts/e2e_sample.py") -> TestClient:
+    """A browser signed in as this player. The sign-in is made directly, so no passcode is needed."""
+    with new_session() as db:
+        token = auth.sign_in(db, db.get(Player, player_id), device=device)
+    client = TestClient(app, follow_redirects=False)
+    client.cookies.set(auth.COOKIE, token)
+    return client
+
+
 def upload(client, player, week_start, samples, end_equity) -> int:
     """Upload a player's captures and wait until the background reading has finished."""
     files = [("files", (name, png(image), "image/png")) for name, image, _, _ in samples]
@@ -217,7 +226,7 @@ def main() -> None:
     with new_session() as db:
         ctx = services.load_context(db)
         if ctx is None or len(ctx.players) < 2:
-            raise SystemExit("Run the migrations and the seed script first.")
+            raise SystemExit("Run the migrations and the seed script first (with --player2 for a second player).")
         first_player, second_player = ctx.players[0], ctx.players[1]
         monday = ctx.current.week_start
     david_samples, rival_samples = build_samples(monday)
@@ -233,7 +242,8 @@ def main() -> None:
     else:
         app.dependency_overrides[get_gemini] = lambda: replay_client(david_samples + rival_samples)
         print("model: recorded readings replayed; the Gemini API is NOT called")
-    client = TestClient(app, follow_redirects=False)
+    client = signed_in_client(first_player.id)  # the first player runs the battle (the admin)
+    rival = signed_in_client(second_player.id)
     print(f"week: {monday} .. {ctx.current.week_end}")
 
     # --- player 1: three captures, two of them overlapping scroll screenshots
@@ -271,9 +281,9 @@ def main() -> None:
 
     # --- player 2
     before = calls_counted()
-    rival_id = upload(client, second_player, monday, rival_samples, sample.RIVAL_END_EQUITY)
+    rival_id = upload(rival, second_player, monday, rival_samples, sample.RIVAL_END_EQUITY)
     _, resolved, flagged = confirmation_form(rival_id, truth_for(sample.RIVAL_ORDERS, monday))
-    saved = client.post(f"/submit/{rival_id}/confirm", data=resolved)
+    saved = rival.post(f"/submit/{rival_id}/confirm", data=resolved)
     print(f"{second_player.name}: uploaded 2 captures, model calls used: {calls_counted() - before}, "
           f"flagged: {flagged}, confirm -> {saved.status_code}")
     expect(saved.status_code == 303, "the second player's week saves")

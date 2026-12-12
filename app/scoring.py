@@ -90,8 +90,14 @@ class SeasonSummary:
 def season_summary(
     start_equity: Mapping[Hashable, Decimal],
     end_equities: Mapping[Hashable, Sequence[Optional[Decimal]]],
+    plays: Optional[Mapping[Hashable, Sequence[bool]]] = None,
 ) -> SeasonSummary:
-    """Season table for any number of participants. Weeks are positional."""
+    """Season table for any number of participants. Weeks are positional.
+
+    `plays` says, per participant and week, whether they take part that week (a
+    player who joins mid-season, or leaves). A week is decided once everyone who
+    takes part has a figure; the others neither win, lose nor hold it up.
+    """
     ids = list(start_equity)
     chains = {pid: equity_chain(start_equity[pid], end_equities[pid]) for pid in ids}
     n_weeks = max((len(c) for c in chains.values()), default=0)
@@ -99,13 +105,14 @@ def season_summary(
     decided: list[bool] = []
     outcomes: dict[Hashable, list[Optional[str]]] = {pid: [] for pid in ids}
     for index in range(n_weeks):
-        returns = {pid: chains[pid][index].return_pct for pid in ids}
-        is_decided = len(ids) >= 2 and all(value is not None for value in returns.values())
+        playing = [pid for pid in ids if plays is None or plays[pid][index]]
+        returns = {pid: chains[pid][index].return_pct for pid in playing}
+        is_decided = len(playing) >= 2 and all(value is not None for value in returns.values())
         winner = week_winner(returns)
         winners.append(winner)
         decided.append(is_decided)
         for pid in ids:
-            if not is_decided:
+            if not is_decided or pid not in returns:
                 outcomes[pid].append(None)
             elif winner is None:
                 outcomes[pid].append("draw")

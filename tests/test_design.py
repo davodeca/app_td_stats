@@ -15,15 +15,16 @@ CSS = (ROOT / "static" / "app.css").read_text(encoding="utf-8")
 TEMPLATES = sorted((ROOT / "templates").glob("*.html"))
 
 # The palette the players asked for (2026-11-21, revised the same day): zinc greys
-# close in tone, emerald for gains, muted rose for losses, sand and sky for the two
-# players, one soft violet accent for what can be pressed.
+# close in tone, emerald for gains, muted rose for losses, sand and sky for the first
+# two players (peach and pistachio for a third and fourth, added when the battle opened
+# to more players on 2026-12-12), one soft violet accent for what can be pressed.
 # PROMPT.md's original art direction had no accent; the code wins.
 SPEC_TOKENS = {
     "--bg": "#09090B", "--surface": "#131316", "--surface-2": "#1A1A1E", "--surface-3": "#232328",
     "--border": "#232328", "--border-strong": "#34343B",
     "--text": "#F4F4F5", "--text-dim": "#A1A1AA", "--text-faint": "#52525B",
     "--pos": "#34D399", "--pos-soft": "#0E2620", "--neg": "#F47A8E", "--neg-soft": "#2E161B",
-    "--p1": "#E6BB76", "--p2": "#81C5E8",
+    "--p1": "#E6BB76", "--p2": "#81C5E8", "--p3": "#EFA683", "--p4": "#C4D68C",
     "--accent": "#7559D1", "--accent-strong": "#664ABF", "--accent-text": "#C1B5F7",
     "--accent-soft": "#252038", "--on-accent": "#FFFFFF",
 }
@@ -61,7 +62,7 @@ def test_no_colour_outside_the_token_set():
 
 def test_all_text_colours_pass_4_5_to_1():
     palette = tokens()
-    for text in ("--text", "--text-dim", "--pos", "--neg", "--p1", "--p2", "--accent-text"):
+    for text in ("--text", "--text-dim", "--pos", "--neg", "--p1", "--p2", "--p3", "--p4", "--accent-text"):
         for background in ("--bg", "--surface", "--surface-2", "--surface-3"):
             ratio = contrast(palette[text], palette[background])
             assert ratio >= 4.5, f"{text} on {background} is {ratio:.2f}:1"
@@ -150,6 +151,11 @@ def test_sparkline_geometry():
 def test_player_colours_come_from_tokens_only():
     assert present.player_token("p2") == "p2"
     assert present.player_token("#ff00ff") == "p1"  # an unknown value never reaches the page
+    for token in present.PLAYER_TOKENS:  # every identity colour has a token and a class
+        assert f"--{token}" in SPEC_TOKENS and f".pc-{token} {{ --pc: var(--{token}); }}" in CSS
+    assert present.next_player_token(["p1", "p2"]) == "p3"
+    assert present.next_player_token(["p1", "p2", "p3", "p4"]) == "p1"  # a fifth player shares sand
+    assert present.next_player_token(["p1", "p2", "p3", "p4", "p1"]) == "p2"
 
 
 def test_manifest_matches_tokens_and_icons_exist():
