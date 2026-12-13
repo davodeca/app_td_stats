@@ -172,7 +172,9 @@ and when Gemini's daily calls run out Groq reads both passes instead.
 3. `GROQ_DAILY_CAP` (default 300) is how many Groq calls the app makes per day;
    the free tier allows about 1,000 requests a day per model.
 
-The doctor shows `[ OK ] Groq (second reader)` once both are right.
+The doctor shows `[ OK ] Groq (second reader)` once both are right. Then run it
+with `--model-test` again: it also reads the test table through Groq (one Groq
+call), and you want `[ OK ] Groq read test`.
 
 ### Players' own keys
 

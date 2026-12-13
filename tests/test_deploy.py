@@ -401,6 +401,15 @@ def test_model_read_test_reports_success_a_misread_and_an_api_error():
     assert failed.status == doctor.FAIL and "responseSchema" in failed.detail
 
 
+def test_the_read_test_runs_through_groq_with_groqs_own_advice():
+    passed = doctor.model_test(FakeModel(correct_reading()), "Groq read test", "groq")
+    assert passed.status == doctor.OK and passed.name == "Groq read test"
+    missing = doctor.model_test(FakeModel(error=GeminiError("model_not_found", "no such model")), "Groq read test", "groq")
+    assert missing.status == doctor.FAIL and "GROQ_MODEL" in missing.fix and "GEMINI" not in missing.fix
+    odd = doctor.model_test(FakeModel(error=GeminiError("bad_response", "response_format is not supported")), "Groq read test", "groq")
+    assert "another vision model" in odd.fix
+
+
 # -- Seeding ----------------------------------------------------------------------
 
 def test_blank_seed_values_count_as_not_given(monkeypatch):

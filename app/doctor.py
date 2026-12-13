@@ -2,7 +2,7 @@
 
     python -m app.doctor                       check everything (no model generation calls)
     python -m app.doctor --env-file prod.env   check the values you are about to give Render
-    python -m app.doctor --model-test          also read one built-in test image (1 model call)
+    python -m app.doctor --model-test          also read one built-in test image (1 Gemini call, 1 Groq call if set up)
     python -m app.doctor --startup             used by scripts/start.sh before migrations
 
 The same checks back the /status page. Nothing here ever prints a secret:
@@ -320,11 +320,14 @@ def selftest_image() -> Image.Image:
     return image
 
 
-def model_test(client: Optional[GeminiClient] = None) -> Check:
-    """Send the built-in test image through the real extraction call (one model call)."""
+def model_test(client=None, name: str = "Model read test", reader: str = "gemini") -> Check:
+    """Send the built-in test image through the real extraction call (one model call).
+
+    reader is "gemini" or "groq": the same test, with that service's advice when it fails.
+    """
     import io  # noqa: PLC0415
 
-    name = "Model read test"
+    groq = reader == "groq"
     client = client or make_gemini()
     buffer = io.BytesIO()
     selftest_image().save(buffer, format="PNG")
@@ -334,14 +337,26 @@ def model_test(client: Optional[GeminiClient] = None) -> Check:
             patient=False,
         )
     except GeminiError as exc:
-        fix = {
+        fixes = {
             "rate_limited": "Wait a minute and try again.",
             "network": "Google's service is busy or unreachable for the moment. Wait a minute and try again; "
                        "real submissions wait and retry by themselves.",
             "quota_exhausted": "Try again after midnight Pacific time, or use a model with a larger free quota.",
             "model_not_found": "Set GEMINI_MODEL to a current Flash model id.",
             "not_configured": "Set GEMINI_API_KEY and GEMINI_MODEL on the server.",
-        }.get(exc.kind, "If this mentions the schema or the request, tell whoever maintains the app: the API has changed.")
+        }
+        if groq:
+            fixes.update({
+                "network": "Groq is busy or unreachable for the moment. Wait a minute and try again; "
+                           "real submissions wait and retry by themselves.",
+                "quota_exhausted": "Try again tomorrow, or pick another vision model for GROQ_MODEL.",
+                "model_not_found": "Set GROQ_MODEL to a current vision model id (console.groq.com/docs/vision).",
+                "not_configured": "Set GROQ_API_KEY and GROQ_MODEL on the server.",
+            })
+        fix = fixes.get(exc.kind, "If this mentions the schema, JSON or the request, this model may not take "
+                                  "images or JSON output: pick another vision model."
+                        if groq else
+                        "If this mentions the schema or the request, tell whoever maintains the app: the API has changed.")
         return Check(name, FAIL, str(exc), fix)
     rows = reading.get("rows") or []
     wrong: list[str] = []
@@ -360,7 +375,7 @@ def model_test(client: Optional[GeminiClient] = None) -> Check:
         return Check(
             name, WARN, "The model answered in the right shape but misread the test image: " + "; ".join(wrong[:4]) + ".",
             "Real submissions are read twice and cross-checked, so this is caught, but expect more cells to confirm. "
-            "A stronger Flash model reads more accurately.",
+            + ("Another vision model may read more accurately." if groq else "A stronger Flash model reads more accurately."),
         )
     return Check(name, OK, f"The model read all {len(SELFTEST_ROWS)} rows of the test image correctly.")
 
@@ -396,7 +411,8 @@ def _load_env_file(path: str) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Check the settings TradeBattle depends on.")
     parser.add_argument("--env-file", help="check the values in this file instead of .env (for example prod.env)")
-    parser.add_argument("--model-test", action="store_true", help="also read one built-in test image (1 model call)")
+    parser.add_argument("--model-test", action="store_true",
+                        help="also read one built-in test image (1 Gemini call, and 1 Groq call if Groq is set up)")
     parser.add_argument("--startup", action="store_true", help="server start: fail only if the database is unusable")
     args = parser.parse_args()
     if args.env_file:
@@ -420,6 +436,10 @@ def main() -> None:
             checks.append(model_test())
         else:
             checks.append(Check("Model read test", WARN, "Skipped: fix the Gemini settings first."))
+        groq = next(check for check in checks if check.name == "Groq (second reader)")
+        if groq.status == OK:  # set up and the model exists; not set up is only a warning, so no test
+            settings = get_settings()
+            checks.append(model_test(GroqClient(settings.groq_api_key, settings.groq_model), "Groq read test", "groq"))
     report(checks)
     failed = [check.name for check in checks if check.status == FAIL]
     if failed:
