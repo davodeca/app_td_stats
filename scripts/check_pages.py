@@ -205,9 +205,10 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     must(client.get("/login").status_code == 303, "the sign-in page should send a signed-in player on")
 
     # 1. Nothing submitted yet, and the error pages
-    snap("home_empty", "/", expect=["Waiting for {p1} and {p2}", "upload the History tab", "Signed in as {p1}",
+    snap("home_empty", "/", expect=["Waiting for {p1} and {p2}", "History tab", "Nothing uploaded yet", "Submit your week", "No return yet",
+                                    "No confirmed weeks yet", "Signed in as {p1}",
                                     "(admin)", "Sign out", "Admin"])
-    snap("home_empty_player", "/", by=rival, expect=["Signed in as {p2}", "Sign out"])
+    snap("home_empty_player", "/", by=rival, expect=["Signed in as {p2}", "Sign out", "{p1} has not uploaded this week yet"])
     must('href="/admin"' not in pages[-1][3], "a player should not see the Admin tab")
     snap("submit_player", "/submit", by=rival, expect=["Uploading as {p2}"])
     must('name="player_id" value="' in pages[-1][3] and "<select id=\"player_id\"" not in pages[-1][3],

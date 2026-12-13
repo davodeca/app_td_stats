@@ -68,7 +68,7 @@ No result: {{ fmt.names(detail.missing) }} did not submit
     <span class="state-chip{% if not detail.is_closed %} is-live{% endif %}">{{ 'Closed' if detail.is_closed else 'Live' }}</span>
     {% if caller %}<span class="sb-links">{{ caller() }}</span>{% endif %}
   </div>
-  <div class="sb-grid{% if two %} is-versus{% endif %}">
+  <div class="sb-grid{% if two %} is-versus{% elif detail.players|length == 1 %} is-solo{% endif %}">
     {% for pw in detail.players %}
     {% set token = fmt.player_token(pw.player.accent_color) %}
     {% if two and loop.index == 2 %}
@@ -87,7 +87,12 @@ No result: {{ fmt.names(detail.missing) }} did not submit
       {% if pw.submission %}
       <p class="ret-big {{ fmt.sign_class(pw.ret.return_pct) }}" data-countup="{{ '%.4f'|format(pw.ret.return_pct) }}" data-countup-key="{{ detail.week.week_start }}:{{ pw.player.id }}">{{ fmt.pct(pw.ret.return_pct) }}</p>
       {% else %}
-      <p class="ret-big" aria-label="No return yet">&mdash;</p>
+      <p class="ret-big ret-none">{{ 'Uploaded, not confirmed' if pw.draft_id else ('No return yet' if detail.accepts_submissions else 'No result') }}</p>
+      {% if me and detail.accepts_submissions and me.may_act_for(pw.player.id) %}
+      {% set yours = pw.player.id == me.id %}
+      {% if pw.draft_id %}<a class="btn sb-act{% if yours %} btn-primary{% endif %}" href="/submit/{{ pw.draft_id }}/confirm">Finish confirming</a>
+      {%- else %}<a class="btn sb-act{% if yours %} btn-primary{% endif %}" href="/submit?player={{ pw.player.id }}&amp;week={{ detail.week.week_start }}">Submit {{ 'your' if yours else pw.player.name ~ "'s" }} week{{ ' late' if not detail.is_current }}</a>{% endif %}
+      {% endif %}
       {% endif %}
       {% if pw.history|reject('none')|list or pw.outcomes|reject('none')|list %}
       <div class="spark-row">
@@ -133,8 +138,17 @@ No result: {{ fmt.names(detail.missing) }} did not submit
     <p class="waiting-line dim">{{ pw.player.name }} has uploaded captures but not confirmed them yet.
       {% if me and me.may_act_for(pw.player.id) %}<a class="link" href="/submit/{{ pw.draft_id }}/confirm">Finish confirming</a>{% endif %}</p>
     {% elif detail.accepts_submissions %}
-    <p class="waiting-line dim">Waiting for {{ pw.player.name }}: upload the History tab and the Account Summary, then confirm.
-      {% if me and me.may_act_for(pw.player.id) %}<a class="link" href="/submit?player={{ pw.player.id }}&amp;week={{ detail.week.week_start }}">Submit{{ ' late' if not detail.is_current }}</a>{% endif %}</p>
+    {% if me and me.may_act_for(pw.player.id) %}
+    <p class="waiting-line dim">Nothing uploaded yet. From TradingView:</p>
+    <ol class="checklist is-steps pcard-steps">
+      <li><span>Screenshot the <strong>History tab</strong> with this week's orders</span></li>
+      <li><span>Screenshot the <strong>Account Summary</strong></span></li>
+      <li><span>Upload both, check the rows, confirm</span></li>
+    </ol>
+    <p class="pcard-act"><a class="link" href="/submit?player={{ pw.player.id }}&amp;week={{ detail.week.week_start }}">Submit{{ ' late' if not detail.is_current }}</a></p>
+    {% else %}
+    <p class="waiting-line dim">{{ pw.player.name }} has not uploaded {{ 'this week' if detail.is_current else 'week ' ~ detail.number }} yet.</p>
+    {% endif %}
     {% else %}
     <p class="waiting-line dim">{{ pw.player.name }} did not submit this week, so it has no result.</p>
     {% endif %}

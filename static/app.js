@@ -79,7 +79,12 @@
     function pad(n) { return (n < 10 ? "0" : "") + n; }
     function tick() {
       var minutes = Math.floor((close - Date.now()) / 60000);
-      if (minutes < 0) { el.textContent = "closed"; return; }
+      if (minutes < 0) {
+        el.textContent = "closed";
+        var left = el.parentNode && el.parentNode.querySelector && el.parentNode.querySelector(".tb-left");
+        if (left) left.hidden = true;  // "closed", not "closed left"
+        return;
+      }
       var days = Math.floor(minutes / 1440);
       var hours = Math.floor((minutes % 1440) / 60);
       var mins = pad(minutes % 60) + "m";

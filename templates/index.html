@@ -26,6 +26,9 @@
     <h2 class="label" id="standings-title">Season standings</h2>
     <span class="page-meta">{{ shell.ctx.season.name }} &middot; {{ fmt.plural(shell.ctx.weeks|length, 'week') }}</span>
   </div>
+  {% if not standings|rejectattr('season.cumulative_return_pct', 'none')|list %}
+  <p class="waiting-line dim">No confirmed weeks yet. The standings fill in after the first confirmed upload.</p>
+  {% else %}
   <div class="table-scroll">
     <table class="table">
       <thead>
@@ -50,5 +53,6 @@
       </tbody>
     </table>
   </div>
+  {% endif %}
 </section>
 {% endblock %}
