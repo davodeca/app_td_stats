@@ -6,7 +6,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
-import com.google.androidbrowserhelper.trusted.LauncherActivity
 
 /**
  * Connects the widget with one tap, without copying a key.
@@ -65,7 +64,7 @@ class ConnectActivity : Activity() {
 
 /** A page of the site, in the app (the Trusted Web Activity). */
 fun openSite(context: Context, path: String) {
-    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(SITE + path), context, LauncherActivity::class.java)
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(SITE + path), context, SiteActivity::class.java)
     if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     context.startActivity(intent)
 }

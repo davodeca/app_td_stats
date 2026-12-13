@@ -10,7 +10,7 @@
         <intent
             android:action="android.intent.action.VIEW"
             android:data="https://tradebattle-4c7k.onrender.com/submit"
-            android:targetClass="com.google.androidbrowserhelper.trusted.LauncherActivity"
+            android:targetClass="com.tradebattle.app.SiteActivity"
             android:targetPackage="com.tradebattle.app" />
     </shortcut>
     <shortcut
@@ -21,7 +21,7 @@
         <intent
             android:action="android.intent.action.VIEW"
             android:data="https://tradebattle-4c7k.onrender.com/"
-            android:targetClass="com.google.androidbrowserhelper.trusted.LauncherActivity"
+            android:targetClass="com.tradebattle.app.SiteActivity"
             android:targetPackage="com.tradebattle.app" />
     </shortcut>
     <shortcut
@@ -32,7 +32,7 @@
         <intent
             android:action="android.intent.action.VIEW"
             android:data="https://tradebattle-4c7k.onrender.com/history"
-            android:targetClass="com.google.androidbrowserhelper.trusted.LauncherActivity"
+            android:targetClass="com.tradebattle.app.SiteActivity"
             android:targetPackage="com.tradebattle.app" />
     </shortcut>
 </shortcuts>

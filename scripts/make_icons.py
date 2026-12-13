@@ -9,6 +9,11 @@ Besides Graphite, three styles a person can pick under Appearance, as the Home S
 an iPhone (the apple-touch-icon follows the choice): Glass (a deep blue-grey with bars that
 look like lit glass), Light and Mono. Each is written as icon-180-<style>.png.
 
+The Android app (android/) has the same four as launcher icons a person can switch between:
+for each style the bars alone on a transparent square (its adaptive icon's foreground, sized
+to the launcher's safe zone) and the background as a gradient drawable. The monochrome layer
+for Android 13's themed icons is a vector with the same geometry (ic_launcher_mono.xml).
+
     venv\\Scripts\\python.exe scripts\\make_icons.py
 """
 from __future__ import annotations
@@ -21,6 +26,8 @@ BG_TOP, BG_BOTTOM = "#2C2C31", "#0F0F12"  # Graphite, a little lighter at the to
 SKY = ("#A3D7F0", "#68B4DE")   # player 2, #81C5E8, from a lighter top to a deeper foot
 SAND = ("#F1CF95", "#D9A65A")  # player 1, #E6BB76
 OUT = Path(__file__).resolve().parent.parent / "static" / "icons"
+ANDROID_RES = Path(__file__).resolve().parent.parent / "android" / "app" / "src" / "main" / "res"
+ANDROID_INSET = 0.30  # of the 108dp layer: the mark then fills the 72dp icon as it fills the web one
 
 # Background top and bottom, the bar behind, the bar overtaking, and whether the bars are glass.
 STYLES = {
@@ -70,12 +77,13 @@ def capsule(image: Image.Image, box: tuple[float, float, float, float], colours:
     image.paste(Image.new("RGB", (width, height), "#FFFFFF"), (x0, y0), rim)
 
 
-def draw(size: int, inset: float, style: str = "graphite") -> Image.Image:
-    """`inset` is the margin around the mark as a fraction of the icon (larger for maskable)."""
+def draw(size: int, inset: float, style: str = "graphite", background: bool = True) -> Image.Image:
+    """`inset` is the margin around the mark as a fraction of the icon (larger for maskable).
+    Without the background the bars stand on a transparent square (an Android foreground)."""
     top, bottom, behind, ahead, glass = STYLES[style]
     scale = 4  # draw big, downsample for clean edges
     s = size * scale
-    image = vertical((s, s), top, bottom)
+    image = vertical((s, s), top, bottom) if background else Image.new("RGBA", (s, s), (0, 0, 0, 0))
     box = s * (1 - 2 * inset)
     bar, gap = box * 0.29, box * 0.13
     x1 = (s - 2 * bar - gap) / 2
@@ -97,6 +105,41 @@ def main() -> None:
     for style in STYLES:
         if style != "graphite":
             draw(180, 0.20, style).save(OUT / f"icon-180-{style}.png")
+    if ANDROID_RES.is_dir():
+        android()
+
+
+def capsule_path(x: float, top: float, width: float, bottom: float) -> str:
+    r = width / 2
+    return (f"M{x:.3f},{top + r:.3f} A{r:.3f},{r:.3f} 0 0 1 {x + width:.3f},{top + r:.3f} "
+            f"L{x + width:.3f},{bottom - r:.3f} A{r:.3f},{r:.3f} 0 0 1 {x:.3f},{bottom - r:.3f} Z")
+
+
+def android() -> None:
+    """The launcher icons of android/: a foreground and a background per style, one monochrome."""
+    nodpi, drawable = ANDROID_RES / "drawable-nodpi", ANDROID_RES / "drawable"
+    for style, (top, bottom, *_rest) in STYLES.items():
+        draw(432, ANDROID_INSET, style, background=False).save(nodpi / f"ic_fg_{style}.png")
+        (drawable / f"ic_bg_{style}.xml").write_text(
+            '<?xml version="1.0" encoding="utf-8"?>\n'
+            f"<!-- Drawn by scripts/make_icons.py: the {style} icon's background, lighter at the top. -->\n"
+            '<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">\n'
+            f'    <gradient android:angle="270" android:startColor="{top}" android:endColor="{bottom}" />\n'
+            "</shape>\n", encoding="utf-8")
+    # The monochrome layer: the launcher fills it with the phone's own colour; the bar behind is fainter.
+    box = 108 * (1 - 2 * ANDROID_INSET)
+    bar, gap = box * 0.29, box * 0.13
+    x1 = (108 - 2 * bar - gap) / 2
+    x2 = x1 + bar + gap
+    foot = 108 * (1 - ANDROID_INSET)
+    (drawable / "ic_launcher_mono.xml").write_text(
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        "<!-- Drawn by scripts/make_icons.py: the mark for Android 13's themed icons. -->\n"
+        '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
+        '    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">\n'
+        f'    <path android:fillColor="#FFFFFF" android:fillAlpha="0.55" android:pathData="{capsule_path(x1, foot - box * 0.56, bar, foot)}" />\n'
+        f'    <path android:fillColor="#FFFFFF" android:pathData="{capsule_path(x2, foot - box, bar, foot)}" />\n'
+        "</vector>\n", encoding="utf-8")
     print("wrote", ", ".join(sorted(p.name for p in OUT.iterdir())))
 
 

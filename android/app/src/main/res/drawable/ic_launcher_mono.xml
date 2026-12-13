@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drawn by scripts/make_icons.py: the mark for Android 13's themed icons. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.55" android:pathData="M38.664,57.672 A6.264,6.264 0 0 1 51.192,57.672 L51.192,69.336 A6.264,6.264 0 0 1 38.664,69.336 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M56.808,38.664 A6.264,6.264 0 0 1 69.336,38.664 L69.336,69.336 A6.264,6.264 0 0 1 56.808,69.336 Z" />
+</vector>

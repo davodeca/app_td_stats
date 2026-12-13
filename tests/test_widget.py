@@ -645,10 +645,45 @@ def test_the_app_takes_shared_screenshots_like_the_web_app():
     assert [f["name"] for f in app["params"]["files"]] == [f["name"] for f in web["params"]["files"]]
     assert set(app["params"]["files"][0]["accept"]) == {"image/*", "video/*"} <= set(web["params"]["files"][0]["accept"])
     text = manifest.read_text(encoding="utf-8")
-    launcher = re.search(r'<activity\s+android:name="com\.google\.androidbrowserhelper\.trusted\.LauncherActivity"(.*?)</activity>', text, re.S).group(1)
+    launcher = re.search(r'<activity\s+android:name="\.SiteActivity"(.*?)</activity>', text, re.S).group(1)
     assert 'android:name="android.support.customtabs.trusted.METADATA_SHARE_TARGET"' in launcher
     assert 'android:resource="@string/share_target"' in launcher
     for action in ("SEND", "SEND_MULTIPLE"):
         assert f'<action android:name="android.intent.action.{action}" />' in launcher
     for kind in ("image/*", "video/*"):
         assert f'<data android:mimeType="{kind}" />' in launcher
+
+
+def test_the_app_switches_its_icon_from_the_sites_link():
+    """Appearance -> Home Screen icon -> Use it in the Android app: the link, the app's screen
+    that asks, and one launcher entry per style, the Graphite one under the name it had up to 1.4."""
+    from app import main
+
+    code_dir = ANDROID / "java" / "com" / "tradebattle" / "app"
+    if not code_dir.exists():
+        pytest.skip("no android/ folder")
+    link = main.android_icon_link("mono")
+    assert link == "intent://icon?style=mono#Intent;scheme=tradebattle;package=com.tradebattle.app;end"
+    activity = (code_dir / "IconActivity.kt").read_text(encoding="utf-8")
+    assert 'SCHEME = "tradebattle"' in activity and 'HOST = "icon"' in activity
+    assert 'getQueryParameter("style")' in activity and "style !in Icons.STYLES" in activity
+    icons = (code_dir / "Icons.kt").read_text(encoding="utf-8")
+    styles = re.search(r"STYLES = listOf\(([^)]*)\)", icons).group(1)
+    assert re.findall(r'"(\w+)"', styles) == list(main.ICONS)
+    manifest = (ANDROID / "AndroidManifest.xml").read_text(encoding="utf-8")
+    aliases = re.findall(r'<activity-alias\s+android:name="([^"]+)"\s+android:enabled="(\w+)"', manifest)
+    assert aliases == [("com.google.androidbrowserhelper.trusted.LauncherActivity", "true"),
+                       (".IconGlass", "false"), (".IconLight", "false"), (".IconMono", "false")]
+    assert manifest.count('android:targetActivity=".SiteActivity"') == 4
+    assert manifest.count("android.intent.category.LAUNCHER") == 4  # only the entries, not SiteActivity
+    for name, _ in aliases[1:]:
+        assert f'"com.tradebattle.app{name}"' in icons, name
+    for style in main.ICONS:
+        mipmap = "ic_launcher" + ("" if style == "graphite" else f"_{style}")
+        xml = (ANDROID / "res" / "mipmap-anydpi-v26" / f"{mipmap}.xml").read_text(encoding="utf-8")
+        assert f"@drawable/ic_fg_{style}" in xml and "@drawable/ic_launcher_mono" in xml, style
+    shortcuts = (ANDROID / "res" / "xml" / "shortcuts.xml").read_text(encoding="utf-8")
+    assert shortcuts.count('android:targetClass="com.tradebattle.app.SiteActivity"') == 3
+    strings = (ANDROID / "res" / "values" / "strings.xml").read_text(encoding="utf-8")
+    assert '<string name="start_url" translatable="false">https://tradebattle-4c7k.onrender.com/start</string>' in strings
+    assert 'android:value="@string/start_url"' in manifest

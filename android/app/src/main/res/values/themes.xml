@@ -9,6 +9,11 @@
         <item name="android:textColorSecondary">@color/tb_text_dim</item>
     </style>
 
+    <!-- The icon question (IconActivity): a dark dialog with the app's blue on its buttons. -->
+    <style name="Theme.TradeBattle.Dialog" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">@color/tb_accent_hi</item>
+    </style>
+
     <!-- One part of the setup screen's segmented control; WidgetKeyActivity puts the chosen one on grey. -->
     <style name="Segment">
         <item name="android:layout_width">0dp</item>

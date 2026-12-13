@@ -881,6 +881,14 @@ APPEARANCE = {"theme": ("tb-theme", THEMES), "accent": ("tb-accent", ACCENTS),
               "icon": ("tb-icon", ICONS)}
 
 
+def android_icon_link(icon: str) -> str:
+    """The intent link that asks the Android app to switch its launcher icon (IconActivity.kt).
+    Chrome hands it to that package only. Appearance shows it only where Chrome says the app is
+    on the phone (app.js appOnPhone), and app.js rewrites the style as another icon is picked."""
+    from app import widget
+    return f"intent://icon?style={icon}#Intent;scheme={widget.ANDROID_SCHEME};package={widget.ANDROID_PACKAGE};end"
+
+
 def icon_file(icon: str) -> str:
     """The 180px Home Screen icon for a style: Graphite is the app's own icon-180.png."""
     return "icon-180.png" if icon == ICONS[0] else f"icon-180-{icon}.png"
@@ -940,6 +948,7 @@ def appearance_page(request: Request, saved: int = 0, db: Session = Depends(get_
         "themes": THEME_NAMES, "accents": ACCENT_NAMES, "text_sizes": TEXT_NAMES, "styles": STYLE_NAMES,
         "bars": BAR_NAMES, "densities": DENSITY_NAMES, "starts": START_NAMES, "presets": PRESETS, "preset": preset,
         "icons": {key: (name, icon_file(key)) for key, name in ICON_NAMES.items()},
+        "android_icon": android_icon_link(look["icon"]),
     })
 
 

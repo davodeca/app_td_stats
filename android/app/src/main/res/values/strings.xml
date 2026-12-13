@@ -2,6 +2,8 @@
 <resources>
     <string name="app_name">TradeBattle</string>
     <string name="site_url" translatable="false">https://tradebattle-4c7k.onrender.com/</string>
+    <!-- Where the app opens: the site sends /start on to the tab chosen under Appearance. -->
+    <string name="start_url" translatable="false">https://tradebattle-4c7k.onrender.com/start</string>
     <!-- Read by the browser helper (SharingUtils.parseShareTargetJson); the action must be a full
          address on the verified site, or Chrome opens the start page without the files. -->
     <string name="share_target" translatable="false">{\"action\": \"https://tradebattle-4c7k.onrender.com/share\", \"method\": \"POST\", \"enctype\": \"multipart/form-data\", \"params\": {\"files\": [{\"name\": \"files\", \"accept\": [\"image/*\", \"video/*\"]}]}}</string>
@@ -17,6 +19,17 @@
     <string name="shortcut_week_long">This week\'s scores</string>
     <string name="shortcut_history_short">History</string>
     <string name="shortcut_history_long">Past weeks</string>
+
+    <!-- Changing the launcher icon (IconActivity.kt); the names match the site's Appearance page. -->
+    <string name="icon_graphite">Graphite</string>
+    <string name="icon_glass">Glass</string>
+    <string name="icon_light">Light</string>
+    <string name="icon_mono">Mono</string>
+    <string name="icon_title">Use the %1$s icon?</string>
+    <string name="icon_message">TradeBattle closes for a moment while its icon changes. Open it again from the new icon. If your home screen still shows the old one, remove it there and add the new one from the app list.</string>
+    <string name="icon_change">Change icon</string>
+    <string name="icon_not_now">Not now</string>
+    <string name="icon_already">TradeBattle already has this icon.</string>
 
     <string name="key_title">Connect the widget</string>
     <string name="key_intro">TradeBattle opens on its Widget page. One more tap there gives this widget a key of its own.</string>

@@ -51,7 +51,6 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
-import com.google.androidbrowserhelper.trusted.LauncherActivity
 import java.text.DateFormat
 import java.time.Duration
 import java.time.Instant
@@ -240,7 +239,7 @@ private fun Face(look: Look, vertical: Dp, scores: @Composable ColumnScope.(Boar
             Message(look, refresh, "Could not reach TradeBattle", failure(saved), "Tap to try again")
         board == null -> Message(look, refresh, "TradeBattle", "Loading this week…", null)
         // Scores: a tap opens the app.
-        else -> Column(modifier = frame(look, actionStartActivity<LauncherActivity>())
+        else -> Column(modifier = frame(look, actionStartActivity<SiteActivity>())
             .padding(horizontal = 16.dp, vertical = vertical)) { scores(board) }
     }
 }

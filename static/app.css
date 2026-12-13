@@ -997,6 +997,7 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
 .appearance { display: grid; gap: 28px; margin-top: 4px; }
 .setting { display: grid; gap: 10px; justify-items: start; min-width: 0; }
 .setting .list-title, .setting .list-foot { padding-left: 0; padding-right: 0; }
+.setting-android { margin: 2px 0 0; }   /* "Use it in the Android app", shown only where the app is */
 .setting-save { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
 .theme-picks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; width: 100%; max-width: 520px; }
 .theme-pick { display: grid; justify-items: center; gap: 8px; min-width: 0; cursor: pointer; }

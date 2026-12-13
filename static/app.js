@@ -376,6 +376,8 @@
       document.documentElement.setAttribute("data-app", "installed");
       var note = document.querySelector("[data-app-here]");
       if (note) note.hidden = false;
+      var icon = document.querySelector("[data-android-icon]");  // Appearance: switch the app's own icon
+      if (icon) icon.hidden = false;
       var button = document.querySelector("[data-install-button]");
       if (button) button.hidden = true;
       var label = document.querySelector(".list-install .list-label");
@@ -484,6 +486,8 @@
       // An iPhone reads this link when the app is added to the Home Screen (app/main.py icon_file).
       var touch = name === "icon" && document.head.querySelector('link[rel="apple-touch-icon"]');
       if (touch) touch.setAttribute("href", "/static/icons/icon-180" + (value === "graphite" ? "" : "-" + value) + ".png");
+      var android = name === "icon" && document.querySelector("[data-android-icon] a");
+      if (android) android.setAttribute("href", android.getAttribute("href").replace(/style=\w+/, "style=" + value));
     }
     // The preset that matches every choice it sets is shown as the chosen one.
     function markPreset() {
