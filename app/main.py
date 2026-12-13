@@ -338,6 +338,13 @@ def logout_get():
     return RedirectResponse("/", status_code=303)
 
 
+@app.get("/start")
+def start(request: Request):
+    """Where the installed app opens (the manifest's start_url and the Android app's address):
+    the tab chosen under Appearance, This week unless another was picked."""
+    return RedirectResponse(START_PATHS[appearance_of(request)["start"]], status_code=303)
+
+
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request, db: Session = Depends(get_db)):
     base = shell(db)
@@ -856,8 +863,31 @@ ACCENT_NAMES = {"blue": "Blue", "violet": "Violet", "green": "Green", "orange": 
 TEXT_SIZES = ("standard", "large", "larger")
 TEXT_NAMES = {"standard": "Standard", "large": "Large", "larger": "Larger"}
 MOTIONS = ("system", "reduced")           # system follows the phone's "reduce motion"
+STYLES = ("clean", "larp")                # LARP: the trading-terminal look (app.css, section 9)
+STYLE_NAMES = {"clean": "Clean", "larp": "LARP"}
+BARS = ("solid", "glass")                 # glass: frosted top bar and floating tab bar
+BAR_NAMES = {"solid": "Solid", "glass": "Glass"}
+DENSITIES = ("comfortable", "compact")
+DENSITY_NAMES = {"comfortable": "Comfortable", "compact": "Compact"}
+STARTS = ("week", "submit", "breakdown", "history")   # the tab the app opens on
+START_NAMES = {"week": "This week", "submit": "Submit", "breakdown": "Breakdown", "history": "History"}
+START_PATHS = {"week": "/", "submit": "/submit", "breakdown": "/breakdown", "history": "/history"}
 APPEARANCE = {"theme": ("tb-theme", THEMES), "accent": ("tb-accent", ACCENTS),
-              "text": ("tb-text", TEXT_SIZES), "motion": ("tb-motion", MOTIONS)}
+              "text": ("tb-text", TEXT_SIZES), "motion": ("tb-motion", MOTIONS),
+              "style": ("tb-style", STYLES), "glass": ("tb-glass", BARS),
+              "density": ("tb-density", DENSITIES), "start": ("tb-start", STARTS)}
+# Presets: a whole look in one tap. They set the theme, style, bars and spacing, and leave the
+# choices that are about the person (accent, text size, motion, first tab) as they are.
+PRESETS = {
+    "standard": {"label": "Standard", "about": "Graphite, clean, solid",
+                 "look": {"theme": "dark", "style": "clean", "glass": "solid", "density": "comfortable"}},
+    "glass": {"label": "Glass", "about": "Frosted bars, a floating tab bar",
+              "look": {"theme": "dark", "style": "clean", "glass": "glass", "density": "comfortable"}},
+    "terminal": {"label": "Terminal", "about": "LARP on pure black, compact",
+                 "look": {"theme": "black", "style": "larp", "glass": "solid", "density": "compact"}},
+    "paper": {"label": "Paper", "about": "Light and clean",
+              "look": {"theme": "light", "style": "clean", "glass": "solid", "density": "comfortable"}},
+}
 APPEARANCE_MAX_AGE = 400 * 24 * 3600      # the longest a browser keeps a cookie
 
 
@@ -871,8 +901,10 @@ def appearance_of(request: Request) -> dict:
 
 
 def appearance_summary(look: dict) -> str:
-    """The Settings row's value: "Graphite, Blue", plus the text size when it is not the standard one."""
-    words = [THEME_NAMES[look["theme"]], ACCENT_NAMES[look["accent"]]]
+    """The Settings row's value: "Graphite, Blue", with LARP, Glass and the text size when chosen."""
+    words = [THEME_NAMES[look["theme"]]]
+    words += [name for key, name in (("style", "LARP"), ("glass", "Glass")) if look.get(key) == APPEARANCE[key][1][1]]
+    words.append(ACCENT_NAMES[look["accent"]])
     if look["text"] != TEXT_SIZES[0]:
         words.append(TEXT_NAMES[look["text"]] + " text")
     return ", ".join(words)
@@ -892,18 +924,25 @@ def settings_page(request: Request, db: Session = Depends(get_db)):
 @app.get("/appearance", response_class=HTMLResponse)
 def appearance_page(request: Request, saved: int = 0, db: Session = Depends(get_db)):
     """Theme, accent colour, text size and motion. A page of the app, though the choice is the device's."""
+    look = appearance_of(request)
+    preset = next((key for key, p in PRESETS.items() if all(look[k] == v for k, v in p["look"].items())), "")
     return render(request, "appearance.html", {
-        "shell": shell(db), "title": "Appearance", "look": appearance_of(request), "saved": bool(saved),
-        "themes": THEME_NAMES, "accents": ACCENT_NAMES, "text_sizes": TEXT_NAMES,
+        "shell": shell(db), "title": "Appearance", "look": look, "saved": bool(saved),
+        "themes": THEME_NAMES, "accents": ACCENT_NAMES, "text_sizes": TEXT_NAMES, "styles": STYLE_NAMES,
+        "bars": BAR_NAMES, "densities": DENSITY_NAMES, "starts": START_NAMES, "presets": PRESETS, "preset": preset,
     })
 
 
 @app.post("/appearance")
 def appearance_save(request: Request, theme: str = Form(""), accent: str = Form(""), text: str = Form(""),
-                    motion: str = Form("")):
+                    motion: str = Form(""), style: str = Form(""), glass: str = Form(""),
+                    density: str = Form(""), start: str = Form(""), preset: str = Form("")):
     # Without JavaScript the form posts here; with it, app.js sets the same cookies as you tap.
     response = RedirectResponse("/appearance?saved=1", status_code=303)
-    chosen = {"theme": theme, "accent": accent, "text": text, "motion": motion}
+    chosen = {"theme": theme, "accent": accent, "text": text, "motion": motion, "style": style, "glass": glass,
+              "density": density, "start": start}
+    if preset in PRESETS:  # a preset button sends its name; its look wins over the radios sent with it
+        chosen.update(PRESETS[preset]["look"])
     for key, (cookie, allowed) in APPEARANCE.items():
         if chosen[key] in allowed:
             response.set_cookie(cookie, chosen[key], max_age=APPEARANCE_MAX_AGE, path="/", samesite="lax",

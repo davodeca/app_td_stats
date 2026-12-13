@@ -456,14 +456,19 @@
       document.cookie = name + "=" + value + "; Max-Age=" + YEAR + "; Path=/; SameSite=Lax" +
         (window.location.protocol === "https:" ? "; Secure" : "");
     }
-    function themeMetas(theme) {
+    function themeMetas() {
+      // The status bar takes the page's own colour; LARP's greys are a little bluer (base.html agrees).
+      var root = document.documentElement;
+      var theme = root.getAttribute("data-theme");
+      var larp = root.getAttribute("data-style") === "larp";
+      var lightBar = larp ? "#EEF1F4" : "#F2F2F7", darkBar = larp ? "#06080B" : "#0B0B0D";
       var head = document.head;
       head.querySelectorAll('meta[name="theme-color"]').forEach(function (m) { m.remove(); });
       var scheme = head.querySelector('meta[name="color-scheme"]');
       if (scheme) scheme.setAttribute("content", theme === "light" ? "light" : theme === "system" ? "light dark" : "dark");
-      var colours = theme === "light" ? [["#F2F2F7", ""]] : theme === "system"
-        ? [["#F2F2F7", "(prefers-color-scheme: light)"], ["#0B0B0D", "(prefers-color-scheme: dark)"]]
-        : theme === "black" ? [["#000000", ""]] : [["#0B0B0D", ""]];
+      var colours = theme === "light" ? [[lightBar, ""]] : theme === "system"
+        ? [[lightBar, "(prefers-color-scheme: light)"], [darkBar, "(prefers-color-scheme: dark)"]]
+        : theme === "black" ? [["#000000", ""]] : [[darkBar, ""]];
       colours.forEach(function (pair) {
         var meta = document.createElement("meta");
         meta.name = "theme-color";
@@ -472,22 +477,47 @@
         head.appendChild(meta);
       });
     }
+    var CHOICES = ["theme", "accent", "text", "motion", "style", "glass", "density", "start"];
+    function choose(name, value) {
+      document.documentElement.setAttribute("data-" + name, value);
+      setCookie("tb-" + name, value);
+    }
+    // The preset that matches every choice it sets is shown as the chosen one.
+    function markPreset() {
+      form.querySelectorAll("[data-preset]").forEach(function (button) {
+        var matches = button.getAttribute("data-look").split(" ").every(function (pair) {
+          var part = pair.split(":");
+          return document.documentElement.getAttribute("data-" + part[0]) === part[1];
+        });
+        button.setAttribute("aria-pressed", matches ? "true" : "false");
+      });
+    }
+    function saved() {
+      soft.cache = {};  // pages kept in memory were drawn for the old choice
+      themeMetas();
+      markPreset();
+      if (status) status.textContent = "Saved on this device.";
+    }
     form.addEventListener("change", function (event) {
       var input = event.target;
-      if (!input || input.type !== "radio") return;
-      if (input.name === "theme") {
-        document.documentElement.setAttribute("data-theme", input.value);
-        setCookie("tb-theme", input.value);
-        themeMetas(input.value);
-      } else if (input.name === "accent" || input.name === "text" || input.name === "motion") {
-        document.documentElement.setAttribute("data-" + input.name, input.value);
-        setCookie("tb-" + input.name, input.value);
-      } else {
-        return;
-      }
-      soft.cache = {};  // pages kept in memory were drawn for the old choice
-      if (status) status.textContent = "Saved on this device.";
+      if (!input || input.type !== "radio" || CHOICES.indexOf(input.name) < 0) return;
+      choose(input.name, input.value);
+      saved();
     });
+    // A preset sets several choices in one tap; without JavaScript it posts like Save does.
+    form.addEventListener("click", function (event) {
+      var button = event.target.closest && event.target.closest("[data-preset]");
+      if (!button) return;
+      event.preventDefault();
+      button.getAttribute("data-look").split(" ").forEach(function (pair) {
+        var part = pair.split(":");
+        var radio = form.querySelector('input[name="' + part[0] + '"][value="' + part[1] + '"]');
+        if (radio) radio.checked = true;
+        choose(part[0], part[1]);
+      });
+      saved();
+    });
+    markPreset();
   }
 
   /* 13. Copy buttons (the widget key): copy the field they name. Without a clipboard the

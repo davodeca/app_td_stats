@@ -55,6 +55,12 @@
   --sw-orange:     #B9480C;
   --sw-pink:       #C8255E;
   --sw-mono:       #636366;
+  --sw-larp:       #06080B;   /* the LARP style's page, card, outline and two of its player colours */
+  --sw-larp-card:  #0C1116;
+  --sw-larp-edge:  #2A3540;
+  --sw-larp-grid:  #161D25;
+  --sw-amber:      #FFB547;
+  --sw-cyan:       #3FD0FF;
 
   --accent:        var(--a-fill);    /* buttons and the current tab: what can be pressed */
   --accent-strong: var(--a-press);   /* the same, hovered or pressed */
@@ -1030,6 +1036,35 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
 .theme-pick:has(input:checked) .theme-preview { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent-text); }
 .theme-pick:has(input:checked) .theme-name, .accent-pick:has(input:checked) .accent-name { color: var(--text); font-weight: 600; }
 .theme-pick:has(input:focus-visible) .theme-preview { outline: 2px solid var(--accent-text); outline-offset: 6px; }
+/* Looks (presets) are buttons drawn like the theme picks; the chosen one gets the same ring.
+   The Style picks are two of the same. */
+.preset { padding: 0; border: 0; background: none; color: inherit; font: inherit; }
+.preset[aria-pressed="true"] .theme-preview { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent-text); }
+.preset[aria-pressed="true"] .theme-name { color: var(--text); font-weight: 600; }
+.theme-picks-two { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 252px; }
+.preset-preview-paper { background: var(--sw-light); }
+.preset-preview-paper .tp-card { background: var(--sw-card-light); }
+.style-preview-larp, .preset-preview-terminal { background: var(--sw-larp); border-radius: var(--radius-xs); }
+.preset-preview-terminal { background: var(--sw-black); }
+.style-preview-larp .tp-card, .preset-preview-terminal .tp-card {
+  border-radius: 2px;
+  background: var(--sw-larp-card);
+  box-shadow: inset 0 0 0 1px var(--sw-larp-edge);
+}
+.style-preview-larp .tp-line, .preset-preview-terminal .tp-line { border-radius: 0; background: var(--sw-amber); }
+.style-preview-larp .tp-short, .preset-preview-terminal .tp-short { background: var(--sw-cyan); }
+.style-preview-larp .tp-dot, .preset-preview-terminal .tp-dot { border-radius: 2px; }
+.tp-bar {   /* the floating tab bar of the Glass look */
+  position: absolute;
+  z-index: 1;
+  left: 10%;
+  right: 10%;
+  bottom: 6%;
+  height: 13%;
+  border-radius: 999px;
+  background: var(--sw-card-dark);
+  box-shadow: inset 0 0 0 1px var(--sw-mono);
+}
 .accent-picks { display: flex; flex-wrap: wrap; gap: 12px 14px; }
 .accent-pick { display: grid; justify-items: center; gap: 6px; min-width: 52px; cursor: pointer; }
 .accent-swatch { width: 32px; height: 32px; margin-top: 4px; border-radius: 50%; background: var(--sw-blue); transition: box-shadow 180ms var(--ease); }
@@ -1490,3 +1525,112 @@ main { view-transition-name: page; }
 :root[data-motion="reduced"] .btn:active:not(:disabled), :root[data-motion="reduced"] .pick:active,
 :root[data-motion="reduced"] .seg-item:active, :root[data-motion="reduced"] .subnav a:active .tab-icon { transform: none; }
 :root[data-motion="reduced"] .nav-progress.is-running { transform: none; opacity: 0.6; }
+
+/* ==========================================================================
+   9. STYLES A PERSON CHOOSES (Appearance): LARP, glass bars, compact spacing.
+   Clean, solid and comfortable are sections 1 to 8. Everything here is opt-in and scoped to
+   an attribute on <html>, so the default look stays exactly as tested above. This is the only
+   section allowed a gradient (LARP's grid) and backdrop-filter (glass), and only under those
+   attributes (tests/test_design.py checks both).
+   ========================================================================== */
+
+/* LARP: a trading terminal. Blue-black greys, hairline outlines, a faint grid behind it all,
+   monospaced figures and headings, squarer corners, and brighter player colours (amber, cyan,
+   magenta, lime). The same rule as everywhere: every text colour 4.5:1 or better. */
+:root[data-style="larp"] {
+  --bg: #06080B; --surface: #0C1116; --surface-2: #10161C; --surface-3: #161D25; --raised: #26303B;
+  --border: #1B232C; --border-strong: #2A3540;
+  --text: #E6EDF3; --text-dim: #8E9BA9; --text-faint: #2E3A46;
+  --pos: #2EE6A0; --pos-soft: #082519; --neg: #FF6B80; --neg-soft: #2C0C14;
+  --p1: #FFB547; --p2: #3FD0FF; --p3: #FF85DE; --p4: #B4F04D;
+  --grid: #0D1218;
+  --radius: 6px; --radius-sm: 4px; --radius-xs: 3px;
+}
+:root[data-style="larp"][data-theme="black"] { --bg: #000000; --grid: #0D1218; }
+:root[data-style="larp"][data-theme="light"] {
+  --bg: #EEF1F4; --surface: #FFFFFF; --surface-2: #F6F8FA; --surface-3: #E8ECF0; --raised: #FFFFFF;
+  --border: #D8DEE4; --border-strong: #C3CBD3;
+  --text: #0D1319; --text-dim: #4F5B67; --text-faint: #B9C2CB;
+  --pos: #08703F; --pos-soft: #E2F5EC; --neg: #BE1E3D; --neg-soft: #FCE8EC;
+  --p1: #8A5300; --p2: #00668A; --p3: #A0287D; --p4: #4A6B00;
+  --grid: #E2E7EC;
+}
+@media (prefers-color-scheme: light) {
+  :root[data-style="larp"][data-theme="system"] {
+    --bg: #EEF1F4; --surface: #FFFFFF; --surface-2: #F6F8FA; --surface-3: #E8ECF0; --raised: #FFFFFF;
+    --border: #D8DEE4; --border-strong: #C3CBD3;
+    --text: #0D1319; --text-dim: #4F5B67; --text-faint: #B9C2CB;
+    --pos: #08703F; --pos-soft: #E2F5EC; --neg: #BE1E3D; --neg-soft: #FCE8EC;
+    --p1: #8A5300; --p2: #00668A; --p3: #A0287D; --p4: #4A6B00;
+    --grid: #E2E7EC;
+  }
+}
+/* The previews on Appearance carry the grid too. */
+:is(.style-preview-larp, .preset-preview-terminal) {
+  background-image: linear-gradient(var(--sw-larp-grid) 1px, transparent 1px), linear-gradient(90deg, var(--sw-larp-grid) 1px, transparent 1px);
+  background-size: 10px 10px;
+}
+/* The grid: two hairlines every 28px, on the whole canvas (a short page too), drawn once and
+   scrolled with the page (never fixed, which would repaint on every frame of a scroll). */
+html[data-style="larp"], :root[data-style="larp"] body {
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+:root[data-style="larp"] :is(.section, .scoreboard, .list, .tile, .table-scroll, .profile, .insight-card, .feedback-item) {
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+:root[data-style="larp"] .notice { box-shadow: inset 3px 0 0 var(--edge), inset 0 0 0 1px var(--border-strong); }
+:root[data-style="larp"] .topbar { border-bottom-color: var(--border-strong); }
+:root[data-style="larp"] :is(.page-title, .section-title, .tb-brand, .tb-record, .num, .badge, .page-meta, dd, .ret-big,
+  .sb-won) {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums slashed-zero;
+}
+:root[data-style="larp"] .page-title { font-weight: 500; letter-spacing: -0.04em; }
+:root[data-style="larp"] .section-title { font-weight: 500; }
+:root[data-style="larp"] .section-title::before { content: "› "; content: "› " / ""; color: var(--text-dim); }
+:root[data-style="larp"] .tab-ink { border-radius: var(--radius-sm); }
+@media (min-width: 761px) {  /* the row of tabs on a wide screen (a phone's tab bar is square already) */
+  :root[data-style="larp"] .subnav { border-radius: var(--radius); box-shadow: inset 0 0 0 1px var(--border-strong); }
+}
+
+/* Glass bars: the top bar and, on a phone, the tab bar become frosted glass the page scrolls
+   under; on a phone the tab bar also floats as a capsule above the bottom edge. Only these
+   bars: a blur costs every frame of a scroll, so cards and lists never get it. Without
+   backdrop-filter the bars simply stay solid. */
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root[data-glass="glass"] .topbar {
+    background: color-mix(in srgb, var(--bg) 80%, transparent);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    backdrop-filter: blur(20px) saturate(180%);
+  }
+  :root[data-glass="glass"] .tip {
+    background: color-mix(in srgb, var(--surface-3) 85%, transparent);
+    -webkit-backdrop-filter: blur(16px) saturate(160%);
+    backdrop-filter: blur(16px) saturate(160%);
+  }
+  @media (max-width: 760px) {
+    :root[data-glass="glass"] .subnav {
+      left: max(10px, env(safe-area-inset-left));
+      right: max(10px, env(safe-area-inset-right));
+      bottom: calc(env(safe-area-inset-bottom) + 6px);
+      padding: 0 4px;
+      border: 0;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--surface) 82%, transparent);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 12%, transparent),
+                  0 8px 28px color-mix(in srgb, var(--shadow) 35%, transparent);
+      -webkit-backdrop-filter: blur(22px) saturate(180%);
+      backdrop-filter: blur(22px) saturate(180%);
+    }
+    :root[data-glass="glass"][data-style="larp"] .subnav { border-radius: var(--radius); }
+  }
+}
+
+/* Compact spacing: the same page in less room, for a small phone or a lot to read. */
+:root[data-density="compact"] { --gutter: 14px; --bar-h: 46px; }
+:root[data-density="compact"] .section { margin-top: 10px; padding: 12px 14px 14px; }
+:root[data-density="compact"] .section-head { padding-bottom: 10px; }
+:root[data-density="compact"] .page-head { padding: 14px 0 8px; }
+:root[data-density="compact"] .scoreboard { margin-top: 10px; }
+:root[data-density="compact"] .page-title { font-size: 1.5rem; }

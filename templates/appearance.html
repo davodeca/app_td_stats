@@ -11,6 +11,19 @@
 {# Works without JavaScript (the form posts); with it, each tap applies at once and Save hides. #}
 <form class="appearance" method="post" action="/appearance" data-appearance>
   <fieldset class="setting">
+    <legend class="list-title">Looks</legend>
+    <div class="theme-picks">
+      {% for value, p in presets.items() %}
+      <button class="theme-pick preset" type="submit" name="preset" value="{{ value }}" data-preset data-look="{% for k, v in p.look.items() %}{{ k }}:{{ v }}{% if not loop.last %} {% endif %}{% endfor %}" aria-pressed="{{ 'true' if preset == value else 'false' }}">
+        <span class="theme-preview preset-preview-{{ value }}" aria-hidden="true"><span class="tp-card"><span class="tp-line"></span><span class="tp-line tp-short"></span></span>{% if value == 'glass' %}<span class="tp-bar"></span>{% else %}<span class="tp-dot"></span>{% endif %}</span>
+        <span class="theme-name">{{ p.label }}</span>
+      </button>
+      {% endfor %}
+    </div>
+    <p class="list-foot">A whole look in one tap. Each sets the theme, style, bars and spacing below; your accent colour, text size and motion stay as they are.</p>
+  </fieldset>
+
+  <fieldset class="setting">
     <legend class="list-title">Theme</legend>
     <div class="theme-picks">
       {% for value, label in themes.items() %}
@@ -25,6 +38,20 @@
   </fieldset>
 
   <fieldset class="setting">
+    <legend class="list-title">Style</legend>
+    <div class="theme-picks theme-picks-two">
+      {% for value, label in styles.items() %}
+      <label class="theme-pick">
+        <input class="sr" type="radio" name="style" value="{{ value }}"{% if look.style == value %} checked{% endif %}>
+        <span class="theme-preview style-preview-{{ value }}" aria-hidden="true"><span class="tp-card"><span class="tp-line"></span><span class="tp-line tp-short"></span></span><span class="tp-dot"></span></span>
+        <span class="theme-name">{{ label }}</span>
+      </label>
+      {% endfor %}
+    </div>
+    <p class="list-foot">LARP is a trading terminal: monospaced figures, hairline outlines, a faint grid and brighter player colours. Gains stay green and losses red.</p>
+  </fieldset>
+
+  <fieldset class="setting">
     <legend class="list-title">Accent colour</legend>
     <div class="accent-picks">
       {% for value, label in accents.items() %}
@@ -36,6 +63,26 @@
       {% endfor %}
     </div>
     <p class="list-foot">For buttons, links and the current tab. Gains stay green and losses red whichever you pick.</p>
+  </fieldset>
+
+  <fieldset class="setting">
+    <legend class="list-title">Bars</legend>
+    <div class="seg seg-choice">
+      {% for value, label in bars.items() %}
+      <label class="seg-item"><input class="sr" type="radio" name="glass" value="{{ value }}"{% if look.glass == value %} checked{% endif %}>{{ label }}</label>
+      {% endfor %}
+    </div>
+    <p class="list-foot">Glass frosts the top bar and floats the tab bar over the page, which shows through as you scroll.</p>
+  </fieldset>
+
+  <fieldset class="setting">
+    <legend class="list-title">Spacing</legend>
+    <div class="seg seg-choice">
+      {% for value, label in densities.items() %}
+      <label class="seg-item"><input class="sr" type="radio" name="density" value="{{ value }}"{% if look.density == value %} checked{% endif %}>{{ label }}</label>
+      {% endfor %}
+    </div>
+    <p class="list-foot">Compact fits more on a screen: tighter cards and a lower top bar.</p>
   </fieldset>
 
   <fieldset class="setting">
@@ -56,6 +103,16 @@
       {% endfor %}
     </div>
     <p class="list-foot">Less motion stops pages sliding, figures counting up and the press ripple. Everything still changes, just without moving.</p>
+  </fieldset>
+
+  <fieldset class="setting">
+    <legend class="list-title">Opens on</legend>
+    <div class="seg seg-choice">
+      {% for value, label in starts.items() %}
+      <label class="seg-item"><input class="sr" type="radio" name="start" value="{{ value }}"{% if look.start == value %} checked{% endif %}>{{ label }}</label>
+      {% endfor %}
+    </div>
+    <p class="list-foot">The tab the app shows when you open it from your home screen.</p>
   </fieldset>
 
   <div class="setting-save">

@@ -31,6 +31,8 @@ SPEC_TOKENS = {
     "--sw-graphite": "#0B0B0D", "--sw-black": "#000000", "--sw-light": "#F2F2F7",
     "--sw-card-dark": "#1C1C1E", "--sw-card-light": "#FFFFFF", "--sw-blue": "#0066CC", "--sw-violet": "#7559D1",
     "--sw-green": "#1E7B3C", "--sw-orange": "#B9480C", "--sw-pink": "#C8255E", "--sw-mono": "#636366",
+    "--sw-larp": "#06080B", "--sw-larp-card": "#0C1116", "--sw-larp-edge": "#2A3540", "--sw-larp-grid": "#161D25",
+    "--sw-amber": "#FFB547", "--sw-cyan": "#3FD0FF",
 }
 
 # Pure black: the same, on a true black page (an OLED screen leaves it unlit).
@@ -54,6 +56,24 @@ ACCENT_TOKENS = {
     "pink": ("#C8255E", "#AE1F51", "#FF8DB3", "#AE1F51", "#3A1525", "#FBE6EE"),
     "graphite": ("#636366", "#545458", "#C7C7CC", "#545458", "#333336", "#E8E8ED"),
 }
+# LARP, the trading-terminal style (app.css section 9): blue-black greys, a faint grid, brighter
+# player colours (amber, cyan, magenta, lime). Each theme has its own copy; the same 4.5:1 rule.
+LARP_TOKENS = {
+    "--bg": "#06080B", "--surface": "#0C1116", "--surface-2": "#10161C", "--surface-3": "#161D25",
+    "--raised": "#26303B", "--border": "#1B232C", "--border-strong": "#2A3540",
+    "--text": "#E6EDF3", "--text-dim": "#8E9BA9", "--text-faint": "#2E3A46",
+    "--pos": "#2EE6A0", "--pos-soft": "#082519", "--neg": "#FF6B80", "--neg-soft": "#2C0C14",
+    "--p1": "#FFB547", "--p2": "#3FD0FF", "--p3": "#FF85DE", "--p4": "#B4F04D", "--grid": "#0D1218",
+}
+LARP_BLACK_TOKENS = {"--bg": "#000000", "--grid": "#0D1218"}
+LARP_LIGHT_TOKENS = {
+    "--bg": "#EEF1F4", "--surface": "#FFFFFF", "--surface-2": "#F6F8FA", "--surface-3": "#E8ECF0",
+    "--raised": "#FFFFFF", "--border": "#D8DEE4", "--border-strong": "#C3CBD3",
+    "--text": "#0D1319", "--text-dim": "#4F5B67", "--text-faint": "#B9C2CB",
+    "--pos": "#08703F", "--pos-soft": "#E2F5EC", "--neg": "#BE1E3D", "--neg-soft": "#FCE8EC",
+    "--p1": "#8A5300", "--p2": "#00668A", "--p3": "#A0287D", "--p4": "#4A6B00", "--grid": "#E2E7EC",
+}
+STYLES = ("clean", "larp")
 ACCENT_PARTS = ("--a-fill", "--a-press", "--a-hi", "--a-lo", "--a-tint-d", "--a-tint-l")
 THEMES = ("graphite", "black", "light")
 ACCENTS = ("blue",) + tuple(ACCENT_TOKENS)
@@ -76,14 +96,30 @@ def accent_blocks() -> dict[str, str]:
     return dict(re.findall(r':root\[data-accent="(\w+)"\]\s*\{(.*?)\}', CSS, re.S))
 
 
+def larp_blocks() -> tuple[str, str, list[str]]:
+    """LARP on Graphite, on Pure black, and light (as chosen, and Match phone on a light phone)."""
+    dark = re.search(r':root\[data-style="larp"\]\s*\{(.*?)\}', CSS, re.S).group(1)
+    black = re.search(r':root\[data-style="larp"\]\[data-theme="black"\]\s*\{(.*?)\}', CSS, re.S).group(1)
+    light = re.findall(r':root\[data-style="larp"\]\[data-theme="(?:light|system)"\]\s*\{(.*?)\}', CSS, re.S)
+    return dark, black, light
+
+
+def chosen_section() -> str:
+    """Section 9: the styles a person chooses, the only place for LARP's grid and the glass bars."""
+    return CSS[CSS.index("9. STYLES A PERSON CHOOSES"):]
+
+
 def tokens(block: str | None = None) -> dict[str, str]:
     return dict(re.findall(r"(--[\w-]+):\s*(#[0-9A-Fa-f]{6})", root_block() if block is None else block))
 
 
-def palette(theme: str, accent: str) -> dict[str, str]:
-    """The colours a page is drawn with in one theme and accent, the way the stylesheet maps them."""
+def palette(theme: str, accent: str, style: str = "clean") -> dict[str, str]:
+    """The colours a page is drawn with in one theme, accent and style, the way the stylesheet maps them."""
     colours = dict(SPEC_TOKENS)
     colours.update({"black": BLACK_TOKENS, "light": LIGHT_TOKENS}.get(theme, {}))
+    if style == "larp":
+        colours.update(LARP_TOKENS)
+        colours.update({"black": LARP_BLACK_TOKENS, "light": LARP_LIGHT_TOKENS}.get(theme, {}))
     if accent != "blue":
         colours.update(zip(ACCENT_PARTS, ACCENT_TOKENS[accent]))
     dark = theme != "light"
@@ -128,23 +164,52 @@ def test_each_theme_and_accent_is_exactly_its_palette():
     for name, swatch in (("violet", "--sw-violet"), ("green", "--sw-green"), ("orange", "--sw-orange"),
                          ("pink", "--sw-pink"), ("graphite", "--sw-mono")):
         assert SPEC_TOKENS[swatch] == ACCENT_TOKENS[name][0], name
+    dark, black, light = larp_blocks()
+    assert tokens(dark) == LARP_TOKENS
+    assert tokens(black) == LARP_BLACK_TOKENS
+    assert len(light) == 2 and all(tokens(block) == LARP_LIGHT_TOKENS for block in light)
+    assert '@media (prefers-color-scheme: light) {\n  :root[data-style="larp"][data-theme="system"]' in CSS
     assert ':root[data-text="large"] { font-size: 112.5%; }' in CSS
     assert ':root[data-text="larger"] { font-size: 125%; }' in CSS
 
 
 def test_no_colour_outside_the_token_set():
-    rest = CSS.replace(root_block(), "").replace(black_block(), "")
-    for block in light_blocks() + list(accent_blocks().values()):
+    dark, black, light = larp_blocks()
+    rest = CSS.replace(root_block(), "").replace(black_block(), "").replace(dark, "").replace(black, "")
+    for block in light_blocks() + list(accent_blocks().values()) + light:
         rest = rest.replace(block, "")
     assert re.findall(r"#[0-9A-Fa-f]{3,8}\b", rest) == []
-    assert re.findall(r"\b(?:rgb|rgba|hsl|hsla|oklch|color-mix)\(", rest) == []
-    assert "gradient" not in rest and "backdrop-filter" not in rest and "blur(" not in rest
+    assert re.findall(r"\b(?:rgb|rgba|hsl|hsla|oklch)\(", rest) == []
+    before = rest[:rest.index("9. STYLES A PERSON CHOOSES")]
+    assert "color-mix(" not in before
+    assert "gradient" not in before and "backdrop-filter" not in before and "blur(" not in before
+
+
+def test_grid_and_glass_only_where_a_person_chose_them():
+    """LARP's grid only under LARP, the glass only under Glass bars, and a blur costs a frame on every
+    scroll, so it stays on the bars (and the tip), never on cards or lists."""
+    rules = re.findall(r"([^{}]+)\{([^{}]*)\}", chosen_section())
+    assert rules
+    for selector, body in rules:
+        selector = " ".join(selector.split())
+        if "gradient" in body:
+            assert "larp" in selector or "terminal" in selector, selector
+        if "backdrop-filter" in body or "color-mix(" in body:
+            assert ':root[data-glass="glass"]' in selector, selector
+            assert re.search(r":root\[data-glass=\"glass\"\][^,]*\.(topbar|subnav|tip)\b", selector), selector
+        if "backdrop-filter" in body:  # Safari before 18 reads only the prefixed one
+            plain = re.findall(r"(?<!-)backdrop-filter:\s*([^;]+);", body)
+            assert plain and plain == re.findall(r"-webkit-backdrop-filter:\s*([^;]+);", body), selector
+        for mix in re.findall(r"color-mix\(([^()]*(?:\([^()]*\)[^()]*)*)\)", body):
+            assert re.fullmatch(r"in srgb, var\(--[\w-]+\) \d+%, transparent", mix), mix
+    assert "@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)))" in chosen_section()
 
 
 @pytest.mark.parametrize("theme", THEMES)
 @pytest.mark.parametrize("accent", ACCENTS)
-def test_all_text_colours_pass_4_5_to_1(theme, accent):
-    palette_ = palette(theme, accent)
+@pytest.mark.parametrize("style", STYLES)
+def test_all_text_colours_pass_4_5_to_1(theme, accent, style):
+    palette_ = palette(theme, accent, style)
     for text in ("--text", "--text-dim", "--pos", "--neg", "--p1", "--p2", "--p3", "--p4", "--accent-text"):
         for background in ("--bg", "--surface", "--surface-2", "--surface-3"):
             ratio = contrast(palette_[text], palette_[background])
@@ -251,7 +316,8 @@ def test_player_colours_come_from_tokens_only():
 def test_manifest_matches_tokens_and_icons_exist():
     manifest = json.loads((ROOT / "static" / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["display"] == "standalone"
-    assert manifest["start_url"] == "/"
+    assert manifest["start_url"] == "/start"  # the tab chosen in Appearance (app/main.py)
+    assert manifest["id"] == "/"  # unchanged, so an installed app stays the same app
     assert manifest["name"] and manifest["short_name"]
     assert manifest["background_color"] == SPEC_TOKENS["--bg"]
     assert manifest["theme_color"] == SPEC_TOKENS["--bg"]  # the top bar sits on the page colour

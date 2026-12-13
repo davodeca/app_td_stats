@@ -1,5 +1,5 @@
 {% set device_look = appearance(request) %}<!doctype html>
-<html lang="en" data-theme="{{ device_look.theme }}" data-accent="{{ device_look.accent }}" data-text="{{ device_look.text }}" data-motion="{{ device_look.motion }}">
+<html lang="en" data-theme="{{ device_look.theme }}" data-accent="{{ device_look.accent }}" data-text="{{ device_look.text }}" data-motion="{{ device_look.motion }}" data-style="{{ device_look.style }}" data-glass="{{ device_look.glass }}" data-density="{{ device_look.density }}" data-start="{{ device_look.start }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
@@ -13,15 +13,18 @@
 <meta name="color-scheme" content="dark">
 {% endif %}
 <meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
+{# The status bar takes the page's own colour (LARP's greys are a little bluer). app.js keeps it in step. #}
+{% set larp = device_look.style == 'larp' %}
+{% set light_bar, dark_bar = ('#EEF1F4', '#06080B') if larp else ('#F2F2F7', '#0B0B0D') %}
 {% if device_look.theme == 'light' %}
-<meta name="theme-color" content="#F2F2F7">
+<meta name="theme-color" content="{{ light_bar }}">
 {% elif device_look.theme == 'system' %}
-<meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0B0B0D" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="{{ light_bar }}" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="{{ dark_bar }}" media="(prefers-color-scheme: dark)">
 {% elif device_look.theme == 'black' %}
 <meta name="theme-color" content="#000000">
 {% else %}
-<meta name="theme-color" content="#0B0B0D">
+<meta name="theme-color" content="{{ dark_bar }}">
 {% endif %}
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">

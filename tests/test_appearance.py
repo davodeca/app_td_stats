@@ -1,5 +1,5 @@
-"""Appearance (theme, accent, text size and motion, kept on the device), and pages fetching the
-tabs themselves. No database: the sign-in guard is stood in for."""
+"""Appearance (theme, accent, style, bars, spacing, text size, motion and the first tab, kept on
+the device), and pages fetching the tabs themselves. No database: the sign-in guard is stood in for."""
 from __future__ import annotations
 
 import json
@@ -27,17 +27,21 @@ def signed_in(viewer: Viewer):
 
 def test_only_known_words_leave_the_cookie():
     # The value is written into an attribute of <html>: anything else falls back to the default.
-    default = {"theme": "dark", "accent": "blue", "text": "standard", "motion": "system"}
+    default = {"theme": "dark", "accent": "blue", "text": "standard", "motion": "system", "style": "clean",
+               "glass": "solid", "density": "comfortable", "start": "week"}
     assert appearance_of(SimpleNamespace(cookies={})) == default
-    chosen = {"tb-theme": "black", "tb-accent": "violet", "tb-text": "larger", "tb-motion": "reduced"}
+    chosen = {"tb-theme": "black", "tb-accent": "violet", "tb-text": "larger", "tb-motion": "reduced",
+              "tb-style": "larp", "tb-glass": "glass", "tb-density": "compact", "tb-start": "submit"}
     assert appearance_of(SimpleNamespace(cookies=chosen)) == {
-        "theme": "black", "accent": "violet", "text": "larger", "motion": "reduced"}
+        "theme": "black", "accent": "violet", "text": "larger", "motion": "reduced", "style": "larp",
+        "glass": "glass", "density": "compact", "start": "submit"}
     assert appearance_of(SimpleNamespace(cookies={"tb-theme": "system"}))["theme"] == "system"
-    for bad in ('light" onload="x', "Light", "", "dark ", "<script>", "red"):
-        cookies = {name: bad for name in ("tb-theme", "tb-accent", "tb-text", "tb-motion")}
+    for bad in ('light" onload="x', "Light", "", "dark ", "<script>", "red", "LARP", "week/../admin"):
+        cookies = {name: bad for name, _ in main.APPEARANCE.values()}
         assert appearance_of(SimpleNamespace(cookies=cookies)) == default, bad
     assert main.appearance_summary(default) == "Graphite, Blue"
     assert main.appearance_summary(dict(default, theme="black", text="large")) == "Pure black, Blue, Large text"
+    assert main.appearance_summary(dict(default, style="larp", glass="glass")) == "Graphite, LARP, Glass, Blue"
 
 
 def test_saving_sets_only_known_values_for_a_long_while():
@@ -55,7 +59,8 @@ def test_saving_sets_only_known_values_for_a_long_while():
         assert all("Max-Age=34560000" in c and "SameSite=lax" in c and "Path=/" in c for c in cookies), cookies
 
         refused = client.post("/appearance", data={"theme": '"><b>', "accent": "red", "text": "huge",
-                                                    "motion": "fast"})
+                                                    "motion": "fast", "style": "neon", "glass": "frosted",
+                                                    "density": "tiny", "start": "/admin", "preset": "hack"})
         assert refused.status_code == 303 and refused.headers.get_list("set-cookie") == []
     finally:
         app.dependency_overrides.pop(current_viewer, None)
@@ -110,3 +115,54 @@ def test_chrome_with_the_android_app_on_the_phone_offers_no_second_copy():
     js = (root / "static" / "app.js").read_text(encoding="utf-8")
     assert 'app.id === "com.tradebattle.app"' in js and "appOnPhone();" in js
     assert "data-app-here hidden" in (root / "templates" / "install.html").read_text(encoding="utf-8")
+
+
+def test_a_preset_sets_its_whole_look_and_leaves_the_rest():
+    app.dependency_overrides[current_viewer] = signed_in(Viewer(1, "Ann", False, "p1"))
+    try:
+        client = TestClient(app, follow_redirects=False)
+        # The radios sent with it say otherwise: the preset's own look wins, the accent is kept.
+        saved = client.post("/appearance", data={"preset": "terminal", "theme": "light", "style": "clean",
+                                                  "accent": "green"})
+        cookies = {c.split("=")[0]: c.split("=")[1].split(";")[0] for c in saved.headers.get_list("set-cookie")}
+        assert cookies == {"tb-theme": "black", "tb-style": "larp", "tb-glass": "solid", "tb-density": "compact",
+                           "tb-accent": "green"}
+        for name, preset in main.PRESETS.items():
+            assert set(preset["look"]) == {"theme", "style", "glass", "density"}, name
+            for key, value in preset["look"].items():
+                assert value in main.APPEARANCE[key][1], (name, key)
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_the_installed_app_opens_on_the_chosen_tab():
+    manifest = json.loads(Path("static/manifest.json").read_text(encoding="utf-8"))
+    assert manifest["start_url"] == "/start"
+    client = TestClient(app, follow_redirects=False)
+    # Signed out: sign in first, then back here, then on to the tab.
+    assert client.get("/start").headers["location"] == "/login?next=%2Fstart"
+    app.dependency_overrides[current_viewer] = signed_in(Viewer(1, "Ann", False, "p1"))
+    try:
+        assert client.get("/start").headers["location"] == "/"
+        for start, path in (("submit", "/submit"), ("breakdown", "/breakdown"), ("history", "/history"),
+                            ("week", "/"), ("https://evil.example", "/")):
+            client.cookies.set("tb-start", start)
+            response = client.get("/start")
+            assert response.status_code == 303 and response.headers["location"] == path, start
+    finally:
+        app.dependency_overrides.clear()
+    assert set(main.START_PATHS) == set(main.STARTS) == set(main.START_NAMES)
+
+
+def test_the_page_carries_every_choice_on_html():
+    app.dependency_overrides[current_viewer] = signed_in(Viewer(1, "Ann", False, "p1"))
+    try:
+        client = TestClient(app)
+        for name, value in (("tb-style", "larp"), ("tb-glass", "glass"), ("tb-density", "compact"),
+                            ("tb-theme", "light")):
+            client.cookies.set(name, value)
+        html = client.get("/install").text
+        assert 'data-style="larp" data-glass="glass" data-density="compact"' in html
+        assert '<meta name="theme-color" content="#EEF1F4">' in html   # LARP's own light page colour
+    finally:
+        app.dependency_overrides.clear()

@@ -200,6 +200,33 @@ def drive(base: str, engine: str, shots: Path | None) -> int:
         until("location.pathname === '/settings'")
         check("the way back to Settings opens in place", same_document())
 
+        # The looks: a preset sets several choices at once; LARP and glass must not push anything
+        # past the screen's edge, and the glass bars must really be frosted in this engine.
+        page.locator('a.list-row[href="/appearance"]').tap()
+        until("location.pathname === '/appearance'")
+        page.locator('button[data-preset][value="terminal"]').tap()
+        look = page.evaluate("['theme','style','glass','density'].map(k => document.documentElement.getAttribute('data-' + k))")
+        check("the Terminal look sets theme, style, bars and spacing at once", look == ["black", "larp", "solid", "compact"], look)
+        check("and is shown as the chosen look",
+              page.locator('button[data-preset][value="terminal"]').get_attribute("aria-pressed") == "true")
+        page.locator('input[name="glass"][value="glass"]').check(force=True)
+        page.locator('input[name="start"][value="submit"]').check(force=True)
+        check("choosing another bar style un-marks the look",
+              page.locator('button[data-preset][value="terminal"]').get_attribute("aria-pressed") == "false")
+        shot("07-appearance-larp-glass")
+        page.goto(base + "/start")
+        check("the app opens on the tab chosen under Opens on", page.url == base + "/submit", page.url)
+        page.evaluate("window.__tbMark = 1")
+        frosted = page.evaluate("(() => { const s = getComputedStyle(document.querySelector('.subnav'));"
+                                " return (s.webkitBackdropFilter || s.backdropFilter || '') })()")
+        check("glass: the tab bar is frosted", "blur" in frosted, frosted)
+        for href in ("/", "/history", "/breakdown", "/settings"):
+            tab(href)
+            wide = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+            check(f"LARP + glass + compact: {href} fits the screen", wide <= 0, f"{wide}px too wide")
+            shot("08-larp" + href.replace("/", "-").rstrip("-"))
+        check("all of that in place too", same_document())
+
         tab("/")
         page.evaluate("window.scrollTo(0, 400)")
         page.locator('.subnav a[href="/"]').tap()
