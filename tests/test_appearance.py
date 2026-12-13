@@ -120,3 +120,23 @@ def test_install_offers_hide_inside_the_installed_app():
     css = (root / "static" / "app.css").read_text(encoding="utf-8")
     assert "@media (display-mode: standalone) { .list-install, .login-install { display: none; } }" in css
     assert 'class="field-hint login-install"' in (root / "templates" / "login.html").read_text(encoding="utf-8")
+
+
+def test_chrome_with_the_android_app_on_the_phone_offers_no_second_copy():
+    """The user ended up with the Android app and a copy Chrome installed from the site, side by
+    side and both called TradeBattle (2026-12-13). The manifest names the app, so Chrome can tell
+    the page it is installed (the app's asset_statements point back at the site), and then the
+    site's install offers go. tests/js/app_behaviour.js runs the script itself."""
+    from app import widget
+
+    root = Path(__file__).resolve().parent.parent
+    manifest = json.loads((root / "static" / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["related_applications"] == [{"platform": "play", "id": widget.ANDROID_PACKAGE}]
+    assert manifest["prefer_related_applications"] is False  # an iPhone or a phone without the app still installs
+    strings = (root / "android" / "app" / "src" / "main" / "res" / "values" / "strings.xml").read_text(encoding="utf-8")
+    assert "asset_statements" in strings and "https://tradebattle-4c7k.onrender.com" in strings
+    css = (root / "static" / "app.css").read_text(encoding="utf-8")
+    assert ':root[data-app="installed"] .login-install,' in css
+    js = (root / "static" / "app.js").read_text(encoding="utf-8")
+    assert 'app.id === "com.tradebattle.app"' in js and "appOnPhone();" in js
+    assert "data-app-here hidden" in (root / "templates" / "install.html").read_text(encoding="utf-8")

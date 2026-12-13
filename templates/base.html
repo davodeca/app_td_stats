@@ -82,8 +82,7 @@
         {% endfor %}
       </span>
       <span class="tb-dates">{{ fmt.week_range(shell.ctx.current.week_start, shell.ctx.current.week_end) }}</span>
-      {% set lead, _, fine = shell.countdown.partition(' ') %}
-      <span class="tb-clock"><span class="tb-count" data-close="{{ shell.close_iso }}" title="Time until this week closes on Sunday">{{ lead }}<span class="tb-count-fine">{% if fine %} {{ fine }}{% endif %}</span></span><span class="tb-left"{% if shell.countdown == 'closed' %} hidden{% endif %}> left</span></span>
+      <span class="tb-clock"><span class="tb-count" data-close="{{ shell.close_iso }}" title="Time until this week closes on Sunday">{{ shell.countdown }}</span><span class="tb-left"{% if shell.countdown == 'closed' %} hidden{% endif %}> left</span></span>
     </div>
     {% else %}
     <a class="tb-brand" href="/"><span class="tb-battle">TradeBattle</span></a>

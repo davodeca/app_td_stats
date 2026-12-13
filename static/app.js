@@ -78,37 +78,32 @@
     writeSeen(seen);
   }
 
-  /* 2. Countdown to the end of the week. Same format as present.countdown(). The finer unit
-        sits in its own span, which a narrow phone hides: "6h left" rather than "6h 01m left". */
+  /* 2. Countdown to the end of the week, "5h 33m left" at every width. Same format as
+        present.countdown(). It changes the moment a minute runs out, not up to half a minute late. */
   function countdown() {
     var el = document.querySelector("[data-close]");
     if (!el) return;
     var close = Date.parse(el.getAttribute("data-close"));
     if (isNaN(close)) return;
-    var fine = el.querySelector && el.querySelector(".tb-count-fine");
     function pad(n) { return (n < 10 ? "0" : "") + n; }
-    function show(lead, rest) {
-      el.textContent = lead;
-      if (fine) { fine.textContent = rest ? " " + rest : ""; el.appendChild(fine); }
-      else if (rest) el.textContent = lead + " " + rest;
-    }
     function tick() {
       var minutes = Math.floor((close - Date.now()) / 60000);
       if (minutes < 0) {
-        show("closed", "");
+        el.textContent = "closed";
         var left = el.parentNode && el.parentNode.querySelector && el.parentNode.querySelector(".tb-left");
         if (left) left.hidden = true;  // "closed", not "closed left"
-        return;
+        return false;
       }
       var days = Math.floor(minutes / 1440);
       var hours = Math.floor((minutes % 1440) / 60);
       var mins = pad(minutes % 60) + "m";
-      if (days > 0) show(days + "d", pad(hours) + "h");
-      else if (hours > 0) show(hours + "h", mins);
-      else show(mins, "");
+      el.textContent = days > 0 ? days + "d " + pad(hours) + "h" : hours > 0 ? hours + "h " + mins : mins;
+      return true;
     }
-    tick();
-    window.setInterval(tick, 30000);
+    function loop() {  // wake just after the next whole minute of time left runs out
+      if (tick()) window.setTimeout(loop, (close - Date.now()) % 60000 + 250);
+    }
+    loop();
   }
 
   /* 3. Confirmation table: flagged cells must each be confirmed or corrected
@@ -353,6 +348,24 @@
     });
   }
 
+  /* The TradeBattle Android app (android/) next to Chrome: Chrome can say whether it is
+     installed (the manifest's related_applications, the app's asset_statements). If it is,
+     the site offers no install of its own, so nobody ends up with two TradeBattles. */
+  function appOnPhone() {
+    if (!navigator.getInstalledRelatedApps) return;
+    navigator.getInstalledRelatedApps().then(function (apps) {
+      var here = (apps || []).some(function (app) { return app.id === "com.tradebattle.app"; });
+      if (!here) return;
+      document.documentElement.setAttribute("data-app", "installed");
+      var note = document.querySelector("[data-app-here]");
+      if (note) note.hidden = false;
+      var button = document.querySelector("[data-install-button]");
+      if (button) button.hidden = true;
+      var label = document.querySelector(".list-install .list-label");
+      if (label) label.textContent = "The app is on this phone";
+    }, function () {});
+  }
+
   /* 10. A tap on a link answers at once. Every tab is a new page from the server, so
          between the tap and the next page nothing used to move. Now a thin bar starts across
          the top if the page takes longer than 120ms (always on a cold start), and goes when
@@ -483,6 +496,7 @@
     appearanceControls();
     whenShown(countUp);
     countdown();
+    appOnPhone();
     confirmTable();
     busyButtons();
     rememberPlayer();

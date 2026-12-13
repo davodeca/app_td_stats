@@ -66,6 +66,13 @@
       ]
     }
   ],
+  "related_applications": [
+    {
+      "platform": "play",
+      "id": "com.tradebattle.app"
+    }
+  ],
+  "prefer_related_applications": false,
   "share_target": {
     "action": "/share",
     "method": "POST",

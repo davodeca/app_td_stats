@@ -81,26 +81,28 @@ def test_countdown_shows_two_units_at_most():
     assert present.countdown(close, close - timedelta(minutes=7)) == "07m"
     assert present.countdown(close, close + timedelta(seconds=1)) == "closed"
     # static/app.js ticks the same format (tests/js/app_behaviour.js runs it)
-    assert 'show(days + "d", pad(hours) + "h")' in JS and 'show(hours + "h", mins)' in JS
+    assert 'days + "d " + pad(hours) + "h"' in JS and 'hours + "h " + mins' in JS
 
 
-def test_a_narrow_phone_reads_6h_left():
-    """At 400px or less the clock drops its finer unit, never the word "left":
-    a bare "6h 01m" in the top bar left the user asking what it was (2026-12-13)."""
+def test_every_phone_reads_hours_minutes_and_left():
+    """The clock says what it is at every width: "5h 33m left". A bare "6h 01m" left the user
+    asking what it was, and "5h left" was too rough (2026-12-13). On a narrow phone the battle's
+    name gives way first, then the names in the record, so the row never runs off the screen."""
     import jinja2
 
-    lines = TEMPLATES["base.html"].splitlines()
-    snippet = next(l for l in lines if "partition(' ')" in l) + next(l for l in lines if 'class="tb-clock"' in l)
+    clock = next(l for l in TEMPLATES["base.html"].splitlines() if 'class="tb-clock"' in l)
     def render(countdown):
-        return jinja2.Environment(autoescape=True).from_string(snippet).render(
+        return jinja2.Environment(autoescape=True).from_string(clock).render(
             shell={"countdown": countdown, "close_iso": "2026-12-14T00:00:00+02:00"})
-    assert '>6h<span class="tb-count-fine"> 01m</span></span><span class="tb-left"> left</span>' in render("6h 01m")
-    assert '>2d<span class="tb-count-fine"> 14h</span>' in render("2d 14h")
-    assert '>07m<span class="tb-count-fine"></span></span><span class="tb-left"> left</span>' in render("07m")
-    assert '>closed<span class="tb-count-fine"></span></span><span class="tb-left" hidden> left</span>' in render("closed")
-    narrow = CSS.split("@media (max-width: 400px) {", 1)[1].split("\n}", 1)[0]
-    assert ".tb-count-fine { display: none; }" in narrow
-    assert ".tb-left { display: none" not in CSS
+    assert '>5h 33m</span><span class="tb-left"> left</span>' in render("5h 33m")
+    assert '>closed</span><span class="tb-left" hidden> left</span>' in render("closed")
+    assert not re.search(r"\.tb-(left|count)[^{]*\{[^}]*display: none", CSS)
+    phone = CSS.split("@media (max-width: 760px) {", 1)[1].split("\n}", 1)[0]
+    assert ".topbar-inner { grid-template-columns: minmax(0, 1fr) minmax(0, auto) auto;" in phone
+    assert re.search(r"\.tb-record \{[^}]*min-width: 0;", phone)
+    assert re.search(r"\.tb-name \{[^}]*overflow: hidden;[^}]*text-overflow: ellipsis;", CSS)
+    # it ticks over the moment a minute runs out (tests/js/app_behaviour.js runs the clock)
+    assert "window.setTimeout(loop, (close - Date.now()) % 60000 + 250)" in JS
 
 
 def _view(*cells: Cell, deleted: bool = False, equity: Cell | None = None) -> ConfirmView:
@@ -268,7 +270,7 @@ def test_scoreboards_reload_on_return_and_never_cut_a_form_short():
         capture_output=True, text=True, timeout=60,
     )
     assert done.returncode == 0 and "FAIL" not in done.stdout, done.stdout + done.stderr
-    assert done.stdout.count("ok ") == 11
+    assert done.stdout.count("ok ") == 13
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="Node is not installed")

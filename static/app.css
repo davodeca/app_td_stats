@@ -972,6 +972,9 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
 .list-foot { color: var(--text-dim); font-size: 0.8125rem; max-width: 66ch; padding: 7px 16px 0; }
 /* Inside the installed app (the Android app or a home-screen PWA) there is nothing left to install. */
 @media (display-mode: standalone) { .list-install, .login-install { display: none; } }
+/* In Chrome, with the Android app on the phone (app.js, appOnPhone): nothing left to install. */
+:root[data-app="installed"] .login-install,
+:root[data-app="installed"] .install-android .checklist { display: none; }
 
 /* Appearance: each choice shown as itself. A theme is a small picture of the app in it, an accent
    a dot of its colour; the chosen one gets a ring with a gap, like a phone's own picker. */
@@ -1238,9 +1241,11 @@ tr.is-deleted .cell.is-flagged { box-shadow: none; }
    ========================================================================== */
 @media (max-width: 760px) {
   :root { --gutter: 14px; --bar-h: 48px; --tabbar-h: 60px; }
-  .topbar-inner { grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 10px; }
+  /* The clock keeps its full "5h 33m left". When space runs short the name of the battle gives way
+     first, then the names in the record (each ends in "…"); nothing pushes past the screen's edge. */
+  .topbar-inner { grid-template-columns: minmax(0, 1fr) minmax(0, auto) auto; column-gap: 10px; }
   .tb-season, .tb-dates, .tb-label { display: none; }
-  .tb-record { font-size: 0.75rem; gap: 5px; padding: 2px 9px; }
+  .tb-record { font-size: 0.75rem; gap: 5px; padding: 2px 9px; min-width: 0; }
   .tb-name { max-width: 8ch; }
   .tb-record.is-many { display: none; }   /* three or more names do not fit; the scoreboard lists each one's wins */
   .tb-week { gap: 8px; }
@@ -1407,7 +1412,6 @@ a:active, .btn-link:active { opacity: 0.7; }
 
 @media (max-width: 400px) {
   .tb-battle { font-size: 0.8125rem; }
-  .tb-count-fine { display: none; }   /* "6h left": the word that says what the clock is stays, the minutes go */
   .page-title { font-size: 1.5rem; }
   .sb-title { font-size: 1.125rem; }
 }
