@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A filled accent button (the site's primary button), with the site's radius-sm (10px). -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/tb_press">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/tb_accent" />
+            <corners android:radius="10dp" />
+        </shape>
+    </item>
+</ripple>

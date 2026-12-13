@@ -29,13 +29,15 @@
             android:textColor="@color/tb_text"
             android:textSize="16sp" />
 
-        <!-- The one accent on this screen: the usual way in. -->
+        <!-- The one filled button on this screen: the usual way in. The grey ones below carry accent text, as on the site. -->
         <Button
             android:id="@+id/connect"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
-            android:backgroundTint="@color/tb_accent"
+            android:background="@drawable/button_accent"
+            android:paddingHorizontal="16dp"
+            android:stateListAnimator="@null"
             android:minHeight="52dp"
             android:singleLine="true"
             android:text="@string/key_connect"
@@ -88,24 +90,28 @@
                 android:id="@+id/paste"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:backgroundTint="@color/tb_surface_3"
+                android:background="@drawable/button_grey"
+                android:paddingHorizontal="16dp"
+                android:stateListAnimator="@null"
                 android:minHeight="48dp"
                 android:singleLine="true"
                 android:text="@string/key_paste"
                 android:textAllCaps="false"
-                android:textColor="@color/tb_text" />
+                android:textColor="@color/tb_accent_hi" />
 
             <Button
                 android:id="@+id/get"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
-                android:backgroundTint="@color/tb_surface_3"
+                android:background="@drawable/button_grey"
+                android:paddingHorizontal="16dp"
+                android:stateListAnimator="@null"
                 android:minHeight="48dp"
                 android:singleLine="true"
                 android:text="@string/key_get"
                 android:textAllCaps="false"
-                android:textColor="@color/tb_text" />
+                android:textColor="@color/tb_accent_hi" />
 
             <View
                 android:layout_width="0dp"
@@ -116,12 +122,14 @@
                 android:id="@+id/save"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:backgroundTint="@color/tb_surface_3"
+                android:background="@drawable/button_grey"
+                android:paddingHorizontal="16dp"
+                android:stateListAnimator="@null"
                 android:minHeight="48dp"
                 android:singleLine="true"
                 android:text="@string/key_save"
                 android:textAllCaps="false"
-                android:textColor="@color/tb_text" />
+                android:textColor="@color/tb_accent_hi" />
         </LinearLayout>
 
         <TextView

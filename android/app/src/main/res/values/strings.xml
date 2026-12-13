@@ -29,4 +29,14 @@
 
     <string name="connect_done">Widget connected</string>
     <string name="connect_stale">That connect link is out of date. Tap the widget to try again.</string>
+
+    <!-- Sample scores for the widget picker's preview (layout/widget_preview.xml, drawable/widget_preview.png). -->
+    <string name="preview_week" translatable="false">Week 3</string>
+    <string name="preview_left" translatable="false">2d 05h left</string>
+    <string name="preview_p1" translatable="false">Sam</string>
+    <string name="preview_p2" translatable="false">Alex</string>
+    <string name="preview_leading" translatable="false">Leading</string>
+    <string name="preview_p1_return" formatted="false" translatable="false">+0.41%</string>
+    <string name="preview_p2_return" formatted="false" translatable="false">−0.11%</string>
+    <string name="preview_status" translatable="false">Sam leads by 0.52 percentage points</string>
 </resources>

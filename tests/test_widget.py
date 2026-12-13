@@ -438,3 +438,40 @@ def test_the_app_has_the_web_apps_shortcuts():
     strings = (ANDROID / "res" / "values" / "strings.xml").read_text(encoding="utf-8").replace("\\'", "'")
     for s in web:
         assert f">{s['name']}</string>" in strings and f">{s['short_name']}</string>" in strings
+
+
+def css_hex(token: str) -> str:
+    """The dark theme's value of a token (the first one in app.css, in :root)."""
+    return re.search(rf"--{token}:\s*(#[0-9A-F]{{6}})\b", CSS).group(1)
+
+
+def test_the_widget_setup_screen_has_the_sites_buttons():
+    """Grey buttons with accent text, one filled accent button, and the site's small radius."""
+    colours = ANDROID / "res" / "values" / "colors.xml"
+    if not colours.exists():
+        pytest.skip("no android/ folder")
+    xml = colours.read_text(encoding="utf-8")
+    for name, token in (("tb_accent", "a-fill"), ("tb_accent_hi", "a-hi"), ("tb_surface_3", "surface-3")):
+        assert f'<color name="{name}">{css_hex(token)}</color>' in xml, name
+    radius = re.search(r"--radius-sm:\s*(\d+)px", CSS).group(1)
+    for drawable in ("button_accent", "button_grey", "field_bg"):
+        assert f'android:radius="{radius}dp"' in (ANDROID / "res" / "drawable" / f"{drawable}.xml").read_text(encoding="utf-8")
+    layout = (ANDROID / "res" / "layout" / "activity_widget_key.xml").read_text(encoding="utf-8")
+    assert layout.count("@drawable/button_accent") == 1 and layout.count("@drawable/button_grey") == 3
+    assert layout.count('android:textColor="@color/tb_accent_hi"') == 3 and "backgroundTint" not in layout
+
+
+def test_the_widget_picker_shows_the_widget_not_the_icon():
+    info = ANDROID / "res" / "xml" / "tradebattle_widget_info.xml"
+    if not info.exists():
+        pytest.skip("no android/ folder")
+    text = info.read_text(encoding="utf-8")
+    assert 'android:previewLayout="@layout/widget_preview"' in text  # Android 12 and later
+    assert 'android:previewImage="@drawable/widget_preview"' in text  # older Android
+    layout = (ANDROID / "res" / "layout" / "widget_preview.xml").read_text(encoding="utf-8")
+    # The picker inflates the preview with RemoteViews, which refuses other view classes (even a plain View).
+    assert set(re.findall(r"<([A-Za-z.]+)[\s/>]", layout)) <= {"LinearLayout", "FrameLayout", "TextView", "ImageView"}
+    assert (ANDROID / "res" / "drawable-nodpi" / "widget_preview.png").read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+    xml = (ANDROID / "res" / "values" / "colors.xml").read_text(encoding="utf-8")
+    for name, token in (("tb_p1", "p1"), ("tb_p2", "p2"), ("tb_surface", "surface"), ("tb_pos", "pos"), ("tb_neg", "neg")):
+        assert f'<color name="{name}">{css_hex(token)}</color>' in xml, name

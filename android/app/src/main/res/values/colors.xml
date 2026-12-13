@@ -10,6 +10,10 @@
     <color name="tb_text_dim">#98989F</color>
     <color name="tb_pos">#30D158</color>
     <color name="tb_neg">#FF6961</color>
-    <color name="tb_accent">#0066CC</color>
+    <color name="tb_accent">#0066CC</color> <!-- app.css a-fill: filled buttons -->
+    <color name="tb_accent_hi">#409CFF</color> <!-- app.css a-hi: accent text on grey buttons -->
     <color name="tb_on_accent">#FFFFFF</color>
+    <color name="tb_press">#29FFFFFF</color> <!-- the ripple on a pressed button: white at 16% -->
+    <color name="tb_p1">#E6BB76</color> <!-- players 1 and 2, for the widget picker's sample -->
+    <color name="tb_p2">#81C5E8</color>
 </resources>
