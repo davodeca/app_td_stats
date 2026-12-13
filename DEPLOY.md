@@ -263,7 +263,9 @@ while the captures are read, then the table to confirm.
 ## 7. Install on the phones
 
 Open the site in **Safari** on the iPhone, tap **Share**, then
-**Add to Home Screen**. On Android, Chrome's menu has **Install app**.
+**Add to Home Screen**. On Android, Chrome's menu has **Install app**, or
+install the Android app (`android/README.md`). Then, on each phone, Settings,
+Alerts, **Turn on alerts**; on an iPhone, do that in the Home Screen app.
 
 ## If something goes wrong
 
@@ -317,6 +319,7 @@ Open the site in **Safari** on the iPhone, tap **Share**, then
 | `PORT` | set by Render | `10000` | Port the server binds. |
 | `RENDER_EXTERNAL_URL` | set by Render | | The service's public address. The server visits its own `/healthz` there every 10 minutes (not 01:00 to 06:00 in `APP_TIMEZONE`) so the free plan does not put it to sleep. |
 | `KEEP_AWAKE` | no | `0` | `0` stops those visits, and the server sleeps after 15 idle minutes again. |
+| `PUSH_CLOCK` | no | `0` | `0` stops the two timed alerts (week closing soon, week results), which the server checks every 5 minutes while it is awake on Render. The alerts sent after a confirmation are not affected. The key that signs every alert is made on first use and kept in the database (`app_secrets`), never in a setting. |
 | `FFMPEG_BIN` | no | | Only if ffmpeg is not on PATH. The Docker image installs it. |
 
 Never put a real value from this table in a tracked file, a commit message or a log.
@@ -342,5 +345,13 @@ Never put a real value from this table in a tracked file, a commit message or a 
 
 Every unit of work is a commit on `main`. To go back, use Render's **Manual
 Deploy → Deploy a specific commit**. `v0.1-working` is the first end-to-end
-working version. The schema has one migration; `alembic downgrade` drops data
-and is not part of a normal rollback.
+working version.
+
+The server runs `alembic upgrade head` at every start, and an older commit does
+not know a migration added after it: deployed over a newer database, it stops
+at that step ("Can't locate revision"). To roll back past a commit that added a
+migration, first run `alembic downgrade <the older commit's last revision>`
+with `DATABASE_URL` set to the live database, then deploy the older commit.
+`0010_push_alerts` downgrades cleanly (alerts and their settings go);
+`0009_daily_uploads` refuses while a week is waiting for its last upload. A
+downgrade drops data and is not part of a normal rollback.

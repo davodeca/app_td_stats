@@ -21,6 +21,11 @@ The home-screen app has no reload button, so the scoreboard pages fetch the
 latest figures by themselves when you come back to the app after a minute or
 more.
 
+The icon it gets is the one picked under Appearance, Home Screen icon
+(Graphite, Glass, Light or Mono) at the moment of adding. An iPhone keeps that
+icon: to change it, pick another in Safari, add the app again and remove the
+old one. The Android app switches its own icon (`android/README.md`).
+
 ## Home-screen widgets
 
 A web app cannot have a home-screen widget, so each phone gets one another way.
@@ -39,7 +44,29 @@ returns, who leads and the time left; both are set up from the Widget page
   "Make the iPhone widget" shows `app/ios_widget.js` once, with the site's
   address and a new key written in; the player copies it into Scriptable and
   adds a Scriptable widget (small, medium, large or lock screen). It keeps the
-  last scores for when there is no signal, and a tap opens the site.
+  last scores for when there is no signal, and a tap opens the site. One
+  script draws four designs, picked in the widget's Parameter field: empty for
+  this week, `standings` (weeks won this season), `me` (your week in big
+  figures, and where it puts you) or `countdown` (the time to Sunday's close).
+
+## Alerts
+
+Settings, Alerts turns on notifications for the device in hand (a tap; the
+phone asks once) and picks which of four come: the week closing soon (Sunday
+18:00, only while your week has no return), you were overtaken, someone
+submitted, and the week's result (the morning after the close, once every
+return is in, between 08:00 and 22:00). The app icon shows how many are
+unread where the phone supports it; opening the app clears them.
+
+They are standard Web Push with no outside service or package: `app/push.py`
+encrypts each alert for its device (RFC 8291) and signs the request with the
+server's own key pair (VAPID, RFC 8292), made on first use and kept in the
+`app_secrets` table. Subscriptions go only to the browsers' own push services
+(Google, Apple, Mozilla, Microsoft). On an iPhone they work in the Home Screen
+app (iOS 16.4 or later), not in a Safari tab. In the Android app they arrive as
+the app's own notifications (`android/README.md`). The two timed alerts are
+checked every 5 minutes by the server while it is awake, and only on Render
+(`PUSH_CLOCK=0` turns that off); each goes out once.
 
 ## How a week works
 
@@ -48,9 +75,12 @@ returns, who leads and the time left; both are set up from the Widget page
    **Account Summary**. If the History tab shows the **Stop Price**, **Take
    Profit**, **Stop Loss** or **Placing Time** columns, keep them in the
    screenshot: they let the breakdown measure the risk of each trade.
-2. On **Submit**: pick your name, type your end-of-week equity, choose the files.
-   The upload returns straight away and a progress page shows the captures
-   being read; that takes a minute or two.
+2. On **Submit**: pick your name and choose the files. Upload once at the end
+   of the week, or at the end of each day: every upload adds that day's orders
+   to the week, and orders an earlier day already saved are left out. Type your
+   end-of-week equity with the last upload; until then the week shows its
+   trades so far but has no return. The upload returns straight away and a
+   progress page shows the captures being read; that takes a minute or two.
 3. Check the table the app read against your screenshots. Cells it is unsure
    about are marked; confirm or correct each one, then save.
 4. When both players have saved, the week has a winner. **Generate review** on
@@ -140,7 +170,16 @@ again before starting the server; on Render the start script does it.
 venv\Scripts\python.exe -m pytest -q
 venv\Scripts\python.exe scripts\e2e_sample.py
 venv\Scripts\python.exe scripts\check_pages.py
+<python with playwright> scripts\check_browser.py --engine webkit [--shots DIR]
 ```
+
+`scripts\check_browser.py` drives a real browser engine, hidden: WebKit
+(Safari's engine) by default, as an iPhone 13. It starts its own server on
+127.0.0.1 with a throw-away database next to the local one and made-up
+passcodes, then taps through the tabs (each must swap in place, with no new
+page load and no crash), Back and Forward, Appearance's looks, glass and the
+first tab, and Alerts. Playwright is not one of the app's requirements: run it
+with a Python that has it.
 
 The tests need no database and no network; with Node installed they also run
 `static/app.js` against stub browser objects (`tests/js/`) to check when a
@@ -163,7 +202,7 @@ deliberately wrong.
 ```
 app/            config, db, models, storage, quality, video, gemini,
                 extraction, checks, scoring, analysis, review, insight, services, jobs,
-                auth, doctor, present, widget, main
+                auth, doctor, present, widget, push, awake, activity, main
 templates/      Jinja2 pages          static/     app.css, app.js, sw.js, manifest, icons
 android/        the Android app and its home-screen widget (Kotlin, Glance)
 migrations/     Alembic               scripts/    dev database, icons, e2e run, page check, start.sh
@@ -310,6 +349,21 @@ parts pulled in different directions, this is what was done and why.
   that is not a week (Appearance, the widget, installing, your AI keys,
   feedback, signing out, and for the admin the players, feedback and Status)
   is one row in Settings, and each of those pages leads back to it.
+- **LARP style and looks** (December 2026, asked for): Appearance adds Style
+  (Clean, or LARP: a trading terminal with hairline outlines, a faint grid,
+  monospaced figures and brighter player colours), Bars (Solid, or Glass:
+  frosted top bar and a floating tab bar; nothing else is blurred, since a blur
+  costs every frame of a scroll), Spacing (Comfortable or Compact), four Looks
+  that set those in one tap, Opens on (the tab the installed app starts on,
+  through `/start`) and the Home Screen icon. Every text colour keeps 4.5:1 in
+  every theme, accent and style (`tests/test_design.py`).
+- **Pages change in place** (asked for: smoother, less like a website): a tap on
+  a link inside the app fetches the next page as the finger goes down and swaps
+  it into the open page, so the bars never blink and nothing is loaded twice.
+  Forms, other sites, downloads and anything unusual stay ordinary page loads.
+  View transitions were tried and dropped: inside one document they crashed
+  WebKit in 5 of 12 swaps, so the fade and the tab pill are animated by hand.
+  The speculation rules went with them; the page fetches the tabs itself.
 
 ## Known limits
 
@@ -319,17 +373,18 @@ parts pulled in different directions, this is what was done and why.
   Run `scripts\e2e_sample.py --live` once a key is set.
 - **The fixtures are synthetic.** The real History tab on a phone may lay out
   columns differently. Missing columns are flagged for the player, not guessed.
-- **Built and booted, not deployed.** On every push, GitHub Actions builds the
-  Docker image, starts it the way Render does against a real PostgreSQL, checks
-  every page and runs the end-to-end sample week. It has not been deployed to
-  Render, and no Neon, R2 or Gemini account has been used: those are checked by
-  `python -m app.doctor --env-file prod.env` with your own values. The S3
-  backend is tested against a local stand-in bucket, not a real one.
-- **Not viewed in a browser.** The spec forbids opening one on this machine.
-  Every page and state is rendered and parsed by `scripts/check_pages.py` (in
-  CI too), and the phone layout was worked out from the CSS and font metrics
-  (names up to 8 letters fit the top bar at 360px), but none of it has been
-  seen on a screen.
+- **Deployed on Render's free plan**, with Neon, Cloudflare R2 and Resend
+  (`DEPLOY.md`). Every push to `main` redeploys it. GitHub Actions, on the same
+  push, builds the Docker image, starts it the way Render does against a real
+  PostgreSQL, checks every page and runs the end-to-end sample week. Check the
+  live accounts with `python -m app.doctor --env-file prod.env`.
+- **Checked in WebKit and on an Android emulator, not on a real phone.** Every
+  page and state is rendered and parsed by `scripts/check_pages.py` (in CI
+  too). `scripts/check_browser.py` drives hidden WebKit as an iPhone, and an
+  Android 15 emulator ran the Android app, its icon switch and a push alert
+  end to end against a local server. No real iPhone has been used: alerts on
+  an iPhone, the Home Screen icon styles and the Scriptable designs are
+  checked against stand-ins only.
 - **Resubmitting an earlier week** does not re-run the reconciliation of later
   weeks that started from its equity.
 - **Open positions at week end** move equity without a closed trade, so they
