@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import time
+from contextlib import asynccontextmanager
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -21,7 +22,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import activity, admin, auth, doctor, extraction, feedback, insight, jobs, keys, present, services, shared
+from . import activity, admin, auth, awake, doctor, extraction, feedback, insight, jobs, keys, present, services, shared
 from .config import BASE_DIR, ConfigError, get_settings
 from .db import get_db, new_session
 from .gemini import GeminiClient
@@ -82,8 +83,14 @@ def current_viewer(request: Request) -> Optional[auth.Viewer]:
     return viewer
 
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    awake.start()  # on Render only: visits itself so the free plan does not put it to sleep
+    yield
+
+
 app = FastAPI(title="TradeBattle", docs_url=None, redoc_url=None, openapi_url=None,
-              dependencies=[Depends(current_viewer)])
+              dependencies=[Depends(current_viewer)], lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
 templates.env.globals["fmt"] = present

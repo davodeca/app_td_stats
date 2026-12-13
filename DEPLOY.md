@@ -278,7 +278,7 @@ Open the site in **Safari** on the iPhone, tap **Share**, then
 | Submit: "only N of today's calls are left" | Daily budget reached | Wait for the reset (the message gives the time on your clock), upload fewer images, or raise `GEMINI_DAILY_CAP` if your tier allows. |
 | Reading page: "Reading stopped at 3 of 6" | Daily quota, or the server restarted mid-read | Press **Read the rest**. What was read is kept and is not paid for twice. |
 | Reading page sits on "Waiting about N seconds" | Per-minute limit on the free tier | Nothing. It continues by itself. |
-| First page load takes about a minute | The free service was asleep | Normal. It sleeps after 15 minutes without visitors. |
+| First page load takes about a minute | The free service was asleep | Normal for the first visit after 01:00 (it sleeps at night), or after a restart. By day the server keeps itself awake; if it does not, look for `awake could not reach` in Render's Logs tab. |
 | Status: "Nobody can sign in yet" | `ADMIN_PASSCODE` was left empty | Set it in the Environment tab and save; the restart applies it. |
 | Forgot your own passcode | | Set a new `ADMIN_PASSCODE` and save. The restart applies it and signs your other devices out. |
 | Weeks close at the wrong hour | `APP_TIMEZONE` is empty (UTC is used) or misspelt (Status shows a warning) | Set it to your IANA timezone name. |
@@ -315,6 +315,8 @@ Open the site in **Safari** on the iPhone, tap **Share**, then
 | `SEED_START_EQUITY` | no | `100000` | Starting equity, the same for every player. Used only when the database is first created. |
 | `SEED_BATTLE`, `SEED_SEASON` | no | `TradeBattle`, `Season 1` | Names shown in the top bar. |
 | `PORT` | set by Render | `10000` | Port the server binds. |
+| `RENDER_EXTERNAL_URL` | set by Render | | The service's public address. The server visits its own `/healthz` there every 10 minutes (not 01:00 to 06:00 in `APP_TIMEZONE`) so the free plan does not put it to sleep. |
+| `KEEP_AWAKE` | no | `0` | `0` stops those visits, and the server sleeps after 15 idle minutes again. |
 | `FFMPEG_BIN` | no | | Only if ffmpeg is not on PATH. The Docker image installs it. |
 
 Never put a real value from this table in a tracked file, a commit message or a log.
@@ -322,12 +324,17 @@ Never put a real value from this table in a tracked file, a commit message or a 
 ## What to expect from the free tier
 
 - The service sleeps after 15 minutes without traffic and takes about a minute
-  to wake. The first page load of the week is slow; the rest are normal.
+  to wake. To avoid that, the server visits its own `/healthz` every 10 minutes
+  from 06:00 to 01:00 in `APP_TIMEZONE` (`app/awake.py`), so only the first
+  visit after the night is slow. `/healthz` does not touch the database, so Neon
+  still pauses when nobody plays.
 - Render may restart a free service at any time. Nothing is lost: captures are
   in the bucket, everything else is in the database, and an interrupted read
   continues from **Read the rest**.
-- Render's free plan allows 750 instance hours a month. One service that sleeps
-  most of the week stays far inside it.
+- Render's free plan allows 750 instance hours a month across the account, and
+  stops every free service until the month ends once they are spent. Awake 19
+  hours a day, this service uses about 590. Running all day would take 744, which
+  leaves no room for a second free service; that is why it sleeps at night.
 - Uploading a recording is the heaviest thing the app does (ffmpeg plus image
   decoding in 512 MB of memory). Keep recordings short; screenshots are lighter.
 
