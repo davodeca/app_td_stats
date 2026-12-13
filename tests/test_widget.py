@@ -322,7 +322,9 @@ def test_the_widget_page_makes_shows_once_and_removes_a_key(page):
     client, made = page
     empty = client.get("/widget")
     assert empty.status_code == 200 and "Make a widget key" in empty.text and "tbw_" not in empty.text
-    assert 'href="/widget"' in empty.text  # the footer links here
+    # Reachable: from the footer, or from the Settings page once that holds the links
+    linking = [ROOT / "templates" / name for name in ("base.html", "settings.html")]
+    assert any('href="/widget"' in page.read_text(encoding="utf-8") for page in linking if page.exists())
     shown = client.post("/widget/key", follow_redirects=False)
     assert shown.status_code == 200 and made == [2]
     assert 'value="tbw_new-key-shown-once" readonly' in shown.text  # in the page, never in an address
