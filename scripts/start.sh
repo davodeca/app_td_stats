@@ -6,6 +6,9 @@
 #   3. create the battle, season and players if the database is empty;
 #      otherwise apply any SEED_* names that were changed
 #   4. serve, as a single process (background reading jobs live in it)
+# --proxy-headers is kept for the https scheme. The address it sets is the first
+# X-Forwarded-For entry, which a visitor can write, so the wrong-passcode limit and
+# the activity log read auth.client_address instead.
 set -e
 # One output stream, so the host's log shows these steps in the order they ran.
 exec 1>&2

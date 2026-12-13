@@ -196,6 +196,29 @@ def set_passcode(db: Session, player: Player, code: str) -> None:
 # Wrong passcodes: a few tries, then a wait
 # ---------------------------------------------------------------------------
 
+def client_address(request) -> str:
+    """The visitor's address, read from a header the visitor cannot write.
+
+    In production a request passes Cloudflare, then Render's proxy, then uvicorn.
+    X-Forwarded-For is not safe to read from the left: Render appends to whatever the
+    visitor sent, so its first entry (which uvicorn reports as request.client.host)
+    is the visitor's own choice. Checked on the live site on 2026-12-13: eleven wrong
+    passcodes, each with a different made-up first entry, were never locked out.
+
+    So: Cloudflare's CF-Connecting-IP first (Cloudflare writes it from the connection
+    it accepted). Without it, the last X-Forwarded-For entry, which the nearest proxy
+    added. With no proxy headers at all (local runs, tests), the connection itself.
+    """
+    cloudflare = request.headers.get("cf-connecting-ip", "").strip()
+    if cloudflare:
+        return cloudflare[:64]
+    forwarded = [part.strip() for part in request.headers.get("x-forwarded-for", "").split(",")]
+    forwarded = [part for part in forwarded if part]
+    if forwarded:
+        return forwarded[-1][:64]
+    return request.client.host if request.client else "unknown"
+
+
 class Throttle:
     """At most `limit` failures per key (the client's address) in `window` seconds."""
 
@@ -215,6 +238,9 @@ class Throttle:
         now = time.monotonic() if now is None else now
         with self._lock:
             failures = self._recent(key, now)
+            if not failures:
+                del self._failures[key]  # don't keep an empty entry for every visitor
+                return 0
             if len(failures) < self.limit:
                 return 0
             return max(1, int(self.window - (now - failures[0])) + 1)

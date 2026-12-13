@@ -8,7 +8,8 @@ token or an API key, only who acted, on whom, and the address the request came f
     2026-12-13 03:11:40 activity sign-in-refused reason="wrong passcode" from="203.0.113.7"
     2026-12-13 03:15:09 activity admin-new-passcode by="David" player=2 name="Sam" from="203.0.113.7"
 
-The address is quoted like any text: it comes from a proxy header, which a client can shape.
+The address is the one auth.client_address picks (Cloudflare's header, not the visitor's),
+and it is still quoted like any text.
 """
 from __future__ import annotations
 
@@ -19,7 +20,9 @@ from typing import Optional
 
 from starlette.requests import Request
 
-log = logging.getLogger("tradebattle.activity")
+from .auth import client_address
+
+log =logging.getLogger("tradebattle.activity")
 if not log.handlers:
     _handler = logging.StreamHandler(sys.stderr)
     _handler.setFormatter(logging.Formatter("%(asctime)s activity %(message)s", "%Y-%m-%d %H:%M:%S"))
@@ -38,10 +41,10 @@ def _value(value: object) -> str:
 
 
 def address(request: Optional[Request]) -> str:
-    """The caller's address as uvicorn reports it (behind Render, from the proxy headers)."""
-    if request is None or request.client is None:
+    """The caller's address, the same one the wrong-passcode limit counts by."""
+    if request is None:
         return "unknown"
-    return request.client.host
+    return client_address(request)
 
 
 def record(event: str, request: Optional[Request] = None, **details: object) -> None:

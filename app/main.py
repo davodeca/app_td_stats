@@ -258,7 +258,7 @@ def login_page(request: Request, *, next_path: str = "/", error: str = "", statu
 
 
 def client_key(request: Request) -> str:
-    return request.client.host if request.client else "unknown"
+    return auth.client_address(request)
 
 
 @app.get("/login", response_class=HTMLResponse)
