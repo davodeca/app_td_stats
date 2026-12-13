@@ -130,6 +130,8 @@ def _player_state(pw, accepts_submissions: bool) -> tuple[str, str]:
         return "confirmed", present.pct(pw.ret.return_pct)
     if pw.draft_id:
         return "uploaded", "Not confirmed"
+    if getattr(pw, "partial", None) is not None:  # days saved, the week's equity still to come
+        return "partial", present.plural(len(pw.trades), "trade") + " in"
     if accepts_submissions:
         return "waiting", "No return yet"
     return "none", "No result"

@@ -149,6 +149,28 @@ def same_order(a: RowResult, b: RowResult) -> bool:
     return abs((time_a - time_b).total_seconds()) <= DUPLICATE_WINDOW_SECONDS
 
 
+def matches_saved(row: RowResult, saved: Any) -> bool:
+    """A freshly read row that is an order already confirmed on an earlier day.
+
+    A later day's History tab still lists the earlier days' orders. The saved
+    order holds confirmed values, so the row's readings count even where the two
+    passes disagreed, as long as there is a reading. `saved` is a Trade or an
+    UnfilledOrder (anything with order_id, symbol, side, qty and closing_time).
+    """
+    row_id, saved_id = row.value("order_id"), getattr(saved, "order_id", None)
+    if row_id is not None and saved_id:
+        return str(row_id) == str(saved_id)
+    names = ("symbol", "side", "qty", "fill_price") if hasattr(saved, "fill_price") else ("symbol", "side", "qty")
+    for name in names:
+        value, kept = row.value(name), getattr(saved, name, None)
+        if value is None or kept is None or value != kept:
+            return False
+    closing, kept_time = _parse_iso(row.value("closing_time")), getattr(saved, "closing_time", None)
+    if closing is None or kept_time is None:
+        return False
+    return abs((closing - kept_time).total_seconds()) <= DUPLICATE_WINDOW_SECONDS
+
+
 def _merge_field(name: str, a: FieldResult, b: FieldResult) -> FieldResult:
     """Combine two readings of the same cell from overlapping captures.
 

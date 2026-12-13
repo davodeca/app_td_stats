@@ -6,8 +6,13 @@
 {% block content %}
 {% if saved %}
 <div class="notice notice-ok notice-top pc-{{ fmt.player_token(saved.player.accent_color) }}" role="status">
+  {% if saved.submission %}
   <p><span class="who-name">{{ saved.player.name }}</span>'s week is confirmed and on the scoreboard.
     {% if not detail.decided and detail.accepts_submissions %}It is decided once {{ fmt.names(detail.missing) }} {{ 'confirms' if detail.missing|length == 1 else 'confirm' }} too.{% endif %}</p>
+  {% else %}
+  <p><span class="who-name">{{ saved.player.name }}</span>'s trades are saved: {{ fmt.plural(saved.trades|length, 'trade') }} so far this week.
+    The week gets its return with the last upload, when the end-of-week equity comes in.</p>
+  {% endif %}
 </div>
 {% endif %}
 
@@ -53,6 +58,9 @@
       {% if pw.submission.notes and pw.submission.notes.strip() %}
       <p class="note"><span class="dim">Note from {{ pw.player.name }}:</span> {{ pw.submission.notes.strip() }}</p>
       {% endif %}
+      {% elif pw.partial %}
+      <p class="dim">{{ fmt.plural(pw.days, 'day') }} saved so far. Reconciliation runs once the end-of-week equity comes in with the last upload.
+        {% if pw.draft_id and me.may_act_for(pw.player.id) %}<a class="link" href="/submit/{{ pw.draft_id }}/confirm">Finish confirming the new upload</a>{% endif %}</p>
       {% elif pw.draft_id %}
       <p class="dim">Uploaded but not confirmed yet.{% if me.may_act_for(pw.player.id) %} <a class="link" href="/submit/{{ pw.draft_id }}/confirm">Finish confirming</a>{% endif %}</p>
       {% elif detail.accepts_submissions %}
@@ -66,7 +74,7 @@
 </section>
 
 {% for pw in detail.players %}
-{% if pw.submission %}
+{% if pw.saved %}
 <section class="section pc-{{ fmt.player_token(pw.player.accent_color) }}" aria-labelledby="trades-{{ pw.player.id }}">
   <div class="section-head">
     <h2 class="label" id="trades-{{ pw.player.id }}">Trades &middot; <span class="who-name">{{ pw.player.name }}</span></h2>

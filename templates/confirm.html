@@ -28,8 +28,8 @@
 
 {% block content %}
 <div class="page-head pc-{{ token }}">
-  <h1 class="page-title"><span class="h2h-name">{{ submission.player.name }}</span> Confirm the week</h1>
-  <span class="page-meta">Week {{ week_number }} &middot; {{ fmt.week_range(submission.week.week_start, submission.week.week_end) }}</span>
+  <h1 class="page-title"><span class="h2h-name">{{ submission.player.name }}</span> {{ 'Add to the week' if draft.earlier_days else 'Confirm the week' }}</h1>
+  <span class="page-meta">Week {{ week_number }} &middot; {{ fmt.week_range(submission.week.week_start, submission.week.week_end) }}{% if draft.earlier_days %} &middot; {{ fmt.plural(draft.earlier_days, 'earlier upload') }} already saved{% endif %}</span>
   <span class="page-meta" data-flag-count>{{ view.flag_summary }}</span>
 </div>
 
@@ -143,7 +143,7 @@
     {% endif %}
 
     <div class="section">
-      <div class="section-head"><h2 class="label">End-of-week equity</h2></div>
+      <div class="section-head"><h2 class="label">End-of-week equity</h2><span class="page-meta">last upload of the week only</span></div>
       <table class="table confirm-table"><tbody><tr>
         <td class="cell{% if view.equity.flagged %} is-flagged{% endif %}{% if view.equity.flagged and view.equity.ok %} is-ok{% endif %}{% if view.equity.error %} has-error{% endif %}">
           <input class="cell-input num wide" name="end_equity" value="{{ view.equity.value }}" inputmode="decimal" autocomplete="off" aria-label="End-of-week equity">
@@ -163,10 +163,12 @@
 
     <div class="confirm-bar">
       <button class="btn" type="button" data-add-row>Add a missed trade</button>
-      <button class="btn btn-primary" type="submit" data-submit data-busy="Saving…">Save week</button>
+      <button class="btn btn-primary" type="submit" data-submit data-busy="Saving…">{{ 'Save to the week' if draft.earlier_days else 'Save week' }}</button>
       <span class="dim" data-submit-hint></span>
-      <a class="link" href="/submit?player={{ submission.player.id }}&amp;week={{ submission.week.week_start }}">Upload different captures</a>
+      <a class="link" href="/submit?player={{ submission.player.id }}&amp;week={{ submission.week.week_start }}">Add more captures</a>
+      <button class="btn-link" type="submit" form="discard-form">Discard this upload</button>
     </div>
   </form>
+  <form id="discard-form" method="post" action="/submit/{{ submission.id }}/discard"></form>
 </div>
 {% endblock %}

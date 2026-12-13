@@ -191,20 +191,31 @@ def load_context(db: Session, on: Optional[date] = None) -> Optional[Context]:
 @dataclass
 class SeasonData:
     ctx: Context
-    confirmed: dict[tuple[int, int], Submission]  # (player_id, week_id)
-    drafts: dict[tuple[int, int], int]  # uploaded but not confirmed -> submission id
+    confirmed: dict[tuple[int, int], Submission]  # (player_id, week_id) -> finished: confirmed with equity
+    drafts: dict[tuple[int, int], int]  # an upload waiting to be confirmed -> submission id
     summary: scoring.SeasonSummary
+    # Days confirmed but no end equity yet: trades count, the week has no return.
+    partial: dict[tuple[int, int], Submission] = field(default_factory=dict)
+
+    def saved(self, player_id: int, week_id: int) -> Optional[Submission]:
+        """The week's confirmed submission, finished or still collecting days."""
+        key = (player_id, week_id)
+        return self.confirmed.get(key) or self.partial.get(key)
 
 
 def load_season(db: Session, ctx: Context) -> SeasonData:
     week_ids = [w.id for w in ctx.weeks]
     confirmed: dict[tuple[int, int], Submission] = {}
+    partial: dict[tuple[int, int], Submission] = {}
     drafts: dict[tuple[int, int], int] = {}
     for sub in db.scalars(select(Submission).where(Submission.week_id.in_(week_ids))):
-        if sub.confirmed_at is not None:
-            confirmed[(sub.player_id, sub.week_id)] = sub
-        else:
-            drafts[(sub.player_id, sub.week_id)] = sub.id
+        key = (sub.player_id, sub.week_id)
+        if sub.finished:
+            confirmed[key] = sub
+        elif sub.saved:
+            partial[key] = sub
+        if sub.pending:
+            drafts[key] = sub.id
     start = {p.id: Decimal(p.start_equity) for p in ctx.players}
     ends = {
         p.id: [
@@ -214,7 +225,7 @@ def load_season(db: Session, ctx: Context) -> SeasonData:
         for p in ctx.players
     }
     plays = {p.id: [ctx.plays(p.id, w) for w in ctx.weeks] for p in ctx.players}
-    return SeasonData(ctx, confirmed, drafts, scoring.season_summary(start, ends, plays))
+    return SeasonData(ctx, confirmed, drafts, scoring.season_summary(start, ends, plays), partial)
 
 
 @dataclass
@@ -227,7 +238,7 @@ class TradeView:
 @dataclass
 class PlayerWeek:
     player: Player
-    submission: Optional[Submission]
+    submission: Optional[Submission]  # finished: confirmed with the week's equity
     draft_id: Optional[int]  # an upload still waiting to be confirmed
     ret: scoring.WeekReturn
     stats: Optional[scoring.WeekStats]
@@ -235,6 +246,19 @@ class PlayerWeek:
     history: list[Optional[Decimal]]  # weekly return_pct up to and including this week
     outcomes: list[Optional[str]]  # one per earlier week: won | lost | draw | None
     is_winner: bool
+    partial: Optional[Submission] = None  # days confirmed, the week's equity still to come
+
+    @property
+    def saved(self) -> Optional[Submission]:
+        return self.submission or self.partial
+
+    @property
+    def days(self) -> int:
+        """How many uploads of the week are confirmed."""
+        sub = self.saved
+        if sub is None:
+            return 0
+        return len((sub.checks or {}).get("days", [])) or 1
 
 
 @dataclass
@@ -279,7 +303,7 @@ def week_detail(db: Session, data: SeasonData, week: Week) -> WeekDetail:
     players: list[PlayerWeek] = []
     for player in ctx.roster(week):
         season = data.summary.players[player.id]
-        sub = data.confirmed.get((player.id, week.id))
+        sub = data.saved(player.id, week.id)
         stats, views = None, []
         if sub is not None:
             fills = player_fills(db, player.id, earlier_ids)
@@ -290,7 +314,8 @@ def week_detail(db: Session, data: SeasonData, week: Week) -> WeekDetail:
                     views.append(TradeView(trade, stats.trade_pnl.get(position), capture_no.get(trade.capture_id)))
         players.append(PlayerWeek(
             player=player,
-            submission=sub,
+            submission=sub if sub is not None and sub.finished else None,
+            partial=sub if sub is not None and not sub.finished else None,
             draft_id=data.drafts.get((player.id, week.id)),
             ret=season.chain[index],
             stats=stats,
@@ -363,14 +388,14 @@ def week_breakdown(db: Session, data: SeasonData, week: Week, scope: str = "week
     for pw in detail.players:
         player = pw.player
         if scope == "season":
-            subs = [data.confirmed[(player.id, w.id)] for w in upto if (player.id, w.id) in data.confirmed]
+            subs = [sub for w in upto if (sub := data.saved(player.id, w.id)) is not None]
             base = Decimal(player.start_equity)
             ends = data.summary.players[player.id].chain[: index + 1]
             last = next((r.end_equity for r in reversed(ends) if r.end_equity is not None), None)
             ret = scoring.return_pct(base, last) if last is not None and base else None
-            reconciled = all(s.reconciled for s in subs) if subs else None
+            reconciled = all(s.reconciled for s in subs if s.finished) if any(s.finished for s in subs) else None
         else:
-            subs = [pw.submission] if pw.submission else []
+            subs = [pw.saved] if pw.saved else []
             base = pw.ret.start_equity
             ret = pw.ret.return_pct
             reconciled = pw.submission.reconciled if pw.submission else None
@@ -748,10 +773,10 @@ def run_pass(gemini: Any, item: Prepared, pass_no: int) -> dict:
 
 def store_submission(
     db: Session, storage: Storage, gemini: Optional[GeminiClient], *,
-    player: Player, week: Week, end_equity: Decimal, notes: str, uploads: Sequence[Upload],
-    settings: Optional[Settings] = None, groq: Any = None,
+    player: Player, week: Week, end_equity: Optional[Decimal], notes: str, uploads: Sequence[Upload],
+    settings: Optional[Settings] = None, groq: Any = None, mode: str = "add",
 ) -> Submission:
-    """Gate and store a player's captures for a week. Returns the draft submission.
+    """Gate and store a player's captures for a week. Returns the submission.
 
     This is the fast half of a submission and runs inside the upload request.
     The slow half, asking the model to read each capture, is read_captures(),
@@ -759,8 +784,14 @@ def store_submission(
     long request. Readings of identical files are copied from the cache here.
 
     Nothing is written to `trades`: that only happens in confirm_submission.
-    Uploading again for the same week replaces the earlier captures and clears
-    the earlier confirmation.
+
+    mode "add" (day by day): the captures join the week as a new batch, or join
+    the batch still waiting to be confirmed. Trades already confirmed stay.
+    mode "replace": the week starts over; earlier captures, trades and the
+    confirmation are dropped.
+
+    end_equity may be None: equity comes with the last upload of the week. A
+    value given here replaces the stored one; None keeps it.
     """
     settings = settings or get_settings()
     prepared, warnings = prepare_uploads(uploads, settings)
@@ -788,16 +819,30 @@ def store_submission(
     )
     replaced: list[str] = []
     if submission is None:
-        submission = Submission(player_id=player.id, week_id=week.id, end_equity=end_equity, notes=notes)
+        submission = Submission(
+            player_id=player.id, week_id=week.id, end_equity=end_equity, notes=notes,
+            latest_batch=1, confirmed_batch=0,
+        )
         db.add(submission)
-    else:
+    elif mode == "replace":
         replaced = [capture.stored_path for capture in submission.captures]
         submission.trades.clear()
         submission.captures.clear()
+        submission.unfilled_orders.clear()
         submission.end_equity, submission.notes = end_equity, notes
         submission.submitted_at = utcnow()
         submission.confirmed_at = None
         submission.reconciled, submission.reconcile_gap = False, None
+        submission.latest_batch, submission.confirmed_batch = 1, 0
+    else:
+        if not submission.pending:  # the earlier days are confirmed: this upload is a new day
+            submission.latest_batch = submission.confirmed_batch + 1
+        if end_equity is not None:
+            submission.end_equity = end_equity
+        if notes:
+            submission.notes = notes
+        submission.submitted_at = utcnow()
+    batch = submission.latest_batch
     db.flush()
 
     try:
@@ -805,7 +850,9 @@ def store_submission(
             frame = "" if item.frame_index is None else f"_f{item.frame_index:04d}"
             key = f"sub{submission.id}/{item.sha256[:24]}{frame}{EXT_BY_MIME[item.mime_type]}"
             storage.put(key, item.data, item.mime_type)
-            item.capture = Capture(kind=item.kind, stored_path=key, sha256=item.sha256, frame_index=item.frame_index)
+            item.capture = Capture(
+                kind=item.kind, stored_path=key, sha256=item.sha256, frame_index=item.frame_index, batch=batch,
+            )
             submission.captures.append(item.capture)
     except StorageError as exc:
         db.rollback()  # the earlier submission, if any, stays exactly as it was
@@ -814,7 +861,10 @@ def store_submission(
         for pass_no, (raw, model) in sorted(cache.get(item.sha256, {}).items()):
             item.capture.extractions.append(Extraction(pass_no=pass_no, raw_json=raw, model=model))
     # Quality-gate warnings are kept with the draft so the confirmation page can show them.
+    # Checks of the days already confirmed stay: the week page shows them.
+    kept_checks = dict(submission.checks or {}) if submission.confirmed_at is not None else {}
     submission.checks = {
+        **kept_checks,
         "upload_warnings": warnings,
         "reading": _reading_state("running" if needed else "done"),
     }
@@ -827,6 +877,38 @@ def store_submission(
             except StorageError:
                 pass  # an orphaned file is harmless; a failed resubmission is not
     return submission
+
+
+def discard_pending(db: Session, storage: Storage, submission: Submission) -> bool:
+    """Drop the upload waiting to be confirmed; earlier confirmed days stay.
+
+    Returns True when the week still has a submission (earlier days), False when
+    nothing was ever confirmed and the whole submission went with the upload.
+    """
+    if submission.confirmed_at is None:
+        keys = {c.stored_path for c in submission.captures}
+        db.delete(submission)
+        kept: set[str] = set()
+        still_there = False
+    else:
+        pending = submission.pending_captures
+        keys = {c.stored_path for c in pending}
+        for capture in pending:
+            submission.captures.remove(capture)
+        submission.latest_batch = submission.confirmed_batch
+        checks = dict(submission.checks or {})
+        checks.pop("reading", None)
+        checks["upload_warnings"] = []
+        submission.checks = checks
+        kept = {c.stored_path for c in submission.captures}  # an identical file sent on an earlier day
+        still_there = True
+    db.commit()
+    for key in keys - kept:
+        try:
+            storage.delete(key)
+        except StorageError:
+            pass  # an orphaned file is harmless
+    return still_there
 
 
 # ---------------------------------------------------------------------------
@@ -869,7 +951,7 @@ def reading_progress(submission: Submission, job_alive: Optional[bool] = None) -
     is reported as stalled, so the player is offered a retry instead of a page
     that waits forever.
     """
-    captures = [c for c in submission.captures if c.is_extractable]
+    captures = [c for c in submission.pending_captures if c.is_extractable]
     total = 2 * len(captures)
     done = sum(min(2, len(c.extractions)) for c in captures)
     recorded = (submission.checks or {}).get("reading") or {}
@@ -917,7 +999,7 @@ def read_captures(
     submission = db.get(Submission, submission_id)
     if submission is None:
         return ReadingProgress("failed", 0, 0, "That submission no longer exists.")
-    captures = [c for c in submission.captures if c.is_extractable]
+    captures = [c for c in submission.pending_captures if c.is_extractable]
     missing = [
         (capture, pass_no) for capture in captures for pass_no in (1, 2)
         if pass_no not in {e.pass_no for e in capture.extractions}
@@ -1002,6 +1084,8 @@ class Draft:
     show_pnl: bool
     show_status: bool
     shown_when_read: frozenset = frozenset()  # optional columns some row has a reading for
+    already_saved: int = 0  # rows left out because an earlier day of the week already confirmed them
+    earlier_days: int = 0  # confirmed uploads of this week before this one
 
     @property
     def fields(self) -> list[str]:
@@ -1014,8 +1098,13 @@ class Draft:
 
 
 def build_draft(submission: Submission, week: Week) -> Draft:
-    """Deterministic: recomputed from the stored extractions on every request."""
-    captures = [c for c in submission.captures if c.is_extractable]
+    """Deterministic: recomputed from the stored extractions on every request.
+
+    Only the upload waiting to be confirmed is read here. Orders an earlier day
+    of the week already confirmed are left out: a later History tab still lists
+    them, and they are saved already.
+    """
+    captures = [c for c in submission.pending_captures if c.is_extractable]
     rows: list[RowResult] = []
     notes: list[str] = []
     equity: Optional[FieldResult] = None
@@ -1072,6 +1161,11 @@ def build_draft(submission: Submission, week: Week) -> Draft:
             )
 
     rows, merged = checks.dedupe_rows(rows)
+    saved_trades = list(submission.trades)
+    saved_orders = list(submission.unfilled_orders)
+    fresh = [row for row in rows if not any(checks.matches_saved(row, t) for t in saved_trades)]
+    already_saved = len(rows) - len(fresh)
+    rows = [row for row in fresh if not any(checks.matches_saved(row, o) for o in saved_orders)]
     included, excluded = [], []
     for row in rows:
         status = row.fields["status"]
@@ -1105,9 +1199,15 @@ def build_draft(submission: Submission, week: Week) -> Draft:
         )
     elif captures and not history_seen:
         notes.append("None of the captures was recognised as the History tab, so there are no orders to confirm.")
-    if equity is None and not unread:
+    if equity is None and not unread and submission.end_equity is not None:
         notes.append(
             "No Account Summary capture was recognised, so your end equity is not backed by a capture."
+        )
+    if already_saved:
+        notes.append(
+            f"{fmt_count(already_saved, 'order')} in these captures {'was' if already_saved == 1 else 'were'} "
+            "already saved on an earlier day of this week, so "
+            f"{'it is' if already_saved == 1 else 'they are'} not shown again."
         )
     return Draft(
         rows=included,
@@ -1123,15 +1223,25 @@ def build_draft(submission: Submission, week: Week) -> Draft:
             name for name in SHOWN_WHEN_READ
             if any(r.fields[name].flagged or r.fields[name].value is not None for r in included)
         ),
+        already_saved=already_saved,
+        earlier_days=submission.confirmed_batch if submission.confirmed_at is not None else 0,
     )
 
 
-def equity_status(draft: Draft, entered: Decimal) -> tuple[str, str]:
+def equity_status(draft: Draft, entered: Optional[Decimal]) -> tuple[str, str]:
     """How the typed end equity compares with the Account Summary capture.
 
-    Returns (status, message). status: verified | differs | unreadable | unverified.
+    Returns (status, message). status: verified | differs | unreadable | unverified
+    | pending (nothing entered: the week's equity comes with a later upload).
     """
     reading = draft.equity
+    if entered is None:
+        if reading is not None and not reading.flagged and reading.value is not None:
+            return "pending", (
+                f"Your Account Summary shows {money_text(reading.value)}. Type it in if this is your "
+                "last upload of the week; otherwise leave it empty."
+            )
+        return "pending", "Only with your last upload of the week. Leave it empty on other days."
     if reading is None:
         return "unverified", "No Account Summary capture was recognised."
     if reading.flagged:
@@ -1286,12 +1396,18 @@ def build_confirm_view(
         ]
         rows.append(ConfirmRow(key, cells, is_new=True, deleted=bool(form.get(f"{key}.delete"))))
 
-    entered = submission.end_equity
-    status, message = equity_status(draft, Decimal(entered))
+    entered = None if submission.end_equity is None else Decimal(submission.end_equity)
+    if form is not None:
+        try:
+            entered = extraction.parse_number(form.get("end_equity", ""))
+        except extraction.Unparseable:
+            pass
+    status, message = equity_status(draft, entered)
     equity_flagged = status in ("differs", "unreadable")
+    stored = "" if submission.end_equity is None else format_money(Decimal(submission.end_equity))
     equity = Cell(
         name="end_equity", field="end_equity",
-        value=form.get("end_equity", "") if form is not None else format_money(Decimal(entered)),
+        value=form.get("end_equity", "") if form is not None else stored,
         flagged=equity_flagged,
         ok=bool(form is not None and form.get("end_equity.ok")),
         reason=message,
@@ -1400,16 +1516,19 @@ def parse_confirmation(draft: Draft, form: Mapping[str, str], week: Week) -> Par
         values = {name: (read(f"{key}.{name}", name) if name in visible else None) for name in stored}
         finish(key, values, {name: "human" for name in stored}, None, None)
 
+    # Empty is allowed: the week's equity comes with the player's last upload.
     end_equity = None
-    try:
-        end_equity = extraction.parse_number(form.get("end_equity", ""))
-    except extraction.Unparseable:
-        pass
-    if end_equity is None or end_equity <= 0:
-        errors["end_equity"] = "Enter your end-of-week equity as a number greater than 0."
-        end_equity = None
-    elif equity_status(draft, end_equity)[0] in ("differs", "unreadable") and not form.get("end_equity.ok"):
-        errors["end_equity"] = "Confirm or correct your end equity."
+    typed = form.get("end_equity", "").strip()
+    if typed:
+        try:
+            end_equity = extraction.parse_number(typed)
+        except extraction.Unparseable:
+            pass
+        if end_equity is None or end_equity <= 0:
+            errors["end_equity"] = "Enter your end-of-week equity as a number greater than 0, or leave it empty."
+            end_equity = None
+        elif equity_status(draft, end_equity)[0] in ("differs", "unreadable") and not form.get("end_equity.ok"):
+            errors["end_equity"] = "Confirm or correct your end equity."
     return ParsedConfirmation(rows, end_equity, errors, not_filled)
 
 
@@ -1429,7 +1548,7 @@ class Fill:
 @dataclass
 class Evaluation:
     start_equity: Decimal
-    reconciliation: checks.Reconciliation
+    reconciliation: Optional[checks.Reconciliation]  # None until the week's equity is in
     closures: dict[str, scoring.Closure]  # row key -> what it closed
     pnl_checks: dict[str, checks.PnlCheck]  # row key -> check 1 result, where a P&L column exists
     open_positions: dict[str, Decimal]
@@ -1440,7 +1559,7 @@ class Evaluation:
 
     @property
     def clean(self) -> bool:
-        return self.reconciliation.ok and not self.mismatches
+        return (self.reconciliation is None or self.reconciliation.ok) and not self.mismatches
 
 
 def start_of_week_equity(db: Session, player: Player, week: Week) -> Decimal:
@@ -1449,17 +1568,25 @@ def start_of_week_equity(db: Session, player: Player, week: Week) -> Decimal:
         select(Submission).join(Week, Week.id == Submission.week_id)
         .where(
             Submission.player_id == player.id, Submission.confirmed_at.is_not(None),
+            Submission.end_equity.is_not(None),
             Week.season_id == week.season_id, Week.week_start < week.week_start,
         ).order_by(Week.week_start.desc())
     )
     return Decimal(previous.end_equity) if previous else Decimal(player.start_equity)
 
 
-def evaluate(db: Session, player: Player, week: Week, rows: Sequence[FinalRow], end_equity: Decimal) -> Evaluation:
-    """Run cross-checks 1 and 2 on the final rows (check 3 ran while parsing)."""
+def evaluate(
+    db: Session, player: Player, week: Week, rows: Sequence[FinalRow], end_equity: Optional[Decimal],
+) -> Evaluation:
+    """Run cross-checks 1 and 2 on the final rows (check 3 ran while parsing).
+
+    Trades saved on earlier days of this week count as earlier fills, so a
+    position opened on Monday is closed by Tuesday's sell. Without end equity
+    there is nothing to reconcile yet.
+    """
     earlier = list(db.scalars(
         select(Trade).join(Week, Week.id == Trade.week_id)
-        .where(Trade.player_id == player.id, Week.season_id == week.season_id, Week.week_start < week.week_start)
+        .where(Trade.player_id == player.id, Week.season_id == week.season_id, Week.week_start <= week.week_start)
         .order_by(Trade.closing_time, Trade.id)
     ))
     fills: list[Any] = list(earlier)
@@ -1487,7 +1614,9 @@ def evaluate(db: Session, player: Player, week: Week, rows: Sequence[FinalRow], 
 
     stats = scoring.week_stats(fills, week.week_start, week.week_end)
     start = start_of_week_equity(db, player, week)
-    reconciliation = checks.reconcile(stats.closed_pnl, start, end_equity, stats.opening_commission)
+    reconciliation = None
+    if end_equity is not None:
+        reconciliation = checks.reconcile(stats.closed_pnl, start, end_equity, stats.opening_commission)
     return Evaluation(start, reconciliation, closures, pnl_checks, scoring.open_positions(fills))
 
 
@@ -1502,10 +1631,12 @@ def unfilled_orders(submission: Submission, draft: Draft, parsed: ParsedConfirma
     player for confirmation, so nothing doubtful is stored. A row without an
     agreed symbol and side cannot be matched to a position and is dropped.
     """
-    kept = []
+    kept: list[UnfilledOrder] = []
     for row in draft.excluded + [draft.rows[i] for i in parsed.not_filled]:
         value = row.accepted
         if not value("symbol") or value("side") not in ("buy", "sell"):
+            continue
+        if any(checks.matches_saved(row, saved) for saved in list(submission.unfilled_orders) + kept):
             continue
         kept.append(UnfilledOrder(
             player_id=submission.player_id, week_id=submission.week_id,
@@ -1522,9 +1653,13 @@ def unfilled_orders(submission: Submission, draft: Draft, parsed: ParsedConfirma
 def confirm_submission(
     db: Session, submission: Submission, draft: Draft, parsed: ParsedConfirmation, evaluation: Evaluation,
 ) -> None:
-    """Write the confirmed rows to `trades` and record every check result."""
-    submission.trades.clear()
-    db.flush()
+    """Add the confirmed rows to `trades` and record every check result.
+
+    Trades confirmed on earlier days of the week stay; this upload's rows join
+    them. The week's equity is whatever this confirmation carries: empty means
+    the week is saved so far but has no return yet.
+    """
+    previous = dict(submission.checks or {}) if submission.confirmed_at is not None else {}
     for row in parsed.rows:
         v = row.values
         closure = evaluation.closures.get(row.key)
@@ -1542,27 +1677,38 @@ def confirm_submission(
             human_edited=any(source == "human" for source in row.sources.values()),
             field_sources=row.sources, flags=flags,
         ))
-    submission.unfilled_orders.clear()
     submission.unfilled_orders.extend(unfilled_orders(submission, draft, parsed))
     status, message = equity_status(draft, parsed.end_equity)
     submission.end_equity = parsed.end_equity
     submission.confirmed_at = utcnow()
-    submission.reconciled = evaluation.reconciliation.ok
-    submission.reconcile_gap = evaluation.reconciliation.gap
-    submission.checks = {
-        "reconciliation": evaluation.reconciliation.as_dict(),
+    submission.confirmed_batch = submission.latest_batch or 1
+    rec = evaluation.reconciliation
+    submission.reconciled = bool(rec and rec.ok)
+    submission.reconcile_gap = rec.gap if rec else None
+    days = list(previous.get("days", []))
+    if not days and previous:  # a week confirmed before uploads came day by day
+        days.append({"batch": 1, "at": None, "added": None})
+    days.append({"batch": submission.confirmed_batch, "at": submission.confirmed_at.isoformat(), "added": len(parsed.rows)})
+    checks_now = {
         "start_of_week_equity": str(evaluation.start_equity),
         "pnl_checks": {
-            key: {"expected": str(c.expected), "shown": str(c.shown), "ok": c.ok}
-            for key, c in evaluation.pnl_checks.items()
+            **previous.get("pnl_checks", {}),
+            **{
+                f"b{submission.confirmed_batch}.{key}": {"expected": str(c.expected), "shown": str(c.shown), "ok": c.ok}
+                for key, c in evaluation.pnl_checks.items()
+            },
         },
-        "duplicates_merged": draft.duplicates_merged,
-        "orders_not_filled": len(draft.excluded),
+        "duplicates_merged": previous.get("duplicates_merged", 0) + draft.duplicates_merged + draft.already_saved,
+        "orders_not_filled": previous.get("orders_not_filled", 0) + len(draft.excluded),
         "open_positions": {symbol: str(qty) for symbol, qty in evaluation.open_positions.items()},
         "equity": {"status": status, "message": message},
         "notes": draft.notes,
         "upload_warnings": (submission.checks or {}).get("upload_warnings", []),
+        "days": days,
     }
+    if rec is not None:
+        checks_now["reconciliation"] = rec.as_dict()
+    submission.checks = checks_now
     db.commit()
 
 

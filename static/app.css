@@ -403,6 +403,7 @@ body {
 }
 .is-versus .sb-player:last-child { box-shadow: inset -3px 0 0 var(--pc); padding: 12px 19px 14px 16px; }
 .sb-act { margin-top: 4px; white-space: nowrap; }
+.sb-days { color: var(--text-dim); font-size: 0.8125rem; margin: -2px 0 6px; }
 .uploading-as { color: var(--text-dim); font-size: 0.875rem; }
 .sb-status { color: var(--text-dim); font-size: 0.8125rem; padding: 12px 0 14px; border-top: 1px solid var(--border); }
 
@@ -863,6 +864,12 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
 .confirm-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding-top: 16px; }
 .row-tools { display: flex; align-items: center; gap: 8px; padding-top: 8px; }
 .check { display: inline-flex; align-items: center; gap: 6px; color: var(--text-dim); font-size: 0.75rem; cursor: pointer; }
+.choices { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: 8px; }
+.choice { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: var(--radius-sm);
+  background: var(--surface-2); cursor: pointer; }
+.choice input { accent-color: var(--accent); width: 18px; height: 18px; margin: 2px 0 0; flex: none; }
+.choice strong { display: block; font-weight: 600; }
+.choice .field-hint { display: block; }
 .check input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
 
 /* A choice of two or more views (Week / Season so far), as on a phone: a grey track with the

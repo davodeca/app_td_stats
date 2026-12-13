@@ -37,12 +37,18 @@
     <a class="link" href="/submit/{{ submission_id }}/confirm">Finish confirming it</a></p>
 </div>
 {% endfor %}
+{% for entry in so_far %}
+<div class="notice pc-{{ fmt.player_token(entry.player.accent_color) }}">
+  <p>{% if players|length > 1 %}{{ entry.player.name }}, w{% else %}W{% endif %}eek {{ week_numbers[entry.week.id] }} so far: {{ fmt.plural(entry.days, 'day') }} saved, {{ fmt.plural(entry.trades, 'trade') }}.
+    {% if entry.submission.end_equity is none %}The end-of-week equity still has to come with the last upload.{% else %}End-of-week equity is in: <span class="mono">{{ fmt.money(entry.submission.end_equity) }}</span>.{% endif %}</p>
+</div>
+{% endfor %}
 
 <section class="section" aria-labelledby="what-title">
   <div class="section-head"><h2 class="label" id="what-title">What to capture in TradingView</h2></div>
   <ol class="checklist">
-    <li><span><strong>History tab</strong> of the trading panel, showing this week's filled orders. The column headers must be in the shot. Long list? Take several screenshots that overlap by a row or two. If it shows Stop Loss, Take Profit or Stop Price, keep those columns in: they measure the risk of each trade.</span></li>
-    <li><span><strong>Account Summary</strong>, showing balance and equity.</span></li>
+    <li><span><strong>History tab</strong> of the trading panel, showing the filled orders since your last upload. The column headers must be in the shot. Long list? Take several screenshots that overlap by a row or two. If it shows Stop Loss, Take Profit or Stop Price, keep those columns in: they measure the risk of each trade.</span></li>
+    <li><span><strong>Account Summary</strong>, showing balance and equity. Needed with your last upload of the week.</span></li>
   </ol>
   <p class="field-hint">Not the Balance History tab: it shows how the balance moved but not the trades behind it.</p>
   <p class="field-hint">Use your phone's screenshot, not a photo of the screen. A screen recording under {{ max_seconds }} seconds works too. Up to {{ max_images }} images per submission.</p>
@@ -79,11 +85,20 @@
         {% endfor %}
       </select></span>
     </div>
+    {% if so_far %}
+    <fieldset class="field choices">
+      <legend class="label">This upload</legend>
+      <label class="choice"><input type="radio" name="mode" value="add"{% if values.get('mode') != 'replace' %} checked{% endif %}>
+        <span><strong>Add to the week</strong><span class="field-hint">Keeps the days already saved. Orders that show up again are counted once.</span></span></label>
+      <label class="choice"><input type="radio" name="mode" value="replace"{% if values.get('mode') == 'replace' %} checked{% endif %}>
+        <span><strong>Start the week over</strong><span class="field-hint">Drops this week's earlier uploads and trades.</span></span></label>
+    </fieldset>
+    {% endif %}
     <div class="field">
-      <label class="label" for="end_equity">End-of-week equity</label>
-      <input class="input" id="end_equity" name="end_equity" inputmode="decimal" autocomplete="off" required
-             placeholder="101234.50" value="{{ values.get('end_equity', '') }}">
-      <span class="field-hint">The Equity figure from your Account Summary. It is checked against the capture.</span>
+      <label class="label" for="end_equity">End-of-week equity (last upload only)</label>
+      <input class="input" id="end_equity" name="end_equity" inputmode="decimal" autocomplete="off"
+             placeholder="Leave empty during the week" value="{{ values.get('end_equity', '') }}" aria-describedby="equity-hint">
+      <span class="field-hint" id="equity-hint">On your last upload of the week, type the Equity figure from your Account Summary: the week gets its return then, checked against the capture. Leave it empty on other days.</span>
     </div>
     {% if shared and shared.files %}
     <div class="field">
@@ -116,7 +131,7 @@
       <textarea id="notes" name="notes" maxlength="500" aria-describedby="notes-hint">{{ values.get('notes', '') }}</textarea>
       <span class="field-hint" id="notes-hint">Shown with your week on its page, for the other players to read.</span>
     </div>
-    <p class="field-hint">Uploading again for the same week replaces what you sent before, and it has to be confirmed again. After the upload you will see the captures being read; that can take a minute or two.</p>
+    <p class="field-hint">Upload at the end of each day, or once at the end of the week. Each upload is confirmed on its own and adds to the week. After the upload you will see the captures being read; that can take a minute or two.</p>
     <div><button class="btn btn-primary" type="submit" data-busy="Uploading…">Upload and read captures</button></div>
   </form>
   {% if shared and shared.files %}<form id="share-clear" method="post" action="/share/clear"></form>{% endif %}

@@ -26,6 +26,12 @@ Home-screen widget:
     widget_keys            a player's read-only key for GET /widget.json
 View only:
     players.view_only      someone who signs in and watches, out of the battle
+Day-by-day uploads:
+    captures.batch         which upload of the week a capture came with (1, 2, ...)
+    submissions.latest_batch / confirmed_batch
+                           the newest upload, and the newest one confirmed
+    submissions.end_equity may now be empty: equity comes with the last upload
+                           of the week, and until then the week has no return
 Nothing in section 3 is removed or renamed. trades.entry_price / exit_price
 (both in the spec) are filled by FIFO pairing at confirmation time.
 """
@@ -170,13 +176,19 @@ class Submission(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     player_id: Mapped[int] = mapped_column(ForeignKey("players.id"))
     week_id: Mapped[int] = mapped_column(ForeignKey("weeks.id"))
-    end_equity: Mapped[Decimal] = mapped_column(MONEY)
+    # Empty until the player's last upload of the week brings it: the trades of
+    # earlier days are saved, but the week has no return until then.
+    end_equity: Mapped[Optional[Decimal]] = mapped_column(MONEY, nullable=True)
     notes: Mapped[str] = mapped_column(Text, default="")
     submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     confirmed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     reconciled: Mapped[bool] = mapped_column(Boolean, default=False)
     reconcile_gap: Mapped[Optional[Decimal]] = mapped_column(MONEY, nullable=True)
     checks: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    # Each upload is a batch: day one is 1, the next day's upload 2, and so on.
+    # Batches above confirmed_batch are waiting for the player to confirm them.
+    latest_batch: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    confirmed_batch: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     player: Mapped[Player] = relationship()
     week: Mapped[Week] = relationship()
     captures: Mapped[list["Capture"]] = relationship(
@@ -188,6 +200,26 @@ class Submission(Base):
     unfilled_orders: Mapped[list["UnfilledOrder"]] = relationship(
         back_populates="submission", cascade="all, delete-orphan", order_by="UnfilledOrder.id"
     )
+
+    @property
+    def pending(self) -> bool:
+        """An upload is waiting to be confirmed."""
+        return (self.latest_batch or 1) > (self.confirmed_batch or 0)
+
+    @property
+    def saved(self) -> bool:
+        """Some of the week's trades are confirmed (with or without the week's equity)."""
+        return self.confirmed_at is not None
+
+    @property
+    def finished(self) -> bool:
+        """Confirmed with the end-of-week equity: the week has a return."""
+        return self.confirmed_at is not None and self.end_equity is not None
+
+    @property
+    def pending_captures(self) -> list["Capture"]:
+        # Column defaults apply on insert; an object not yet flushed reads None.
+        return [c for c in self.captures if (c.batch or 1) > (self.confirmed_batch or 0)]
 
 
 class Capture(Base):
@@ -201,6 +233,7 @@ class Capture(Base):
     # number for a frame extracted from a video.
     frame_index: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    batch: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
     submission: Mapped[Submission] = relationship(back_populates="captures")
     extractions: Mapped[list["Extraction"]] = relationship(
         back_populates="capture", cascade="all, delete-orphan", order_by="Extraction.pass_no"

@@ -301,7 +301,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     gap = dict(resolved, end_equity="100300.00")
     gap["end_equity.ok"] = "1"
     snap("confirm_gap", f"/submit/{david_id}/confirm", method="post", data=gap,
-         expect=["Reconciliation gap of", "Save anyway", "all 2 flagged cells confirmed"])
+         expect=["Reconciliation gap of", "Save anyway", "all 3 flagged cells confirmed"])  # the typed equity differs from the capture
     done = client.post(f"/submit/{david_id}/confirm", data=resolved)
     assert done.status_code == 303, done.status_code
     snap("week_saved", done.headers["location"],
@@ -470,6 +470,25 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     _, resolved, _ = e2e.confirmation_form(rival_id, e2e.truth_for(sample.RIVAL_ORDERS, monday))
     snap("confirm_clean", f"/submit/{rival_id}/confirm", by=rival,
          expect=["every cell read cleanly", "Both readings agreed on every cell."])
+    # Day by day: the first upload is saved without equity, so the week has trades but no return yet.
+    day_one = dict(resolved, end_equity="")
+    day_one.pop("end_equity.ok", None)
+    saved_day = rival.post(f"/submit/{rival_id}/confirm", data=day_one)
+    must(saved_day.status_code == 303, f"saving a day without equity answered {saved_day.status_code}")
+    snap("week_saved_day", saved_day.headers["location"], by=rival,
+         expect=["{p2}'s trades are saved", "so far this week", "when the end-of-week equity comes in",
+                 "1 day saved so far. Reconciliation runs once"])
+    snap("home_day_saved", "/", by=rival, expect=["trades in", "1 day saved", "the return comes with the last upload",
+                                                  "Add your next day", "Closed P&L so far", "Waiting for {p2}"])
+    snap("submit_day_saved", "/submit", by=rival, expect=["so far: 1 day saved", "Add to the week",
+                                                          "Start the week over", "still has to come with the last upload"])
+    # Day two: the same screenshots again, now with the week's equity. Nothing is counted twice.
+    day_two = e2e.upload(rival, second, monday, rival_samples, sample.RIVAL_END_EQUITY)
+    must(day_two == rival_id, "a second day should join the same week")
+    snap("confirm_day_two", f"/submit/{rival_id}/confirm", by=rival,
+         expect=["Add to the week", "1 earlier upload already saved", "already saved on an earlier day",
+                 "Save to the week", "Discard this upload", "No filled orders were read"])
+    _, resolved, _ = e2e.confirmation_form(rival_id, {})
     saved = rival.post(f"/submit/{rival_id}/confirm", data=resolved)
     if saved.status_code != 303:
         raise SystemExit(f"{variant}: confirming {p2} answered {saved.status_code}: {visible_text(saved.text)[:1500]}")

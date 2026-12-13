@@ -385,7 +385,7 @@ def week_page(request: Request, week_start: str, saved: str = "", db: Session = 
         "shell": base, "detail": detail, "review": review, "writing": writing,
         "review_error": "" if writing is not None else jobs.last_problem(key, review.created_at if review else None),
         # Just confirmed: say so once (app.js drops the query if the page reloads itself later).
-        "saved": next((pw for pw in detail.players if str(pw.player.id) == saved and pw.submission), None),
+        "saved": next((pw for pw in detail.players if str(pw.player.id) == saved and pw.saved), None),
         "review_stale": bool(review and confirmed_times and review.created_at < max(confirmed_times)),
         "title": f"Week {detail.number}",
     })
@@ -577,6 +577,13 @@ def submit_form(request: Request, base: dict, db: Session, *, errors=(), values=
         (player, week, waiting[(player.id, week.id)]) for week in weeks for player in players
         if (player.id, week.id) in waiting
     ]
+    # What each week already holds, so a new upload can add a day to it.
+    so_far = [
+        {"player": player, "week": week, "submission": sub, "trades": len(sub.trades),
+         "days": len((sub.checks or {}).get("days", [])) or 1}
+        for week in weeks for player in players
+        if (sub := base["data"].saved(player.id, week.id)) is not None
+    ]
     values = dict(values or {})
     if len(players) == 1:
         values["player_id"] = str(players[0].id)
@@ -585,7 +592,7 @@ def submit_form(request: Request, base: dict, db: Session, *, errors=(), values=
         "shared": shared.held(sign_in_key(request)),
         "shell": base, "players": players, "weeks": weeks, "errors": list(errors), "values": values,
         "week_numbers": {w.id: services.week_number(ctx.season, w) for w in weeks},
-        "drafts": drafts,
+        "drafts": drafts, "so_far": so_far,
         **reading_budget(request, db),
         "max_images": settings.max_images_per_submission,
         "max_seconds": settings.max_video_frames // settings.video_fps,
@@ -610,6 +617,7 @@ def submit_upload(
     week_start: str = Form(""),
     end_equity: str = Form(""),
     notes: str = Form(""),
+    mode: str = Form("add"),
     use_shared: str = Form(""),
     files: list[UploadFile] = File(default=[]),
     db: Session = Depends(get_db),
@@ -626,7 +634,8 @@ def submit_upload(
         return submit_form(request, base, db, errors=[
             f"Capture storage is not set up on the server ({exc}). Nothing was saved. See the Status page.",
         ], status_code=503)
-    values = {"player_id": player_id, "week_start": week_start, "end_equity": end_equity, "notes": notes}
+    mode = "replace" if mode == "replace" else "add"
+    values = {"player_id": player_id, "week_start": week_start, "end_equity": end_equity, "notes": notes, "mode": mode}
     errors = []
     players = uploaders(request, ctx)
     if len(players) == 1 and not player_id:  # a player uploads for themselves; the form has no choice to make
@@ -638,13 +647,15 @@ def submit_upload(
     week = next((w for w in services.submittable_weeks(ctx, player) if w.week_start.isoformat() == week_start), None)
     if week is None:
         errors.append("Choose the week you are submitting for.")
+    # Equity comes with the last upload of the week; on other days it stays empty.
     equity: Optional[Decimal] = None
-    try:
-        equity = extraction.parse_number(end_equity)
-    except extraction.Unparseable:
-        pass
-    if equity is None or equity <= 0:
-        errors.append("Enter your end-of-week equity as a number, for example 101234.50.")
+    if end_equity.strip():
+        try:
+            equity = extraction.parse_number(end_equity)
+        except extraction.Unparseable:
+            pass
+        if equity is None or equity <= 0:
+            errors.append("Enter your end-of-week equity as a number, for example 101234.50, or leave it empty.")
     uploads = []
     if use_shared:  # files shared from the phone's share sheet, waiting on the server
         uploads = [services.Upload(name, data, kind) for name, data, kind in shared.read(sign_in_key(request))]
@@ -662,7 +673,7 @@ def submit_upload(
     try:
         submission = services.store_submission(
             db, storage, gemini, player=player, week=week, end_equity=equity, notes=notes.strip(), uploads=uploads,
-            groq=groq,
+            groq=groq, mode=mode,
         )
     except services.SubmissionError as exc:
         db.rollback()
@@ -1084,11 +1095,27 @@ def read_again(
     """Read whatever is still unread. Only ever started by the player pressing the button."""
     submission = load_submission(db, submission_id)
     require_owner(request, submission.player_id)
-    if submission.confirmed_at is None and not jobs.is_running(submission.id):
+    if submission.pending and not jobs.is_running(submission.id):
         if not services.reading_progress(submission, job_alive=False).finished:
             services.set_reading(db, submission, "running")
             jobs.start_reading(submission.id, get_storage(), gemini, groq)
     return RedirectResponse(f"/submit/{submission.id}/confirm", status_code=303)
+
+
+@app.post("/submit/{submission_id}/discard")
+def discard_upload(request: Request, submission_id: int, db: Session = Depends(get_db)):
+    """Throw away the upload waiting to be confirmed. Days already confirmed stay."""
+    submission = load_submission(db, submission_id)
+    require_owner(request, submission.player_id)
+    week_start = submission.week.week_start
+    if not submission.pending:
+        return RedirectResponse(f"/week/{week_start}", status_code=303)
+    if jobs.is_running(submission.id):
+        return RedirectResponse(f"/submit/{submission.id}/confirm", status_code=303)  # let the reading finish first
+    player_id = submission.player_id
+    if services.discard_pending(db, get_storage(), submission):
+        return RedirectResponse(f"/week/{week_start}", status_code=303)
+    return RedirectResponse(f"/submit?player={player_id}&week={week_start}", status_code=303)
 
 
 def confirm_page(request, base, submission, draft, view, *, evaluation=None, needs_ack=False, errors=None, status_code=200):
@@ -1109,7 +1136,7 @@ def confirm_get(request: Request, submission_id: int, db: Session = Depends(get_
     if base is None:
         return not_seeded(request)
     submission = load_submission(db, submission_id)
-    if submission.confirmed_at is not None:
+    if not submission.pending:
         return RedirectResponse(f"/week/{submission.week.week_start}", status_code=303)
     require_owner(request, submission.player_id)
     progress = services.reading_progress(submission, job_alive=jobs.is_running(submission.id))
@@ -1134,7 +1161,7 @@ def _confirm_post(request: Request, submission_id: int, form: dict, db: Session)
     if base is None:
         return not_seeded(request)
     submission, draft = load_draft(db, submission_id)
-    if submission.confirmed_at is not None:
+    if not submission.pending:
         return RedirectResponse(f"/week/{submission.week.week_start}", status_code=303)
     require_owner(request, submission.player_id)
     progress = services.reading_progress(submission, job_alive=jobs.is_running(submission.id))
@@ -1166,7 +1193,7 @@ def capture_file(
     capture = db.get(Capture, capture_id)
     if capture is None:
         raise HTTPException(404, "That capture does not exist.")
-    if capture.submission.confirmed_at is None:  # confirmed captures back up the week page, for everyone
+    if (capture.batch or 1) > (capture.submission.confirmed_batch or 0):  # confirmed captures back up the week page, for everyone
         require_owner(request, capture.submission.player_id)
     try:
         data = storage.get(capture.stored_path)
@@ -1491,6 +1518,7 @@ def insight_season_get(week_start: str):
 
 
 @app.get("/submit/{submission_id}/read")
+@app.get("/submit/{submission_id}/discard")
 def read_again_get(submission_id: int):
     return RedirectResponse(f"/submit/{submission_id}/confirm", status_code=303)
 
