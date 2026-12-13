@@ -211,6 +211,11 @@ def drive(base: str, engine: str, shots: Path | None) -> int:
               page.locator('button[data-preset][value="terminal"]').get_attribute("aria-pressed") == "true")
         page.locator('input[name="glass"][value="glass"]').check(force=True)
         page.locator('input[name="start"][value="submit"]').check(force=True)
+        page.locator('input[name="icon"][value="mono"]').check(force=True)
+        touch = page.evaluate("document.querySelector('link[rel=\"apple-touch-icon\"]').getAttribute('href')")
+        check("the Home Screen icon an iPhone would take follows the pick", touch == "/static/icons/icon-180-mono.png", touch)
+        page.locator('input[name="icon"]').first.scroll_into_view_if_needed()
+        shot("07-appearance-icons")
         check("choosing another bar style un-marks the look",
               page.locator('button[data-preset][value="terminal"]').get_attribute("aria-pressed") == "false")
         shot("07-appearance-larp-glass")

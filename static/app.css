@@ -1076,6 +1076,10 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
 .accent-pick:has(input:checked) .accent-swatch { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--text); }
 .accent-pick:has(input:focus-visible) .accent-swatch { outline: 2px solid var(--accent-text); outline-offset: 7px; }
 .accent-name { color: var(--text-dim); font-size: 0.75rem; }
+/* The Home Screen icons: the real pictures, cut to the phone's rounded square. */
+.icon-swatch { display: block; width: 52px; height: 52px; margin-top: 4px; border-radius: 12px; transition: box-shadow 180ms var(--ease); }
+.icon-pick:has(input:checked) .icon-swatch { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--text); }
+.icon-pick:has(input:focus-visible) .icon-swatch { outline: 2px solid var(--accent-text); outline-offset: 7px; }
 
 /* ==========================================================================
    5. STAT CARDS AND THE TRADE BREAKDOWN

@@ -1,5 +1,5 @@
 {% set device_look = appearance(request) %}<!doctype html>
-<html lang="en" data-theme="{{ device_look.theme }}" data-accent="{{ device_look.accent }}" data-text="{{ device_look.text }}" data-motion="{{ device_look.motion }}" data-style="{{ device_look.style }}" data-glass="{{ device_look.glass }}" data-density="{{ device_look.density }}" data-start="{{ device_look.start }}">
+<html lang="en" data-theme="{{ device_look.theme }}" data-accent="{{ device_look.accent }}" data-text="{{ device_look.text }}" data-motion="{{ device_look.motion }}" data-style="{{ device_look.style }}" data-glass="{{ device_look.glass }}" data-density="{{ device_look.density }}" data-start="{{ device_look.start }}" data-icon="{{ device_look.icon }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
@@ -44,7 +44,7 @@
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png">
-<link rel="apple-touch-icon" sizes="180x180" href="/static/icons/icon-180.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/static/icons/{{ icon_file(device_look.icon) }}">
 <link rel="stylesheet" href="/static/app.css?v={{ asset_version }}">
 <script src="/static/app.js?v={{ asset_version }}" defer></script>
 {% block head %}{% endblock %}

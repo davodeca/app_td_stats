@@ -28,13 +28,14 @@ def signed_in(viewer: Viewer):
 def test_only_known_words_leave_the_cookie():
     # The value is written into an attribute of <html>: anything else falls back to the default.
     default = {"theme": "dark", "accent": "blue", "text": "standard", "motion": "system", "style": "clean",
-               "glass": "solid", "density": "comfortable", "start": "week"}
+               "glass": "solid", "density": "comfortable", "start": "week", "icon": "graphite"}
     assert appearance_of(SimpleNamespace(cookies={})) == default
     chosen = {"tb-theme": "black", "tb-accent": "violet", "tb-text": "larger", "tb-motion": "reduced",
-              "tb-style": "larp", "tb-glass": "glass", "tb-density": "compact", "tb-start": "submit"}
+              "tb-style": "larp", "tb-glass": "glass", "tb-density": "compact", "tb-start": "submit",
+              "tb-icon": "mono"}
     assert appearance_of(SimpleNamespace(cookies=chosen)) == {
         "theme": "black", "accent": "violet", "text": "larger", "motion": "reduced", "style": "larp",
-        "glass": "glass", "density": "compact", "start": "submit"}
+        "glass": "glass", "density": "compact", "start": "submit", "icon": "mono"}
     assert appearance_of(SimpleNamespace(cookies={"tb-theme": "system"}))["theme"] == "system"
     for bad in ('light" onload="x', "Light", "", "dark ", "<script>", "red", "LARP", "week/../admin"):
         cookies = {name: bad for name, _ in main.APPEARANCE.values()}
@@ -166,3 +167,21 @@ def test_the_page_carries_every_choice_on_html():
         assert '<meta name="theme-color" content="#EEF1F4">' in html   # LARP's own light page colour
     finally:
         app.dependency_overrides.clear()
+
+
+def test_the_home_screen_icon_follows_the_choice():
+    from PIL import Image
+    for icon in main.ICONS:
+        path = Path("static/icons") / main.icon_file(icon)
+        assert Image.open(path).size == (180, 180), icon
+    assert main.icon_file("graphite") == "icon-180.png"
+    client = TestClient(app)
+    plain = client.get("/apple-touch-icon.png")
+    assert plain.status_code == 200 and plain.content == Path("static/icons/icon-180.png").read_bytes()
+    client.cookies.set("tb-icon", "glass")
+    assert client.get("/apple-touch-icon.png").content == Path("static/icons/icon-180-glass.png").read_bytes()
+    client.cookies.set("tb-icon", "../../app/main")
+    assert client.get("/apple-touch-icon.png").content == plain.content
+    client.cookies.set("tb-icon", "light")
+    html = client.get("/install").text
+    assert '<link rel="apple-touch-icon" sizes="180x180" href="/static/icons/icon-180-light.png">' in html

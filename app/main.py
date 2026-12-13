@@ -872,10 +872,18 @@ DENSITY_NAMES = {"comfortable": "Comfortable", "compact": "Compact"}
 STARTS = ("week", "submit", "breakdown", "history")   # the tab the app opens on
 START_NAMES = {"week": "This week", "submit": "Submit", "breakdown": "Breakdown", "history": "History"}
 START_PATHS = {"week": "/", "submit": "/submit", "breakdown": "/breakdown", "history": "/history"}
+ICONS = ("graphite", "glass", "light", "mono")   # the Home Screen icon (scripts/make_icons.py)
+ICON_NAMES = {"graphite": "Graphite", "glass": "Glass", "light": "Light", "mono": "Mono"}
 APPEARANCE = {"theme": ("tb-theme", THEMES), "accent": ("tb-accent", ACCENTS),
               "text": ("tb-text", TEXT_SIZES), "motion": ("tb-motion", MOTIONS),
               "style": ("tb-style", STYLES), "glass": ("tb-glass", BARS),
-              "density": ("tb-density", DENSITIES), "start": ("tb-start", STARTS)}
+              "density": ("tb-density", DENSITIES), "start": ("tb-start", STARTS),
+              "icon": ("tb-icon", ICONS)}
+
+
+def icon_file(icon: str) -> str:
+    """The 180px Home Screen icon for a style: Graphite is the app's own icon-180.png."""
+    return "icon-180.png" if icon == ICONS[0] else f"icon-180-{icon}.png"
 # Presets: a whole look in one tap. They set the theme, style, bars and spacing, and leave the
 # choices that are about the person (accent, text size, motion, first tab) as they are.
 PRESETS = {
@@ -911,6 +919,7 @@ def appearance_summary(look: dict) -> str:
 
 
 templates.env.globals["appearance"] = appearance_of
+templates.env.globals["icon_file"] = icon_file
 
 
 @app.get("/settings", response_class=HTMLResponse)
@@ -930,17 +939,19 @@ def appearance_page(request: Request, saved: int = 0, db: Session = Depends(get_
         "shell": shell(db), "title": "Appearance", "look": look, "saved": bool(saved),
         "themes": THEME_NAMES, "accents": ACCENT_NAMES, "text_sizes": TEXT_NAMES, "styles": STYLE_NAMES,
         "bars": BAR_NAMES, "densities": DENSITY_NAMES, "starts": START_NAMES, "presets": PRESETS, "preset": preset,
+        "icons": {key: (name, icon_file(key)) for key, name in ICON_NAMES.items()},
     })
 
 
 @app.post("/appearance")
 def appearance_save(request: Request, theme: str = Form(""), accent: str = Form(""), text: str = Form(""),
                     motion: str = Form(""), style: str = Form(""), glass: str = Form(""),
-                    density: str = Form(""), start: str = Form(""), preset: str = Form("")):
+                    density: str = Form(""), start: str = Form(""), icon: str = Form(""),
+                    preset: str = Form("")):
     # Without JavaScript the form posts here; with it, app.js sets the same cookies as you tap.
     response = RedirectResponse("/appearance?saved=1", status_code=303)
     chosen = {"theme": theme, "accent": accent, "text": text, "motion": motion, "style": style, "glass": glass,
-              "density": density, "start": start}
+              "density": density, "start": start, "icon": icon}
     if preset in PRESETS:  # a preset button sends its name; its look wins over the radios sent with it
         chosen.update(PRESETS[preset]["look"])
     for key, (cookie, allowed) in APPEARANCE.items():
@@ -1558,8 +1569,9 @@ def favicon():
 
 
 @app.get("/apple-touch-icon.png")
-def apple_touch_icon():
-    return FileResponse(STATIC_DIR / "icons" / "icon-180.png", media_type="image/png")
+def apple_touch_icon(request: Request):
+    """An iPhone asks here when it adds the app to the Home Screen: the icon chosen in Appearance."""
+    return FileResponse(STATIC_DIR / "icons" / icon_file(appearance_of(request)["icon"]), media_type="image/png")
 
 
 @app.exception_handler(SignInRequired)

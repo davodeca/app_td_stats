@@ -477,10 +477,13 @@
         head.appendChild(meta);
       });
     }
-    var CHOICES = ["theme", "accent", "text", "motion", "style", "glass", "density", "start"];
+    var CHOICES = ["theme", "accent", "text", "motion", "style", "glass", "density", "start", "icon"];
     function choose(name, value) {
       document.documentElement.setAttribute("data-" + name, value);
       setCookie("tb-" + name, value);
+      // An iPhone reads this link when the app is added to the Home Screen (app/main.py icon_file).
+      var touch = name === "icon" && document.head.querySelector('link[rel="apple-touch-icon"]');
+      if (touch) touch.setAttribute("href", "/static/icons/icon-180" + (value === "graphite" ? "" : "-" + value) + ".png");
     }
     // The preset that matches every choice it sets is shown as the chosen one.
     function markPreset() {
