@@ -19,13 +19,13 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "static" / "og.png"
 
 W, H, S = 1200, 630, 2          # drawn at twice the size, then scaled down for smooth edges
-BG = "#09090B"
-SURFACE = "#131316"
-BORDER = "#232328"
-ZERO = "#34343B"
-TEXT = "#F4F4F5"
-DIM = "#A1A1AA"
-ACCENT = "#7559D1"
+BG = "#0B0B0D"
+SURFACE = "#1C1C1E"
+BORDER = "#2C2C2E"
+ZERO = "#3A3A3C"
+TEXT = "#F5F5F7"
+DIM = "#98989F"
+ACCENT = "#0066CC"
 SAND = "#E6BB76"
 SKY = "#81C5E8"
 
