@@ -5,9 +5,12 @@ with only the tables it touches, and the routes run with the database stubbed ou
 """
 from __future__ import annotations
 
+import html
 import json
 import logging
 import re
+import shutil
+import subprocess
 import warnings
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
@@ -358,9 +361,78 @@ def test_the_widget_page_makes_shows_once_and_removes_a_key(page):
     assert client.get("/widget/key", follow_redirects=False).headers["location"] == "/widget"
 
 
+IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148"
+ANDROID_PHONE = "Mozilla/5.0 (Linux; Android 15; SM-S921B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile"
+TOKEN = "tbw_" + "Ab9_-" * 8 + "xyz"  # what widget.new_token makes: 43 URL-safe characters after the prefix
+
+
+def test_the_iphone_script_gets_this_site_and_the_key_and_nothing_else():
+    script = widget.ios_script("https://tradebattle.example/", TOKEN)
+    assert 'const SITE = "https://tradebattle.example/";' in script
+    assert f'const KEY = "{TOKEN}";' in script
+    assert "__TB_" not in script and script.count(TOKEN) == 1
+    # Both are checked before they go in, so neither can end the string it sits in
+    for site, token in (('https://x.example/";Safari.open("https://elsewhere");//', TOKEN),
+                        ("javascript:alert(1)//", TOKEN), ("https://x.example", TOKEN),
+                        ("https://x.example/", 'tbw_aaaaaaaaaaaaaaaaaaaaaaa";x="'), ("https://x.example/", "tbw_short")):
+        with pytest.raises(ValueError):
+            widget.ios_script(site, token)
+    # The template's placeholders are each there once, as whole JSON strings
+    source = widget.IOS_SCRIPT.read_text(encoding="utf-8")
+    assert source.count('"__TB_SITE__"') == 1 and source.count('"__TB_KEY__"') == 1
+    assert widget.on_iphone(IPHONE) and not widget.on_iphone(ANDROID_PHONE)
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node is not installed")
+def test_the_iphone_widget_draws_every_case_against_scriptable_stand_ins():
+    """app/ios_widget.js against stand-ins for the documented Scriptable API: the Bearer key,
+    sizes, the live countdown, colours, a refused key, no signal, the lock screen."""
+    done = subprocess.run(
+        ["node", str(ROOT / "tests" / "js" / "ios_widget.js"), str(widget.IOS_SCRIPT)],
+        capture_output=True, text=True, timeout=60, encoding="utf-8",
+    )
+    assert done.returncode == 0 and "FAIL" not in done.stdout, done.stdout + done.stderr
+    assert done.stdout.count("ok ") == 23
+
+
+def test_the_widget_page_leads_with_the_phone_it_is_open_on(page):
+    client, _ = page
+    on_iphone = client.get("/widget", headers={"User-Agent": IPHONE}).text
+    on_android = client.get("/widget", headers={"User-Agent": ANDROID_PHONE}).text
+    assert on_iphone.index('id="iphone"') < on_iphone.index('id="android"')
+    assert on_android.index('id="android"') < on_android.index('id="iphone"')
+    assert 'class="btn btn-primary" type="submit">Make the iPhone widget' in on_iphone
+    assert 'class="btn btn-primary" type="submit">Make a widget key' in on_android
+    for text in (on_iphone, on_android):
+        assert text.count("btn-primary") == 1  # one primary button
+        assert 'href="https://apps.apple.com/app/scriptable/id1405459188"' in text
+        assert "no iPhone widget" not in text
+
+
+def test_the_iphone_widget_script_is_shown_once_with_its_key(page, monkeypatch, caplog):
+    client, made = page
+    monkeypatch.setattr(main.widget, "create", lambda db, player_id: made.append(player_id) or TOKEN)
+    with caplog.at_level(logging.INFO, logger="tradebattle.activity"):
+        shown = client.post("/widget/iphone", headers={"User-Agent": IPHONE}, follow_redirects=False)
+    assert shown.status_code == 200 and made == [2]
+    assert shown.headers["cache-control"] == "no-store"
+    box = re.search(r'<textarea class="input mono script-box" id="ios-script"[^>]*>(.*?)</textarea>', shown.text, re.S)
+    assert box, "the script is in the page"
+    script = html.unescape(box.group(1))
+    assert f'const KEY = "{TOKEN}";' in script and 'const SITE = "http://testserver/";' in script
+    assert script == widget.ios_script("http://testserver/", TOKEN)
+    assert 'data-copy="ios-script"' in shown.text and shown.text.count("btn-primary") == 1  # Copy is the one
+    assert "shown only this once" in shown.text
+    lines = [r.getMessage() for r in caplog.records if r.name == "tradebattle.activity"]
+    assert lines == ['widget-key-made player=2 name="Sam" phone="iphone" from="testclient"']  # never the key
+    assert TOKEN not in client.get("/widget").text
+    assert client.get("/widget/iphone", follow_redirects=False).headers["location"] == "/widget"
+
+
 def test_the_widget_page_needs_a_sign_in():
     client = TestClient(main.app)
-    for method, path in (("get", "/widget"), ("post", "/widget/key"), ("post", "/widget/key/remove")):
+    for method, path in (("get", "/widget"), ("post", "/widget/key"), ("post", "/widget/iphone"),
+                         ("post", "/widget/key/remove")):
         response = getattr(client, method)(path, follow_redirects=False)
         assert response.status_code == 303 and response.headers["location"].startswith("/login"), path
 

@@ -1,9 +1,48 @@
 {% extends "base.html" %}
 {% set nav = 'settings' %}{% set back = ('/settings', 'Settings') %}
+{# At most one primary button: before any key exists, the one for the phone this page is open on.
+   Once a key exists, making another would stop a working widget, so no button pushes for it. #}
+{% set fresh = not key and not pairing_word and not ios_script and not new_key %}
+{% set iphone_primary = fresh and on_iphone %}
+{% set android_primary = fresh and not on_iphone %}
+
+{% macro iphone_section() %}
+<section class="section" id="iphone" aria-labelledby="iphone-title">
+  <div class="section-head"><h2 class="label" id="iphone-title">iPhone</h2></div>
+  <ol class="checklist is-steps">
+    <li><span>Install <a class="link" href="{{ scriptable_url }}" rel="noopener"><strong>Scriptable</strong></a> from the
+      App Store. It is free, and it draws widgets from a short script.</span></li>
+    <li><span>Tap <strong>Make the iPhone widget</strong> below, then <strong>Copy</strong>.</span></li>
+    <li><span>In Scriptable, tap <strong>+</strong>, paste, and tap the play button once to see it.</span></li>
+    <li><span>Long-press your home screen, tap <strong>Edit</strong>, then <strong>Add Widget</strong>, and choose
+      <strong>Scriptable</strong>. Add a size, tap the new widget and set <strong>Script</strong> to the one you
+      pasted.</span></li>
+  </ol>
+  <form class="key-form" method="post" action="/widget/iphone">
+    <button class="btn{% if iphone_primary %} btn-primary{% endif %}" type="submit">Make the iPhone widget</button>
+  </form>
+  <p class="field-hint">Puts a new widget key into the script.{% if key %} A widget using your current key stops
+    updating.{% endif %}</p>
+</section>
+{% endmacro %}
+
+{% macro android_section() %}
+<section class="section" id="android" aria-labelledby="android-title">
+  <div class="section-head"><h2 class="label" id="android-title">Android</h2></div>
+  <p class="prose">Install the TradeBattle app, add its widget, and tap the widget: it connects in one step. To
+    connect it by hand, make a key here and paste it into the widget.</p>
+  <form class="key-form" method="post" action="/widget/key">
+    <button class="btn{% if android_primary %} btn-primary{% endif %}" type="submit">{{ 'Make a new key' if key else 'Make a widget key' }}</button>
+  </form>
+  {% if key %}<p class="field-hint">The old key stops working.</p>
+  {% elif not pairing_word %}<p class="field-hint">On your phone, a tap on the widget connects it in one step.</p>{% endif %}
+</section>
+{% endmacro %}
+
 {% block content %}
 <div class="page-head">
   <h1 class="page-title">Home-screen widget</h1>
-  <span class="page-meta">Android</span>
+  <span class="page-meta">iPhone and Android</span>
 </div>
 
 {% if note %}<div class="notice{% if note_ok %} notice-ok{% endif %} notice-top" role="status"><p>{{ note }}</p></div>{% endif %}
@@ -16,6 +55,20 @@
     <button class="btn btn-primary" type="submit">Connect the widget on this phone</button>
   </form>
   <p class="field-hint">Makes a widget key and hands it straight to the app.{% if key %} The key you have now stops working.{% endif %}</p>
+</section>
+{% endif %}
+
+{% if ios_script %}
+<section class="section" aria-labelledby="script-title">
+  <div class="section-head"><h2 class="label" id="script-title">Your iPhone widget script</h2></div>
+  <div class="field">
+    <label class="label" for="ios-script">Copy all of it into a new script in Scriptable</label>
+    <textarea class="input mono script-box" id="ios-script" rows="8" readonly autocomplete="off" autocapitalize="none"
+              autocorrect="off" spellcheck="false">{{ ios_script }}</textarea>
+    <div class="copy-row"><button class="btn btn-primary" type="button" data-copy="ios-script" hidden>Copy</button></div>
+    <span class="field-hint" data-copy-status role="status">It holds your widget key and is shown only this once. If
+      you lose it, make it again.</span>
+  </div>
 </section>
 {% endif %}
 
@@ -37,30 +90,24 @@
 <section class="section" aria-labelledby="what-title">
   <div class="section-head"><h2 class="label" id="what-title">What it shows</h2></div>
   <div class="prose">
-    <p>The TradeBattle Android app puts this week on your home screen: each player's return in their colour, who
-      leads, and the time left until Sunday's close. It updates about every half hour, and a tap opens the app.</p>
+    <p>This week on your home screen: each player's return in their colour, who leads, and the time left until
+      Sunday's close. On Android it updates about every half hour and a tap opens the app. On iPhone it updates about
+      every quarter of an hour, when the phone allows, and a tap opens TradeBattle in Safari.</p>
     <p class="dim">The widget reads the scores with a key of its own. The key can only read this week's scores: it
-      cannot upload, confirm or change anything, and it is not your passcode. A new passcode removes it. There is no
-      iPhone widget yet.</p>
+      cannot upload, confirm or change anything, and it is not your passcode. One key at a time: a new one stops the
+      old. A new passcode removes it.</p>
   </div>
 </section>
 
+{% if on_iphone %}{{ iphone_section() }}{{ android_section() }}{% else %}{{ android_section() }}{{ iphone_section() }}{% endif %}
+
+{% if key %}
 <section class="section" aria-labelledby="key-title">
   <div class="section-head"><h2 class="label" id="key-title">Widget key</h2></div>
-  {% if key %}
   <p class="key-saved">Made {{ fmt.local_stamp(key.created_at, zone()) }}{% if key.last_used_at %}, last read {{ fmt.local_stamp(key.last_used_at, zone()) }}{% else %}, not used yet{% endif %}.</p>
-  <form class="key-form key-actions" method="post" action="/widget/key">
-    <button class="btn" type="submit">Make a new key</button>
-    <span class="field-hint">The old key stops working.</span>
-  </form>
   <form class="key-remove" method="post" action="/widget/key/remove">
     <button class="btn-link" type="submit">Remove my widget key</button>
   </form>
-  {% else %}
-  <form class="key-form" method="post" action="/widget/key">
-    <button class="btn{% if not pairing_word %} btn-primary{% endif %}" type="submit">Make a widget key</button>
-  </form>
-  {% if not pairing_word %}<p class="field-hint">On your phone, a tap on the widget connects it in one step.</p>{% endif %}
-  {% endif %}
 </section>
+{% endif %}
 {% endblock %}

@@ -1,0 +1,189 @@
+// Runs app/ios_widget.js against stand-ins for the Scriptable API it uses, as documented at
+// scriptable.app/docs/reference (ListWidget, WidgetStack, WidgetText, WidgetDate, Request,
+// FileManager, Color, Font, Size, config, Script). Prints "ok <check>" per check; exits 1 on a failure.
+// Usage: node tests/js/ios_widget.js app/ios_widget.js
+"use strict";
+const fs = require("fs");
+const vm = require("vm");
+
+const SITE = "https://example.test/";
+const KEY = "tbw_" + "k".repeat(43);
+const SOURCE = fs.readFileSync(process.argv[2], "utf8")
+  .replace('"__TB_SITE__"', JSON.stringify(SITE))
+  .replace('"__TB_KEY__"', JSON.stringify(KEY));
+
+let failures = 0;
+function check(name, condition) {
+  if (condition) console.log("ok " + name);
+  else { failures += 1; console.log("FAIL " + name); }
+}
+
+function container(kind) {
+  return {
+    kind: kind, children: [], padding: null, layout: "horizontal",
+    addText(value) { const t = { kind: "text", text: value }; this.children.push(t); return t; },
+    addStack() { const s = container("stack"); this.children.push(s); return s; },
+    addSpacer(length) { const s = { kind: "spacer", length: length }; this.children.push(s); return s; },
+    addDate(date) {
+      const d = { kind: "date", date: date, style: "date", applyTimerStyle() { this.style = "timer"; } };
+      this.children.push(d); return d;
+    },
+    setPadding(top, leading, bottom, trailing) { this.padding = [top, leading, bottom, trailing]; },
+    layoutHorizontally() { this.layout = "horizontal"; },
+    layoutVertically() { this.layout = "vertical"; },
+    centerAlignContent() { this.align = "center"; },
+  };
+}
+
+function flat(node, out) {
+  out = out || [];
+  for (const child of node.children || []) {
+    if (child.kind === "text") out.push(child);
+    if (child.kind === "date") out.push(Object.assign({ text: child.style === "timer" ? "[timer]" : "[date]" }, child));
+    if (child.kind === "stack") flat(child, out);
+  }
+  return out;
+}
+
+async function run(scenario) {
+  const seen = { request: null, widget: null, presented: false, completed: false };
+  const files = scenario.files || {};
+  class Color {
+    constructor(hex) { this.hex = hex; }
+    static dynamic(light, dark) { return { light: light.hex, dark: dark.hex }; }
+    static clear() { return { clear: true }; }
+  }
+  const Font = new Proxy({}, { get: (_, name) => (size) => ({ font: name, size: size }) });
+  class Request {
+    constructor(url) { this.url = url; this.headers = {}; seen.request = this; }
+    async loadString() {
+      if (scenario.throws) throw new Error("The Internet connection appears to be offline.");
+      this.response = { statusCode: scenario.status };
+      return scenario.body;
+    }
+  }
+  const context = {
+    console: console,
+    Color: Color, Font: Font,
+    Size: class { constructor(width, height) { this.width = width; this.height = height; } },
+    ListWidget: function () {
+      const widget = container("widget");
+      widget.presentMedium = async () => { seen.presented = true; };
+      seen.widget = widget;
+      return widget;
+    },
+    Request: Request,
+    FileManager: {
+      local: () => ({
+        cacheDirectory: () => "/cache",
+        joinPath: (a, b) => a + "/" + b,
+        fileExists: (path) => path in files,
+        readString: (path) => (path in files ? files[path] : null),
+        writeString: (path, content) => { files[path] = content; },
+      }),
+    },
+    config: { runsInWidget: !scenario.inApp, widgetFamily: scenario.inApp ? null : (scenario.family || "small") },
+    Script: { setWidget: (w) => { seen.set = w; }, complete: () => { seen.completed = true; } },
+    Date: Date, Math: Math, JSON: JSON, String: String, Object: Object, Error: Error,
+  };
+  await vm.runInNewContext("(async () => {\n" + SOURCE + "\n})()", context);
+  seen.files = files;
+  seen.texts = flat(seen.widget).map((t) => t.text);
+  seen.items = flat(seen.widget);
+  return seen;
+}
+
+function payload(minutesLeft, extra) {
+  return Object.assign({
+    version: 1, season: "Season 1",
+    week: { number: 10, start: "2026-12-07", end: "2026-12-13", closed: minutesLeft <= 0,
+            closes_at: new Date(Date.now() + minutesLeft * 60000).toISOString(), left: "ignored" },
+    players: [
+      { name: "David", color: "p1", hex: "#E6BB76", state: "confirmed", return_pct: 3.2, return_text: "+3.20%",
+        sign: "pos", leading: true, weeks_won: 4, you: true },
+      { name: "Sam", color: "p2", hex: "#81C5E8", state: "confirmed", return_pct: -1.05, return_text: "−1.05%",
+        sign: "neg", leading: false, weeks_won: 1, you: false },
+    ],
+    status: "David leads by 4.25 percentage points",
+    updated_at: "2026-12-13T16:05:00+00:00",
+  }, extra || {});
+}
+
+(async () => {
+  // 1. A small widget, under a day left: a live timer, both players in their colours
+  const live = await run({ status: 200, body: JSON.stringify(payload(5 * 60 + 33)) });
+  check("reads widget.json with the key in a Bearer header",
+    live.request.url === SITE + "widget.json" && live.request.headers.Authorization === "Bearer " + KEY);
+  check("the key is in no address", live.request.url.indexOf(KEY) === -1);
+  check("small: week, closing time and both players",
+    ["Week 10", "Closes in ", "[timer]", "David", "+3.20%", "Sam", "−1.05%"].every((t) => live.texts.includes(t)));
+  const timer = live.items.find((t) => t.text === "[timer]");
+  check("under a day the time left counts down live to Sunday's close",
+    timer && Math.abs(timer.date.getTime() - (Date.now() + (5 * 60 + 33) * 60000)) < 5000);
+  const david = live.items.find((t) => t.text === "David");
+  check("a player's name is in their colour, light and dark",
+    david.textColor.light === "#8A5D14" && david.textColor.dark === "#E6BB76" && david.font.font === "semiboldSystemFont");
+  const gain = live.items.find((t) => t.text === "+3.20%");
+  const loss = live.items.find((t) => t.text === "−1.05%");
+  check("gains green and losses red, in figures that line up",
+    gain.textColor.dark === "#30D158" && loss.textColor.dark === "#FF6961" && gain.font.font === "semiboldMonospacedSystemFont");
+  check("small leaves out the season and the status line",
+    !live.texts.includes("Season 1") && !live.texts.some((t) => t.indexOf("leads by") !== -1));
+  check("the last good answer is kept for when there is no signal", "/cache/tradebattle-widget.json" in live.files);
+  check("asks again within a quarter of an hour, and a tap opens the site",
+    live.widget.refreshAfterDate - Date.now() <= 15 * 60000 + 1000 && live.widget.url === SITE);
+  check("in a widget it sets the widget and completes", live.set === live.widget && live.completed && !live.presented);
+
+  // 2. A medium widget, days left: "2d 14h", the season and the status line
+  const days = await run({ family: "medium", status: 200, body: JSON.stringify(payload(2 * 1440 + 14 * 60 + 20)) });
+  check("over a day the time left reads 2d 14h", days.texts.includes("2d 14h") && !days.texts.includes("[timer]"));
+  check("medium shows the season and who leads",
+    days.texts.includes("Season 1") && days.texts.includes("David leads by 4.25 percentage points"));
+
+  // 3. A closed week, and a refresh that waits for the close
+  const closed = await run({ status: 200, body: JSON.stringify(payload(-5)) });
+  check("a closed week says Closed", closed.texts.includes("Closed") && !closed.texts.includes("Closes in "));
+  const soon = await run({ status: 200, body: JSON.stringify(payload(4)) });
+  check("a week about to close is read again just after the close",
+    soon.widget.refreshAfterDate - Date.now() <= 5 * 60000 + 1000);
+
+  // 4. Large: weeks won, and more than three players
+  const many = payload(300);
+  many.players.push({ name: "Cleo", color: "p3", return_pct: null, return_text: "No return yet", sign: "none",
+                      leading: false, weeks_won: 0 });
+  many.players.push({ name: "Dan", color: "p4", return_pct: null, return_text: "No return yet", sign: "none",
+                      leading: false, weeks_won: 0 });
+  const large = await run({ family: "large", status: 200, body: JSON.stringify(many) });
+  check("large shows every player and their weeks won",
+    ["Cleo", "Dan", "4 weeks won", "1 week won", "0 weeks won"].every((t) => large.texts.includes(t)));
+  const small4 = await run({ family: "small", status: 200, body: JSON.stringify(many) });
+  check("small shows the first three", small4.texts.includes("Cleo") && !small4.texts.includes("Dan"));
+  const waiting = large.items.find((t) => t.text === "No return yet");
+  check("no return yet is quiet text", waiting.textColor.dark === "#98989F" && waiting.font.font === "systemFont");
+
+  // 5. A key that no longer works
+  const refused = await run({ status: 401, body: '{"error": "This widget key does not work any more."}' });
+  check("a refused key says how to fix it",
+    refused.texts.some((t) => t.indexOf("no longer works") !== -1 && t.indexOf("set up the iPhone widget again") !== -1)
+    && !refused.texts.includes("David"));
+
+  // 6. No signal: the last scores, marked as such; with nothing kept, a plain message
+  const offline = await run({ throws: true, files: Object.assign({}, live.files) });
+  check("without a signal it shows the last scores it read",
+    offline.texts.includes("David") && offline.texts.some((t) => t.indexOf("Last read ") === 0 && t.indexOf("Could not reach") !== -1));
+  const nothing = await run({ throws: true });
+  check("without a signal or a kept copy it says so",
+    nothing.texts.some((t) => t.indexOf("Could not reach TradeBattle") === 0));
+  const broken = await run({ status: 503, body: "{}", files: { "/cache/tradebattle-widget.json": "null" } });
+  check("a server error with a damaged copy says what the server answered",
+    broken.texts.some((t) => t.indexOf("TradeBattle answered 503") === 0));
+
+  // 7. The lock screen, and a run inside the app
+  const lock = await run({ family: "accessoryRectangular", status: 200, body: JSON.stringify(many) });
+  check("the lock screen gets a clear background and two players",
+    lock.widget.backgroundColor.clear && lock.texts.includes("Sam") && !lock.texts.includes("Cleo"));
+  const app = await run({ inApp: true, status: 200, body: JSON.stringify(payload(300)) });
+  check("run in the app it shows a medium preview", app.presented && !app.set && app.completed);
+
+  process.exit(failures ? 1 : 0);
+})().catch((error) => { console.log("FAIL threw " + (error && error.stack || error)); process.exit(1); });

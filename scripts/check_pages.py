@@ -378,9 +378,20 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     must(reader.get("/").status_code == 303, "a widget key must not sign anyone in")
     must(widget_key not in rival.get("/widget").text, "a widget key should be shown only once")
     snap("widget_key_saved", "/widget", by=rival, expect=["last read", "Remove my widget key"])
+    # The iPhone widget: a Scriptable script with a new key written in, shown once
+    iphone = {"User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148"}
+    snap("widget_iphone", "/widget", by=rival, headers=iphone, expect=["Scriptable", "Make the iPhone widget"])
+    snap("widget_iphone_script", "/widget/iphone", method="post", by=rival, headers=iphone,
+         expect=["Your iPhone widget script", "Copy all of it", "shown only this once"])
+    script_key = re.search(r"const KEY = &#34;(tbw_[\w-]+)&#34;", pages[-1][3]).group(1)
+    must(reader.get("/widget.json", headers={"Authorization": f"Bearer {script_key}"}).status_code == 200,
+         "the iPhone script's key should read this week")
+    must(reader.get("/widget.json", headers={"Authorization": f"Bearer {widget_key}"}).status_code == 401,
+         "the iPhone script's key should replace the earlier one")
+    must(script_key not in rival.get("/widget").text, "the iPhone script should be shown only once")
     must(rival.post("/widget/key/remove").headers["location"] == "/widget?removed=1", "removing a key goes back")
     snap("widget_removed", "/widget?removed=1", by=rival, expect=["Your widget key is removed."])
-    must(reader.get("/widget.json", headers={"Authorization": f"Bearer {widget_key}"}).status_code == 401,
+    must(reader.get("/widget.json", headers={"Authorization": f"Bearer {script_key}"}).status_code == 401,
          "a removed widget key should open nothing")
     with budget_spent():
         snap("submit_own_key", "/submit", by=rival, expect=["your own key too", "read on your own key"])
@@ -776,7 +787,7 @@ def visible_text(html: str) -> str:
     parts: list[str] = []
 
     def walk(node) -> None:
-        if node.tag in ("script", "style", "template", "head"):
+        if node.tag in ("script", "style", "template", "head", "textarea"):  # a textarea holds data, not prose
             parts.append(node.tail or "")
             return
         parts.append(node.text or "")

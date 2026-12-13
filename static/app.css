@@ -697,7 +697,7 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
 .key-error { color: var(--neg); }
 .key-form { padding-top: 10px; }
 .key-remove { padding-top: 10px; }
-.key-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.script-box { max-width: 66ch; height: 9.5rem; resize: vertical; font-size: 0.75rem; line-height: 1.45; white-space: pre; overflow: auto; }
 .copy-row { display: flex; gap: 8px; max-width: 66ch; }
 .copy-row .input { flex: 1; min-width: 0; user-select: all; }
 .shared-list { list-style: none; padding: 4px 0 0; display: grid; gap: 4px; }

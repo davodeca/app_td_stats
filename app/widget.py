@@ -1,8 +1,9 @@
-"""The Android home-screen widget: its read-only key, what it reads, and the app's site link.
+"""The home-screen widgets: their read-only key, what they read, and the Android app's site link.
 
 A widget runs outside the browser, so it cannot use the sign-in cookie. Instead it gets a
-widget key: with one tap from the app (connect_link, at the end of this file), or made on
-the Widget page and pasted into the widget once. The key opens GET /widget.json and nothing else: this week's scores, never an upload, a
+widget key: with one tap from the Android app (connect_link, at the end of this file), made on
+the Widget page and pasted into the widget once, or written into the iPhone widget's script
+(ios_script: the free Scriptable app draws it; no Mac or App Store account needed). The key opens GET /widget.json and nothing else: this week's scores, never an upload, a
 confirmation or a setting. Like a sign-in token, only its SHA-256 is stored; it is
 shown once, when it is made. One key per player: a new key replaces the old one.
 A new passcode or leaving the battle removes it (auth.sign_out_everywhere).
@@ -11,9 +12,11 @@ The Android app itself lives in android/ (android/README.md says how to build it
 """
 from __future__ import annotations
 
+import json
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Optional
 from urllib.parse import quote
 
@@ -43,6 +46,26 @@ ANDROID_PACKAGE = "com.tradebattle.app"
 ANDROID_CERT_SHA256 = [
     "A8:0E:63:1C:7E:4B:31:A5:E2:32:47:ED:FB:24:CA:0D:DE:3B:4F:13:0B:1D:0A:FE:8D:51:50:28:EF:87:F5:10",
 ]
+
+
+# The iPhone widget: a script for Scriptable (scriptable.app), shown once with its key in it.
+IOS_SCRIPT = Path(__file__).with_name("ios_widget.js")
+SCRIPTABLE_URL = "https://apps.apple.com/app/scriptable/id1405459188"
+_SITE = re.compile(r"https?://[A-Za-z0-9.:\[\]-]+(/[A-Za-z0-9._~/-]*)?/")
+_TOKEN = re.compile(re.escape(PREFIX) + r"[A-Za-z0-9_-]{20,96}")
+
+
+def on_iphone(user_agent: str) -> bool:
+    return "iPhone" in user_agent or "iPad" in user_agent
+
+
+def ios_script(site: str, token: str) -> str:
+    """The Scriptable script with this site's address and this key written in. Both go in as JSON
+    strings and are checked first, so neither can end the string it sits in."""
+    if not _SITE.fullmatch(site) or not _TOKEN.fullmatch(token):
+        raise ValueError("not a site address or not a widget key")
+    source = IOS_SCRIPT.read_text(encoding="utf-8")
+    return source.replace('"__TB_SITE__"', json.dumps(site)).replace('"__TB_KEY__"', json.dumps(token))
 
 
 def new_token() -> str:

@@ -105,7 +105,9 @@ templates.env.globals["quota_reset"] = services.quota_reset  # "10:00 EET (midni
 
 def _asset_version() -> str:
     digest = hashlib.sha256()
-    for name in ("app.css", "app.js", "sw.js"):
+    # The icons too: the service worker caches them under this version, so a new icon
+    # must make a new version or phones keep the old one.
+    for name in ("app.css", "app.js", "sw.js", *sorted(f"icons/{p.name}" for p in (STATIC_DIR / "icons").iterdir())):
         digest.update((STATIC_DIR / name).read_bytes())
     return digest.hexdigest()[:12]
 
@@ -928,14 +930,16 @@ def speculation_rules():
 # The Android home-screen widget (app/widget.py, android/)
 # ---------------------------------------------------------------------------
 
-def widget_page(request: Request, db: Session, *, new_key: str = "", note: str = "", note_ok: bool = True,
-                pairing_word: str = "", status_code: int = 200):
+def widget_page(request: Request, db: Session, *, new_key: str = "", ios_script: str = "", note: str = "",
+                note_ok: bool = True, pairing_word: str = "", status_code: int = 200):
     viewer = viewer_of(request)
     if pairing_word:
         request.state.form_to_app = True  # the connect form redirects to the app's intent link
     return render(request, "widget.html", {
-        "shell": shell(db), "key": widget.current(db, viewer.id), "new_key": new_key, "note": note,
-        "note_ok": note_ok, "pairing_word": pairing_word, "title": "Home-screen widget",
+        "shell": shell(db), "key": widget.current(db, viewer.id), "new_key": new_key, "ios_script": ios_script,
+        "note": note, "note_ok": note_ok, "pairing_word": pairing_word, "title": "Home-screen widget",
+        "on_iphone": widget.on_iphone(request.headers.get("user-agent", "")),
+        "scriptable_url": widget.SCRIPTABLE_URL,
     }, status_code=status_code)
 
 
@@ -980,6 +984,16 @@ def widget_key_make(request: Request, db: Session = Depends(get_db)):
     return widget_page(request, db, new_key=token)
 
 
+@app.post("/widget/iphone", response_class=HTMLResponse)
+def widget_iphone(request: Request, db: Session = Depends(get_db)):
+    """The iPhone widget: a Scriptable script with a new key written in. Like the key alone, it is in
+    this response only (never in an address), and the page is not cached."""
+    viewer = viewer_of(request)
+    token = widget.create(db, viewer.id)
+    activity.record("widget-key-made", request, player=viewer.id, name=viewer.name, phone="iphone")
+    return widget_page(request, db, ios_script=widget.ios_script(str(request.base_url), token))
+
+
 @app.post("/widget/key/remove")
 def widget_key_remove(request: Request, db: Session = Depends(get_db)):
     viewer = viewer_of(request)
@@ -989,6 +1003,7 @@ def widget_key_remove(request: Request, db: Session = Depends(get_db)):
 
 
 @app.get("/widget/key")
+@app.get("/widget/iphone")
 @app.get("/widget/key/remove")
 @app.get("/widget/connect")
 def widget_key_form_get():

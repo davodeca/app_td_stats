@@ -21,16 +21,25 @@ The home-screen app has no reload button, so the scoreboard pages fetch the
 latest figures by themselves when you come back to the app after a minute or
 more.
 
-## Home-screen widget (Android)
+## Home-screen widgets
 
-A web app cannot have a home-screen widget, so `android/` holds a small native
-app: the site full screen, plus a widget with this week's returns, who leads
-and the time left. It reads `/widget.json` with a read-only key of its own: a
-tap on the widget opens the Widget page in the app, and one more tap hands it
-a key (or a key made there is pasted in). The app also has the web app's
-long-press shortcuts. `android/README.md` says how to build, sign and install
-it. An iPhone widget would need a Mac with Xcode and a paid Apple developer
-account.
+A web app cannot have a home-screen widget, so each phone gets one another way.
+Both read `/widget.json` with a read-only key of their own and show this week's
+returns, who leads and the time left; both are set up from the Widget page
+(Settings, Home-screen widget). One key per player: a new one stops the old.
+
+- **Android:** `android/` holds a small native app: the site full screen, plus
+  a widget. A tap on the widget opens the Widget page in the app, and one more
+  tap hands it a key (or a key made there is pasted in). The app also has the
+  web app's long-press shortcuts. `android/README.md` says how to build, sign
+  and install it.
+
+- **iPhone:** a native widget would need a Mac with Xcode and a paid Apple
+  developer account, so the iPhone widget runs in the free Scriptable app.
+  "Make the iPhone widget" shows `app/ios_widget.js` once, with the site's
+  address and a new key written in; the player copies it into Scriptable and
+  adds a Scriptable widget (small, medium, large or lock screen). It keeps the
+  last scores for when there is no signal, and a tap opens the site.
 
 ## How a week works
 
