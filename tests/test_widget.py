@@ -173,6 +173,27 @@ def test_widget_colours_are_the_stylesheets_player_colours():
         assert re.search(rf"--{token}:\s*{hex_value}\b", root), token
 
 
+def test_the_android_widget_reads_only_fields_the_server_sends(monkeypatch):
+    """android/.../WidgetStore.kt parses /widget.json: every field it reads must be in the payload."""
+    source = ROOT / "android" / "app" / "src" / "main" / "java" / "com" / "tradebattle" / "app" / "WidgetStore.kt"
+    if not source.exists():
+        pytest.skip("no Android project")
+    kotlin = source.read_text(encoding="utf-8")
+    parser = kotlin.split("fun parseBoard", 1)[1].split("\n}\n", 1)[0]  # not the app's own stored settings
+    read = set(re.findall(r'\.(?:get|opt)(?:String|Int|Boolean|JSONObject|JSONArray)\("(\w+)"', parser))
+    assert {"week", "players", "number", "closes_at", "hex", "return_text", "sign", "leading", "status"} <= read
+    monkeypatch.setattr(services, "app_tz", lambda: SOFIA)
+    base, detail = week_of()
+    body = widget.payload(base, detail, 2, "", datetime(2026, 12, 13, 4, 30, tzinfo=timezone.utc))
+    sent = set(body) | set(body["week"]) | set(body["players"][0])
+    assert read <= sent, read - sent
+    # the colours the widget draws with are the stylesheet's
+    for name, token in (("Surface", "surface"), ("Ink", "text"), ("Dim", "text-dim"), ("Gain", "pos"), ("Loss", "neg")):
+        hex_value = re.search(rf"--{token}:\s*#([0-9A-F]{{6}})", CSS).group(1)
+        widget_kt = (source.parent / "TradeBattleWidget.kt").read_text(encoding="utf-8")
+        assert f"val {name} = Color(0xFF{hex_value})" in widget_kt, name
+
+
 # ---------------------------------------------------------------------------
 # GET /widget.json and /.well-known/assetlinks.json
 # ---------------------------------------------------------------------------

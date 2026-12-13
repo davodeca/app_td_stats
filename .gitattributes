@@ -6,3 +6,6 @@
 *.jpg binary
 *.heic binary
 *.mp4 binary
+*.jar binary
+# Windows batch files (android/gradlew.bat) need CRLF: cmd can misread labels in LF-only files.
+*.bat text eol=crlf

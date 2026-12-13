@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The site's dark palette (static/app.css), so the app and the widget look like TradeBattle. -->
+<resources>
+    <color name="tb_bg">#09090B</color>
+    <color name="tb_surface">#131316</color>
+    <color name="tb_surface_3">#232328</color>
+    <color name="tb_border">#232328</color>
+    <color name="tb_text">#F4F4F5</color>
+    <color name="tb_text_dim">#A1A1AA</color>
+    <color name="tb_pos">#34D399</color>
+    <color name="tb_neg">#F47A8E</color>
+    <color name="tb_accent">#7559D1</color>
+    <color name="tb_on_accent">#FFFFFF</color>
+</resources>

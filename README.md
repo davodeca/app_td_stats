@@ -21,6 +21,14 @@ The home-screen app has no reload button, so the scoreboard pages fetch the
 latest figures by themselves when you come back to the app after a minute or
 more.
 
+## Home-screen widget (Android)
+
+A web app cannot have a home-screen widget, so `android/` holds a small native
+app: the site full screen, plus a widget with this week's returns, who leads
+and the time left. It reads `/widget.json` with a read-only key made on the
+Widget page. `android/README.md` says how to build, sign and install it. An
+iPhone widget would need a Mac with Xcode and a paid Apple developer account.
+
 ## How a week works
 
 1. In TradingView, screenshot the **History** tab of the trading panel (column
@@ -143,8 +151,9 @@ deliberately wrong.
 ```
 app/            config, db, models, storage, quality, video, gemini,
                 extraction, checks, scoring, analysis, review, insight, services, jobs,
-                auth, doctor, present, main
+                auth, doctor, present, widget, main
 templates/      Jinja2 pages          static/     app.css, app.js, sw.js, manifest, icons
+android/        the Android app and its home-screen widget (Kotlin, Glance)
 migrations/     Alembic               scripts/    dev database, icons, e2e run, page check, start.sh
 tests/          pytest + fixtures     Dockerfile, render.yaml, DEPLOY.md, ROADMAP.md
 .github/        CI: tests on Linux, Docker build, boot, end-to-end run, page check

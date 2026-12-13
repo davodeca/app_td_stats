@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TradeBattle</string>
+    <string name="site_url" translatable="false">https://tradebattle-4c7k.onrender.com/</string>
+    <string name="asset_statements" translatable="false">[{\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://tradebattle-4c7k.onrender.com\"}}]</string>
+
+    <string name="widget_name">This week</string>
+    <string name="widget_description">Each player\'s return this week, who leads, and the time left to Sunday\'s close.</string>
+
+    <string name="key_title">Widget key</string>
+    <string name="key_intro">The widget reads this week\'s scores with a key of its own. Make one in TradeBattle under Widget, at the bottom of any page, then paste it here.</string>
+    <string name="key_safe">The key can only read this week\'s scores. It stays on this phone.</string>
+    <string name="key_hint">tbw_…</string>
+    <string name="key_paste">Paste</string>
+    <string name="key_get">Get a key</string>
+    <string name="key_save">Save</string>
+    <string name="key_wrong">That is not a widget key. A widget key starts with tbw_.</string>
+    <string name="key_clipboard_empty">The clipboard holds no widget key. Copy it on the Widget page first.</string>
+</resources>

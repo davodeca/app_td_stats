@@ -1,0 +1,14 @@
+# Gradle and Android build output
+.gradle/
+build/
+app/build/
+local.properties
+.kotlin/
+*.iml
+captures/
+
+# Signing: the key and its password live outside the repo (see README.md), never here
+*.jks
+*.keystore
+*.p12
+signing.properties
