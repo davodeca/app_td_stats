@@ -157,7 +157,7 @@ function pageEnv({ supported = true, iphone = false, permission = "default", ans
     querySelectorAll: () => [],
   };
   const window = {
-    location: { search: "", pathname: "/alerts", hash: "" },
+    location: { search: "", pathname: "/alerts", hash: "", replace(url) { log.push("go " + url); } },
     addEventListener: () => {}, matchMedia: () => ({ matches: false }),
     setInterval: () => 0, setTimeout: () => 0, clearTimeout: () => {},
     localStorage: { getItem: () => null, setItem: () => {} },
@@ -204,24 +204,28 @@ async function pageChecks() {
     p.posts.length === 1 && p.posts[0].url === "/alerts/subscribe" && p.posts[0].method === "POST"
     && p.posts[0].credentials === "same-origin" && p.posts[0].body.endpoint === "https://fcm.googleapis.com/fcm/send/new");
   check("and the page says alerts are on", p.state.textContent === "on text" && p.on.hidden && !p.off.hidden);
+  check("then shows itself again, so the device count and the test button follow",
+    p.log[p.log.length - 1] === "go /alerts?note=on");
 
   p.off.click();
   await flush(); await flush(); await flush();
   check("turning off drops the subscription here and on the server",
     p.log.includes("unsubscribe https://fcm.googleapis.com/fcm/send/new")
     && p.posts[1].url === "/alerts/unsubscribe" && p.posts[1].body.endpoint === "https://fcm.googleapis.com/fcm/send/new"
-    && p.state.textContent === "off text");
+    && p.state.textContent === "off text" && p.log[p.log.length - 1] === "go /alerts?note=off");
 
   p = pageEnv({ answer: "denied" });
   await flush();
   p.on.click();
   await flush(); await flush();
-  check("refusing permission subscribes nothing", p.posts.length === 0 && p.state.textContent === "blocked text");
+  check("refusing permission subscribes nothing", p.posts.length === 0 && p.state.textContent === "blocked text"
+    && !p.log.some((l) => l.startsWith("go ")));
 
   p = pageEnv({ existing: "https://web.push.apple.com/old" });
   await flush(); await flush();
   check("alerts already on: the page says so and tells the server again",
-    p.state.textContent === "on text" && p.posts.length === 1 && p.posts[0].body.endpoint === "https://web.push.apple.com/old");
+    p.state.textContent === "on text" && p.posts.length === 1 && p.posts[0].body.endpoint === "https://web.push.apple.com/old"
+    && !p.log.some((l) => l.startsWith("go ")));
 
   p = pageEnv({ failFirst: true });
   await flush();

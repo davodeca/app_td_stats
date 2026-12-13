@@ -386,14 +386,21 @@ def test_choices_are_saved_for_the_player(client, db):
     assert client.get("/alerts?note=<b>").status_code == 200
 
 
-def test_the_browser_subscription_is_checked_kept_and_removed(client, db):
+def test_the_browser_subscription_is_checked_kept_and_removed(client, db, monkeypatch):
+    logged = []
+    monkeypatch.setattr(main.activity, "record", lambda what, *a, **k: logged.append(what))
     phone = Device(FCM + "page")
     assert client.post("/alerts/subscribe", content="not json").status_code == 400
     assert client.post("/alerts/subscribe", json=dict(phone.subscription(), endpoint="https://evil.example/x")).status_code == 400
     took = client.post("/alerts/subscribe", json=phone.subscription())
-    assert took.status_code == 200 and took.json() == {"ok": True}
+    assert took.status_code == 200 and took.json() == {"ok": True, "new": True}
     assert [s.endpoint for s in push.devices(db, player(db, "Ann").id)] == [phone.endpoint]
+    # Every visit to Alerts sends it again: stored and logged once
+    assert client.post("/alerts/subscribe", json=phone.subscription()).json() == {"ok": True, "new": False}
+    assert logged == ["alerts-on"] and len(push.devices(db, player(db, "Ann").id)) == 1
     assert "1 device of yours takes alerts" in client.get("/alerts").text
+    assert "Turned on. To see how an alert looks, send yourself a test" in client.get("/alerts?note=on").text
+    assert "Turned off here. Your other devices keep their alerts." in client.get("/alerts?note=off").text
     assert client.post("/alerts/unsubscribe", json={"endpoint": phone.endpoint}).json() == {"ok": True}
     assert push.devices(db, player(db, "Ann").id) == []
     assert client.post("/alerts/unsubscribe", json=["x"]).status_code == 400
@@ -439,7 +446,7 @@ def test_the_phone_shows_counts_and_opens_alerts_and_the_page_turns_them_on():
         capture_output=True, text=True, timeout=60,
     )
     assert done.returncode == 0 and "FAIL" not in done.stdout, done.stdout + done.stderr
-    assert done.stdout.count("ok ") == 21
+    assert done.stdout.count("ok ") == 22
 
 
 def test_the_migration_makes_what_the_models_describe():

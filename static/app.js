@@ -763,6 +763,13 @@
       headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   }
 
+  // After a tap turns alerts on or off: the page again, so its device count and test button follow.
+  function alertsAgain(note) {
+    var path = "/alerts?note=" + note;
+    if (soft.on) softGo(new URL(path, window.location.href), "replace", { fresh: true });
+    else window.location.replace(path);
+  }
+
   function alertControls() {
     var box = document.querySelector("[data-push]");
     if (!box || box.hasAttribute("data-push-ready")) return;
@@ -808,7 +815,10 @@
             });
           });
         }).then(function (sub) {
-          return postJson("/alerts/subscribe", sub.toJSON()).then(function (res) { show(res.ok ? "on" : "failed"); });
+          return postJson("/alerts/subscribe", sub.toJSON()).then(function (res) {
+            show(res.ok ? "on" : "failed");
+            if (res.ok) alertsAgain("on");
+          });
         });
       }).catch(function () { show("failed"); }).then(function () { on.disabled = false; });
     });
@@ -819,7 +829,8 @@
         if (!sub) return null;
         var endpoint = sub.endpoint;
         return sub.unsubscribe().then(function () { return postJson("/alerts/unsubscribe", { endpoint: endpoint }); });
-      }).then(function () { show("off"); }, function () { show("on"); }).then(function () { off.disabled = false; });
+      }).then(function () { show("off"); alertsAgain("off"); }, function () { show("on"); })
+        .then(function () { off.disabled = false; });
     });
   }
 

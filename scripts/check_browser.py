@@ -238,6 +238,28 @@ def drive(base: str, engine: str, shots: Path | None) -> int:
         until("window.scrollY === 0", 3)
         check("the tab you are on scrolls back to the top", same_document())
 
+        # Alerts: the page works out where this browser stands (WebKit here: no push in a tab on an
+        # iPhone, so it points to the Home Screen app), and the choices save for the player.
+        tab("/settings")
+        page.locator('a.list-row[href="/alerts"]').tap()
+        until("location.pathname === '/alerts' && document.querySelector('[data-push-mode]') !== null", 10)
+        mode = page.evaluate("document.querySelector('[data-push]').getAttribute('data-push-mode')")
+        check("alerts: the page says where this browser stands", mode in ("off", "on", "ios", "unsupported", "blocked"),
+              mode)
+        said = page.evaluate("document.querySelector('[data-push-state]').textContent")
+        check("alerts: in words", said and said != "Checking this device.", said)
+        wide = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+        check("alerts: fits the screen", wide <= 0, f"{wide}px too wide")
+        shot("09-alerts")
+        page.locator('input[name="on"][value="submitted"]').tap()
+        page.locator('form[action="/alerts"] button[type="submit"]').tap()
+        page.wait_for_url(lambda url: "note=saved" in url)
+        kept = page.evaluate("[...document.querySelectorAll('input[name=on]')].map(i => i.value + ':' + i.checked).join()")
+        check("alerts: a choice is saved for the player", kept == "closing:true,overtaken:true,submitted:false,results:true",
+              kept)
+        shot("09-alerts-saved")
+        page.evaluate("window.__tbMark = 1")
+
         tab("/settings")
         page.locator('form[action="/logout"] button').tap()
         page.wait_for_url(lambda url: "/login" in url)

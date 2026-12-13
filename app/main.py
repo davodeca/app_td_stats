@@ -977,6 +977,8 @@ def appearance_save(request: Request, theme: str = Form(""), accent: str = Form(
 # ---------------------------------------------------------------------------
 
 ALERT_NOTES = {
+    "on": ("Turned on. To see how an alert looks, send yourself a test at the bottom of this page.", True),
+    "off": ("Turned off here. Your other devices keep their alerts.", True),
     "saved": ("Your choices are saved. They apply to every device you turned alerts on.", True),
     "sent": ("A test alert is on its way to your devices. It may take a few seconds.", True),
     "none": ("No device of yours takes alerts yet. Turn them on above first.", False),
@@ -1024,10 +1026,12 @@ async def alerts_subscribe(request: Request, db: Session = Depends(get_db)):
     found = push.parse_subscription(data)
     if found is None:
         return JSONResponse({"ok": False}, status_code=400)
-    device = request.headers.get("user-agent", "")
-    await run_in_threadpool(push.subscribe, db, viewer.id, *found, device)
+    # Every visit to Alerts sends this device's subscription again; only a new one is stored and logged.
+    if await run_in_threadpool(push.known, db, viewer.id, *found):
+        return JSONResponse({"ok": True, "new": False})
+    await run_in_threadpool(push.subscribe, db, viewer.id, *found, request.headers.get("user-agent", ""))
     activity.record("alerts-on", request, player=viewer.id, name=viewer.name)
-    return JSONResponse({"ok": True})
+    return JSONResponse({"ok": True, "new": True})
 
 
 @app.post("/alerts/unsubscribe")

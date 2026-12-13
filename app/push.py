@@ -214,6 +214,12 @@ def subscribe(db: Session, player_id: int, endpoint: str, p256dh: str, auth: str
     return sub
 
 
+def known(db: Session, player_id: int, endpoint: str, p256dh: str, auth: str) -> bool:
+    """This device is already this player's, with these keys: nothing to add or record."""
+    sub = db.scalar(select(PushSubscription).where(PushSubscription.endpoint == endpoint))
+    return sub is not None and sub.player_id == player_id and sub.p256dh == p256dh and sub.auth == auth
+
+
 def unsubscribe(db: Session, player_id: int, endpoint: str) -> bool:
     gone = db.execute(delete(PushSubscription).where(
         PushSubscription.player_id == player_id, PushSubscription.endpoint == endpoint)).rowcount
