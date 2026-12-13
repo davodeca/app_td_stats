@@ -556,3 +556,27 @@ def test_release_builds_read_only_the_live_site():
     assert "networkSecurityConfig" not in (ANDROID / "AndroidManifest.xml").read_text(encoding="utf-8")
     debug = (ROOT / "android" / "app" / "src" / "debug" / "res" / "xml" / "debug_network.xml").read_text(encoding="utf-8")
     assert re.findall(r"<domain[^>]*>([^<]+)</domain>", debug) == ["10.0.2.2"]
+
+
+def test_the_app_takes_shared_screenshots_like_the_web_app():
+    """Removing the website copy must not lose Share -> TradeBattle (the web manifest's share_target)."""
+    manifest = ANDROID / "AndroidManifest.xml"
+    if not manifest.exists():
+        pytest.skip("no android/ folder")
+    web = json.loads((ROOT / "static" / "manifest.json").read_text(encoding="utf-8"))["share_target"]
+    strings = (ANDROID / "res" / "values" / "strings.xml").read_text(encoding="utf-8")
+    raw = re.search(r'<string name="share_target"[^>]*>(.+?)</string>', strings).group(1)
+    app = json.loads(raw.replace('\\"', '"'))
+    site = re.search(r'<string name="site_url"[^>]*>(https://[^<]+?)/?</string>', strings).group(1)
+    assert app["action"] == site + web["action"]  # a full address: Chrome checks its origin
+    assert (app["method"], app["enctype"]) == (web["method"], web["enctype"])
+    assert [f["name"] for f in app["params"]["files"]] == [f["name"] for f in web["params"]["files"]]
+    assert set(app["params"]["files"][0]["accept"]) == {"image/*", "video/*"} <= set(web["params"]["files"][0]["accept"])
+    text = manifest.read_text(encoding="utf-8")
+    launcher = re.search(r'<activity\s+android:name="com\.google\.androidbrowserhelper\.trusted\.LauncherActivity"(.*?)</activity>', text, re.S).group(1)
+    assert 'android:name="android.support.customtabs.trusted.METADATA_SHARE_TARGET"' in launcher
+    assert 'android:resource="@string/share_target"' in launcher
+    for action in ("SEND", "SEND_MULTIPLE"):
+        assert f'<action android:name="android.intent.action.{action}" />' in launcher
+    for kind in ("image/*", "video/*"):
+        assert f'<data android:mimeType="{kind}" />' in launcher

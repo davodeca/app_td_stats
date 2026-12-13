@@ -2,6 +2,9 @@
 <resources>
     <string name="app_name">TradeBattle</string>
     <string name="site_url" translatable="false">https://tradebattle-4c7k.onrender.com/</string>
+    <!-- Read by the browser helper (SharingUtils.parseShareTargetJson); the action must be a full
+         address on the verified site, or Chrome opens the start page without the files. -->
+    <string name="share_target" translatable="false">{\"action\": \"https://tradebattle-4c7k.onrender.com/share\", \"method\": \"POST\", \"enctype\": \"multipart/form-data\", \"params\": {\"files\": [{\"name\": \"files\", \"accept\": [\"image/*\", \"video/*\"]}]}}</string>
     <string name="asset_statements" translatable="false">[{\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://tradebattle-4c7k.onrender.com\"}}]</string>
 
     <string name="widget_name">This week</string>
