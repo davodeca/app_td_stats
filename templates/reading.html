@@ -17,6 +17,15 @@
     from <a class="link" href="/submit">Submit</a>.</p>
   {% if progress.note %}<p class="dim">{{ progress.note }}</p>{% endif %}
 </div>
+{# The shape of the table that comes next: symbol, side and figures, so the wait looks like the page it leads to. #}
+<div class="section skeleton" aria-hidden="true">
+  {% for row in range(5) %}
+  <div class="sk-row">
+    <span class="sk sk-num"></span><span class="sk sk-sym"></span><span class="sk sk-side"></span>
+    <span class="sk sk-fig"></span><span class="sk sk-fig sk-extra"></span><span class="sk sk-fig sk-extra"></span><span class="sk sk-fig sk-end"></span>
+  </div>
+  {% endfor %}
+</div>
 {% else %}
 <div class="notice notice-error" role="alert" data-reading="{{ progress.state }}">
   <p class="notice-title">Reading stopped at <span class="mono">{{ progress.done }} of {{ progress.total }}</span></p>

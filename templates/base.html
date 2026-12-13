@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>{{ title }} · TradeBattle</title>
 <meta name="color-scheme" content="dark">
 <meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
@@ -11,6 +11,17 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="TradeBattle">
+{# The card a chat app shows for a shared link. Crawlers follow the redirect to /login, so every page carries it. #}
+<meta name="description" content="A weekly trading competition among friends. Upload your trades, check what the AI read, and see who leads.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="TradeBattle">
+<meta property="og:title" content="TradeBattle">
+<meta property="og:description" content="A weekly trading competition among friends. Upload your trades, check what the AI read, and see who leads.">
+<meta property="og:image" content="{{ request.base_url }}static/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="TradeBattle: two players' lines racing on a dark card">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png">

@@ -8,8 +8,10 @@
 
   var MINUS = "−";
 
-  /* 1. The big return figures count up from 0 once, about 600ms.
-        Skipped entirely when the user prefers reduced motion. */
+  /* 1. A big return figure moves only when there is news: the first time this device shows it,
+        it counts up from 0; when it has changed since the last visit, it counts from the old
+        value to the new one; otherwise it simply stands. About 600ms, ease-out. This device's
+        last-seen figures live in localStorage. Skipped when the user prefers reduced motion. */
   function signedPercent(value) {
     var rounded = Math.round(value * 100) / 100;
     var sign = rounded > 0 ? "+" : rounded < 0 ? MINUS : "";
@@ -17,20 +19,47 @@
     return sign + body + "%";
   }
 
+  var SEEN_KEY = "tb-seen-returns";
+  var SEEN_LIMIT = 60;  // about a season of weeks for a handful of players
+
+  function readSeen() {
+    try {
+      var seen = JSON.parse(window.localStorage.getItem(SEEN_KEY) || "{}");
+      return seen && typeof seen === "object" ? seen : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function writeSeen(seen) {
+    var keys = Object.keys(seen);
+    keys.slice(0, Math.max(0, keys.length - SEEN_LIMIT)).forEach(function (key) { delete seen[key]; });
+    try { window.localStorage.setItem(SEEN_KEY, JSON.stringify(seen)); } catch (e) { /* private mode: no memory */ }
+  }
+
   function countUp() {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    document.querySelectorAll("[data-countup]").forEach(function (el) {
+    var figures = document.querySelectorAll("[data-countup][data-countup-key]");
+    if (!figures.length) return;
+    var still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var seen = readSeen();
+    figures.forEach(function (el) {
       var target = parseFloat(el.getAttribute("data-countup"));
-      if (!isFinite(target) || Math.abs(target) < 0.005) return;
+      var key = el.getAttribute("data-countup-key");
+      if (!isFinite(target)) return;
+      var before = seen[key];
+      delete seen[key];       // re-added last, so figures still on screen are the last to be forgotten
+      seen[key] = target;
+      var from = typeof before === "number" && isFinite(before) ? before : 0;
+      if (still || Math.abs(target - from) < 0.005) return;
       var finalText = el.textContent;  // the server-rendered figure is authoritative
       var started = null;
-      el.textContent = signedPercent(0);
+      el.textContent = signedPercent(from);
       function frame(now) {
         if (started === null) started = now;
         var progress = Math.min((now - started) / 600, 1);
         var eased = 1 - Math.pow(1 - progress, 3);
         if (progress < 1) {
-          el.textContent = signedPercent(target * eased);
+          el.textContent = signedPercent(from + (target - from) * eased);
           window.requestAnimationFrame(frame);
         } else {
           el.textContent = finalText;
@@ -38,6 +67,7 @@
       }
       window.requestAnimationFrame(frame);
     });
+    writeSeen(seen);
   }
 
   /* 2. Countdown to the end of the week. Same format as present.countdown(). */

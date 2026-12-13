@@ -116,7 +116,9 @@ def test_one_stylesheet_link_two_font_families_two_weights():
 
 def test_viewport_and_safe_areas():
     base = (ROOT / "templates" / "base.html").read_text(encoding="utf-8")
-    assert 'content="width=device-width, initial-scale=1, viewport-fit=cover"' in base
+    # the keyboard shrinks the layout on Android, so bottom-pinned controls stay above it; zoom stays on
+    assert 'content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"' in base
+    assert "user-scalable" not in base and "maximum-scale" not in base
     for inset in ("top", "bottom", "left", "right"):
         assert f"env(safe-area-inset-{inset})" in CSS
 

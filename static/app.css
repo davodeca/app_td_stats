@@ -3,7 +3,7 @@
    Art direction: zinc greys, close in tone, so the page reads as layers of one surface;
    soft 1px borders and rounded-xl cards (12px; nested corners follow the parent:
    inner radius = outer radius - padding). Emerald is a gain, muted rose a loss (and, on
-   the small LONG / SHORT and BUY / SELL badges, the direction, as TradingView shows it).
+   the small Long / Short and Buy / Sell badges, the direction, as TradingView shows it).
    Sand, sky, peach and pistachio are the players, for identity only. One soft violet marks what can be
    pressed: buttons, links, the current tab, focus. Every text colour is 5:1 or better.
    The font import is the only external request; it sits here so every page has
@@ -42,7 +42,7 @@
   --radius: 12px;      /* cards */
   --radius-sm: 8px;    /* stat cards, tables, buttons, inputs, tabs */
   --radius-xs: 6px;    /* badges and small controls inside them */
-  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);   /* a strong ease-out: moves at once, settles softly */
   --gutter: 20px;
   --bar-h: 52px;
   --tabbar-h: 0px;     /* the bottom tab bar's height on a phone */
@@ -70,6 +70,17 @@ html {
   scroll-padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 12px);
   -webkit-tap-highlight-color: transparent;  /* replaced by the :active states below */
 }
+/* A tap fires at once: no wait to see whether it was a double-tap zoom. */
+a, button, summary, label, .btn, .pick, .seg-item { touch-action: manipulation; }
+/* Holding a finger on a control does not select its label or open the link menu. Content stays selectable. */
+.btn, .btn-link, .pick, .seg-item, .subnav a, summary {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+/* Headings break into even lines; paragraphs avoid a lone last word. */
+.page-title, .sb-title, .section-title, .notice-title, .insight-lede { text-wrap: balance; }
+.prose p, .notice p, .insight-card p, .field-hint, .legend, .disclaimer { text-wrap: pretty; }
 body, h1, h2, h3, h4, p, dl, dd, ol, ul, figure, fieldset, legend { margin: 0; padding: 0; }
 ol, ul { list-style: none; }
 fieldset { border: 0; min-width: 0; }
@@ -195,6 +206,7 @@ body {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   overflow-x: auto;
+  overscroll-behavior-x: contain;   /* a sideways swipe at the end does not become "go back" */
   scrollbar-width: none;
 }
 .subnav::-webkit-scrollbar { display: none; }
@@ -330,6 +342,7 @@ body {
   max-height: calc(100vh - var(--bar-h) - 40px);
   max-height: calc(100dvh - var(--bar-h) - env(safe-area-inset-top) - 40px);
   overflow: auto;
+  overscroll-behavior: contain;   /* scrolling the capture to its end does not drag the page */
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface);
@@ -415,18 +428,16 @@ figcaption.label { color: var(--text-dim); font-size: 12px; }
 .badge-gap { background: var(--neg-soft); color: var(--neg); }
 .chip-accent { background: var(--accent-soft); color: var(--accent-text); }
 
-/* Direction of a trade: LONG / BUY in emerald, SHORT / SELL in rose, on a soft tint. */
+/* Direction of a trade: Long / Buy in emerald, Short / Sell in rose, on a soft tint. Sentence case, like every label. */
 .side {
   display: inline-block;
   border-radius: var(--radius-xs);
   background: var(--surface-3);
   color: var(--text-dim);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.03em;
   line-height: 1;
   padding: 4px 7px;
-  text-transform: uppercase;
   vertical-align: 1px;
   white-space: nowrap;
 }
@@ -467,6 +478,7 @@ figcaption.label { color: var(--text-dim); font-size: 12px; }
 /* Tables scroll inside their own container, never the page. */
 .table-scroll {
   overflow-x: auto;
+  overscroll-behavior-x: contain;   /* a sideways swipe at the table's edge does not become "go back" */
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface);
@@ -691,6 +703,26 @@ figcaption.label { color: var(--text-dim); font-size: 12px; }
 .meter::-webkit-progress-value { background: var(--accent); border-radius: 999px; }
 .meter::-moz-progress-bar { background: var(--accent); border-radius: 999px; }
 
+/* While captures are read: quiet bars in the shape of the confirmation table, breathing slowly. */
+.skeleton { display: grid; gap: 14px; animation: breathe 1.8s ease-in-out infinite; }
+.sk-row {
+  display: grid;
+  grid-template-columns: 2ch minmax(0, 1.3fr) 48px repeat(3, minmax(0, 1fr)) minmax(0, 1.1fr);
+  gap: 14px;
+  align-items: center;
+}
+.sk { display: block; height: 10px; border-radius: 999px; background: var(--surface-3); }
+.sk-num { background: var(--surface-2); }
+.sk-sym { width: 72%; height: 12px; }
+.sk-side { height: 18px; border-radius: var(--radius-xs); }
+.sk-fig { width: 80%; justify-self: end; }
+.sk-end { width: 64%; }
+.sk-row:nth-child(2) .sk-sym { width: 54%; }
+.sk-row:nth-child(3) .sk-sym { width: 88%; }
+.sk-row:nth-child(4) .sk-fig { width: 66%; }
+.sk-row:nth-child(5) .sk-sym { width: 60%; }
+@keyframes breathe { 50% { opacity: 0.55; } }
+
 /* Checklist on the submit page: short, lettered, not a wall of text. */
 .checklist { display: grid; gap: 10px; max-width: 66ch; counter-reset: step; }
 .checklist li { display: grid; grid-template-columns: 24px 1fr; gap: 10px; align-items: start; }
@@ -897,8 +929,8 @@ figcaption.label { color: var(--text-dim); font-size: 12px; }
 .cell.has-error { box-shadow: inset 2px 0 0 var(--neg); }
 .cell.has-error .cell-input { border-color: var(--neg); }
 .cell-review { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 4px 0 2px; }
-.cell-reason { color: var(--text-dim); font-family: var(--sans); font-size: 11px; white-space: normal; min-width: 14ch; }
-.cell-error { color: var(--neg); font-family: var(--sans); font-size: 11px; white-space: normal; }
+.cell-reason { color: var(--text-dim); font-family: var(--sans); font-size: 12px; white-space: normal; min-width: 14ch; }
+.cell-error { color: var(--neg); font-family: var(--sans); font-size: 12px; white-space: normal; }
 .pick {
   background: var(--bg);
   border: 1px solid var(--border-strong);
@@ -1025,7 +1057,7 @@ tr.is-deleted .cell.is-flagged { box-shadow: none; }
   .tab-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   .review-grid { grid-template-columns: minmax(0, 1fr); }
-  .capture-pane { position: static; max-height: 52vh; }
+  .capture-pane { position: static; max-height: 52vh; max-height: 52svh; }
   .quality { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .quality dd { padding-bottom: 12px; }
 
@@ -1070,7 +1102,7 @@ tr.is-deleted .cell.is-flagged { box-shadow: none; }
     content: attr(data-label);
     display: block;
     color: var(--text-dim);
-    font-size: 11px;
+    font-size: 12px;
     padding-bottom: 1px;
   }
   .table-stack .cell-lead { align-self: center; }
@@ -1078,6 +1110,9 @@ tr.is-deleted .cell.is-flagged { box-shadow: none; }
   .table-stack td.cell-end { grid-row: 1; grid-column: 3; align-self: center; text-align: right; font-size: 15px; font-weight: 600; }
   .table-stack td.trip-notes { grid-column: 1 / -1; min-width: 0; }
   .table-stack td.trip-notes:empty { display: none; }
+  /* The placeholder rows drop to symbol, side, one figure and the result, like the phone cards. */
+  .sk-row { grid-template-columns: 2ch minmax(0, 1.3fr) 44px minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+  .sk-extra { display: none; }
 }
 
 /* A narrow phone: History drops its dates column; the week number opens the week. */
@@ -1092,8 +1127,9 @@ tr.is-deleted .cell.is-flagged { box-shadow: none; }
 
 /* Hover only where there is a real pointer: on a phone a tapped control would
    otherwise keep its hover look until the next tap somewhere else. A tap gets
-   :active instead (app.js adds the touchstart listener iOS needs for it). */
-@media (hover: hover) {
+   :active instead (app.js adds the touchstart listener iOS needs for it). Some Android
+   phones claim hover with a finger, so the pointer must be fine as well. */
+@media (hover: hover) and (pointer: fine) {
   .subnav a:hover { color: var(--text); background: var(--surface-2); }
   .subnav a[aria-current="page"]:hover { color: var(--accent-text); background: none; }
   .link:hover, .btn-link:hover { color: var(--text); text-decoration-color: var(--accent-text); }
@@ -1146,8 +1182,9 @@ a:active, .btn-link:active { opacity: 0.7; }
 .subnav { view-transition-name: tabs; }
 main { view-transition-name: page; }
 .tab-icon { transition: transform 120ms var(--ease); }
-::view-transition-old(page) { animation: page-out 120ms ease-in both; }
-::view-transition-new(page) { animation: page-in 260ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+/* Ease-out both ways: an ease-in start reads as lag. */
+::view-transition-old(page) { animation: page-out 120ms var(--ease) both; }
+::view-transition-new(page) { animation: page-in 240ms var(--ease) both; }
 ::view-transition-group(tab-ink) { animation-duration: 300ms; animation-timing-function: cubic-bezier(0.3, 0.8, 0.2, 1); }
 @keyframes page-out { to { opacity: 0; } }
 @keyframes page-in { from { opacity: 0; transform: translateY(6px); } }

@@ -85,7 +85,7 @@ No result: {{ fmt.names(detail.missing) }} did not submit
         {% if not two %}<span class="sb-won">{{ fmt.plural(wins.get(pw.player.id, 0), 'week') }} won</span>{% endif %}
       </div>
       {% if pw.submission %}
-      <p class="ret-big {{ fmt.sign_class(pw.ret.return_pct) }}" data-countup="{{ '%.4f'|format(pw.ret.return_pct) }}">{{ fmt.pct(pw.ret.return_pct) }}</p>
+      <p class="ret-big {{ fmt.sign_class(pw.ret.return_pct) }}" data-countup="{{ '%.4f'|format(pw.ret.return_pct) }}" data-countup-key="{{ detail.week.week_start }}:{{ pw.player.id }}">{{ fmt.pct(pw.ret.return_pct) }}</p>
       {% else %}
       <p class="ret-big" aria-label="No return yet">&mdash;</p>
       {% endif %}

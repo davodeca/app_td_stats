@@ -192,8 +192,12 @@ def test_pages_are_built_for_a_phone():
     assert "-webkit-appearance: none;" in CSS
     # the sticky top bar must not cover a heading reached through #review or #model-test
     assert "scroll-padding-top: calc(var(--bar-h) + env(safe-area-inset-top)" in CSS
-    # hover looks only for a real pointer: on iOS a tapped control would keep one
-    assert ":hover" not in re.sub(r"@media \(hover: hover\) \{.*?\n\}", "", CSS, flags=re.S)
+    # hover looks only for a real, precise pointer: a tapped control would keep one, and some
+    # Android phones report hover for a finger
+    assert ":hover" not in re.sub(r"@media \(hover: hover\) and \(pointer: fine\) \{.*?\n\}", "", CSS, flags=re.S)
+    # taps fire at once, and a sideways swipe in a table does not become "go back"
+    assert "touch-action: manipulation" in CSS and "overscroll-behavior-x: contain" in CSS
+    assert "interactive-widget=resizes-content" in base
     assert 'addEventListener("touchstart"' in JS  # iOS needs it before :active applies
     # on a phone the trade table shows Symbol to P&L before it scrolls sideways, and the standings fit
     heads = re.findall(r'<th scope="col"[^>]*>([^<]+)</th>', TEMPLATES["week.html"])
@@ -236,3 +240,15 @@ def test_scoreboards_reload_on_return_and_never_cut_a_form_short():
     )
     assert done.returncode == 0 and "FAIL" not in done.stdout, done.stdout + done.stderr
     assert done.stdout.count("ok ") == 7
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node is not installed")
+def test_return_figures_count_only_when_there_is_news():
+    """app.js against stub browser objects: a figure counts up the first time, stands still
+    when unchanged, counts from the old value when changed, and respects less motion."""
+    done = subprocess.run(
+        ["node", str(ROOT / "tests" / "js" / "countup.js"), str(ROOT / "static" / "app.js")],
+        capture_output=True, text=True, timeout=60,
+    )
+    assert done.returncode == 0 and "FAIL" not in done.stdout, done.stdout + done.stderr
+    assert done.stdout.count("ok ") == 5
