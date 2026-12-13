@@ -20,7 +20,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import admin, auth, doctor, extraction, feedback, insight, jobs, keys, present, services, shared
+from . import activity, admin, auth, doctor, extraction, feedback, insight, jobs, keys, present, services, shared
 from .config import BASE_DIR, ConfigError, get_settings
 from .db import get_db, new_session
 from .gemini import GeminiClient
@@ -281,6 +281,7 @@ def login_post(request: Request, passcode: str = Form(""), next: str = Form("/")
     wait = auth.throttle.blocked_for(key)
     if wait:
         minutes = max(1, -(-wait // 60))
+        activity.record("sign-in-refused", request, reason="too many wrong passcodes")
         return login_page(request, next_path=next, status_code=429,
                           error=f"Too many wrong passcodes. Try again in {present.plural(minutes, 'minute')}.")
     if not auth.normalise(passcode):
@@ -289,10 +290,12 @@ def login_post(request: Request, passcode: str = Form(""), next: str = Form("/")
         player = auth.find_player(db, passcode, services.monday_of(services.today()))
         if player is None:
             auth.throttle.failed(key)
+            activity.record("sign-in-refused", request, reason="wrong passcode")
             return login_page(request, next_path=next, status_code=400,
                               error="That passcode does not match anyone. Check it with whoever runs the battle.")
         auth.throttle.succeeded(key)
         token = auth.sign_in(db, player, device=request.headers.get("user-agent", ""))
+        activity.record("sign-in", request, player=player.id, name=player.name)
     response = RedirectResponse(auth.safe_next(next), status_code=303)
     set_sign_in_cookie(request, response, token)
     return response
@@ -304,6 +307,9 @@ def logout(request: Request):
     if token:
         with new_session() as db:
             auth.sign_out(db, token)
+        viewer = viewer_of(request)
+        activity.record("sign-out", request, player=viewer.id if viewer else None,
+                        name=viewer.name if viewer else None)
     response = RedirectResponse("/login", status_code=303)
     response.delete_cookie(auth.COOKIE, path="/")
     return response
@@ -701,6 +707,7 @@ def keys_save(request: Request, provider: str, key: str = Form(""), db: Session 
     except keys.KeyProblem as exc:
         db.rollback()
         return keys_page(request, db, error=str(exc), provider=provider, status_code=400)
+    activity.record("key-saved", request, player=viewer.id, name=viewer.name, reader=provider)
     return RedirectResponse(f"/keys?saved={provider}", status_code=303)
 
 
@@ -708,7 +715,9 @@ def keys_save(request: Request, provider: str, key: str = Form(""), db: Session 
 def keys_remove(request: Request, provider: str, db: Session = Depends(get_db)):
     if provider not in keys.PROVIDERS:
         raise HTTPException(404, "There is no such reader.")
-    keys.remove(db, viewer_of(request).id, provider)
+    viewer = viewer_of(request)
+    keys.remove(db, viewer.id, provider)
+    activity.record("key-removed", request, player=viewer.id, name=viewer.name, reader=provider)
     return RedirectResponse(f"/keys?removed={provider}", status_code=303)
 
 
@@ -1058,7 +1067,7 @@ def admin_page(request: Request, db: Session = Depends(get_db)):
 
 @app.post("/admin/players")
 def admin_add(request: Request, name: str = Form(""), db: Session = Depends(get_db)):
-    require_admin(request)
+    viewer = require_admin(request)
     ctx = services.load_context(db)
     if ctx is None:
         return not_seeded(request)
@@ -1066,19 +1075,22 @@ def admin_add(request: Request, name: str = Form(""), db: Session = Depends(get_
         player, code = admin.add_player(db, ctx, name)
     except admin.AdminError as exc:
         return admin_note(request, error=str(exc), name=name)
+    activity.record("admin-add-player", request, by=viewer.name, player=player.id, name=player.name)
     return admin_note(request, done=f"{player.name} is in the battle from this week.",
                       passcode=code, passcode_for=player.name)
 
 
 @app.post("/admin/players/{player_id}/rename")
 def admin_rename(request: Request, player_id: int, name: str = Form(""), db: Session = Depends(get_db)):
-    require_admin(request)
+    viewer = require_admin(request)
     ctx = services.load_context(db)
     player = admin_player(db, ctx, player_id)
     try:
         old = admin.rename_player(db, ctx, player, name)
     except admin.AdminError as exc:
         return admin_note(request, error=str(exc))
+    if old != player.name:
+        activity.record("admin-rename", request, by=viewer.name, player=player.id, old=old, name=player.name)
     return admin_note(request, done=f"{old} is now called {player.name}." if old != player.name else "Nothing changed.")
 
 
@@ -1090,26 +1102,30 @@ def admin_passcode(request: Request, player_id: int, db: Session = Depends(get_d
     if player.id == viewer.id:
         return admin_note(request, error="Your own passcode is ADMIN_PASSCODE on the server. Change it there and restart.")
     code = admin.new_passcode(db, player)
+    activity.record("admin-new-passcode", request, by=viewer.name, player=player.id, name=player.name)
     return admin_note(request, done=f"{player.name} has a new passcode. The old one no longer works, "
                                     f"and their devices are signed out.", passcode=code, passcode_for=player.name)
 
 
 @app.post("/admin/players/{player_id}/remove")
 def admin_remove(request: Request, player_id: int, db: Session = Depends(get_db)):
-    require_admin(request)
+    viewer = require_admin(request)
     ctx = services.load_context(db)
     player = admin_player(db, ctx, player_id)
     try:
         out_from = admin.remove_player(db, ctx, player)
     except admin.AdminError as exc:
         return admin_note(request, error=str(exc))
+    activity.record("admin-remove-player", request, by=viewer.name, player=player.id, name=player.name,
+                    from_week=out_from)
     return admin_note(request, done=f"{player.name} is out of the battle from week {out_from}. "
                                     "Their past weeks stay in the history.")
 
 
 @app.get("/admin/backup")
 def admin_backup(request: Request, db: Session = Depends(get_db)):
-    require_admin(request)
+    viewer = require_admin(request)
+    activity.record("admin-backup", request, by=viewer.name)
     stamp = utcnow().strftime("%Y-%m-%d-%H%M")
     return Response(admin.backup(db), media_type="application/json", headers={
         "Content-Disposition": f'attachment; filename="tradebattle-backup-{stamp}.json"',
@@ -1119,7 +1135,7 @@ def admin_backup(request: Request, db: Session = Depends(get_db)):
 
 @app.post("/admin/reset")
 def admin_reset(request: Request, confirm: str = Form(""), db: Session = Depends(get_db)):
-    require_admin(request)
+    viewer = require_admin(request)
     if confirm.strip() != admin.RESET_WORD:
         return admin_note(request, error=f"Nothing was cleared: type {admin.RESET_WORD} in capitals to confirm.")
     if jobs.busy():
@@ -1133,6 +1149,7 @@ def admin_reset(request: Request, confirm: str = Form(""), db: Session = Depends
     except ConfigError:
         storage = None
     result = admin.reset_season(db, ctx, storage)
+    activity.record("admin-reset-season", request, by=viewer.name, weeks=result.weeks, uploads=result.submissions)
     jobs.forget_problems()
     done = (f"Cleared {present.plural(result.weeks, 'week')} and {present.plural(result.submissions, 'upload')}. "
             "The season starts again this week, as week 1.")
