@@ -1,6 +1,7 @@
 """Web layer: routes only. Logic lives in services.py and the pure modules."""
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import time
 from contextlib import asynccontextmanager
@@ -21,7 +22,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import (activity, admin, auth, awake, doctor, extraction, feedback, insight, jobs, keys, present, services,
+from . import (activity, admin, auth, awake, doctor, extraction, feedback, insight, jobs, keys, present, push, services,
                shared, widget)
 from .config import BASE_DIR, ConfigError, get_settings
 from .db import get_db, new_session
@@ -88,6 +89,7 @@ def current_viewer(request: Request) -> Optional[auth.Viewer]:
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     awake.start()  # on Render only: visits itself so the free plan does not put it to sleep
+    push.start()  # on Render only: the clock for "week closing soon" and "week results"
     yield
 
 
@@ -971,6 +973,105 @@ def appearance_save(request: Request, theme: str = Form(""), accent: str = Form(
 
 
 # ---------------------------------------------------------------------------
+# Push alerts (app/push.py)
+# ---------------------------------------------------------------------------
+
+ALERT_NOTES = {
+    "saved": ("Your choices are saved. They apply to every device you turned alerts on.", True),
+    "sent": ("A test alert is on its way to your devices. It may take a few seconds.", True),
+    "none": ("No device of yours takes alerts yet. Turn them on above first.", False),
+    "failed": ("The push service did not take the test alert. Turn alerts off and on again on that device.", False),
+    "wait": ("A test alert went out a moment ago. Try again in a few seconds.", False),
+}
+_last_test: dict[int, float] = {}
+TEST_EVERY_SECONDS = 20
+
+
+def alerts_page(request: Request, db: Session, note: str = "", status_code: int = 200):
+    viewer = viewer_of(request)
+    player = db.get(Player, viewer.id)
+    text, ok = ALERT_NOTES.get(note, ("", True))
+    return render(request, "alerts.html", {
+        "shell": shell(db), "title": "Alerts", "kinds": push.KINDS, "off": push.turned_off(player),
+        "devices": len(push.devices(db, viewer.id)), "public_key": push.public_key(db),
+        "note": text, "note_ok": ok, "on_iphone": widget.on_iphone(request.headers.get("user-agent", "")),
+    }, status_code=status_code)
+
+
+@app.get("/alerts", response_class=HTMLResponse)
+def alerts_get(request: Request, note: str = "", db: Session = Depends(get_db)):
+    """Turn alerts on for this device (a tap: the browser asks for permission), and choose which come."""
+    return alerts_page(request, db, note=note if note in ALERT_NOTES else "")
+
+
+@app.post("/alerts")
+async def alerts_save(request: Request, db: Session = Depends(get_db)):
+    viewer = viewer_of(request)
+    posted = await request.form()
+    chosen = [value for value in posted.getlist("on") if isinstance(value, str) and value in push.KINDS]
+    await run_in_threadpool(lambda: push.save_choices(db, db.get(Player, viewer.id), chosen))
+    return RedirectResponse("/alerts?note=saved", status_code=303)
+
+
+@app.post("/alerts/subscribe")
+async def alerts_subscribe(request: Request, db: Session = Depends(get_db)):
+    """The browser's subscription for this device, sent by app.js after the permission tap."""
+    viewer = viewer_of(request)
+    try:
+        data = await request.json()
+    except ValueError:
+        data = None
+    found = push.parse_subscription(data)
+    if found is None:
+        return JSONResponse({"ok": False}, status_code=400)
+    device = request.headers.get("user-agent", "")
+    await run_in_threadpool(push.subscribe, db, viewer.id, *found, device)
+    activity.record("alerts-on", request, player=viewer.id, name=viewer.name)
+    return JSONResponse({"ok": True})
+
+
+@app.post("/alerts/unsubscribe")
+async def alerts_unsubscribe(request: Request, db: Session = Depends(get_db)):
+    viewer = viewer_of(request)
+    try:
+        data = await request.json()
+    except ValueError:
+        data = None
+    endpoint = data.get("endpoint") if isinstance(data, dict) else None
+    if not isinstance(endpoint, str) or len(endpoint) > 800:
+        return JSONResponse({"ok": False}, status_code=400)
+    if await run_in_threadpool(push.unsubscribe, db, viewer.id, endpoint):
+        activity.record("alerts-off", request, player=viewer.id, name=viewer.name)
+    return JSONResponse({"ok": True})
+
+
+@app.post("/alerts/test")
+def alerts_test(request: Request, db: Session = Depends(get_db)):
+    """One alert to every device of this player, sent while the page waits, so the answer can say how it went."""
+    viewer = viewer_of(request)
+    now = time.monotonic()
+    if now - _last_test.get(viewer.id, -TEST_EVERY_SECONDS) < TEST_EVERY_SECONDS:
+        return RedirectResponse("/alerts?note=wait", status_code=303)
+    alert = push.Alert("test", "Alerts are on", "This is how TradeBattle alerts look on this device.",
+                       "/alerts", "test", ttl=600)
+    subs = push.devices(db, viewer.id)
+    if not subs:
+        return RedirectResponse("/alerts?note=none", status_code=303)
+    _last_test[viewer.id] = now
+    items = [push.Delivery(s.endpoint, s.p256dh, s.auth, alert) for s in subs]
+    statuses = push.deliver(items, push.server_key(db), lambda: contextlib.nullcontext(db))
+    delivered = any(200 <= status < 300 for status in statuses.values())
+    return RedirectResponse("/alerts?note=" + ("sent" if delivered else "failed"), status_code=303)
+
+
+@app.get("/alerts/subscribe")
+@app.get("/alerts/unsubscribe")
+@app.get("/alerts/test")
+def alerts_form_get():
+    return RedirectResponse("/alerts", status_code=303)
+
+
+# ---------------------------------------------------------------------------
 # The Android home-screen widget (app/widget.py, android/)
 # ---------------------------------------------------------------------------
 
@@ -1208,8 +1309,28 @@ def _confirm_post(request: Request, submission_id: int, form: dict, db: Session)
     if not evaluation.clean and not form.get("accept_gap"):
         view = services.build_confirm_view(draft, submission, form)
         return confirm_page(request, base, submission, draft, view, evaluation=evaluation, needs_ack=True)
+    before = standings_or_empty(db, submission.week)
     services.confirm_submission(db, submission, draft, parsed, evaluation)
+    alert_others(db, submission, before)
     return RedirectResponse(f"/week/{submission.week.week_start}?saved={submission.player_id}", status_code=303)
+
+
+def standings_or_empty(db: Session, week: Week) -> dict:
+    try:
+        return push.standings(db, week)
+    except Exception:  # alerts never stand in the way of saving a week
+        db.rollback()
+        push.log.exception("standings before a confirmation")
+        return {}
+
+
+def alert_others(db: Session, submission: Submission, before: dict) -> None:
+    """Push alerts to the other players (app/push.py): who saved what, who passed whom."""
+    try:
+        push.dispatch(db, push.after_confirm(db, submission, before))
+    except Exception:
+        db.rollback()
+        push.log.exception("alerts after a confirmation")
 
 
 @app.post("/submit/{submission_id}/confirm")

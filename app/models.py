@@ -79,6 +79,8 @@ class Player(Base):
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
     # Signs in and sees every page, but takes no part: out of the battle, never uploads (app/auth.py).
     view_only: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Push alerts this player turned off (app/push.py KINDS), comma-separated; empty means all on.
+    alerts_off: Mapped[str] = mapped_column(String(80), default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -390,3 +392,40 @@ class PlayerKey(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     last_used_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     last_error: Mapped[str] = mapped_column(String(300), default="")
+
+
+class PushSubscription(Base):
+    """One device that takes push alerts for a player (app/push.py).
+
+    The browser makes it after a tap on the Alerts page: the address of its push service
+    (Google's for Chrome, Apple's for Safari) and the two keys the message is encrypted with.
+    A device belongs to whoever subscribed it last.
+    """
+
+    __tablename__ = "push_subscriptions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    player_id: Mapped[int] = mapped_column(ForeignKey("players.id", ondelete="CASCADE"), index=True)
+    endpoint: Mapped[str] = mapped_column(String(800), unique=True)
+    p256dh: Mapped[str] = mapped_column(String(120))
+    auth: Mapped[str] = mapped_column(String(40))
+    device: Mapped[str] = mapped_column(String(120), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_sent_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    player: Mapped[Player] = relationship()
+
+
+class PushSent(Base):
+    """An alert the clock has sent ("closing:12", "results:12"), so a restart never sends it twice."""
+
+    __tablename__ = "push_sent"
+    key: Mapped[str] = mapped_column(String(80), primary_key=True)
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AppSecret(Base):
+    """A value the server makes for itself once and keeps: the push key pair (app/push.py)."""
+
+    __tablename__ = "app_secrets"
+    name: Mapped[str] = mapped_column(String(40), primary_key=True)
+    value: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

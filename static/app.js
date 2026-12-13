@@ -747,6 +747,96 @@
 
   /* A page the browser prepared in advance (speculation rules) runs its script before it
      is shown. Wait until it is: a count-up nobody saw would mark the figure as seen. */
+  /* 15. Alerts (templates/alerts.html, app/push.py). Turning them on takes a tap, when the
+         browser asks for permission; the subscription it makes goes to the server, which then
+         sends alerts through the browser's own push service, even with the app closed. */
+  function keyBytes(text) {
+    var base = text.replace(/-/g, "+").replace(/_/g, "/");
+    var raw = atob(base + "===".slice((base.length + 3) % 4));
+    var bytes = new Uint8Array(raw.length);
+    for (var i = 0; i < raw.length; i += 1) bytes[i] = raw.charCodeAt(i);
+    return bytes;
+  }
+
+  function postJson(url, body) {
+    return fetch(url, { method: "POST", credentials: "same-origin",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  }
+
+  function alertControls() {
+    var box = document.querySelector("[data-push]");
+    if (!box || box.hasAttribute("data-push-ready")) return;
+    box.setAttribute("data-push-ready", "");
+    var state = box.querySelector("[data-push-state]");
+    var on = box.querySelector("[data-push-on]");
+    var off = box.querySelector("[data-push-off]");
+    var hint = box.querySelector("[data-push-hint]");
+    function show(mode) {
+      box.setAttribute("data-push-mode", mode);
+      state.textContent = state.getAttribute("data-text-" + mode) || "";
+      on.hidden = mode !== "off" && mode !== "failed";
+      off.hidden = mode !== "on";
+      if (hint) hint.hidden = on.hidden;
+    }
+    var standalone = navigator.standalone === true
+      || (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
+    if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+      show(/iPhone|iPad|iPod/.test(navigator.userAgent) && !standalone ? "ios" : "unsupported");
+      return;
+    }
+    if (Notification.permission === "denied") { show("blocked"); return; }
+    var ready = navigator.serviceWorker.ready;
+    ready.then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (sub) {
+      if (!sub) { show("off"); return; }
+      show("on");
+      // Tell the server again: it may have dropped it, or another player had this device before.
+      postJson("/alerts/subscribe", sub.toJSON()).catch(function () {});
+    }, function () { show("unsupported"); });
+
+    on.addEventListener("click", function () {
+      on.disabled = true;
+      Promise.resolve(Notification.requestPermission()).then(function (permission) {
+        if (permission !== "granted") { show(permission === "denied" ? "blocked" : "off"); return null; }
+        return ready.then(function (reg) {
+          var options = { userVisibleOnly: true, applicationServerKey: keyBytes(box.getAttribute("data-push-key")) };
+          return reg.pushManager.subscribe(options).catch(function () {
+            // One made earlier with another key stands in the way: drop it and subscribe again.
+            return reg.pushManager.getSubscription().then(function (old) {
+              return (old ? old.unsubscribe() : Promise.resolve()).then(function () {
+                return reg.pushManager.subscribe(options);
+              });
+            });
+          });
+        }).then(function (sub) {
+          return postJson("/alerts/subscribe", sub.toJSON()).then(function (res) { show(res.ok ? "on" : "failed"); });
+        });
+      }).catch(function () { show("failed"); }).then(function () { on.disabled = false; });
+    });
+
+    off.addEventListener("click", function () {
+      off.disabled = true;
+      ready.then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (sub) {
+        if (!sub) return null;
+        var endpoint = sub.endpoint;
+        return sub.unsubscribe().then(function () { return postJson("/alerts/unsubscribe", { endpoint: endpoint }); });
+      }).then(function () { show("off"); }, function () { show("on"); }).then(function () { off.disabled = false; });
+    });
+  }
+
+  /* Opening the app counts as reading its alerts: the number on the icon goes, and so do the
+     alerts still in the notification shade. */
+  function alertsRead() {
+    if (document.visibilityState === "hidden") return;
+    if (navigator.clearAppBadge) navigator.clearAppBadge().catch(function () {});
+    if ("serviceWorker" in navigator && navigator.serviceWorker.controller) {
+      navigator.serviceWorker.ready.then(function (reg) {
+        return reg.getNotifications ? reg.getNotifications() : [];
+      }).then(function (shown) {
+        shown.forEach(function (alert) { alert.close(); });
+      }).catch(function () {});
+    }
+  }
+
   function whenShown(start) {
     if (document.prerendering) document.addEventListener("prerenderingchange", start, { once: true });
     else start();
@@ -767,6 +857,7 @@
     rememberPlayer();
     installGuide();
     copyButtons();
+    alertControls();
     if (soft.on) warmTabs();
   }
 
@@ -779,6 +870,8 @@
     busyButtons();
     tapTips();
     registerWorker();
+    alertsRead();
+    document.addEventListener("visibilitychange", alertsRead);
     whenShown(freshOnReturn);  // its minute away counts from when the page was shown
     pressRipple();
     setUpPage(false);

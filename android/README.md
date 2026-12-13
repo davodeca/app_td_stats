@@ -21,6 +21,10 @@ A web app cannot put a widget on a phone's home screen, so this is a small nativ
   then switches. The app closes for a moment while the icon changes. The Graphite entry keeps the
   launcher name of 1.4 and earlier, so an icon already on a home screen survives the update.
   Every icon has a monochrome layer, for Android 13's themed icons.
+- **Alerts** (1.5). The site's push alerts (Settings, Alerts) show as this app's notifications and
+  open in it: Chrome hands them over through the browser helper's `DelegationService`, with the
+  small icon `ic_notification`. Android 13 and later ask for the permission when the person taps
+  **Turn on alerts**.
 - **The widget key.** The widget cannot use the browser's sign-in, so it reads the scores with
   a key of its own. A tap on a widget without one opens the Widget page in the app (already
   signed in); **Connect the widget on this phone** makes a key and hands it to the app through

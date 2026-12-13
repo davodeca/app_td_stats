@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drawn by scripts/make_icons.py: the small icon beside an alert in the status bar. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.6" android:pathData="M5.184,13.632 A2.784,2.784 0 0 1 10.752,13.632 L10.752,18.816 A2.784,2.784 0 0 1 5.184,18.816 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M13.248,5.184 A2.784,2.784 0 0 1 18.816,5.184 L18.816,18.816 A2.784,2.784 0 0 1 13.248,18.816 Z" />
+</vector>

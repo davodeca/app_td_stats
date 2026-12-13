@@ -105,8 +105,27 @@ def main() -> None:
     for style in STYLES:
         if style != "graphite":
             draw(180, 0.20, style).save(OUT / f"icon-180-{style}.png")
+    badge(96).save(OUT / "badge-96.png")
     if ANDROID_RES.is_dir():
         android()
+
+
+def badge(size: int) -> Image.Image:
+    """The small icon in Android's status bar beside an alert: the mark in white on nothing
+    (Android draws it in its own colour from the alpha), the bar behind fainter."""
+    scale = 4
+    s = size * scale
+    image = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    inset = 0.10
+    box = s * (1 - 2 * inset)
+    bar, gap = box * 0.29, box * 0.13
+    x1 = (s - 2 * bar - gap) / 2
+    x2 = x1 + bar + gap
+    foot = s * (1 - inset)
+    pen = ImageDraw.Draw(image)
+    pen.rounded_rectangle([x1, foot - box * 0.56, x1 + bar, foot], radius=bar / 2, fill=(255, 255, 255, 150))
+    pen.rounded_rectangle([x2, foot - box, x2 + bar, foot], radius=bar / 2, fill=(255, 255, 255, 255))
+    return image.resize((size, size), Image.Resampling.LANCZOS)
 
 
 def capsule_path(x: float, top: float, width: float, bottom: float) -> str:
@@ -125,7 +144,7 @@ def android() -> None:
             f"<!-- Drawn by scripts/make_icons.py: the {style} icon's background, lighter at the top. -->\n"
             '<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">\n'
             f'    <gradient android:angle="270" android:startColor="{top}" android:endColor="{bottom}" />\n'
-            "</shape>\n", encoding="utf-8")
+            "</shape>\n", encoding="utf-8", newline="\n")
     # The monochrome layer: the launcher fills it with the phone's own colour; the bar behind is fainter.
     box = 108 * (1 - 2 * ANDROID_INSET)
     bar, gap = box * 0.29, box * 0.13
@@ -139,7 +158,21 @@ def android() -> None:
         '    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">\n'
         f'    <path android:fillColor="#FFFFFF" android:fillAlpha="0.55" android:pathData="{capsule_path(x1, foot - box * 0.56, bar, foot)}" />\n'
         f'    <path android:fillColor="#FFFFFF" android:pathData="{capsule_path(x2, foot - box, bar, foot)}" />\n'
-        "</vector>\n", encoding="utf-8")
+        "</vector>\n", encoding="utf-8", newline="\n")
+    # The status-bar icon beside an alert (the app's DelegationService): the same mark, filling 24dp.
+    box, inset = 24 * 0.80, 24 * 0.10
+    bar, gap = box * 0.29, box * 0.13
+    x1 = (24 - 2 * bar - gap) / 2
+    x2 = x1 + bar + gap
+    foot = 24 - inset
+    (drawable / "ic_notification.xml").write_text(
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        "<!-- Drawn by scripts/make_icons.py: the small icon beside an alert in the status bar. -->\n"
+        '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
+        '    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">\n'
+        f'    <path android:fillColor="#FFFFFF" android:fillAlpha="0.6" android:pathData="{capsule_path(x1, foot - box * 0.56, bar, foot)}" />\n'
+        f'    <path android:fillColor="#FFFFFF" android:pathData="{capsule_path(x2, foot - box, bar, foot)}" />\n'
+        "</vector>\n", encoding="utf-8", newline="\n")
     print("wrote", ", ".join(sorted(p.name for p in OUT.iterdir())))
 
 

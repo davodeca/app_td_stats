@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% set nav = 'settings' %}{% set back = ('/settings', 'Settings') %}
+{# Two parts. This device: turning alerts on needs a tap, because the browser asks for permission
+   then, so app.js runs it (alertControls) and fills in the line that says where this device stands.
+   Which alerts: the player's choice, the same on every device, a plain form. #}
+{% block content %}
+<div class="page-head">
+  <h1 class="page-title">Alerts</h1>
+  <span class="page-meta">{% if devices %}{{ fmt.plural(devices, 'device') }} of yours {{ 'takes' if devices == 1 else 'take' }} alerts{% else %}No device of yours takes alerts yet{% endif %}</span>
+</div>
+
+{% if note %}<div class="notice{% if note_ok %} notice-ok{% endif %} notice-top" role="status"><p>{{ note }}</p></div>{% endif %}
+
+<section class="section" aria-labelledby="device-title" data-push data-push-key="{{ public_key }}">
+  <div class="section-head"><h2 class="label" id="device-title">This device</h2></div>
+  <p class="prose" data-push-state aria-live="polite"
+     data-text-off="Alerts are off on this device."
+     data-text-on="Alerts are on for this device."
+     data-text-blocked="Notifications from TradeBattle are blocked on this device. Allow them in the browser's site settings, then open this page again."
+     data-text-ios="On iPhone, alerts come to TradeBattle on your Home Screen. Open it from its Home Screen icon and turn alerts on there."
+     data-text-unsupported="This browser cannot show alerts."
+     data-text-failed="Alerts could not be turned on. Try again in a moment.">Checking this device.</p>
+  <div class="key-form">
+    <button class="btn btn-primary" type="button" data-push-on hidden>Turn on alerts</button>
+    <button class="btn" type="button" data-push-off hidden>Turn off on this device</button>
+  </div>
+  <p class="field-hint" data-push-hint hidden>Your {{ 'iPhone' if on_iphone else 'phone' }} asks once whether TradeBattle may send notifications.</p>
+</section>
+
+<section class="section" aria-labelledby="kinds-title">
+  <div class="section-head"><h2 class="label" id="kinds-title">Which alerts</h2></div>
+  <form method="post" action="/alerts">
+    <fieldset class="choices" aria-labelledby="kinds-title">
+      {% for kind, (name, what) in kinds.items() %}
+      <label class="choice"><input type="checkbox" name="on" value="{{ kind }}"{% if kind not in off %} checked{% endif %}>
+        <span><strong>{{ name }}</strong><span class="field-hint">{{ what }}</span></span></label>
+      {% endfor %}
+    </fieldset>
+    <div class="key-form"><button class="btn" type="submit">Save</button></div>
+  </form>
+  <p class="field-hint">Your choice holds on every device. The app icon shows how many alerts you have not opened.</p>
+</section>
+
+{% if devices %}
+<section class="section" aria-labelledby="test-title">
+  <div class="section-head"><h2 class="label" id="test-title">Check</h2></div>
+  <form class="key-form" method="post" action="/alerts/test">
+    <button class="btn" type="submit">Send a test alert</button>
+  </form>
+  <p class="field-hint">Goes to every device of yours that takes alerts.</p>
+</section>
+{% endif %}
+{% endblock %}

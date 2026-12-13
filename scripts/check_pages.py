@@ -329,6 +329,17 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     must(OWN_KEY not in pages[-1][3], "the admin must not see a player's key")
     must("Groq key saved" not in client.get("/keys").text, "a key belongs to the player who saved it")
 
+    # 3a'. Alerts: the tap that turns them on (app.js), the four choices, saved for the player
+    snap("alerts", "/alerts", by=rival, expect=["Alerts", "This device", "Turn on alerts", "Which alerts",
+                                                 "Week closing soon", "You were overtaken", "Someone submitted",
+                                                 "Week results", "No device of yours takes alerts yet"])
+    must(pages[-1][3].count('type="checkbox" name="on"') == 4 and "Send a test alert" not in pages[-1][3],
+         "the Alerts page should offer four alerts, and no test before a device takes them")
+    chose = rival.post("/alerts", data={"on": ["closing", "results"]})
+    must(chose.status_code == 303, f"saving alerts answered {chose.status_code}")
+    snap("alerts_saved", chose.headers["location"], by=rival, expect=["Your choices are saved."])
+    must(pages[-1][3].count(" checked>") == 2, "two alerts chosen should show two ticks")
+
     # 3b'. Appearance: kept on the device in cookies; each theme, accent and text size on a real page
     snap("appearance", "/appearance", by=rival, expect=["Appearance", "Theme", "Graphite", "Pure black", "Light",
                                                          "Match phone", "Accent colour", "Blue", "Violet", "Green",

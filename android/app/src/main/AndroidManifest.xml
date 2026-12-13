@@ -5,6 +5,9 @@
     <!-- Only to ask, from the widgets' setup screen, that the refresh may run in the background
          (battery optimisation off; on Samsung, out of "sleeping apps"). Android asks the person. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- The site's alerts (app/push.py) show as this app's notifications. Android 13 and later
+         ask the person first, when they tap "Turn on alerts" on the Alerts page. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- No backups and no transfer to a new phone: the widget key stays on this phone. -->
     <application
@@ -216,5 +219,24 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/rival_widget_info" />
         </receiver>
+
+        <!-- Alerts: Chrome hands the site's notifications to this app (notification delegation),
+             so they carry its name and open in it. The activity asks for the permission. -->
+        <service
+            android:name="com.google.androidbrowserhelper.trusted.DelegationService"
+            android:enabled="true"
+            android:exported="true">
+            <meta-data
+                android:name="android.support.customtabs.trusted.SMALL_ICON"
+                android:resource="@drawable/ic_notification" />
+            <intent-filter>
+                <action android:name="android.support.customtabs.trusted.TRUSTED_WEB_ACTIVITY_SERVICE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
+        <activity
+            android:name="com.google.androidbrowserhelper.trusted.NotificationPermissionRequestActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     </application>
 </manifest>

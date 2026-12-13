@@ -333,9 +333,12 @@ def test_service_worker_caches_only_stylesheet_fonts_and_icons():
     precache = re.search(r"const PRECACHE = \[(.*?)\];", worker, re.S).group(1)
     entries = re.findall(r'"([^"]+)"', precache)
     assert entries and all(e.startswith(("/static/app.css", "/static/icons/", "/favicon.ico")) for e in entries)
-    # Navigations and data requests fall through to the network untouched.
+    # Navigations and data requests fall through to the network untouched. (A tap on a push
+    # alert does take the open app to the alert's page, client.navigate, outside the fetch handler.)
     assert "!isStaticAsset(new URL(request.url))" in worker
-    assert "navigate" not in worker and "text/html" not in worker
+    fetch_handler = worker[worker.index('addEventListener("fetch"'):worker.index("/* Push alerts")]
+    assert "navigate" not in fetch_handler and "text/html" not in worker
+    assert "client.navigate(target)" in worker[worker.index("/* Push alerts"):]
 
 
 def test_button_labels_stay_on_one_line():
