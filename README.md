@@ -254,9 +254,13 @@ parts pulled in different directions, this is what was done and why.
   picks the week and types the equity.
 - **Any number of players.** A player who joins mid-season is only expected in
   the weeks from their first one; one who leaves keeps their past weeks.
-- **The admin page** (`/admin`, the admin's own tab) adds, renames and removes
+- **The admin page** (`/admin`, reached from Settings) adds, renames and removes
   players and makes passcodes; a new passcode is shown once, then only its hash
-  is kept. Its dev options download a JSON backup of every table (no passcodes,
+  is kept. It can make someone **view only**: out of the battle, but still
+  signed in to every page, with no Submit tab and no uploads (handy for a
+  tester or a spectator). **Delete for good** removes a player and everything
+  of theirs (uploads, capture files, trades, feedback, devices, and the AI
+  reviews of their weeks) after you type their name. Its dev options download a JSON backup of every table (no passcodes,
   no capture images) and clear every week after you type RESET: uploads,
   readings, trades, reviews and capture files go, players and passcodes stay,
   and the season starts again at week 1.

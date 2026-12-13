@@ -32,7 +32,8 @@
         {% if p.id == me.id %}<span class="dim">(you, the admin)</span>{% endif %}
       </div>
       <p class="page-meta admin-meta">
-        {% if not row.playing %}Left: out from week {{ row.left_week }}
+        {% if row.viewing %}View only: out of the battle from week {{ row.left_week }}
+        {% elif not row.playing %}Left: out from week {{ row.left_week }}
         {% elif row.left_week %}Out from week {{ row.left_week }}
         {% elif row.joined_week %}Plays from week {{ row.joined_week }}
         {% else %}Plays from week 1{% endif %}
@@ -40,26 +41,68 @@
         &middot; {{ fmt.plural(row.devices, 'device') }} signed in
         {% if own_keys.get(p.id) %}&middot; own key: {{ own_keys[p.id]|join(', ') }}{% endif %}
       </p>
-      {% if row.playing %}
+      {% if row.playing and not row.viewing or p.id != me.id %}
       <div class="admin-actions">
+        {% if row.playing and not row.viewing %}
         <form class="admin-rename" method="post" action="/admin/players/{{ p.id }}/rename">
           <label class="sr" for="name-{{ p.id }}">New name for {{ p.name }}</label>
           <input class="input" id="name-{{ p.id }}" name="name" value="{{ p.name }}" maxlength="{{ name_max }}"
                  required autocomplete="off">
           <button class="btn" type="submit">Rename</button>
         </form>
+        {% endif %}
         {% if p.id != me.id %}
+        {% if row.playing or row.viewing %}
         <form method="post" action="/admin/players/{{ p.id }}/passcode">
           <button class="btn" type="submit">{{ 'New passcode' if p.passcode_hash else 'Make a passcode' }}</button>
         </form>
-        <details class="admin-remove">
-          <summary class="btn-link">Remove</summary>
-          <form method="post" action="/admin/players/{{ p.id }}/remove">
-            <p class="dim">{{ p.name }} stops taking part from this week (from next week if this week is already
-              confirmed) and is signed out. Their past weeks stay. To bring them back later, add them again.</p>
-            <button class="btn btn-danger" type="submit">Remove {{ p.name }}</button>
-          </form>
-        </details>
+        {% endif %}
+        <div class="admin-more">
+          {% if row.viewing %}
+          <details class="admin-remove">
+            <summary class="btn-link">Remove</summary>
+            <form method="post" action="/admin/players/{{ p.id }}/stop-viewing">
+              <p class="dim">{{ p.name }} can no longer sign in and is signed out. Their past weeks stay.</p>
+              <button class="btn btn-danger" type="submit">Remove {{ p.name }}</button>
+            </form>
+          </details>
+          {% else %}
+          {% if row.playing %}
+          <details class="admin-remove">
+            <summary class="btn-link">Remove</summary>
+            <form method="post" action="/admin/players/{{ p.id }}/remove">
+              <p class="dim">{{ p.name }} stops taking part from this week (from next week if this week is already
+                confirmed) and is signed out. Their past weeks stay. To bring them back later, add them again.</p>
+              <button class="btn btn-danger" type="submit">Remove {{ p.name }}</button>
+            </form>
+          </details>
+          {% endif %}
+          <details class="admin-remove">
+            <summary class="btn-link">View only</summary>
+            <form method="post" action="/admin/players/{{ p.id }}/view-only">
+              <p class="dim">{% if row.playing %}{{ p.name }} stops taking part from this week (from next week if this
+                week is already confirmed), but stays signed in and can see every page. They cannot upload. Their
+                past weeks stay.{% else %}{{ p.name }} can sign in again with their passcode and see every page, but
+                cannot upload. If the passcode is lost, make a new one after this.{% endif %}</p>
+              <button class="btn" type="submit">Make {{ p.name }} view only</button>
+            </form>
+          </details>
+          {% endif %}
+          <details class="admin-remove">
+            <summary class="btn-link">Delete for good</summary>
+            <form method="post" action="/admin/players/{{ p.id }}/delete">
+              <p class="dim">Deletes {{ p.name }} and everything of theirs: uploads, capture files, readings, trades,
+                feedback and signed-in devices, and the AI reviews and breakdowns of the weeks they were in. Their
+                weeks leave the history as if they never played. This cannot be undone.</p>
+              <div class="field">
+                <label class="label" for="delete-{{ p.id }}">Type {{ p.name }} to confirm</label>
+                <input class="input" id="delete-{{ p.id }}" name="confirm" required autocomplete="off"
+                       spellcheck="false">
+              </div>
+              <button class="btn btn-danger" type="submit">Delete {{ p.name }} for good</button>
+            </form>
+          </details>
+        </div>
         {% endif %}
       </div>
       {% endif %}

@@ -1,5 +1,6 @@
-"""What the admin can do: add, rename and remove players, hand out passcodes,
-download a backup and clear the season's weeks.
+"""What the admin can do: add, rename and remove players, make someone view only,
+delete a player for good, hand out passcodes, download a backup and clear the
+season's weeks.
 
 No web imports: main.py's /admin routes call these.
 """
@@ -11,14 +12,14 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any, Optional
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from . import auth, present
 from .db import Base
 from .models import (
-    Capture, Extraction, Insight, Participant, Player, PlayerKey, Review, SignIn, Submission, Trade, UnfilledOrder,
-    Week,
+    Capture, Extraction, Feedback, Insight, Participant, Player, PlayerKey, Review, SignIn, Submission, Trade,
+    UnfilledOrder, Week, WidgetKey,
 )
 from .services import Context, monday_of, today
 from .storage import Storage, StorageError
@@ -36,6 +37,7 @@ class PlayerRow:
     player: Player
     span: Optional[Participant]
     playing: bool  # still in the battle
+    viewing: bool  # view only: signs in and watches, takes no part
     devices: int  # signed-in devices
     last_seen: Optional[datetime]
     joined_week: Optional[int]  # week number they joined in; None: from the start
@@ -61,7 +63,7 @@ def roster(db: Session, ctx: Context) -> list[PlayerRow]:
         left = span.left_on if span else None
         joined = span.joined_on if span else None
         rows.append(PlayerRow(
-            player=player, span=span, playing=left is None or this_week < left,
+            player=player, span=span, playing=left is None or this_week < left, viewing=bool(player.view_only),
             devices=devices.get(player.id, 0), last_seen=seen.get(player.id),
             joined_week=week_number_of(ctx, joined) if joined and joined > monday_of(ctx.season.started_on) else None,
             left_week=week_number_of(ctx, left),
@@ -137,18 +139,105 @@ def remove_player(db: Session, ctx: Context, player: Player) -> int:
     span = ctx.spans.get(player.id)
     if span is None:
         raise AdminError("That player is not in this battle.")
-    this_week = monday_of(today())
-    if span.left_on is not None and span.left_on <= this_week:
+    if span.left_on is not None and span.left_on <= monday_of(today()):
         raise AdminError(f"{player.name} has already left.")
-    confirmed = db.scalar(
-        select(Submission.id).join(Week, Week.id == Submission.week_id)
-        .where(Submission.player_id == player.id, Week.week_start == this_week, Submission.confirmed_at.is_not(None))
-    )
-    span.left_on = this_week + timedelta(days=7) if confirmed else this_week
+    span.left_on = _out_from(db, player)
     auth.sign_out_everywhere(db, player.id)
     db.execute(delete(PlayerKey).where(PlayerKey.player_id == player.id))  # their own keys leave with them
     db.commit()
     return week_number_of(ctx, span.left_on)
+
+
+def _out_from(db: Session, player: Player) -> date:
+    """The first week a player who stops now no longer takes part in: this one, or the next
+    if they already confirmed this one (a confirmed week stays on the scoreboard)."""
+    this_week = monday_of(today())
+    confirmed = db.scalar(
+        select(Submission.id).join(Week, Week.id == Submission.week_id)
+        .where(Submission.player_id == player.id, Week.week_start == this_week, Submission.confirmed_at.is_not(None))
+    )
+    return this_week + timedelta(days=7) if confirmed else this_week
+
+
+def make_view_only(db: Session, ctx: Context, player: Player) -> int:
+    """Someone who signs in and sees every page but takes no part: out of the battle like a
+    removed player, and never able to upload (auth.Viewer). Their devices stay signed in and
+    their past weeks stay. Someone who already left can sign in again with their passcode.
+    Returns the first week they are out of the battle.
+    """
+    if player.is_admin:
+        raise AdminError("The admin runs the battle and cannot be view only.")
+    if player.view_only:
+        raise AdminError(f"{player.name} is already view only.")
+    span = ctx.spans.get(player.id)
+    if span is None:
+        raise AdminError("That player is not in this battle.")
+    if span.left_on is None:
+        span.left_on = _out_from(db, player)
+    player.view_only = True
+    db.execute(delete(PlayerKey).where(PlayerKey.player_id == player.id))  # nothing left for them to read
+    db.commit()
+    return week_number_of(ctx, span.left_on)
+
+
+def stop_viewing(db: Session, player: Player) -> None:
+    """Someone view only can no longer sign in. Their past weeks stay."""
+    if not player.view_only:
+        raise AdminError(f"{player.name} is not view only.")
+    player.view_only = False
+    auth.sign_out_everywhere(db, player.id)
+    db.commit()
+
+
+@dataclass
+class DeleteResult:
+    name: str
+    uploads: int
+    files_left: int  # capture files that could not be deleted from storage
+
+
+def delete_player(db: Session, ctx: Context, player: Player, confirm: str,
+                  storage: Optional[Storage]) -> DeleteResult:
+    """Delete a player and everything of theirs, as if they had never played: their uploads,
+    readings, trades, feedback, keys and signed-in devices, the capture files, and the AI
+    reviews and breakdowns of the weeks they were in (those name them; they can be written
+    again). The other players' weeks are untouched. `confirm` must be the player's name.
+    """
+    if player.is_admin:
+        raise AdminError("The admin cannot be deleted.")
+    if " ".join(confirm.split()).casefold() != player.name.casefold():
+        raise AdminError(f"Nothing was deleted: type {player.name} to confirm.")
+    name, pid = player.name, player.id
+    submissions = list(db.scalars(select(Submission.id).where(Submission.player_id == pid)))
+    captures = list(db.scalars(select(Capture.id).where(Capture.submission_id.in_(submissions))))
+    paths = set(db.scalars(select(Capture.stored_path).where(Capture.id.in_(captures))))
+    weeks = {w.id for w in ctx.weeks if ctx.plays(pid, w)}
+    weeks |= set(db.scalars(select(Submission.week_id).where(Submission.player_id == pid)))
+    db.execute(delete(Trade).where(Trade.player_id == pid))
+    db.execute(delete(UnfilledOrder).where(UnfilledOrder.player_id == pid))
+    db.execute(delete(Extraction).where(Extraction.capture_id.in_(captures)))
+    db.execute(delete(Capture).where(Capture.id.in_(captures)))
+    db.execute(delete(Submission).where(Submission.id.in_(submissions)))
+    first = min((w.week_start for w in ctx.weeks if w.id in weeks), default=None)
+    since = {w.id for w in ctx.weeks if first is not None and w.week_start >= first}  # season breakdowns name them too
+    db.execute(delete(Review).where(Review.week_id.in_(weeks)))
+    db.execute(delete(Insight).where(or_(Insight.week_id.in_(weeks),
+                                         and_(Insight.scope == "season", Insight.week_id.in_(since)))))
+    for model in (Feedback, SignIn, WidgetKey, PlayerKey, Participant):
+        db.execute(delete(model).where(model.player_id == pid))
+    db.execute(delete(Player).where(Player.id == pid))
+    db.commit()
+    still_used = set(db.scalars(select(Capture.stored_path).where(Capture.stored_path.in_(paths))))
+    files_left = 0
+    for path in sorted(paths - still_used):  # a file another upload shares stays
+        if storage is None:
+            files_left += 1
+            continue
+        try:
+            storage.delete(path)
+        except (StorageError, OSError):
+            files_left += 1
+    return DeleteResult(name, len(submissions), files_left)
 
 
 # ---------------------------------------------------------------------------

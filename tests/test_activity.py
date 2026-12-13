@@ -64,5 +64,6 @@ def test_every_admin_action_and_key_change_writes_a_line():
     source = (main.Path(main.__file__)).read_text(encoding="utf-8")
     for event in ("sign-in", "sign-in-refused", "sign-out", "key-saved", "key-removed",
                   "admin-add-player", "admin-rename", "admin-new-passcode", "admin-remove-player",
+                  "admin-view-only", "admin-stop-viewing", "admin-delete-player",
                   "admin-backup", "admin-reset-season"):
         assert f'activity.record("{event}"' in source, event

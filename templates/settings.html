@@ -19,7 +19,7 @@
   <span class="profile-mark" aria-hidden="true">{{ me.name[:1]|upper }}</span>
   <span class="profile-text">
     <span class="profile-name">{{ me.name }}</span>
-    <span class="profile-meta">Signed in on this device{% if me.is_admin %} &middot; runs the battle{% endif %}</span>
+    <span class="profile-meta">Signed in on this device{% if me.is_admin %} &middot; runs the battle{% elif me.view_only %} &middot; view only{% endif %}</span>
   </span>
 </section>
 
@@ -32,6 +32,7 @@
   </ul>
 </section>
 
+{% if not me.view_only %}
 <section class="list-group" aria-labelledby="reading-title">
   <h2 class="list-title" id="reading-title">Reading your trades</h2>
   <ul class="list">
@@ -39,6 +40,7 @@
   </ul>
   <p class="list-foot">A Gemini or Groq key of your own, for when the shared readings run out.</p>
 </section>
+{% endif %}
 
 {% if me.is_admin %}
 <section class="list-group" aria-labelledby="admin-title">

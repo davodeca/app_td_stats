@@ -1351,6 +1351,61 @@ def admin_remove(request: Request, player_id: int, db: Session = Depends(get_db)
                                     "Their past weeks stay in the history.")
 
 
+@app.post("/admin/players/{player_id}/view-only")
+def admin_view_only(request: Request, player_id: int, db: Session = Depends(get_db)):
+    viewer = require_admin(request)
+    ctx = services.load_context(db)
+    player = admin_player(db, ctx, player_id)
+    try:
+        out_from = admin.make_view_only(db, ctx, player)
+    except admin.AdminError as exc:
+        return admin_note(request, error=str(exc))
+    activity.record("admin-view-only", request, by=viewer.name, player=player.id, name=player.name,
+                    from_week=out_from)
+    return admin_note(request, done=f"{player.name} is view only: out of the battle from week {out_from}, and "
+                                    "can still sign in to see every page, but not upload.")
+
+
+@app.post("/admin/players/{player_id}/stop-viewing")
+def admin_stop_viewing(request: Request, player_id: int, db: Session = Depends(get_db)):
+    viewer = require_admin(request)
+    ctx = services.load_context(db)
+    player = admin_player(db, ctx, player_id)
+    try:
+        admin.stop_viewing(db, player)
+    except admin.AdminError as exc:
+        return admin_note(request, error=str(exc))
+    activity.record("admin-stop-viewing", request, by=viewer.name, player=player.id, name=player.name)
+    return admin_note(request, done=f"{player.name} can no longer sign in and is signed out. "
+                                    "Their past weeks stay in the history.")
+
+
+@app.post("/admin/players/{player_id}/delete")
+def admin_delete(request: Request, player_id: int, confirm: str = Form(""), db: Session = Depends(get_db)):
+    viewer = require_admin(request)
+    if jobs.busy():
+        return admin_note(request, error="Nothing was deleted: captures are being read or a review is being "
+                                         "written. Try again in a minute.")
+    ctx = services.load_context(db)
+    player = admin_player(db, ctx, player_id)
+    try:
+        storage: Optional[Storage] = get_storage()
+    except ConfigError:
+        storage = None
+    try:
+        result = admin.delete_player(db, ctx, player, confirm, storage)
+    except admin.AdminError as exc:
+        return admin_note(request, error=str(exc))
+    activity.record("admin-delete-player", request, by=viewer.name, player=player_id, name=result.name,
+                    uploads=result.uploads)
+    _status_cache["checks"] = None  # the Status page lists the players
+    done = (f"{result.name} is deleted for good, with {present.plural(result.uploads, 'upload')}. "
+            "Everything of theirs is gone from the battle.")
+    if result.files_left:
+        done += f" {present.plural(result.files_left, 'capture file')} could not be deleted from storage."
+    return admin_note(request, done=done)
+
+
 @app.get("/admin/backup")
 def admin_backup(request: Request, db: Session = Depends(get_db)):
     viewer = require_admin(request)
@@ -1392,6 +1447,9 @@ def admin_reset(request: Request, confirm: str = Form(""), db: Session = Depends
 @app.get("/admin/players/{player_id}/rename")
 @app.get("/admin/players/{player_id}/passcode")
 @app.get("/admin/players/{player_id}/remove")
+@app.get("/admin/players/{player_id}/view-only")
+@app.get("/admin/players/{player_id}/stop-viewing")
+@app.get("/admin/players/{player_id}/delete")
 @app.get("/admin/reset")
 def admin_form_get():
     return RedirectResponse("/admin", status_code=303)

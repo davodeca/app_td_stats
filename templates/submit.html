@@ -48,7 +48,9 @@
   <p class="field-hint">Use your phone's screenshot, not a photo of the screen. A screen recording under {{ max_seconds }} seconds works too. Up to {{ max_images }} images per submission.</p>
 </section>
 
-{% if not players or not weeks %}
+{% if me and me.view_only %}
+<div class="notice"><p>You are view only: you can see the battle but not upload. Whoever runs it can change that.</p></div>
+{% elif not players or not weeks %}
 <div class="notice"><p>There is no week you can submit for: you are not part of this week or last week.</p></div>
 {% else %}
 <section class="section" aria-labelledby="form-title">

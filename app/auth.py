@@ -5,7 +5,8 @@ admin and shown once. Only a scrypt hash is stored. Signing in creates a random
 token: the browser keeps it in an HttpOnly cookie, the database keeps its SHA-256,
 so a copy of the database signs nobody in. A device stays signed in for a year
 from its last visit. A new passcode, or removing a player, signs their devices out
-and removes their home-screen widget's key (app/widget.py).
+and removes their home-screen widget's key (app/widget.py). Someone view only
+signs in like anyone else but may upload for nobody.
 
 No web imports here: the routes and the middleware in main.py call these.
 """
@@ -115,19 +116,21 @@ class Viewer:
     name: str
     is_admin: bool
     accent_color: str
+    view_only: bool = False  # watches the battle: every page, no uploads
 
     @classmethod
     def of(cls, player: Player) -> "Viewer":
-        return cls(player.id, player.name, bool(player.is_admin), player.accent_color)
+        return cls(player.id, player.name, bool(player.is_admin), player.accent_color,
+                   bool(player.view_only) and not player.is_admin)
 
     def may_act_for(self, player_id: int) -> bool:
-        """Upload and confirm for this player: their own weeks, or anyone's for the admin."""
-        return self.is_admin or self.id == player_id
+        """Upload and confirm for this player: their own weeks, or anyone's for the admin. Never when view only."""
+        return not self.view_only and (self.is_admin or self.id == player_id)
 
 
 def may_sign_in(db: Session, player: Player, week_start) -> bool:
-    """The admin always; anyone else while they are still in the battle."""
-    if player.is_admin:
+    """The admin and anyone view only, always; a player while they are still in the battle."""
+    if player.is_admin or player.view_only:
         return True
     rows = db.scalars(select(Participant).where(Participant.player_id == player.id)).all()
     return any(row.left_on is None or week_start < row.left_on for row in rows)

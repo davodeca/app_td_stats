@@ -675,13 +675,16 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
 .admin-players { list-style: none; padding: 0; display: grid; }
 .admin-player { display: grid; gap: 6px; padding: 14px 0; border-top: 1px solid var(--border); }
 .admin-player:first-child { border-top: 0; padding-top: 4px; }
-.admin-player.is-gone { opacity: 0.6; }
+.admin-player.is-gone .admin-who,
+.admin-player.is-gone .admin-meta { opacity: 0.6; } /* the name fades; its buttons keep full contrast */
 .admin-who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
 .admin-name { color: var(--pc); font-size: 0.9375rem; font-weight: 600; }
 .admin-meta { margin: 0; }
 .admin-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-top: 4px; }
 .admin-rename { display: flex; gap: 8px; flex: 1 1 260px; max-width: 420px; }
 .admin-rename .input { min-width: 0; }
+/* Remove, View only, Delete for good: one per line, so opening one never moves the others sideways. */
+.admin-more { flex-basis: 100%; display: grid; gap: 2px; justify-items: start; }
 .admin-remove { flex-basis: 100%; }
 .admin-remove summary { display: inline-block; list-style: none; cursor: pointer; }
 .admin-remove summary::-webkit-details-marker { display: none; }

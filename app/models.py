@@ -24,6 +24,8 @@ Feedback:
     feedback               what a player told the admin, the AI's read, the email
 Home-screen widget:
     widget_keys            a player's read-only key for GET /widget.json
+View only:
+    players.view_only      someone who signs in and watches, out of the battle
 Nothing in section 3 is removed or renamed. trades.entry_price / exit_price
 (both in the spec) are filled by FIFO pairing at confirmation time.
 """
@@ -69,6 +71,8 @@ class Player(Base):
     # scrypt hash of the player's passcode (app/auth.py); NULL: cannot sign in yet.
     passcode_hash: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Signs in and sees every page, but takes no part: out of the battle, never uploads (app/auth.py).
+    view_only: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 

@@ -660,6 +660,42 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
          "a removed player should not sign in again")
     must(third_name not in visible_text(client.get("/").text), "a removed player should leave this week's scoreboard")
 
+    # 9b. View only, then delete for good: Gone, who left in week 1
+    with new_session() as db:
+        gone_id = db.scalar(select(Player.id).where(Player.name == "Gone"))
+    must(rival.post(f"/admin/players/{gone_id}/view-only").status_code == 403, "a player should not make anyone view only")
+    client.post(f"/admin/players/{first.id}/view-only")
+    snap("admin_view_only_self", "/admin", expect=["The admin runs the battle and cannot be view only."])
+    client.post(f"/admin/players/{gone_id}/view-only")
+    snap("admin_view_only", "/admin", expect=["Gone is view only: out of the battle from week",
+                                              "View only: out of the battle from week", "Delete for good"])
+    sign_in(gone, GONE_CODE)
+    snap("view_only_home", "/", by=gone, expect=["{p1}", "{p2}"])
+    must('href="/submit' not in pages[-1][3] and "/confirm" not in pages[-1][3],
+         "someone view only should get no Submit tab and no submit or confirm links")
+    snap("view_only_settings", "/settings", by=gone, expect=["Gone", "view only"])
+    must('href="/keys"' not in pages[-1][3], "someone view only reads no trades, so needs no AI key")
+    snap("view_only_submit", "/submit", by=gone, expect=["You are view only"])
+    snap("view_only_history", "/history", by=gone, expect=["{p1}", "{p2}"])
+    with new_session() as db:
+        uploads_before = db.scalar(select(func.count()).select_from(Submission))
+    must(gone.post("/submit", data={"player_id": str(gone_id), "week_start": weeks[-1].isoformat(),
+                                    "end_equity": "100000"}).status_code != 303, "someone view only should not upload")
+    with new_session() as db:
+        must(db.scalar(select(func.count()).select_from(Submission)) == uploads_before, "a refused upload saves nothing")
+    client.post(f"/admin/players/{gone_id}/stop-viewing")
+    snap("admin_stop_viewing", "/admin", expect=["Gone can no longer sign in and is signed out."])
+    must(gone.get("/").status_code == 303, "someone no longer view only should be signed out")
+    must(rival.post(f"/admin/players/{gone_id}/delete", data={"confirm": "Gone"}).status_code == 403,
+         "a player should not delete anyone")
+    client.post(f"/admin/players/{gone_id}/delete", data={"confirm": "Gon"})
+    snap("admin_delete_refused", "/admin", expect=["Nothing was deleted: type Gone to confirm."])
+    client.post(f"/admin/players/{gone_id}/delete", data={"confirm": " gone "})
+    snap("admin_deleted", "/admin", expect=["Gone is deleted for good, with 0 uploads."])
+    must(f"/admin/players/{gone_id}/" not in pages[-1][3], "a deleted player should leave the admin's list")
+    with new_session() as db:
+        must(db.get(Player, gone_id) is None, "a deleted player should be gone from the database")
+
     # 10. Signing out, and a sign-in that ran out
     second_device = TestClient(web.app, follow_redirects=False)
     sign_in(second_device, ADMIN_CODE)
@@ -705,7 +741,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
              and db.scalar(select(func.count()).select_from(Trade)) == 0, "the reset should clear uploads and trades")
         must(db.scalar(select(Season)).started_on == services.monday_of(services.today()),
              "after a reset the season should start this week")
-        must(db.scalar(select(func.count()).select_from(Player)) == 4, "a reset should keep the players")
+        must(db.scalar(select(func.count()).select_from(Player)) == 3, "a reset should keep the players")
 
     problems = 0
     for state, status, path, html in pages:
