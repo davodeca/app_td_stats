@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A segment of the setup screen's segmented control: grey when chosen (state_selected), clear otherwise. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/tb_press">
+    <item>
+        <selector>
+            <item android:state_selected="true">
+                <shape android:shape="rectangle">
+                    <solid android:color="@color/tb_surface_3" />
+                    <corners android:radius="7dp" />
+                </shape>
+            </item>
+            <item>
+                <shape android:shape="rectangle">
+                    <solid android:color="@android:color/transparent" />
+                    <corners android:radius="7dp" />
+                </shape>
+            </item>
+        </selector>
+    </item>
+</ripple>

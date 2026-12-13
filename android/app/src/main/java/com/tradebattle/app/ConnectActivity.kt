@@ -44,6 +44,7 @@ class ConnectActivity : Activity() {
         WidgetStore.saveKey(this, key)
         Refresh.schedule(this)
         Refresh.now(this)
+        Refresh.redrawNow(this) // "Loading this week…" at once, scores when the fetch answers
         Toast.makeText(applicationContext, R.string.connect_done, Toast.LENGTH_SHORT).show()
         openSite(this, "/widget?connected=1")
     }

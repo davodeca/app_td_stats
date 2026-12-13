@@ -8,4 +8,20 @@
         <item name="android:textColorPrimary">@color/tb_text</item>
         <item name="android:textColorSecondary">@color/tb_text_dim</item>
     </style>
+
+    <!-- One part of the setup screen's segmented control; WidgetKeyActivity puts the chosen one on grey. -->
+    <style name="Segment">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:background">@drawable/segment</item>
+        <item name="android:minHeight">40dp</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:paddingHorizontal">6dp</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">@color/tb_text_dim</item>
+        <item name="android:textSize">14sp</item>
+    </style>
 </resources>

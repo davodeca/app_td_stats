@@ -15,8 +15,24 @@ const val KEY_PREFIX = "tbw_"
 /** Why the last refresh did not bring new scores. */
 enum class Problem { NONE, KEY, NETWORK }
 
-/** What the widget draws from: the key, the last good answer from /widget.json, and how the last try went. */
-data class Saved(val key: String?, val json: String?, val fetchedAt: Long, val problem: Problem)
+/**
+ * What the widgets draw from: the key, the last good answer from /widget.json, and how the last try went.
+ * [reason] says why the last try failed ("HTTP 503", "timed out"), kept so a failure can be explained.
+ */
+data class Saved(
+    val key: String?,
+    val json: String?,
+    val fetchedAt: Long,
+    val problem: Problem,
+    val reason: String? = null,
+    val triedAt: Long = 0L,
+    val refreshingSince: Long = 0L,
+) {
+    /** A tap asked for new scores a moment ago and no answer has come back yet. */
+    fun refreshing(now: Long): Boolean = refreshingSince > 0 && now - refreshingSince in 0..REFRESHING_MS
+}
+
+private const val REFRESHING_MS = 90_000L
 
 /**
  * The widget's own small store, private to the app (no backup, see AndroidManifest.xml).
@@ -25,12 +41,15 @@ data class Saved(val key: String?, val json: String?, val fetchedAt: Long, val p
 object WidgetStore {
     private const val FILE = "widget"
 
-    private fun prefs(context: Context) = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+    fun prefs(context: Context): android.content.SharedPreferences = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
     fun read(context: Context): Saved {
         val p = prefs(context)
         val problem = runCatching { Problem.valueOf(p.getString("problem", "NONE")!!) }.getOrDefault(Problem.NONE)
-        return Saved(p.getString("key", null), p.getString("json", null), p.getLong("fetched_at", 0L), problem)
+        return Saved(
+            p.getString("key", null), p.getString("json", null), p.getLong("fetched_at", 0L), problem,
+            p.getString("reason", null), p.getLong("tried_at", 0L), p.getLong("refreshing_since", 0L),
+        )
     }
 
     fun key(context: Context): String? = prefs(context).getString("key", null)
@@ -38,16 +57,35 @@ object WidgetStore {
     /** A new key: the old scores belonged to whoever the old key was. */
     fun saveKey(context: Context, key: String) {
         prefs(context).edit().putString("key", key).remove("json").putLong("fetched_at", 0L)
-            .putString("problem", Problem.NONE.name).apply()
+            .putString("problem", Problem.NONE.name).remove("reason").remove("refreshing_since").apply()
     }
 
     fun saveAnswer(context: Context, json: String, now: Long) {
-        prefs(context).edit().putString("json", json).putLong("fetched_at", now)
-            .putString("problem", Problem.NONE.name).apply()
+        prefs(context).edit().putString("json", json).putLong("fetched_at", now).putLong("tried_at", now)
+            .putString("problem", Problem.NONE.name).remove("reason").remove("refreshing_since").apply()
     }
 
-    fun saveProblem(context: Context, problem: Problem) {
-        prefs(context).edit().putString("problem", problem.name).apply()
+    fun saveProblem(context: Context, problem: Problem, reason: String, now: Long) {
+        prefs(context).edit().putString("problem", problem.name).putString("reason", reason).putLong("tried_at", now)
+            .remove("refreshing_since").apply()
+    }
+
+    fun markRefreshing(context: Context, now: Long) {
+        prefs(context).edit().putLong("refreshing_since", now).apply()
+    }
+
+    fun options(context: Context): Options {
+        val p = prefs(context)
+        return Options(
+            theme = runCatching { Theme.valueOf(p.getString("theme", null)!!) }.getOrDefault(Theme.GRAPHITE),
+            accent = runCatching { Accent.valueOf(p.getString("accent", null)!!) }.getOrDefault(Accent.BLUE),
+            countdown = p.getBoolean("countdown", true),
+        )
+    }
+
+    fun saveOptions(context: Context, options: Options) {
+        prefs(context).edit().putString("theme", options.theme.name).putString("accent", options.accent.name)
+            .putBoolean("countdown", options.countdown).apply()
     }
 
     private const val PAIRING_LIFETIME_MS = 24 * 60 * 60 * 1000L
@@ -87,6 +125,9 @@ data class PlayerLine(
     val text: String,
     val sign: String, // pos | neg | zero | none
     val leading: Boolean,
+    val token: String = "", // p1 to p4: the player's colour on every theme
+    val you: Boolean = false, // the player whose widget key this is
+    val pct: Double? = null, // the return, for picking a rival; null with no confirmed week
 )
 
 data class Board(
@@ -114,6 +155,9 @@ fun parseBoard(json: String): Board? = runCatching {
                 text = p.getString("return_text"),
                 sign = p.optString("sign", "none"),
                 leading = p.optBoolean("leading", false),
+                token = p.optString("color", ""),
+                you = p.optBoolean("you", false),
+                pct = if (p.isNull("return_pct")) null else p.optDouble("return_pct").takeIf { !it.isNaN() },
             )
         },
         status = root.optString("status", ""),
@@ -134,4 +178,26 @@ fun timeLeft(closesAt: Instant?, now: Instant): String? {
         hours > 0 -> "%dh %02dm".format(hours, mins)
         else -> "%02dm".format(mins)
     }
+}
+
+/** The player whose key this is, and the one to beat: whoever is ahead of them, or right behind when they lead. */
+fun youAndRival(board: Board): Pair<PlayerLine, PlayerLine?> {
+    val you = board.players.firstOrNull { it.you } ?: board.players.first()
+    val others = board.players.filter { it !== you }
+    val rival = others.maxByOrNull { it.pct ?: Double.NEGATIVE_INFINITY }
+    return you to rival
+}
+
+/**
+ * When the countdown's words next change, in milliseconds from now: at each hour while more than a
+ * day is left ("2d 05h"), and at the close (the last day ticks on its own, see Countdown). Null once closed.
+ */
+fun nextRedrawMs(closesAt: Instant?, now: Instant): Long? {
+    if (closesAt == null) return null
+    val left = Duration.between(now, closesAt).toMillis()
+    if (left <= 0) return null
+    val hour = 3_600_000L
+    if (left < 24 * hour) return left + 2_000
+    val toBoundary = left % hour
+    return (if (toBoundary == 0L) hour else toBoundary) + 1_000
 }

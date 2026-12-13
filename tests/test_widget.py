@@ -188,11 +188,31 @@ def test_the_android_widget_reads_only_fields_the_server_sends(monkeypatch):
     body = widget.payload(base, detail, 2, "", datetime(2026, 12, 13, 4, 30, tzinfo=timezone.utc))
     sent = set(body) | set(body["week"]) | set(body["players"][0])
     assert read <= sent, read - sent
-    # the colours the widget draws with are the stylesheet's
+    # the colours the widgets draw with are the stylesheet's (Palette.kt), on each theme they offer
+    palette = (source.parent / "Palette.kt").read_text(encoding="utf-8")
+    light = re.search(r':root\[data-theme="light"\]\s*\{(.*?)\}', CSS, re.S).group(1)
+    black = re.search(r':root\[data-theme="black"\]\s*\{(.*?)\}', CSS, re.S).group(1)
+
+    def hex_of(token, block=CSS):
+        return re.search(rf"--{token}:\s*#([0-9A-F]{{6}})", block).group(1)
+
     for name, token in (("Surface", "surface"), ("Ink", "text"), ("Dim", "text-dim"), ("Gain", "pos"), ("Loss", "neg")):
-        hex_value = re.search(rf"--{token}:\s*#([0-9A-F]{{6}})", CSS).group(1)
-        widget_kt = (source.parent / "TradeBattleWidget.kt").read_text(encoding="utf-8")
-        assert f"val {name} = Color(0xFF{hex_value})" in widget_kt, name
+        assert f"val Dark{name} = Color(0xFF{hex_of(token)})" in palette, name
+        assert f"val Light{name} = Color(0xFF{hex_of(token, light)})" in palette, name
+    assert f"val BlackSurface = Color(0xFF{hex_of('bg', black)})" in palette
+    assert f"val BlackInk = Color(0xFF{hex_of('text', black)})" in palette
+    # each player's colour, dark and light, by the token the payload sends
+    dark_players, light_players = palette.split("DarkPlayers", 1)[1].split("LightPlayers", 1)
+    for token in widget.PLAYER_HEX:
+        assert f'"{token}" to Color(0xFF{hex_of(token)})' in dark_players, token
+        assert f'"{token}" to Color(0xFF{hex_of(token, light)})' in light_players, token
+    # the accents (fill, text on dark, text on light), as on the site's Appearance page
+    blocks = {"blue": re.search(r":root\s*\{(.*?)\}", CSS, re.S).group(1)}
+    blocks |= {m.group(1): m.group(2) for m in re.finditer(r':root\[data-accent="(\w+)"\]\s*\{(.*?)\}', CSS)}
+    assert len(blocks) == 6
+    for accent, block in blocks.items():
+        fill, hi, lo = (hex_of(f"a-{part}", block) for part in ("fill", "hi", "lo"))
+        assert f"{accent.upper()}(0xFF{fill}, 0xFF{hi}, 0xFF{lo})" in palette, accent
 
 
 # ---------------------------------------------------------------------------
@@ -457,8 +477,11 @@ def test_the_widget_setup_screen_has_the_sites_buttons():
     for drawable in ("button_accent", "button_grey", "field_bg"):
         assert f'android:radius="{radius}dp"' in (ANDROID / "res" / "drawable" / f"{drawable}.xml").read_text(encoding="utf-8")
     layout = (ANDROID / "res" / "layout" / "activity_widget_key.xml").read_text(encoding="utf-8")
-    assert layout.count("@drawable/button_accent") == 1 and layout.count("@drawable/button_grey") == 3
-    assert layout.count('android:textColor="@color/tb_accent_hi"') == 3 and "backgroundTint" not in layout
+    # Connect and Done are filled in the layout; the code keeps only one of them filled at a time.
+    assert layout.count("@drawable/button_accent") == 2 and layout.count("@drawable/button_grey") == 5
+    assert layout.count('android:textColor="@color/tb_accent_hi"') == 5 and "backgroundTint" not in layout
+    code = (ANDROID / "java" / "com" / "tradebattle" / "app" / "WidgetKeyActivity.kt").read_text(encoding="utf-8")
+    assert "filled(connect, needsKey, accent)" in code and "filled(done, !needsKey, accent)" in code
 
 
 def test_the_widget_picker_shows_the_widget_not_the_icon():
@@ -475,3 +498,61 @@ def test_the_widget_picker_shows_the_widget_not_the_icon():
     xml = (ANDROID / "res" / "values" / "colors.xml").read_text(encoding="utf-8")
     for name, token in (("tb_p1", "p1"), ("tb_p2", "p2"), ("tb_surface", "surface"), ("tb_pos", "pos"), ("tb_neg", "neg")):
         assert f'<color name="{name}">{css_hex(token)}</color>' in xml, name
+
+
+WIDGETS = {  # receiver: (provider info, preview name)
+    "TradeBattleWidgetReceiver": ("tradebattle_widget_info", "widget_preview"),
+    "YouWidgetReceiver": ("you_widget_info", "you_widget_preview"),
+    "RivalWidgetReceiver": ("rival_widget_info", "rival_widget_preview"),
+}
+
+
+def test_every_widget_is_declared_with_a_real_preview_and_its_setup_screen():
+    manifest = ANDROID / "AndroidManifest.xml"
+    if not manifest.exists():
+        pytest.skip("no android/ folder")
+    xml = manifest.read_text(encoding="utf-8")
+    kotlin = (ANDROID / "java" / "com" / "tradebattle" / "app" / "TradeBattleWidget.kt").read_text(encoding="utf-8")
+    for receiver, (info, preview) in WIDGETS.items():
+        # TradeBattleWidgetReceiver keeps its first name: widgets already on a home screen are bound to it
+        assert f'android:name=".{receiver}"' in xml and f"@xml/{info}" in xml, receiver
+        assert f"class {receiver} : TradeBattleReceiver()" in kotlin, receiver
+        text = (ANDROID / "res" / "xml" / f"{info}.xml").read_text(encoding="utf-8")
+        assert f'android:previewLayout="@layout/{preview}"' in text and f'android:previewImage="@drawable/{preview}"' in text
+        assert 'android:configure="com.tradebattle.app.WidgetKeyActivity"' in text and "reconfigurable" in text
+        layout = (ANDROID / "res" / "layout" / f"{preview}.xml").read_text(encoding="utf-8")
+        assert set(re.findall(r"<([A-Za-z.]+)[\s/>]", layout)) <= {"LinearLayout", "FrameLayout", "TextView", "ImageView"}
+        assert (ANDROID / "res" / "drawable-nodpi" / f"{preview}.png").read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+def test_the_widget_retries_soon_and_says_why_it_failed():
+    """A sleeping server or database, or a deploy's restart, must not leave the widget empty for half an hour."""
+    folder = ANDROID / "java" / "com" / "tradebattle" / "app"
+    if not folder.exists():
+        pytest.skip("no android/ folder")
+    refresh = (folder / "Refresh.kt").read_text(encoding="utf-8")
+    assert refresh.count("setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)") == 2
+    assert "Result.retry()" in refresh and 'Answer.Unreachable("HTTP $code")' in refresh
+    widget_kt = (folder / "TradeBattleWidget.kt").read_text(encoding="utf-8")
+    assert "actionRunCallback<RefreshAction>()" in widget_kt and "Tap to try again" in widget_kt
+    # the last day ticks on the phone's own clock, without waking the app every minute
+    countdown = (ANDROID / "res" / "layout" / "widget_countdown.xml").read_text(encoding="utf-8")
+    assert "<Chronometer" in countdown and 'android:countDown="true"' in countdown
+    assert "setChronometerCountDown" in widget_kt
+
+
+def test_release_builds_read_only_the_live_site():
+    gradle = ROOT / "android" / "app" / "build.gradle.kts"
+    if not gradle.exists():
+        pytest.skip("no android/ folder")
+    text = gradle.read_text(encoding="utf-8")
+    strings = (ANDROID / "res" / "values" / "strings.xml").read_text(encoding="utf-8")
+    site = re.search(r'<string name="site_url"[^>]*>(https://[^<]+?)/?</string>', strings).group(1)
+    default = re.search(r"defaultConfig \{(.*?)\n    \}", text, re.S).group(1)
+    assert f'buildConfigField("String", "WIDGET_SITE", "\\"{site}\\"")' in default
+    release = re.search(r'getByName\("release"\) \{(.*?)\n        \}', text, re.S).group(1)
+    assert "WIDGET_SITE" not in release  # only a debug build may point at a stand-in
+    # plain http only in debug builds, and only to the emulator's host
+    assert "networkSecurityConfig" not in (ANDROID / "AndroidManifest.xml").read_text(encoding="utf-8")
+    debug = (ROOT / "android" / "app" / "src" / "debug" / "res" / "xml" / "debug_network.xml").read_text(encoding="utf-8")
+    assert re.findall(r"<domain[^>]*>([^<]+)</domain>", debug) == ["10.0.2.2"]

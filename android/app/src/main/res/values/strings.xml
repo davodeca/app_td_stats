@@ -30,6 +30,40 @@
     <string name="connect_done">Widget connected</string>
     <string name="connect_stale">That connect link is out of date. Tap the widget to try again.</string>
 
+    <!-- The other two widgets -->
+    <string name="you_widget_name">Your week</string>
+    <string name="you_widget_description">Your return this week, where you stand, and the time left.</string>
+    <string name="rival_widget_name">You and your rival</string>
+    <string name="rival_widget_description">Your return next to the player closest to you, and the time left.</string>
+    <!-- Android's countdown clock fills in %s, for example 5:33:12 -->
+    <string name="countdown_format" formatted="false">%s left</string>
+
+    <!-- The setup screen, once a key is saved: how the widgets are doing, and how they look -->
+    <string name="key_title_connected">Your widgets</string>
+    <string name="key_connect_again">Connect again</string>
+    <string name="key_refresh">Refresh now</string>
+    <string name="key_done">Done</string>
+    <string name="status_waiting">Connected. Waiting for the first scores.</string>
+    <string name="status_fresh">Connected. Scores from %1$s.</string>
+    <string name="status_failed">The last try, at %1$s, failed: %2$s. The widget tries again on its own.</string>
+    <string name="status_refused">This widget key was not accepted. Connect again below.</string>
+    <string name="status_refreshing">Refreshing…</string>
+    <string name="look_title">Look</string>
+    <string name="look_theme">Background</string>
+    <string name="theme_graphite">Graphite</string>
+    <string name="theme_black">Pure black</string>
+    <string name="theme_phone">Match phone</string>
+    <string name="look_accent">Accent, for what a tap does</string>
+    <string name="accent_blue">Blue</string>
+    <string name="accent_violet">Violet</string>
+    <string name="accent_green">Green</string>
+    <string name="accent_orange">Orange</string>
+    <string name="accent_pink">Pink</string>
+    <string name="accent_graphite">Graphite</string>
+    <string name="look_countdown">Show the time left</string>
+    <string name="battery_text">Samsung and some other phones pause apps in the background, and the widget then stops updating. Let TradeBattle refresh in the background:</string>
+    <string name="battery_allow">Allow background refresh</string>
+
     <!-- Sample scores for the widget picker's preview (layout/widget_preview.xml, drawable/widget_preview.png). -->
     <string name="preview_week" translatable="false">Week 3</string>
     <string name="preview_left" translatable="false">2d 05h left</string>

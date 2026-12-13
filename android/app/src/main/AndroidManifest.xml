@@ -2,6 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Only to ask, from the widgets' setup screen, that the refresh may run in the background
+         (battery optimisation off; on Samsung, out of "sleeping apps"). Android asks the person. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <!-- No backups and no transfer to a new phone: the widget key stays on this phone. -->
     <application
@@ -49,7 +52,7 @@
             </intent-filter>
         </activity>
 
-        <!-- The widget's setup screen, when it is placed: connect with one tap, or paste a key. -->
+        <!-- The widgets' setup screen, when one is placed or from its settings: connect, status, look. -->
         <activity
             android:name=".WidgetKeyActivity"
             android:exported="true"
@@ -89,6 +92,39 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/tradebattle_widget_info" />
+        </receiver>
+
+        <!-- After an update of the app: redraw the widgets (Refresh.kt, UpdatedReceiver). -->
+        <receiver
+            android:name=".UpdatedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".YouWidgetReceiver"
+            android:exported="true"
+            android:label="@string/you_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/you_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".RivalWidgetReceiver"
+            android:exported="true"
+            android:label="@string/rival_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/rival_widget_info" />
         </receiver>
     </application>
 </manifest>

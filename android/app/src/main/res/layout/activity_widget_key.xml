@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The widgets' setup screen (WidgetKeyActivity): connect, how the last refresh went, and how the widgets look.
+     Buttons follow the site: one filled button in the accent, grey ones with accent text, 10dp corners
+     (radius-sm). The code paints the accent the person picked. -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -13,6 +16,7 @@
         android:padding="24dp">
 
         <TextView
+            android:id="@+id/title"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/key_title"
@@ -21,6 +25,7 @@
             android:textStyle="bold" />
 
         <TextView
+            android:id="@+id/intro"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
@@ -29,17 +34,43 @@
             android:textColor="@color/tb_text"
             android:textSize="16sp" />
 
-        <!-- The one filled button on this screen: the usual way in. The grey ones below carry accent text, as on the site. -->
+        <!-- Once a key is saved: how the last refresh went, and why it failed if it did. -->
+        <TextView
+            android:id="@+id/status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:lineSpacingMultiplier="1.15"
+            android:textColor="@color/tb_text"
+            android:textSize="16sp"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/refresh"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/button_grey"
+            android:minHeight="48dp"
+            android:paddingHorizontal="16dp"
+            android:singleLine="true"
+            android:stateListAnimator="@null"
+            android:text="@string/key_refresh"
+            android:textAllCaps="false"
+            android:textColor="@color/tb_accent_hi"
+            android:visibility="gone" />
+
+        <!-- The usual way in: filled while there is no key, grey ("Connect again") once there is. -->
         <Button
             android:id="@+id/connect"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
             android:background="@drawable/button_accent"
-            android:paddingHorizontal="16dp"
-            android:stateListAnimator="@null"
             android:minHeight="52dp"
+            android:paddingHorizontal="16dp"
             android:singleLine="true"
+            android:stateListAnimator="@null"
             android:text="@string/key_connect"
             android:textAllCaps="false"
             android:textColor="@color/tb_on_accent"
@@ -91,10 +122,10 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:background="@drawable/button_grey"
-                android:paddingHorizontal="16dp"
-                android:stateListAnimator="@null"
                 android:minHeight="48dp"
+                android:paddingHorizontal="16dp"
                 android:singleLine="true"
+                android:stateListAnimator="@null"
                 android:text="@string/key_paste"
                 android:textAllCaps="false"
                 android:textColor="@color/tb_accent_hi" />
@@ -105,10 +136,10 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
                 android:background="@drawable/button_grey"
-                android:paddingHorizontal="16dp"
-                android:stateListAnimator="@null"
                 android:minHeight="48dp"
+                android:paddingHorizontal="16dp"
                 android:singleLine="true"
+                android:stateListAnimator="@null"
                 android:text="@string/key_get"
                 android:textAllCaps="false"
                 android:textColor="@color/tb_accent_hi" />
@@ -123,11 +154,112 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:background="@drawable/button_grey"
-                android:paddingHorizontal="16dp"
-                android:stateListAnimator="@null"
                 android:minHeight="48dp"
+                android:paddingHorizontal="16dp"
                 android:singleLine="true"
+                android:stateListAnimator="@null"
                 android:text="@string/key_save"
+                android:textAllCaps="false"
+                android:textColor="@color/tb_accent_hi" />
+        </LinearLayout>
+
+        <!-- How every TradeBattle widget on this phone looks. Changes show on the home screen at once. -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="36dp"
+            android:text="@string/look_title"
+            android:textColor="@color/tb_text"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="@string/look_theme"
+            android:textColor="@color/tb_text_dim"
+            android:textSize="14sp" />
+
+        <!-- A segmented control, as on the site's Appearance page: the chosen one sits on grey. -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/field_bg"
+            android:orientation="horizontal"
+            android:padding="4dp">
+
+            <Button
+                android:id="@+id/theme_graphite"
+                style="@style/Segment"
+                android:text="@string/theme_graphite" />
+
+            <Button
+                android:id="@+id/theme_black"
+                style="@style/Segment"
+                android:text="@string/theme_black" />
+
+            <Button
+                android:id="@+id/theme_phone"
+                style="@style/Segment"
+                android:text="@string/theme_phone" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:text="@string/look_accent"
+            android:textColor="@color/tb_text_dim"
+            android:textSize="14sp" />
+
+        <!-- One round swatch per accent; the code fills them and rings the chosen one. -->
+        <LinearLayout
+            android:id="@+id/accents"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal" />
+
+        <Switch
+            android:id="@+id/countdown"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:minHeight="48dp"
+            android:text="@string/look_countdown"
+            android:textColor="@color/tb_text"
+            android:textSize="16sp" />
+
+        <!-- Only while Android may still hold the refresh back (battery optimisation, Samsung's sleeping apps). -->
+        <LinearLayout
+            android:id="@+id/battery"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="28dp"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:lineSpacingMultiplier="1.15"
+                android:text="@string/battery_text"
+                android:textColor="@color/tb_text_dim"
+                android:textSize="14sp" />
+
+            <Button
+                android:id="@+id/battery_allow"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/button_grey"
+                android:minHeight="48dp"
+                android:paddingHorizontal="16dp"
+                android:singleLine="true"
+                android:stateListAnimator="@null"
+                android:text="@string/battery_allow"
                 android:textAllCaps="false"
                 android:textColor="@color/tb_accent_hi" />
         </LinearLayout>
@@ -135,9 +267,25 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
+            android:layout_marginTop="24dp"
             android:text="@string/key_safe"
             android:textColor="@color/tb_text_dim"
             android:textSize="14sp" />
+
+        <Button
+            android:id="@+id/done"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:background="@drawable/button_accent"
+            android:minHeight="52dp"
+            android:paddingHorizontal="16dp"
+            android:singleLine="true"
+            android:stateListAnimator="@null"
+            android:text="@string/key_done"
+            android:textAllCaps="false"
+            android:textColor="@color/tb_on_accent"
+            android:textSize="16sp"
+            android:visibility="gone" />
     </LinearLayout>
 </ScrollView>
