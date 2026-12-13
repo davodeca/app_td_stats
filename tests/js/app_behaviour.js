@@ -4,7 +4,7 @@
 const fs = require("fs");
 const src = fs.readFileSync(process.argv[2], "utf8");
 
-function makeEnv(live, search) {
+function makeEnv(live, search, clock) {
   const listeners = {};
   const winListeners = {};
   let now = 1_000_000;
@@ -14,7 +14,7 @@ function makeEnv(live, search) {
     body: { hasAttribute: (name) => live && name === "data-live", appendChild: () => {} },
     createElement: () => ({ setAttribute: () => {}, classList: { add: () => {}, remove: () => {} } }),
     addEventListener: (type, fn) => { (listeners[type] = listeners[type] || []).push(fn); },
-    querySelector: () => null,
+    querySelector: (sel) => (clock && sel === "[data-close]" ? clock : null),
     querySelectorAll: () => [],
   };
   const window = {
@@ -70,3 +70,28 @@ check("restored quickly: no reload", e.calls.length === 0);
 
 e = makeEnv(false, "");
 check("form pages never listen", !e.hasVisibility() || (e.hide(), e.advance(120_000), e.show(), e.calls.length === 0));
+
+// The week clock in the top bar: the finer unit sits in its own span, which a narrow phone
+// hides, so it reads "6h left" there. Same format as present.countdown().
+function clockAt(minutesLeft) {
+  const fine = { textContent: "" };
+  const left = { hidden: false };
+  let lead = "", hasFine = false;
+  const clock = {
+    getAttribute: () => new Date(1_000_000 + minutesLeft * 60_000 + 30_000).toISOString(),
+    querySelector: (sel) => (sel === ".tb-count-fine" ? fine : null),
+    set textContent(v) { lead = v; hasFine = false; },
+    appendChild: (child) => { hasFine = child === fine; },
+    parentNode: { querySelector: (sel) => (sel === ".tb-left" ? left : null) },
+  };
+  makeEnv(false, "", clock);
+  return { lead, fine: hasFine ? fine.textContent : null, leftHidden: left.hidden };
+}
+let c = clockAt(6 * 60 + 1);
+check("clock: 6h, with 01m in the span a phone hides", c.lead === "6h" && c.fine === " 01m" && !c.leftHidden);
+c = clockAt(2 * 1440 + 14 * 60);
+check("clock: 2d, with 14h in the span", c.lead === "2d" && c.fine === " 14h");
+c = clockAt(7);
+check("clock: the last hour shows minutes alone", c.lead === "07m" && c.fine === "");
+c = clockAt(-2);
+check("clock: closed hides the word left", c.lead === "closed" && c.fine === "" && c.leftHidden);

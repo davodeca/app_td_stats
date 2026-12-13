@@ -78,17 +78,24 @@
     writeSeen(seen);
   }
 
-  /* 2. Countdown to the end of the week. Same format as present.countdown(). */
+  /* 2. Countdown to the end of the week. Same format as present.countdown(). The finer unit
+        sits in its own span, which a narrow phone hides: "6h left" rather than "6h 01m left". */
   function countdown() {
     var el = document.querySelector("[data-close]");
     if (!el) return;
     var close = Date.parse(el.getAttribute("data-close"));
     if (isNaN(close)) return;
+    var fine = el.querySelector && el.querySelector(".tb-count-fine");
     function pad(n) { return (n < 10 ? "0" : "") + n; }
+    function show(lead, rest) {
+      el.textContent = lead;
+      if (fine) { fine.textContent = rest ? " " + rest : ""; el.appendChild(fine); }
+      else if (rest) el.textContent = lead + " " + rest;
+    }
     function tick() {
       var minutes = Math.floor((close - Date.now()) / 60000);
       if (minutes < 0) {
-        el.textContent = "closed";
+        show("closed", "");
         var left = el.parentNode && el.parentNode.querySelector && el.parentNode.querySelector(".tb-left");
         if (left) left.hidden = true;  // "closed", not "closed left"
         return;
@@ -96,7 +103,9 @@
       var days = Math.floor(minutes / 1440);
       var hours = Math.floor((minutes % 1440) / 60);
       var mins = pad(minutes % 60) + "m";
-      el.textContent = days > 0 ? days + "d " + pad(hours) + "h" : hours > 0 ? hours + "h " + mins : mins;
+      if (days > 0) show(days + "d", pad(hours) + "h");
+      else if (hours > 0) show(hours + "h", mins);
+      else show(mins, "");
     }
     tick();
     window.setInterval(tick, 30000);

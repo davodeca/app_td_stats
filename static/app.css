@@ -1407,7 +1407,7 @@ a:active, .btn-link:active { opacity: 0.7; }
 
 @media (max-width: 400px) {
   .tb-battle { font-size: 0.8125rem; }
-  .tb-left { display: none; }
+  .tb-count-fine { display: none; }   /* "6h left": the word that says what the clock is stays, the minutes go */
   .page-title { font-size: 1.5rem; }
   .sb-title { font-size: 1.125rem; }
 }
