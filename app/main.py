@@ -114,8 +114,8 @@ ASSET_VERSION = _asset_version()
 templates.env.globals["asset_version"] = ASSET_VERSION
 
 CONTENT_SECURITY_POLICY = (
-    "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; "
-    "font-src https://fonts.gstatic.com; img-src 'self' data:; media-src 'self'; "
+    "default-src 'self'; script-src 'self'; style-src 'self'; "
+    "font-src 'self'; img-src 'self' data:; media-src 'self'; "
     "form-action 'self'; frame-ancestors 'none'; base-uri 'self'"
 )
 # Chrome applies form-action to where a form's answer redirects too. The Widget page's
@@ -839,44 +839,78 @@ def install_page(request: Request):
 # here so the very first paint already has the chosen colours (no flash).
 # ---------------------------------------------------------------------------
 
-THEMES = ("dark", "light", "system")     # dark is the app's own look and the default
+# Appearance, kept on the device in cookies. Each choice is a whitelist: the value is written
+# into an attribute of <html>, so nothing else may pass. The first word of each is the default.
+# "dark" is Graphite (the word predates the name, and devices already carry it).
+THEMES = ("dark", "black", "light", "system")
+THEME_NAMES = {"dark": "Graphite", "black": "Pure black", "light": "Light", "system": "Match phone"}
+ACCENTS = ("blue", "violet", "green", "orange", "pink", "graphite")
+ACCENT_NAMES = {"blue": "Blue", "violet": "Violet", "green": "Green", "orange": "Orange", "pink": "Pink",
+                "graphite": "Graphite"}
+TEXT_SIZES = ("standard", "large", "larger")
+TEXT_NAMES = {"standard": "Standard", "large": "Large", "larger": "Larger"}
 MOTIONS = ("system", "reduced")           # system follows the phone's "reduce motion"
+APPEARANCE = {"theme": ("tb-theme", THEMES), "accent": ("tb-accent", ACCENTS),
+              "text": ("tb-text", TEXT_SIZES), "motion": ("tb-motion", MOTIONS)}
 APPEARANCE_MAX_AGE = 400 * 24 * 3600      # the longest a browser keeps a cookie
 
 
 def appearance_of(request: Request) -> dict:
     """The device's choice, or the defaults. Only known words pass: the value lands in an attribute."""
-    theme, motion = request.cookies.get("tb-theme", ""), request.cookies.get("tb-motion", "")
-    return {"theme": theme if theme in THEMES else "dark", "motion": motion if motion in MOTIONS else "system"}
+    look = {}
+    for key, (cookie, allowed) in APPEARANCE.items():
+        value = request.cookies.get(cookie, "")
+        look[key] = value if value in allowed else allowed[0]
+    return look
+
+
+def appearance_summary(look: dict) -> str:
+    """The Settings row's value: "Graphite, Blue", plus the text size when it is not the standard one."""
+    words = [THEME_NAMES[look["theme"]], ACCENT_NAMES[look["accent"]]]
+    if look["text"] != TEXT_SIZES[0]:
+        words.append(TEXT_NAMES[look["text"]] + " text")
+    return ", ".join(words)
 
 
 templates.env.globals["appearance"] = appearance_of
 
 
+@app.get("/settings", response_class=HTMLResponse)
+def settings_page(request: Request, db: Session = Depends(get_db)):
+    """One place for everything that is not a week: this device, your account, the admin's pages, help."""
+    return render(request, "settings.html", {
+        "shell": shell(db), "title": "Settings", "summary": appearance_summary(appearance_of(request)),
+    })
+
+
 @app.get("/appearance", response_class=HTMLResponse)
 def appearance_page(request: Request, saved: int = 0, db: Session = Depends(get_db)):
-    """Light or dark, and less motion. A page of the app (tabs and all), though the choice is the device's."""
-    return render(request, "appearance.html", {"shell": shell(db), "title": "Appearance",
-                                               "look": appearance_of(request), "saved": bool(saved)})
+    """Theme, accent colour, text size and motion. A page of the app, though the choice is the device's."""
+    return render(request, "appearance.html", {
+        "shell": shell(db), "title": "Appearance", "look": appearance_of(request), "saved": bool(saved),
+        "themes": THEME_NAMES, "accents": ACCENT_NAMES, "text_sizes": TEXT_NAMES,
+    })
 
 
 @app.post("/appearance")
-def appearance_save(request: Request, theme: str = Form(""), motion: str = Form("")):
+def appearance_save(request: Request, theme: str = Form(""), accent: str = Form(""), text: str = Form(""),
+                    motion: str = Form("")):
     # Without JavaScript the form posts here; with it, app.js sets the same cookies as you tap.
     response = RedirectResponse("/appearance?saved=1", status_code=303)
-    for name, value, allowed in (("tb-theme", theme, THEMES), ("tb-motion", motion, MOTIONS)):
-        if value in allowed:
-            response.set_cookie(name, value, max_age=APPEARANCE_MAX_AGE, path="/", samesite="lax",
+    chosen = {"theme": theme, "accent": accent, "text": text, "motion": motion}
+    for key, (cookie, allowed) in APPEARANCE.items():
+        if chosen[key] in allowed:
+            response.set_cookie(cookie, chosen[key], max_age=APPEARANCE_MAX_AGE, path="/", samesite="lax",
                                 secure=request.url.scheme == "https")
     return response
 
 
 # Speculation rules: the browser fetches (and may fully prepare) the other tabs before
-# they are tapped, so a tab opens at once instead of after a round trip. Only the tab bar
-# and the scoreboard's page link, never a link that changes something. Sent as a header,
+# they are tapped, so a tab opens at once instead of after a round trip. Only the tab bar,
+# the scoreboard's page link and the rows of Settings, never a link that changes something. Sent as a header,
 # since the content security policy allows no inline script. Chrome and Edge use it;
 # other browsers ignore it.
-TAB_LINKS = {"and": [{"selector_matches": ".subnav a, a.page-link"},
+TAB_LINKS = {"and": [{"selector_matches": ".subnav a, a.page-link, a.list-row"},
                      {"not": {"selector_matches": "[aria-current]"}}]}
 SPECULATION_RULES = json.dumps({
     "prefetch": [{"source": "document", "where": TAB_LINKS, "eagerness": "eager"}],

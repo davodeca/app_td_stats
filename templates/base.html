@@ -1,10 +1,10 @@
 {% set device_look = appearance(request) %}<!doctype html>
-<html lang="en" data-theme="{{ device_look.theme }}" data-motion="{{ device_look.motion }}">
+<html lang="en" data-theme="{{ device_look.theme }}" data-accent="{{ device_look.accent }}" data-text="{{ device_look.text }}" data-motion="{{ device_look.motion }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>{{ title }} · TradeBattle</title>
-{# Appearance (Dark is the app's own look). The browser's own controls and the status bar follow it. #}
+{# Appearance (Graphite is the app's own look). The browser's own controls and the status bar follow it. #}
 {% if device_look.theme == 'light' %}
 <meta name="color-scheme" content="light">
 {% elif device_look.theme == 'system' %}
@@ -14,16 +14,18 @@
 {% endif %}
 <meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
 {% if device_look.theme == 'light' %}
-<meta name="theme-color" content="#F4F4F5">
+<meta name="theme-color" content="#F2F2F7">
 {% elif device_look.theme == 'system' %}
-<meta name="theme-color" content="#F4F4F5" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#09090B" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0B0B0D" media="(prefers-color-scheme: dark)">
+{% elif device_look.theme == 'black' %}
+<meta name="theme-color" content="#000000">
 {% else %}
-<meta name="theme-color" content="#09090B">
+<meta name="theme-color" content="#0B0B0D">
 {% endif %}
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="{{ 'black-translucent' if device_look.theme == 'dark' else 'default' }}">
+<meta name="apple-mobile-web-app-status-bar-style" content="{{ 'black-translucent' if device_look.theme in ('dark', 'black') else 'default' }}">
 <meta name="apple-mobile-web-app-title" content="TradeBattle">
 {# The card a chat app shows for a shared link. Crawlers follow the redirect to /login, so every page carries it. #}
 <meta name="description" content="A weekly trading competition among friends. Upload your trades, check what the AI read, and see who leads.">
@@ -40,8 +42,6 @@
 <link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="/static/icons/icon-180.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="/static/app.css?v={{ asset_version }}">
 <script src="/static/app.js?v={{ asset_version }}" defer></script>
 {% block head %}{% endblock %}
@@ -98,7 +98,7 @@
       ('breakdown', '/breakdown', 'Breakdown', 'M4 20h16M7 16v-4M12 16V7M17 16v-7'),
       ('history', '/history', 'History', 'M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17zM12 7.5V12l3 2'),
     ] %}
-    {% if me.is_admin %}{% set tabs = tabs + [('admin', '/admin', 'Admin', 'M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4a2 2 0 1 0 0 4a2 2 0 1 0 0-4zM9 10a2 2 0 1 0 0 4a2 2 0 1 0 0-4zM17 16a2 2 0 1 0 0 4a2 2 0 1 0 0-4z')] %}{% endif %}
+    {% set tabs = tabs + [('settings', '/settings', 'Settings', 'M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4a2 2 0 1 0 0 4a2 2 0 1 0 0-4zM9 10a2 2 0 1 0 0 4a2 2 0 1 0 0-4zM17 16a2 2 0 1 0 0 4a2 2 0 1 0 0-4z')] %}
     {% for key, href, label, icon in tabs %}
     <a href="{{ href }}"{% if nav == key %} aria-current="page"{% endif %}>
       <span class="tab-ink" aria-hidden="true"></span>
@@ -109,19 +109,10 @@
   </nav>
   {% endif %}
   <main>
+  {# A page inside Settings leads back to it, the way a phone's own settings do. #}
+  {% if back and me %}<a class="back-link" href="{{ back[0] }}"><svg class="back-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M15 5l-7 7 7 7"/></svg>{{ back[1] }}</a>{% endif %}
   {% block content %}{% endblock %}
   </main>
-  {% if me %}
-  <form class="signed-in" method="post" action="/logout">
-    <span>Signed in as <span class="pc-{{ fmt.player_token(me.accent_color) }} signed-in-name">{{ me.name }}</span>{% if me.is_admin %} (admin){% endif %}</span>
-    <a class="link install-link" href="/install">Install the app</a>
-    <a class="link" href="/keys">Your keys</a>
-    <a class="link" href="/widget">Widget</a>
-    <a class="link" href="/appearance">Appearance</a>
-    <a class="link" href="/feedback?page={{ request.url.path|urlencode }}">Feedback</a>
-    <button class="btn-link" type="submit">Sign out</button>
-  </form>
-  {% endif %}
 </div>
 </body>
 </html>

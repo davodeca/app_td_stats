@@ -410,8 +410,9 @@
       head.querySelectorAll('meta[name="theme-color"]').forEach(function (m) { m.remove(); });
       var scheme = head.querySelector('meta[name="color-scheme"]');
       if (scheme) scheme.setAttribute("content", theme === "light" ? "light" : theme === "system" ? "light dark" : "dark");
-      var colours = theme === "light" ? [["#F4F4F5", ""]] : theme === "system"
-        ? [["#F4F4F5", "(prefers-color-scheme: light)"], ["#09090B", "(prefers-color-scheme: dark)"]] : [["#09090B", ""]];
+      var colours = theme === "light" ? [["#F2F2F7", ""]] : theme === "system"
+        ? [["#F2F2F7", "(prefers-color-scheme: light)"], ["#0B0B0D", "(prefers-color-scheme: dark)"]]
+        : theme === "black" ? [["#000000", ""]] : [["#0B0B0D", ""]];
       colours.forEach(function (pair) {
         var meta = document.createElement("meta");
         meta.name = "theme-color";
@@ -427,9 +428,9 @@
         document.documentElement.setAttribute("data-theme", input.value);
         setCookie("tb-theme", input.value);
         themeMetas(input.value);
-      } else if (input.name === "motion") {
-        document.documentElement.setAttribute("data-motion", input.value);
-        setCookie("tb-motion", input.value);
+      } else if (input.name === "accent" || input.name === "text" || input.name === "motion") {
+        document.documentElement.setAttribute("data-" + input.name, input.value);
+        setCookie("tb-" + input.name, input.value);
       } else {
         return;
       }

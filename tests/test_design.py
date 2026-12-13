@@ -15,33 +15,48 @@ ROOT = Path(__file__).resolve().parent.parent
 CSS = (ROOT / "static" / "app.css").read_text(encoding="utf-8")
 TEMPLATES = sorted((ROOT / "templates").glob("*.html"))
 
-# The palette the players asked for (2026-11-21, revised the same day): zinc greys
-# close in tone, emerald for gains, muted rose for losses, sand and sky for the first
-# two players (peach and pistachio for a third and fourth, added when the battle opened
-# to more players on 2026-12-12), one soft violet accent for what can be pressed.
-# PROMPT.md's original art direction had no accent; the code wins.
+# The palette (2026-12-13, the Apple-style redesign the players asked for): Graphite greys in even
+# steps, green for gains, a soft red for losses, sand and sky for the first two players (peach and
+# pistachio for a third and fourth), and one accent for what can be pressed, Blue unless the person
+# picks another in Appearance. The swatches show every choice on the Appearance page at once.
+# PROMPT.md's original art direction had zinc and no accent; the code wins.
 SPEC_TOKENS = {
-    "--bg": "#09090B", "--surface": "#131316", "--surface-2": "#1A1A1E", "--surface-3": "#232328",
-    "--border": "#232328", "--border-strong": "#34343B",
-    "--text": "#F4F4F5", "--text-dim": "#A1A1AA", "--text-faint": "#52525B",
-    "--pos": "#34D399", "--pos-soft": "#0E2620", "--neg": "#F47A8E", "--neg-soft": "#2E161B",
+    "--bg": "#0B0B0D", "--surface": "#1C1C1E", "--surface-2": "#232325", "--surface-3": "#2C2C2E",
+    "--raised": "#48484A", "--shadow": "#000000", "--border": "#2C2C2E", "--border-strong": "#3A3A3C",
+    "--text": "#F5F5F7", "--text-dim": "#98989F", "--text-faint": "#48484A",
+    "--pos": "#30D158", "--pos-soft": "#0E2A17", "--neg": "#FF6961", "--neg-soft": "#3A1716",
     "--p1": "#E6BB76", "--p2": "#81C5E8", "--p3": "#EFA683", "--p4": "#C4D68C",
-    "--accent": "#7559D1", "--accent-strong": "#664ABF", "--accent-text": "#C1B5F7",
-    "--accent-soft": "#252038", "--on-accent": "#FFFFFF",
+    "--a-fill": "#0066CC", "--a-press": "#0058B0", "--a-hi": "#409CFF", "--a-lo": "#0058B0",
+    "--a-tint-d": "#0C2540", "--a-tint-l": "#E3EEFC", "--on-accent": "#FFFFFF",
+    "--sw-graphite": "#0B0B0D", "--sw-black": "#000000", "--sw-light": "#F2F2F7",
+    "--sw-card-dark": "#1C1C1E", "--sw-card-light": "#FFFFFF", "--sw-blue": "#0066CC", "--sw-violet": "#7559D1",
+    "--sw-green": "#1E7B3C", "--sw-orange": "#B9480C", "--sw-pink": "#C8255E", "--sw-mono": "#636366",
 }
 
+# Pure black: the same, on a true black page (an OLED screen leaves it unlit).
+BLACK_TOKENS = {"--bg": "#000000", "--text": "#FFFFFF"}
 
-# Light, added 2026-12-13 when the players asked for appearance settings. Dark stays the
-# default and the app's own look; light keeps the same rules (zinc, 4.5:1 text, one violet).
+# Light, chosen in Appearance or Match phone on a light phone. Same rules: grey neutrals, 4.5:1
+# text, the players' colours taken darker so a name reads on white.
 LIGHT_TOKENS = {
-    "--bg": "#F4F4F5", "--surface": "#FFFFFF", "--surface-2": "#F7F7F8", "--surface-3": "#EBEBEE",
-    "--border": "#E4E4E7", "--border-strong": "#D4D4D8",
-    "--text": "#18181B", "--text-dim": "#56565F", "--text-faint": "#C4C4CC",
-    "--pos": "#047857", "--pos-soft": "#E3F4EC", "--neg": "#B4324F", "--neg-soft": "#FBE9ED",
+    "--bg": "#F2F2F7", "--surface": "#FFFFFF", "--surface-2": "#F7F7FA", "--surface-3": "#EDEDF2",
+    "--raised": "#FFFFFF", "--shadow": "#C7C7CC", "--border": "#E5E5EA", "--border-strong": "#D1D1D6",
+    "--text": "#1C1C1E", "--text-dim": "#5E5E63", "--text-faint": "#C7C7CC",
+    "--pos": "#187232", "--pos-soft": "#E4F4E8", "--neg": "#C42B2B", "--neg-soft": "#FCEAEA",
     "--p1": "#8A5D14", "--p2": "#1D6A93", "--p3": "#A44D27", "--p4": "#526C16",
-    "--accent": "#7559D1", "--accent-strong": "#664ABF", "--accent-text": "#5A3EBF",
-    "--accent-soft": "#ECE7FB", "--on-accent": "#FFFFFF",
 }
+
+# The accent colours a person can pick, as on an iPhone (Blue is the root block's own).
+ACCENT_TOKENS = {
+    "violet": ("#7559D1", "#664ABF", "#C1B5F7", "#5A3EBF", "#252038", "#ECE7FB"),
+    "green": ("#1E7B3C", "#196832", "#63D483", "#196832", "#0F2A1A", "#E2F3E7"),
+    "orange": ("#B9480C", "#A03E0A", "#FFB061", "#A03E0A", "#33200F", "#FBEADD"),
+    "pink": ("#C8255E", "#AE1F51", "#FF8DB3", "#AE1F51", "#3A1525", "#FBE6EE"),
+    "graphite": ("#636366", "#545458", "#C7C7CC", "#545458", "#333336", "#E8E8ED"),
+}
+ACCENT_PARTS = ("--a-fill", "--a-press", "--a-hi", "--a-lo", "--a-tint-d", "--a-tint-l")
+THEMES = ("graphite", "black", "light")
+ACCENTS = ("blue",) + tuple(ACCENT_TOKENS)
 
 
 def root_block() -> str:
@@ -53,8 +68,29 @@ def light_blocks() -> list[str]:
     return re.findall(r':root\[data-theme="(?:light|system)"\]\s*\{(.*?)\}', CSS, re.S)
 
 
+def black_block() -> str:
+    return re.search(r':root\[data-theme="black"\]\s*\{(.*?)\}', CSS, re.S).group(1)
+
+
+def accent_blocks() -> dict[str, str]:
+    return dict(re.findall(r':root\[data-accent="(\w+)"\]\s*\{(.*?)\}', CSS, re.S))
+
+
 def tokens(block: str | None = None) -> dict[str, str]:
     return dict(re.findall(r"(--[\w-]+):\s*(#[0-9A-Fa-f]{6})", root_block() if block is None else block))
+
+
+def palette(theme: str, accent: str) -> dict[str, str]:
+    """The colours a page is drawn with in one theme and accent, the way the stylesheet maps them."""
+    colours = dict(SPEC_TOKENS)
+    colours.update({"black": BLACK_TOKENS, "light": LIGHT_TOKENS}.get(theme, {}))
+    if accent != "blue":
+        colours.update(zip(ACCENT_PARTS, ACCENT_TOKENS[accent]))
+    dark = theme != "light"
+    colours["--accent"], colours["--accent-strong"] = colours["--a-fill"], colours["--a-press"]
+    colours["--accent-text"] = colours["--a-hi"] if dark else colours["--a-lo"]
+    colours["--accent-soft"] = colours["--a-tint-d"] if dark else colours["--a-tint-l"]
+    return colours
 
 
 def luminance(hex_colour: str) -> float:
@@ -70,39 +106,58 @@ def contrast(a: str, b: str) -> float:
 
 def test_tokens_are_exactly_the_spec_palette():
     assert tokens() == SPEC_TOKENS
+    root = root_block()
+    for line in ("--accent:        var(--a-fill);", "--accent-strong: var(--a-press);",
+                 "--accent-text:   var(--a-hi);", "--accent-soft:   var(--a-tint-d);"):
+        assert line in root, line
 
 
-def test_light_tokens_are_exactly_the_light_palette_in_both_places():
+def test_each_theme_and_accent_is_exactly_its_palette():
     blocks = light_blocks()
     assert len(blocks) == 2
     assert all(tokens(block) == LIGHT_TOKENS for block in blocks)
+    assert all("--accent-text: var(--a-lo); --accent-soft: var(--a-tint-l);" in block for block in blocks)
     assert '@media (prefers-color-scheme: light) {\n  :root[data-theme="system"]' in CSS
+    assert tokens(black_block()) == BLACK_TOKENS
+    found = accent_blocks()
+    assert set(found) == set(ACCENT_TOKENS)
+    for name, values in ACCENT_TOKENS.items():
+        assert tokens(found[name]) == dict(zip(ACCENT_PARTS, values)), name
+    # the swatches on Appearance are the same colours as the accents they stand for
+    assert SPEC_TOKENS["--sw-blue"] == SPEC_TOKENS["--a-fill"]
+    for name, swatch in (("violet", "--sw-violet"), ("green", "--sw-green"), ("orange", "--sw-orange"),
+                         ("pink", "--sw-pink"), ("graphite", "--sw-mono")):
+        assert SPEC_TOKENS[swatch] == ACCENT_TOKENS[name][0], name
+    assert ':root[data-text="large"] { font-size: 112.5%; }' in CSS
+    assert ':root[data-text="larger"] { font-size: 125%; }' in CSS
 
 
 def test_no_colour_outside_the_token_set():
-    rest = CSS.replace(root_block(), "")
-    for block in light_blocks():
+    rest = CSS.replace(root_block(), "").replace(black_block(), "")
+    for block in light_blocks() + list(accent_blocks().values()):
         rest = rest.replace(block, "")
     assert re.findall(r"#[0-9A-Fa-f]{3,8}\b", rest) == []
     assert re.findall(r"\b(?:rgb|rgba|hsl|hsla|oklch|color-mix)\(", rest) == []
     assert "gradient" not in rest and "backdrop-filter" not in rest and "blur(" not in rest
 
 
-@pytest.mark.parametrize("palette_name", ["dark", "light"])
-def test_all_text_colours_pass_4_5_to_1(palette_name):
-    palette = tokens() if palette_name == "dark" else LIGHT_TOKENS
+@pytest.mark.parametrize("theme", THEMES)
+@pytest.mark.parametrize("accent", ACCENTS)
+def test_all_text_colours_pass_4_5_to_1(theme, accent):
+    palette_ = palette(theme, accent)
     for text in ("--text", "--text-dim", "--pos", "--neg", "--p1", "--p2", "--p3", "--p4", "--accent-text"):
         for background in ("--bg", "--surface", "--surface-2", "--surface-3"):
-            ratio = contrast(palette[text], palette[background])
+            ratio = contrast(palette_[text], palette_[background])
             assert ratio >= 4.5, f"{text} on {background} is {ratio:.2f}:1"
     pairs = [
         ("--on-accent", "--accent"), ("--on-accent", "--accent-strong"),  # primary button, and pressed
         ("--pos", "--pos-soft"), ("--neg", "--neg-soft"),  # good / poor chips, LONG / SHORT badges
         ("--text-dim", "--pos-soft"), ("--text-dim", "--neg-soft"),  # the label on a tinted net card
         ("--accent-text", "--accent-soft"), ("--text", "--accent-soft"),  # selected tab, "watch next"
+        ("--text", "--raised"),  # the chosen part of a segmented control
     ]
     for text, background in pairs:
-        ratio = contrast(palette[text], palette[background])
+        ratio = contrast(palette_[text], palette_[background])
         assert ratio >= 4.5, f"{text} on {background} is {ratio:.2f}:1"
 
 
@@ -134,14 +189,17 @@ def test_templates_have_no_inline_styles():
         assert "<style" not in html, template.name
 
 
-def test_one_stylesheet_link_two_font_families_two_weights():
+def test_one_stylesheet_link_and_the_phones_own_font():
+    # San Francisco on an iPhone, Roboto on Android: nothing to download, and it is the phone's own look.
     base = (ROOT / "templates" / "base.html").read_text(encoding="utf-8")
     assert len(re.findall(r'rel="stylesheet"', base)) == 1
-    imports = re.findall(r"@import url\(\"([^\"]+)\"\)", CSS)
-    assert len(imports) == 1
-    assert re.findall(r"family=([^:&]+):wght@([\d;]+)", imports[0]) == [
-        ("IBM+Plex+Mono", "400;600"), ("IBM+Plex+Sans", "400;600"),
-    ]
+    assert "@import" not in CSS and "fonts.g" not in CSS + base
+    root = root_block()
+    assert re.search(r"--sans: -apple-system, BlinkMacSystemFont, .*Roboto", root, re.S)
+    assert "--mono: ui-monospace, " in root
+    # every size is in rem, so Appearance > Text size grows the whole app; inputs stay at 16px or
+    # more, or iOS zooms the page into them
+    assert re.findall(r"font-size:[^;]*\dpx[^;]*;", CSS) == ["font-size: max(16px, 1rem);"]
 
 
 def test_viewport_and_safe_areas():

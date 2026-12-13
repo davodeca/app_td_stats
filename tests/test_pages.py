@@ -169,13 +169,23 @@ def test_every_page_needs_a_sign_in():
     assert login.status_code == 200 and 'name="passcode"' in login.text and 'action="/login"' in login.text
     assert 'class="subnav"' not in login.text  # no tabs until signed in
     base = TEMPLATES["base.html"]
-    assert "{% if me.is_admin %}{% set tabs = tabs + [('admin', '/admin'" in base  # the admin's own tab
+    assert "{% set tabs = tabs + [('settings', '/settings', 'Settings'" in base  # the last tab, for everyone
 
 
-def test_signed_in_pages_show_who_and_offer_to_sign_out():
-    base = TEMPLATES["base.html"]
-    assert '<form class="signed-in" method="post" action="/logout">' in base
-    assert "Signed in as" in base
+def test_settings_holds_everything_that_is_not_a_week():
+    """One place for each thing (2026-12-13): the tabs are the game, Settings is the rest, and every
+    page under Settings leads back to it. No links hidden in a footer."""
+    base, settings = TEMPLATES["base.html"], TEMPLATES["settings.html"]
+    assert "signed-in" not in base and "<footer" not in base
+    assert '<form class="list-group" method="post" action="/logout">' in settings and "Signed in on this device" in settings
+    for href in ("/appearance", "/widget", "/install", "/keys", "/feedback"):
+        assert f"row('{href}'" in settings, href
+    admin_part = settings.split("{% if me.is_admin %}\n<section", 1)[1].split("{% endif %}", 1)[0]
+    for href in ("/admin", "/admin#feedback", "/status"):
+        assert f"row('{href}'" in admin_part, href
+    for name in ("appearance", "widget", "install", "keys", "feedback", "admin", "status"):
+        assert "{% set nav = 'settings' %}{% set back = ('/settings', 'Settings') %}" in TEMPLATES[f"{name}.html"], name
+    assert '{% if back and me %}<a class="back-link" href="{{ back[0] }}">' in base
 
 
 def test_pages_are_built_for_a_phone():
@@ -186,7 +196,7 @@ def test_pages_are_built_for_a_phone():
     assert "color-scheme: dark;" in root
     # iOS zooms into any text box under 16px
     assert re.search(r"@media \(max-width: 760px\), \(pointer: coarse\) \{\s*input, select, textarea, \.cell-input "
-                     r"\{ font-size: 16px; \}", CSS)
+                     r"\{ font-size: max\(16px, 1rem\); \}", CSS)
     coarse = CSS.split("@media (pointer: coarse) {", 1)[1].split("\n}", 1)[0]
     assert "min-height: 44px" in coarse and ".subnav a" in coarse
     assert "-webkit-appearance: none;" in CSS

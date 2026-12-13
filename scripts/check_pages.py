@@ -198,7 +198,8 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
          expect=["Type your passcode."])
     snap("install", "/install", by=TestClient(web.app, follow_redirects=False),
          expect=["Install TradeBattle", "iPhone", "Add to Home Screen", "Android", "Install app", "share sheet"])
-    must("Signed in as" not in pages[-1][3], "the install page is open to anyone and names nobody")
+    must("Signed in" not in pages[-1][3] and "back-link" not in pages[-1][3],
+         "the install page is open to anyone, names nobody and has no way back into Settings")
     must('href="/install"' in client.get("/login").text, "the sign-in page should link to the install page")
     sign_in(client, " Check Pages ADMIN 11 ")  # capitals and spaces do not matter
     sign_in(rival, RIVAL_CODE)
@@ -206,10 +207,23 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
 
     # 1. Nothing submitted yet, and the error pages
     snap("home_empty", "/", expect=["Waiting for {p1} and {p2}", "History tab", "Nothing uploaded yet", "Submit your week", "No return yet",
-                                    "No confirmed weeks yet", "Signed in as {p1}",
-                                    "(admin)", "Sign out", "Admin"])
-    snap("home_empty_player", "/", by=rival, expect=["Signed in as {p2}", "Sign out", "{p1} has not uploaded this week yet"])
-    must('href="/admin"' not in pages[-1][3], "a player should not see the Admin tab")
+                                    "No confirmed weeks yet", "Settings"])
+    must('href="/admin"' not in pages[-1][3], "the admin's pages live in Settings, not in a tab")
+    snap("settings_admin", "/settings", expect=["Settings", "{p1}", "Signed in on this device", "runs the battle",
+                                                "This device", "Appearance", "Graphite, Blue", "Home-screen widget",
+                                                "Install the app", "Your AI keys", "Running the battle",
+                                                "Players and season", "Feedback from players", "Status",
+                                                "Send feedback", "Sign out"])
+    must('aria-current="page"' in pages[-1][3] and 'href="/settings" aria-current="page"' in pages[-1][3],
+         "the Settings tab should be the current one")
+    snap("home_empty_player", "/", by=rival, expect=["{p1} has not uploaded this week yet", "Settings"])
+    snap("settings_player", "/settings", by=rival, expect=["{p2}", "Signed in on this device", "Appearance",
+                                                           "Your AI keys", "Send feedback", "Sign out"])
+    must('href="/admin"' not in pages[-1][3] and "Running the battle" not in pages[-1][3],
+         "a player should not see the admin's pages")
+    snap("admin_back", "/admin", expect=["Players"])
+    must('<a class="back-link" href="/settings">' in pages[-1][3] and 'href="/settings" aria-current="page"' in pages[-1][3],
+         "a page under Settings should lead back to it and keep its tab lit")
     snap("submit_player", "/submit", by=rival, expect=["Uploading as {p2}"])
     must('name="player_id" value="' in pages[-1][3] and "<select id=\"player_id\"" not in pages[-1][3],
          "a player's Submit form should have no player choice")
@@ -315,21 +329,29 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     must(OWN_KEY not in pages[-1][3], "the admin must not see a player's key")
     must("Groq key saved" not in client.get("/keys").text, "a key belongs to the player who saved it")
 
-    # 3b'. Appearance: kept on the device in two cookies; the light palette on a real page
-    snap("appearance", "/appearance", by=rival, expect=["Appearance", "Theme", "Dark", "Light", "Match phone",
-                                                         "Motion", "Less motion", "Kept on this phone"])
-    must('data-theme="dark"' in pages[-1][3] and 'data-motion="system"' in pages[-1][3],
-         "with no choice made, a page should be dark and follow the phone's motion setting")
-    chosen = rival.post("/appearance", data={"theme": "light", "motion": "reduced"})
+    # 3b'. Appearance: kept on the device in cookies; each theme, accent and text size on a real page
+    snap("appearance", "/appearance", by=rival, expect=["Appearance", "Theme", "Graphite", "Pure black", "Light",
+                                                         "Match phone", "Accent colour", "Blue", "Violet", "Green",
+                                                         "Orange", "Pink", "Text size", "Standard", "Larger",
+                                                         "Motion", "Less motion", "Kept on this device"])
+    must('data-theme="dark" data-accent="blue" data-text="standard" data-motion="system"' in pages[-1][3],
+         "with no choice made, a page should be Graphite and blue at the standard size, following the phone's motion")
+    chosen = rival.post("/appearance", data={"theme": "light", "accent": "green", "text": "larger", "motion": "reduced"})
     must(chosen.status_code == 303, f"saving appearance answered {chosen.status_code}")
     snap("appearance_saved", chosen.headers["location"], by=rival, expect=["Saved on this device."])
-    must('data-theme="light"' in pages[-1][3] and 'data-motion="reduced"' in pages[-1][3]
-         and '<meta name="theme-color" content="#F4F4F5">' in pages[-1][3],
+    must('data-theme="light" data-accent="green" data-text="larger" data-motion="reduced"' in pages[-1][3]
+         and '<meta name="theme-color" content="#F2F2F7">' in pages[-1][3],
          "the choice should reach the page before it paints, status bar colour included")
     snap("home_light", "/", by=rival, expect=["Season standings"])
-    must('data-theme="light"' in pages[-1][3], "the choice should hold on every page")
-    must('data-theme="dark"' in client.get("/").text, "the choice belongs to the device that made it")
-    rival.post("/appearance", data={"theme": "dark", "motion": "system"})
+    must('data-theme="light" data-accent="green"' in pages[-1][3], "the choice should hold on every page")
+    snap("settings_light", "/settings", by=rival, expect=["Light, Green, Larger text"])
+    rival.post("/appearance", data={"theme": "black", "accent": "violet", "text": "large"})
+    snap("home_black", "/", by=rival, expect=["Season standings"])
+    must('data-theme="black" data-accent="violet" data-text="large"' in pages[-1][3]
+         and '<meta name="theme-color" content="#000000">' in pages[-1][3]
+         and 'content="black-translucent"' in pages[-1][3], "Pure black should reach the status bar too")
+    must('data-theme="dark" data-accent="blue"' in client.get("/").text, "the choice belongs to the device that made it")
+    rival.post("/appearance", data={"theme": "dark", "accent": "blue", "text": "standard", "motion": "system"})
 
     # 3b''. The home-screen widget: a read-only key, shown once, that opens /widget.json and nothing else
     snap("widget_empty", "/widget", by=rival, expect=["Home-screen widget", "What it shows", "Make a widget key"])
@@ -605,10 +627,11 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     must(refused.status_code == 400 and auth.COOKIE not in gone.cookies, "a player who left should not sign in")
     third = TestClient(web.app, follow_redirects=False)
     sign_in(third, code)
-    snap("three_home", "/", by=third, expect=[f"Signed in as {third_name}", "0 weeks won", "Waiting for " + third_name])
+    snap("three_home", "/", by=third, expect=["0 weeks won", "Waiting for " + third_name])
     must(f"Submit {third_name}" not in visible_text(pages[-1][3]), "the newcomer has no week 9 to submit")
     must("sb-grid is-versus" not in pages[-1][3], "three players should not get the two-player scoreboard")
-    must('href="/admin"' not in pages[-1][3], "a player should not see the Admin tab")
+    must('href="/admin"' not in pages[-1][3], "a player should not see the admin's pages")
+    snap("three_settings", "/settings", by=third, expect=[third_name, "Signed in on this device"])
     snap("three_home_admin", "/", expect=["Submit {p2}'s week 9", "0 weeks won", "Waiting for " + third_name])
     snap("three_submit", "/submit", by=third, expect=[f"Uploading as {third_name}", "(this week)"])
     must("(last week, late)" not in visible_text(pages[-1][3]), "the newcomer should only be offered this week")

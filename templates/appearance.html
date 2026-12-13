@@ -1,32 +1,61 @@
 {% extends "base.html" %}
+{% set nav = 'settings' %}{% set back = ('/settings', 'Settings') %}
 {% block content %}
 <div class="page-head">
   <h1 class="page-title">Appearance</h1>
-  <span class="page-meta">Kept on this phone or computer, not on your account</span>
+  <span class="page-meta">Kept on this device, not on your account</span>
 </div>
 
 {% if saved %}<p class="notice notice-ok notice-top">Saved on this device.</p>{% endif %}
 
 {# Works without JavaScript (the form posts); with it, each tap applies at once and Save hides. #}
-<form class="section appearance" method="post" action="/appearance" data-appearance>
+<form class="appearance" method="post" action="/appearance" data-appearance>
   <fieldset class="setting">
-    <legend class="setting-title">Theme</legend>
-    <div class="seg seg-choice">
-      {% for value, label in [('dark', 'Dark'), ('light', 'Light'), ('system', 'Match phone')] %}
-      <label class="seg-item"><input class="sr" type="radio" name="theme" value="{{ value }}"{% if look.theme == value %} checked{% endif %}>{{ label }}</label>
+    <legend class="list-title">Theme</legend>
+    <div class="theme-picks">
+      {% for value, label in themes.items() %}
+      <label class="theme-pick">
+        <input class="sr" type="radio" name="theme" value="{{ value }}"{% if look.theme == value %} checked{% endif %}>
+        <span class="theme-preview theme-preview-{{ value }}" aria-hidden="true"><span class="tp-card"><span class="tp-line"></span><span class="tp-line tp-short"></span></span><span class="tp-dot"></span></span>
+        <span class="theme-name">{{ label }}</span>
+      </label>
       {% endfor %}
     </div>
-    <p class="field-hint">Dark is TradeBattle's own look. Match phone switches with your phone's light and dark setting.</p>
+    <p class="list-foot">Graphite is TradeBattle's own look. Pure black saves battery on a phone with an OLED screen. Match phone follows your phone's light and dark setting.</p>
   </fieldset>
 
   <fieldset class="setting">
-    <legend class="setting-title">Motion</legend>
+    <legend class="list-title">Accent colour</legend>
+    <div class="accent-picks">
+      {% for value, label in accents.items() %}
+      <label class="accent-pick">
+        <input class="sr" type="radio" name="accent" value="{{ value }}"{% if look.accent == value %} checked{% endif %}>
+        <span class="accent-swatch accent-swatch-{{ value }}" aria-hidden="true"></span>
+        <span class="accent-name">{{ label }}</span>
+      </label>
+      {% endfor %}
+    </div>
+    <p class="list-foot">For buttons, links and the current tab. Gains stay green and losses red whichever you pick.</p>
+  </fieldset>
+
+  <fieldset class="setting">
+    <legend class="list-title">Text size</legend>
+    <div class="seg seg-choice">
+      {% for value, label in text_sizes.items() %}
+      <label class="seg-item"><input class="sr" type="radio" name="text" value="{{ value }}"{% if look.text == value %} checked{% endif %}>{{ label }}</label>
+      {% endfor %}
+    </div>
+    <p class="list-foot">Makes every word and figure in the app bigger. Pinch to zoom still works as well.</p>
+  </fieldset>
+
+  <fieldset class="setting">
+    <legend class="list-title">Motion</legend>
     <div class="seg seg-choice">
       {% for value, label in [('system', 'Match phone'), ('reduced', 'Less motion')] %}
       <label class="seg-item"><input class="sr" type="radio" name="motion" value="{{ value }}"{% if look.motion == value %} checked{% endif %}>{{ label }}</label>
       {% endfor %}
     </div>
-    <p class="field-hint">Less motion stops pages sliding, figures counting up and the press ripple. Everything still changes, just without moving.</p>
+    <p class="list-foot">Less motion stops pages sliding, figures counting up and the press ripple. Everything still changes, just without moving.</p>
   </fieldset>
 
   <div class="setting-save">

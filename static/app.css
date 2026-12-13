@@ -1,46 +1,71 @@
 /* TradeBattle — one hand-written stylesheet.
    Sections: 1 tokens · 2 reset · 3 layout · 4 components · 5 breakdown · 6 states · 7 responsive · 8 motion
-   Art direction: zinc greys, close in tone, so the page reads as layers of one surface;
-   soft 1px borders and rounded-xl cards (12px; nested corners follow the parent:
-   inner radius = outer radius - padding). Emerald is a gain, muted rose a loss (and, on
-   the small Long / Short and Buy / Sell badges, the direction, as TradingView shows it).
-   Sand, sky, peach and pistachio are the players, for identity only. One soft violet marks what can be
-   pressed: buttons, links, the current tab, focus. Every text colour is 5:1 or better.
-   The font import is the only external request; it sits here so every page has
-   exactly one stylesheet link. Two families, two weights each. */
-@import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600&display=swap");
+   Art direction (2026-12-13, Apple style): the look of a phone's own Settings and Stocks apps.
+   Graphite greys in a few even steps, so the page reads as layers of one surface; grouped cards
+   with no outline, round corners (continuous where the browser can draw them) and hairline
+   separators inside. The system font: San Francisco on an iPhone or a Mac, Roboto on Android,
+   Segoe on Windows, so nothing is downloaded. Green is a gain and red a loss (and, on the small
+   Long / Short and Buy / Sell badges, the direction, as TradingView shows it). Sand, sky, peach
+   and pistachio are the players, for identity only. One accent colour, chosen by each person
+   (blue unless they pick another), marks what can be pressed: buttons, links, the current tab,
+   focus. Every text colour is 4.5:1 or better in every theme with every accent. */
 
 /* ==========================================================================
    1. TOKENS — every colour in this file is one of these custom properties
    ========================================================================== */
 :root {
-  --bg:            #09090B;   /* zinc 950: the page */
-  --surface:       #131316;   /* cards, the tab bar */
-  --surface-2:     #1A1A1E;   /* stat cards and table heads inside a card */
-  --surface-3:     #232328;   /* hover, pressed, quiet chips */
-  --border:        #232328;   /* soft: an edge, not a line */
-  --border-strong: #34343B;
-  --text:          #F4F4F5;
-  --text-dim:      #A1A1AA;
-  --text-faint:    #52525B;   /* 2.6:1 on --bg: decoration only, never text */
-  --pos:           #34D399;   /* gains, emerald */
-  --pos-soft:      #0E2620;
-  --neg:           #F47A8E;   /* losses, muted rose */
-  --neg-soft:      #2E161B;
+  --bg:            #0B0B0D;   /* Graphite: the page */
+  --surface:       #1C1C1E;   /* cards, lists */
+  --surface-2:     #232325;   /* stat cards and table heads inside a card */
+  --surface-3:     #2C2C2E;   /* pressed, quiet chips, the track of a switch */
+  --raised:        #48484A;   /* the chosen segment, lifted off its track */
+  --shadow:        #000000;   /* under a lifted control */
+  --border:        #2C2C2E;   /* hairlines inside a card */
+  --border-strong: #3A3A3C;
+  --text:          #F5F5F7;
+  --text-dim:      #98989F;
+  --text-faint:    #48484A;   /* decoration only, never text */
+  --pos:           #30D158;   /* gains, green */
+  --pos-soft:      #0E2A17;
+  --neg:           #FF6961;   /* losses, a soft red */
+  --neg-soft:      #3A1716;
   --p1:            #E6BB76;   /* player 1 identity, sand */
   --p2:            #81C5E8;   /* player 2 identity, sky */
   --p3:            #EFA683;   /* player 3 identity, peach */
   --p4:            #C4D68C;   /* player 4 identity, pistachio (a fifth player takes sand again) */
-  --accent:        #7559D1;   /* buttons and the current tab: what can be pressed */
-  --accent-strong: #664ABF;   /* the same, hovered or pressed */
-  --accent-text:   #C1B5F7;   /* links and focus rings: 8:1 or better on every surface */
-  --accent-soft:   #252038;   /* the current tab's pill, the press halo */
+  /* The accent, Blue unless the person picks another (data-accent below): a fill that carries
+     white text, the same pressed, a light shade for text on dark themes and a dark one for text
+     on light, and a quiet tint of each for the current tab's pill. */
+  --a-fill:        #0066CC;
+  --a-press:       #0058B0;
+  --a-hi:          #409CFF;
+  --a-lo:          #0058B0;
+  --a-tint-d:      #0C2540;
+  --a-tint-l:      #E3EEFC;
   --on-accent:     #FFFFFF;
+  /* The swatches on Appearance show every choice at once, whatever is chosen now. */
+  --sw-graphite:   #0B0B0D;
+  --sw-black:      #000000;
+  --sw-light:      #F2F2F7;
+  --sw-card-dark:  #1C1C1E;
+  --sw-card-light: #FFFFFF;
+  --sw-blue:       #0066CC;
+  --sw-violet:     #7559D1;
+  --sw-green:      #1E7B3C;
+  --sw-orange:     #B9480C;
+  --sw-pink:       #C8255E;
+  --sw-mono:       #636366;
 
-  --mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
-  --sans: "IBM Plex Sans", system-ui, "Segoe UI", sans-serif;
-  --radius: 12px;      /* cards */
-  --radius-sm: 8px;    /* stat cards, tables, buttons, inputs, tabs */
+  --accent:        var(--a-fill);    /* buttons and the current tab: what can be pressed */
+  --accent-strong: var(--a-press);   /* the same, hovered or pressed */
+  --accent-text:   var(--a-hi);      /* links and focus rings */
+  --accent-soft:   var(--a-tint-d);  /* the current tab's pill */
+
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", Menlo, Consolas, monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Roboto,
+          "Helvetica Neue", system-ui, sans-serif;
+  --radius: 16px;      /* cards and lists */
+  --radius-sm: 10px;   /* stat cards, tables, buttons, inputs, tabs */
   --radius-xs: 6px;    /* badges and small controls inside them */
   --ease: cubic-bezier(0.23, 1, 0.32, 1);   /* a strong ease-out: moves at once, settles softly */
   --gutter: 20px;
@@ -51,29 +76,43 @@
   color-scheme: dark;      /* native controls, scrollbars and pickers render dark too */
 }
 
-/* Light, chosen in Appearance (or Match phone on a phone set to light). Dark stays the app's own
-   look. The same rules hold: zinc neutrals, every text colour 4.5:1 or better on every surface,
-   and each player's colour taken darker so a name still reads on white. The two blocks are equal. */
+/* Pure black: the page is true black, which a phone with an OLED screen does not light at all. */
+:root[data-theme="black"] { --bg: #000000; --text: #FFFFFF; }
+
+/* Light, chosen in Appearance (or Match phone on a phone set to light). The same rules hold:
+   grey neutrals, every text colour 4.5:1 or better on every surface, and each player's colour
+   taken darker so a name still reads on white. The two blocks are equal. */
 :root[data-theme="light"] {
-  --bg: #F4F4F5; --surface: #FFFFFF; --surface-2: #F7F7F8; --surface-3: #EBEBEE;
-  --border: #E4E4E7; --border-strong: #D4D4D8;
-  --text: #18181B; --text-dim: #56565F; --text-faint: #C4C4CC;
-  --pos: #047857; --pos-soft: #E3F4EC; --neg: #B4324F; --neg-soft: #FBE9ED;
+  --bg: #F2F2F7; --surface: #FFFFFF; --surface-2: #F7F7FA; --surface-3: #EDEDF2; --raised: #FFFFFF; --shadow: #C7C7CC;
+  --border: #E5E5EA; --border-strong: #D1D1D6;
+  --text: #1C1C1E; --text-dim: #5E5E63; --text-faint: #C7C7CC;
+  --pos: #187232; --pos-soft: #E4F4E8; --neg: #C42B2B; --neg-soft: #FCEAEA;
   --p1: #8A5D14; --p2: #1D6A93; --p3: #A44D27; --p4: #526C16;
-  --accent: #7559D1; --accent-strong: #664ABF; --accent-text: #5A3EBF; --accent-soft: #ECE7FB; --on-accent: #FFFFFF;
+  --accent-text: var(--a-lo); --accent-soft: var(--a-tint-l);
   color-scheme: light;
 }
 @media (prefers-color-scheme: light) {
   :root[data-theme="system"] {
-    --bg: #F4F4F5; --surface: #FFFFFF; --surface-2: #F7F7F8; --surface-3: #EBEBEE;
-    --border: #E4E4E7; --border-strong: #D4D4D8;
-    --text: #18181B; --text-dim: #56565F; --text-faint: #C4C4CC;
-    --pos: #047857; --pos-soft: #E3F4EC; --neg: #B4324F; --neg-soft: #FBE9ED;
+    --bg: #F2F2F7; --surface: #FFFFFF; --surface-2: #F7F7FA; --surface-3: #EDEDF2; --raised: #FFFFFF; --shadow: #C7C7CC;
+    --border: #E5E5EA; --border-strong: #D1D1D6;
+    --text: #1C1C1E; --text-dim: #5E5E63; --text-faint: #C7C7CC;
+    --pos: #187232; --pos-soft: #E4F4E8; --neg: #C42B2B; --neg-soft: #FCEAEA;
     --p1: #8A5D14; --p2: #1D6A93; --p3: #A44D27; --p4: #526C16;
-    --accent: #7559D1; --accent-strong: #664ABF; --accent-text: #5A3EBF; --accent-soft: #ECE7FB; --on-accent: #FFFFFF;
+    --accent-text: var(--a-lo); --accent-soft: var(--a-tint-l);
     color-scheme: light;
   }
 }
+
+/* The accent colours, as on an iPhone. Each fill carries white text at 4.5:1 or better. */
+:root[data-accent="violet"] { --a-fill: #7559D1; --a-press: #664ABF; --a-hi: #C1B5F7; --a-lo: #5A3EBF; --a-tint-d: #252038; --a-tint-l: #ECE7FB; }
+:root[data-accent="green"] { --a-fill: #1E7B3C; --a-press: #196832; --a-hi: #63D483; --a-lo: #196832; --a-tint-d: #0F2A1A; --a-tint-l: #E2F3E7; }
+:root[data-accent="orange"] { --a-fill: #B9480C; --a-press: #A03E0A; --a-hi: #FFB061; --a-lo: #A03E0A; --a-tint-d: #33200F; --a-tint-l: #FBEADD; }
+:root[data-accent="pink"] { --a-fill: #C8255E; --a-press: #AE1F51; --a-hi: #FF8DB3; --a-lo: #AE1F51; --a-tint-d: #3A1525; --a-tint-l: #FBE6EE; }
+:root[data-accent="graphite"] { --a-fill: #636366; --a-press: #545458; --a-hi: #C7C7CC; --a-lo: #545458; --a-tint-d: #333336; --a-tint-l: #E8E8ED; }
+
+/* Text size, chosen in Appearance: every size below is in rem, so the whole app follows. */
+:root[data-text="large"] { font-size: 112.5%; }
+:root[data-text="larger"] { font-size: 125%; }
 
 /* A player's identity colour, chosen by a class that comes from the database. */
 .pc-p1 { --pc: var(--p1); }
@@ -122,8 +161,8 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--sans);
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: 0.9375rem;
+  line-height: 1.47;
   padding-bottom: env(safe-area-inset-bottom);
   overflow-wrap: anywhere;
   -webkit-font-smoothing: antialiased;
@@ -174,16 +213,15 @@ body {
   background: var(--accent);
 }
 .tb-battle { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
-.tb-season { color: var(--text-dim); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+.tb-season { color: var(--text-dim); font-size: 0.75rem; overflow: hidden; text-overflow: ellipsis; }
 .tb-record {
   display: flex;
   align-items: baseline;
   gap: 8px;
   font-variant-numeric: tabular-nums;
-  font-size: 13px;
+  font-size: 0.8125rem;
   white-space: nowrap;
   background: var(--surface);
-  border: 1px solid var(--border);
   border-radius: 999px;
   padding: 3px 12px;
 }
@@ -203,7 +241,7 @@ body {
   gap: 12px;
   min-width: 0;
   font-variant-numeric: tabular-nums;
-  font-size: 12px;
+  font-size: 0.75rem;
   white-space: nowrap;
 }
 .tb-dates { color: var(--text-dim); }
@@ -218,8 +256,8 @@ body {
   padding: 0 max(var(--gutter), env(safe-area-inset-right)) calc(48px + var(--tabbar-h)) max(var(--gutter), env(safe-area-inset-left));
 }
 
-/* Tabs. On a wide screen a row of pills under the top bar; on a phone (section 7) a tab bar
-   along the bottom. The current tab sits on a soft violet pill (.tab-ink), which slides
+/* Tabs. On a wide screen a row of capsules under the top bar; on a phone (section 7) a tab bar
+   along the bottom. The current tab sits on a soft pill of the accent (.tab-ink), which slides
    to the new tab when a page opens (section 8). */
 .subnav {
   display: flex;
@@ -229,8 +267,7 @@ body {
   margin-top: 16px;
   padding: 4px;
   background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: 999px;
   overflow-x: auto;
   overscroll-behavior-x: contain;   /* a sideways swipe at the end does not become "go back" */
   scrollbar-width: none;
@@ -243,11 +280,11 @@ body {
   align-items: center;
   gap: 8px;
   color: var(--text-dim);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
   text-decoration: none;
-  padding: 7px 14px 7px 12px;
-  border-radius: var(--radius-sm);   /* nested inside the 4px padding: 12 - 4 */
+  padding: 7px 16px 7px 13px;
+  border-radius: 999px;
   transition: color 180ms var(--ease), background-color 180ms var(--ease);
 }
 .tab-ink {
@@ -279,27 +316,25 @@ body {
   gap: 4px 14px;
   padding: 24px 0 14px;
 }
-.page-title { font-size: 22px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.25; }
+.page-title { font-size: 1.875rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }
 .page-title .h2h-name { margin-right: 8px; }
-.page-link { font-size: 13px; }
-.page-meta { color: var(--text-dim); font-variant-numeric: tabular-nums; font-size: 13px; }
+.page-link { font-size: 0.875rem; }
+.page-meta { color: var(--text-dim); font-variant-numeric: tabular-nums; font-size: 0.8125rem; }
 
-/* Every block of content is a card. */
+/* Every block of content is a card: no outline, set apart from the page by its own grey. */
 .section {
   margin-top: 16px;
   background: var(--surface);
-  border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 18px 20px 20px;
 }
 .section-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding-bottom: 14px; }
-.section-title { font-size: 15px; font-weight: 600; }
+.section-title { font-size: 1.0625rem; font-weight: 600; }
 
 /* The scoreboard: the week on top, the players either side of the season record. */
 .scoreboard {
   margin-top: 20px;
   background: var(--surface);
-  border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 16px 22px 0;
 }
@@ -311,8 +346,8 @@ body {
   padding-bottom: 14px;
   border-bottom: 1px solid var(--border);
 }
-.sb-title { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.25; }
-.sb-links { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-left: auto; font-size: 13px; }
+.sb-title { font-size: 1.375rem; font-weight: 700; letter-spacing: -0.015em; line-height: 1.2; }
+.sb-links { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-left: auto; font-size: 0.8125rem; }
 .sb-grid {
   display: grid;
   grid-auto-flow: column;
@@ -327,7 +362,7 @@ body {
 }
 .sb-player { min-width: 0; container-type: inline-size; }   /* the big figure shrinks to fit a long value */
 .sb-who { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
-.sb-name { color: var(--pc); font-size: 15px; font-weight: 600; }
+.sb-name { color: var(--pc); font-size: 0.9375rem; font-weight: 600; }
 /* The second player mirrors the first. */
 .is-versus .sb-player:last-child { text-align: right; }
 .is-versus .sb-player:last-child .sb-who { flex-direction: row-reverse; }
@@ -337,7 +372,7 @@ body {
   display: flex;
   align-items: baseline;
   gap: 10px;
-  font-size: 32px;
+  font-size: 2rem;
   font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1.1;
@@ -345,8 +380,8 @@ body {
 }
 .sb-score .pc-p1, .sb-score .pc-p2, .sb-score .pc-p3, .sb-score .pc-p4 { color: var(--pc); }
 .sb-colon { color: var(--text-dim); font-weight: 400; }
-.sb-score-label { color: var(--text-dim); font-size: 12px; }
-.sb-won { color: var(--text-dim); font-size: 12px; font-variant-numeric: tabular-nums; }   /* three or more players */
+.sb-score-label { color: var(--text-dim); font-size: 0.75rem; }
+.sb-won { color: var(--text-dim); font-size: 0.75rem; font-variant-numeric: tabular-nums; }   /* three or more players */
 /* Each player's block is a soft panel in their own colour, with the same rail their standings
    row has. The scoreboard is the one place a player's colour fills a surface. */
 .sb-player {
@@ -368,8 +403,8 @@ body {
 }
 .is-versus .sb-player:last-child { box-shadow: inset -3px 0 0 var(--pc); padding: 12px 19px 14px 16px; }
 .sb-act { margin-top: 4px; white-space: nowrap; }
-.uploading-as { color: var(--text-dim); font-size: 14px; }
-.sb-status { color: var(--text-dim); font-size: 13px; padding: 12px 0 14px; border-top: 1px solid var(--border); }
+.uploading-as { color: var(--text-dim); font-size: 0.875rem; }
+.sb-status { color: var(--text-dim); font-size: 0.8125rem; padding: 12px 0 14px; border-top: 1px solid var(--border); }
 
 /* One card per player under the scoreboard. */
 .player-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin-top: 16px; }
@@ -405,9 +440,9 @@ td, th, dd, .ret-big, .badge, .tb-record, .side { font-variant-numeric: tabular-
 .mono, .cell-input, .pick { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 /* Codes and passcodes: a slashed zero, so 0 and O never pass for each other. */
 .mono { font-variant-numeric: tabular-nums slashed-zero; }
-.label { color: var(--text); font-size: 13px; font-weight: 600; }
-h2.label { font-size: 15px; }
-figcaption.label { color: var(--text-dim); font-size: 12px; }
+.label { color: var(--text); font-size: 0.875rem; font-weight: 600; }
+h2.label { font-size: 1.0625rem; }
+figcaption.label { color: var(--text-dim); font-size: 0.75rem; }
 .dim { color: var(--text-dim); }
 .prose { max-width: 66ch; }
 .prose p + p { margin-top: 10px; }
@@ -430,7 +465,7 @@ figcaption.label { color: var(--text-dim); font-size: 12px; }
 /* A player's return */
 .winner-label {
   color: var(--pc);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 600;
   line-height: 1;
   border: 1px solid var(--pc);
@@ -438,7 +473,7 @@ figcaption.label { color: var(--text-dim); font-size: 12px; }
   padding: 3px 8px;
 }
 .ret-big {
-  font-size: 48px;
+  font-size: 3rem;
   font-weight: 600;
   line-height: 1.05;
   letter-spacing: -0.03em;
@@ -446,9 +481,9 @@ figcaption.label { color: var(--text-dim); font-size: 12px; }
   white-space: nowrap;
 }
 /* 16% of the column fits ten characters ("+1,137.04%"); ordinary figures stay at full size. */
-.ret-big { font-size: min(48px, 16cqi); }
+.ret-big { font-size: min(3rem, 16cqi); }
 /* No figure yet: words at a quiet size, not a 48px dash that reads as a broken bar. */
-.ret-big.ret-none { color: var(--text-dim); font-size: 17px; font-weight: 500; letter-spacing: 0; padding: 12px 0 10px; white-space: normal; }
+.ret-big.ret-none { color: var(--text-dim); font-size: 1.0625rem; font-weight: 500; letter-spacing: 0; padding: 12px 0 10px; white-space: normal; }
 .pcard-steps { margin-top: 10px; }
 /* Two classes, so it beats .checklist li::before further down: numbers in the player's colour. */
 .checklist.pcard-steps li::before { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--pc); color: var(--pc); }
@@ -471,7 +506,7 @@ figcaption.label { color: var(--text-dim); font-size: 12px; }
   border-radius: 999px;
   background: var(--surface-3);
   color: var(--text-dim);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 600;
   line-height: 1;
   padding: 4px 8px;
@@ -488,7 +523,7 @@ figcaption.label { color: var(--text-dim); font-size: 12px; }
   border-radius: var(--radius-xs);
   background: var(--surface-3);
   color: var(--text-dim);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
   line-height: 1;
   padding: 4px 7px;
@@ -506,7 +541,7 @@ figcaption.label { color: var(--text-dim); font-size: 12px; }
   border-radius: 999px;
   background: var(--surface-3);
   color: var(--text-dim);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 600;
   line-height: 1;
   padding: 4px 9px;
@@ -537,10 +572,10 @@ figcaption.label { color: var(--text-dim); font-size: 12px; }
   border-radius: var(--radius-sm);
   background: var(--surface);
 }
-.table { width: 100%; font-size: 13px; }
+.table { width: 100%; font-size: 0.8125rem; }
 .table th {
   color: var(--text-dim);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
   text-align: left;
   padding: 10px 14px;
@@ -557,7 +592,7 @@ figcaption.label { color: var(--text-dim); font-size: 12px; }
 .table a { color: var(--accent-text); text-underline-offset: 3px; }
 .streak-cell { display: flex; align-items: center; gap: 10px; }
 .streak { min-width: 3ch; }
-.trip-no { color: var(--text-dim); font-size: 12px; margin-right: 6px; }
+.trip-no { color: var(--text-dim); font-size: 0.75rem; margin-right: 6px; }
 
 /* Status page: the detail column is prose and may wrap. */
 .status-table .status-detail { white-space: normal; min-width: 22ch; }
@@ -567,10 +602,11 @@ figcaption.label { color: var(--text-dim); font-size: 12px; }
 /* Provenance marks on trade cells: which numbers a person typed. */
 .src-human { text-decoration: underline dotted var(--text); text-underline-offset: 4px; cursor: help; }
 .src-confirmed { text-decoration: underline dotted var(--text-dim); text-underline-offset: 4px; cursor: help; }
-.legend { color: var(--text-dim); font-size: 12px; padding-top: 10px; max-width: 90ch; }
+.legend { color: var(--text-dim); font-size: 0.75rem; padding-top: 10px; max-width: 90ch; }
 
-/* Buttons. Primary is the accent; a press dips the button and sends a ripple out from the
-   finger (static/app.js), with a soft halo while it is held. */
+/* Buttons, as on a phone: the main action is filled with the accent, the others are a grey fill
+   with the accent's words. A press dips the button and sends a ripple out from the finger
+   (static/app.js). */
 .btn {
   position: relative;
   overflow: hidden;
@@ -579,13 +615,13 @@ figcaption.label { color: var(--text-dim); font-size: 12px; }
   justify-content: center;
   gap: 8px;
   min-height: 40px;
-  background: var(--surface-2);
-  border: 1px solid var(--border-strong);
+  background: var(--surface-3);
+  border: 1px solid transparent;
   border-radius: var(--radius-sm);
-  color: var(--text);
+  color: var(--accent-text);
   cursor: pointer;
   font-family: var(--sans);
-  font-size: 14px;
+  font-size: 0.9375rem;
   font-weight: 600;
   padding: 8px 18px;
   text-decoration: none;
@@ -602,7 +638,7 @@ figcaption.label { color: var(--text-dim); font-size: 12px; }
 /* Headings and labels break between words, never inside one (unless one word is wider than the line). */
 h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-word; }
 .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.btn:disabled { background: var(--surface); border-color: var(--border); color: var(--text-dim); cursor: not-allowed; }
+.btn:disabled { background: var(--surface-2); border-color: transparent; color: var(--text-dim); cursor: not-allowed; }
 .ripple {
   position: absolute;
   border-radius: 50%;
@@ -631,22 +667,9 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
   transition: color 160ms var(--ease), text-decoration-color 160ms var(--ease);
 }
 
-/* Sign-in: one narrow card. Under every page: who is signed in on this device. */
+/* Sign-in: one narrow card. */
 .login { max-width: 440px; }
 .login-install { padding-top: 14px; }
-.signed-in {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 12px;
-  margin-top: 40px;
-  padding-top: 14px;
-  border-top: 1px solid var(--border);
-  color: var(--text-dim);
-  font-size: 13px;
-}
-.signed-in-name { color: var(--pc); font-weight: 600; }
-.signed-in .btn-link { font-size: 13px; }
 
 /* Admin: one row per player, its actions under the name; a passcode is shown once, large. */
 .admin-players { list-style: none; padding: 0; display: grid; }
@@ -654,7 +677,7 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
 .admin-player:first-child { border-top: 0; padding-top: 4px; }
 .admin-player.is-gone { opacity: 0.6; }
 .admin-who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
-.admin-name { color: var(--pc); font-size: 15px; font-weight: 600; }
+.admin-name { color: var(--pc); font-size: 0.9375rem; font-weight: 600; }
 .admin-meta { margin: 0; }
 .admin-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-top: 4px; }
 .admin-rename { display: flex; gap: 8px; flex: 1 1 260px; max-width: 420px; }
@@ -664,7 +687,7 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
 .admin-remove summary::-webkit-details-marker { display: none; }
 .admin-remove form { display: grid; gap: 10px; justify-items: start; padding-top: 8px; max-width: 66ch; }
 .passcode-line { padding-top: 8px; }
-.passcode { color: var(--text); font-size: 20px; font-weight: 600; letter-spacing: 0.02em; user-select: all; }
+.passcode { color: var(--text); font-size: 1.25rem; font-weight: 600; letter-spacing: 0.02em; user-select: all; }
 .dev-option + .dev-option { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--border); }
 .dev-option p + p, .dev-option p + form { margin-top: 10px; }
 .key-saved { font-weight: 600; }
@@ -677,8 +700,8 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
 .shared-list { list-style: none; padding: 4px 0 0; display: grid; gap: 4px; }
 .shared-list li { overflow-wrap: anywhere; }
 .passcode-url { color: var(--text); user-select: all; overflow-wrap: anywhere; }
-.dev-title { font-size: 14px; font-weight: 600; padding-bottom: 6px; }
-.btn-danger { color: var(--neg); border-color: var(--neg); }
+.dev-title { font-size: 0.875rem; font-weight: 600; padding-bottom: 6px; }
+.btn-danger { color: var(--neg); }
 
 /* Feedback: what a player sent, the AI's read and, for the admin, what to do with it. */
 .feedback-list { list-style: none; padding: 0; display: grid; gap: 12px; }
@@ -691,28 +714,29 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
 }
 .feedback-item.is-new { border-color: var(--accent); }
 .feedback-item.is-handled { opacity: 0.6; }
-.feedback-meta { color: var(--text-dim); font-size: 12px; }
+.feedback-meta { color: var(--text-dim); font-size: 0.75rem; }
 .feedback-text { white-space: pre-wrap; overflow-wrap: anywhere; }
-.feedback-reply, .feedback-ai { font-size: 14px; }
+.feedback-reply, .feedback-ai { font-size: 0.875rem; }
 .feedback-ai { display: grid; gap: 6px; padding-left: 12px; border-left: 2px solid var(--border-strong); }
 .feedback-done { color: var(--pos); }
 .feedback-actions { padding-top: 2px; }
 
 .form { display: grid; gap: 16px; max-width: 560px; }
 .field { display: grid; gap: 6px; }
-.field-hint { color: var(--text-dim); font-size: 12px; }
+.field-hint { color: var(--text-dim); font-size: 0.75rem; }
 .input, .form select, .form textarea {
   width: 100%;
-  background: var(--bg);
-  border: 1px solid var(--border-strong);
+  background: var(--surface-3);
+  border: 1px solid transparent;
   border-radius: var(--radius-sm);
   padding: 10px 13px;
   transition: border-color 180ms var(--ease), box-shadow 180ms var(--ease);
 }
 .input:focus, .form select:focus, .form textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .form textarea { min-height: 72px; resize: vertical; }
+.input::placeholder, .form textarea::placeholder { color: var(--text-dim); opacity: 1; }
 .form input[type="file"] {
-  background: var(--bg);
+  background: var(--surface-2);
   border: 1px dashed var(--border-strong);
   border-radius: var(--radius-sm);
   padding: 14px 12px;
@@ -726,7 +750,7 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
   border-radius: var(--radius-xs);
   color: var(--on-accent);
   cursor: pointer;
-  font: 600 13px var(--sans);
+  font: 600 0.8125rem var(--sans);
   margin-right: 12px;
   padding: 7px 14px;
   transition: background-color 160ms var(--ease);
@@ -741,7 +765,7 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
   right: 12px;
   transform: translateY(-50%);
   color: var(--text-dim);
-  font-size: 12px;
+  font-size: 0.75rem;
   pointer-events: none;
 }
 .form .select select { padding-right: 32px; cursor: pointer; }
@@ -800,7 +824,7 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
   border-radius: 50%;
   background: var(--accent-soft);
   color: var(--accent-text);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
 }
 .checklist strong { font-weight: 600; }
@@ -813,8 +837,6 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
 .install .field-hint { display: block; max-width: 66ch; padding-top: 10px; }
 .install-action { padding-bottom: 12px; }
 .install-back { padding-top: 12px; }
-.install-link { margin-left: auto; }
-@media (display-mode: standalone) { .install-link { display: none; } }
 
 /* Confirmation table */
 .confirm-table td { padding: 5px 6px; vertical-align: top; }
@@ -825,7 +847,7 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
   background: none;
   border: 1px solid transparent;
   border-radius: var(--radius-xs);
-  font-size: 14px;
+  font-size: 0.875rem;
   padding: 4px 6px;
   transition: border-color 160ms var(--ease), background-color 160ms var(--ease);
 }
@@ -837,45 +859,181 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
 .capture-pane img { width: 100%; height: auto; }
 .confirm-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding-top: 16px; }
 .row-tools { display: flex; align-items: center; gap: 8px; padding-top: 8px; }
-.check { display: inline-flex; align-items: center; gap: 6px; color: var(--text-dim); font-size: 12px; cursor: pointer; }
+.check { display: inline-flex; align-items: center; gap: 6px; color: var(--text-dim); font-size: 0.75rem; cursor: pointer; }
 .check input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
 
-/* A choice of two or more views (Week / Season so far): the same pills as the tabs. */
+/* A choice of two or more views (Week / Season so far), as on a phone: a grey track with the
+   chosen part lifted on it. */
 .seg {
   display: inline-flex;
-  gap: 4px;
-  padding: 4px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  gap: 2px;
+  padding: 2px;
+  background: var(--surface-3);
+  border-radius: var(--radius-sm);
 }
 .seg-item {
   color: var(--text-dim);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
+  text-align: center;
   text-decoration: none;
   padding: 6px 14px;
-  border-radius: var(--radius-sm);   /* nested inside the 4px padding of .seg */
-  transition: background-color 180ms var(--ease), color 180ms var(--ease), transform 120ms var(--ease);
+  border-radius: 8px;   /* nested inside the 2px padding of .seg */
+  transition: background-color 180ms var(--ease), color 180ms var(--ease), box-shadow 180ms var(--ease),
+              transform 120ms var(--ease);
 }
-.seg-item[aria-current="page"] { background: var(--accent-soft); color: var(--accent-text); }
+.seg-item[aria-current="page"] { background: var(--raised); color: var(--text); box-shadow: 0 1px 3px var(--shadow); }
 /* The same control as a choice (Appearance): a radio inside each label, the chosen one on the pill. */
 .seg-choice { flex-wrap: wrap; }
 .seg-choice .seg-item { cursor: pointer; }
-.seg-item:has(input:checked) { background: var(--accent-soft); color: var(--accent-text); }
+.seg-item:has(input:checked) { background: var(--raised); color: var(--text); box-shadow: 0 1px 3px var(--shadow); }
 .seg-item:has(input:focus-visible) { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 
-/* Appearance: grouped settings, one choice each, like a phone's own settings. */
-.appearance { display: grid; gap: 24px; margin-top: 4px; }
-.setting { display: grid; gap: 10px; justify-items: start; }
-.setting-title { font-size: 15px; font-weight: 600; }
+/* A page inside Settings: the way back sits above its title, as on a phone. The chevron hangs
+   left of the page edge, so the word lines up with the title under it. */
+.back-link {
+  display: flex;
+  width: max-content;
+  max-width: 100%;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  margin: 10px 0 -14px -7px;
+  padding: 6px 10px 6px 0;
+  color: var(--accent-text);
+  font-size: 1rem;
+  text-decoration: none;
+}
+.back-icon { flex: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Settings: grouped lists like a phone's own settings. One row per place; the chevron says it
+   opens a page, the grey word on the right says what is set there now. */
+.profile {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 4px;
+  padding: 14px 16px;
+  background: var(--surface);
+  border-radius: var(--radius);
+}
+.profile-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--surface-3);
+  box-shadow: inset 0 0 0 2px var(--pc);
+  color: var(--pc);
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+.profile-text { display: grid; gap: 2px; min-width: 0; }
+.profile-name { color: var(--pc); font-size: 1.0625rem; font-weight: 600; }
+.profile-meta { color: var(--text-dim); font-size: 0.8125rem; }
+.list-group { margin-top: 28px; }
+/* On a computer a settings list stays the width of a phone's, not the width of the window. */
+.profile, .list-group, .appearance { max-width: 680px; }
+.list-title { display: block; color: var(--text-dim); font-size: 0.8125rem; font-weight: 400; padding: 0 16px 7px; }
+.list { background: var(--surface); border-radius: var(--radius); overflow: hidden; }
+.list-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 52px;
+  padding: 12px 14px 12px 16px;
+  background: none;
+  border: 0;
+  color: var(--text);
+  cursor: pointer;
+  font-size: 1rem;
+  text-align: left;
+  text-decoration: none;
+  transition: background-color 160ms var(--ease);
+}
+/* A hairline between rows, starting where the words start, as on a phone. */
+.list > li + li > .list-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 52px;
+  right: 0;
+  border-top: 1px solid var(--border);
+}
+.list-icon { flex: none; width: 22px; height: 22px; fill: none; stroke: var(--text-dim); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.list-label { flex: 1 1 auto; min-width: 0; }
+.list-value { flex: 0 1 auto; min-width: 0; max-width: 55%; overflow: hidden; color: var(--text-dim); font-size: 0.875rem; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.list-chevron { flex: none; width: 14px; height: 14px; fill: none; stroke: var(--text-dim); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.list-danger { justify-content: center; color: var(--neg); }
+.list-foot { color: var(--text-dim); font-size: 0.8125rem; max-width: 66ch; padding: 7px 16px 0; }
+/* Opened from the home screen, the app is installed already: the row would only lead in a circle. */
+@media (display-mode: standalone) { .list-install { display: none; } }
+
+/* Appearance: each choice shown as itself. A theme is a small picture of the app in it, an accent
+   a dot of its colour; the chosen one gets a ring with a gap, like a phone's own picker. */
+.appearance { display: grid; gap: 28px; margin-top: 4px; }
+.setting { display: grid; gap: 10px; justify-items: start; min-width: 0; }
+.setting .list-title, .setting .list-foot { padding-left: 0; padding-right: 0; }
 .setting-save { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.theme-picks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; width: 100%; max-width: 520px; }
+.theme-pick { display: grid; justify-items: center; gap: 8px; min-width: 0; cursor: pointer; }
+.theme-preview {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  background: var(--sw-graphite);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  transition: box-shadow 180ms var(--ease);
+}
+.theme-preview-black { background: var(--sw-black); }
+.theme-preview-light { background: var(--sw-light); }
+.theme-preview-system::after { content: ""; position: absolute; inset: 0 0 0 50%; background: var(--sw-light); }
+.tp-card {
+  position: absolute;
+  z-index: 1;
+  top: 16%;
+  left: 12%;
+  right: 12%;
+  display: grid;
+  gap: 5px;
+  overflow: hidden;
+  padding: 10% 10%;
+  background: var(--sw-card-dark);
+  border-radius: 6px;
+}
+.theme-preview-light .tp-card { background: var(--sw-card-light); }
+.theme-preview-system .tp-card::after { content: ""; position: absolute; inset: 0 0 0 50%; background: var(--sw-card-light); }
+.tp-line { position: relative; z-index: 1; height: 4px; border-radius: 999px; background: var(--sw-mono); }
+.tp-short { width: 60%; }
+.tp-dot { position: absolute; z-index: 1; left: 12%; bottom: 14%; width: 38%; height: 11%; border-radius: 999px; background: var(--accent); }
+.theme-name { color: var(--text-dim); font-size: 0.8125rem; line-height: 1.25; text-align: center; overflow-wrap: break-word; }
+.theme-pick:has(input:checked) .theme-preview { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent-text); }
+.theme-pick:has(input:checked) .theme-name, .accent-pick:has(input:checked) .accent-name { color: var(--text); font-weight: 600; }
+.theme-pick:has(input:focus-visible) .theme-preview { outline: 2px solid var(--accent-text); outline-offset: 6px; }
+.accent-picks { display: flex; flex-wrap: wrap; gap: 12px 14px; }
+.accent-pick { display: grid; justify-items: center; gap: 6px; min-width: 52px; cursor: pointer; }
+.accent-swatch { width: 32px; height: 32px; margin-top: 4px; border-radius: 50%; background: var(--sw-blue); transition: box-shadow 180ms var(--ease); }
+.accent-swatch-violet { background: var(--sw-violet); }
+.accent-swatch-green { background: var(--sw-green); }
+.accent-swatch-orange { background: var(--sw-orange); }
+.accent-swatch-pink { background: var(--sw-pink); }
+.accent-swatch-graphite { background: var(--sw-mono); }
+.accent-pick:has(input:checked) .accent-swatch { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--text); }
+.accent-pick:has(input:focus-visible) .accent-swatch { outline: 2px solid var(--accent-text); outline-offset: 7px; }
+.accent-name { color: var(--text-dim); font-size: 0.75rem; }
 
 /* ==========================================================================
    5. STAT CARDS AND THE TRADE BREAKDOWN
    ========================================================================== */
 .bd-style { color: var(--text-dim); padding-bottom: 14px; }
-.sub-title { font-size: 13px; font-weight: 600; padding: 20px 0 10px; }
+.sub-title { font-size: 0.8125rem; font-weight: 600; padding: 20px 0 10px; }
 
 /* Key figures: a grid of small cards. A gain or a loss carries its sign, its colour and an
    arrow; the headline card (net) also sits on the matching tint. */
@@ -883,13 +1041,12 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
 .tiles-week { grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); }
 .tile {
   background: var(--surface-2);
-  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   padding: 12px 14px 13px;
   min-width: 0;
 }
-.tile dt { color: var(--text-dim); font-size: 12px; }
-.tile dd { font-size: 18px; font-weight: 600; padding-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile dt { color: var(--text-dim); font-size: 0.75rem; }
+.tile dd { font-size: 1.125rem; font-weight: 600; padding-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tile dd .pos::before, .tile dd .neg::before {
   display: inline-block;
   font-size: 0.5em;
@@ -898,9 +1055,9 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
 }
 .tile dd .pos::before { content: "\25B2" / ""; }
 .tile dd .neg::before { content: "\25BC" / ""; }
-.tile-key.tile-pos { background: var(--pos-soft); border-color: var(--pos-soft); }
-.tile-key.tile-neg { background: var(--neg-soft); border-color: var(--neg-soft); }
-.tile-sub { color: var(--text-dim); font-size: 12px; font-weight: 400; }
+.tile-key.tile-pos { background: var(--pos-soft); }
+.tile-key.tile-neg { background: var(--neg-soft); }
+.tile-sub { color: var(--text-dim); font-size: 0.75rem; font-weight: 400; }
 .tile-wide { grid-column: span 2; }
 .tile-wide dd { white-space: normal; }
 /* Win rate as a thin bar under the figure. */
@@ -932,24 +1089,23 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
 .open-list { display: grid; gap: 4px; }
 
 /* The model's read: plain prose in cards, never a chat bubble. */
-.insight-lede { font-size: 15px; max-width: 80ch; padding-bottom: 14px; }
+.insight-lede { font-size: 0.9375rem; max-width: 80ch; padding-bottom: 14px; }
 .insight-intro { color: var(--text-dim); padding-bottom: 12px; max-width: 80ch; }
 .insight-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
 .insight-card {
   background: var(--surface-2);
-  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   padding: 16px 16px 14px;
   min-width: 0;
 }
 .insight-card p { max-width: 72ch; }
 .insight-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
-.insight-head .who-name { font-size: 15px; }
+.insight-head .who-name { font-size: 0.9375rem; }
 .insight-reason { padding-top: 8px; }
 .verdict, .grade {
   display: inline-block;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 600;
   line-height: 1;
   padding: 4px 9px;
@@ -978,7 +1134,7 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
 .points-risk li::before { background: var(--neg); }
 .reads { display: grid; gap: 8px; }
 .reads li { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: baseline; gap: 4px 10px; }
-.read-id { color: var(--text-dim); font-size: 12px; white-space: nowrap; }
+.read-id { color: var(--text-dim); font-size: 0.75rem; white-space: nowrap; }
 .read-note { min-width: 0; }
 .focus {
   margin-top: 14px;
@@ -986,8 +1142,8 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
   border-radius: var(--radius-xs);
   padding: 10px 12px;
 }
-.focus-label { color: var(--accent-text); font-size: 12px; font-weight: 600; margin-right: 6px; }
-.disclaimer { color: var(--text-dim); font-size: 12px; padding-top: 6px; max-width: 90ch; }
+.focus-label { color: var(--accent-text); font-size: 0.75rem; font-weight: 600; margin-right: 6px; }
+.disclaimer { color: var(--text-dim); font-size: 0.75rem; padding-top: 6px; max-width: 90ch; }
 
 /* ==========================================================================
    6. STATES
@@ -1004,14 +1160,14 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
 .cell.has-error { box-shadow: inset 2px 0 0 var(--neg); }
 .cell.has-error .cell-input { border-color: var(--neg); }
 .cell-review { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 4px 0 2px; }
-.cell-reason { color: var(--text-dim); font-family: var(--sans); font-size: 12px; white-space: normal; min-width: 14ch; }
-.cell-error { color: var(--neg); font-family: var(--sans); font-size: 12px; white-space: normal; }
+.cell-reason { color: var(--text-dim); font-family: var(--sans); font-size: 0.75rem; white-space: normal; min-width: 14ch; }
+.cell-error { color: var(--neg); font-family: var(--sans); font-size: 0.75rem; white-space: normal; }
 .pick {
   background: var(--bg);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-xs);
   cursor: pointer;
-  font-size: 12px;
+  font-size: 0.75rem;
   padding: 2px 8px;
   transition: border-color 160ms var(--ease), background-color 160ms var(--ease), transform 120ms var(--ease);
 }
@@ -1024,7 +1180,6 @@ tr.is-deleted .cell.is-flagged { box-shadow: none; }
 .notice {
   --edge: var(--text-dim);
   background: var(--surface);
-  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   box-shadow: inset 3px 0 0 var(--edge);
   padding: 12px 16px 12px 18px;
@@ -1055,11 +1210,11 @@ tr.is-deleted .cell.is-flagged { box-shadow: none; }
 }
 .notice ul { list-style: disc; padding-left: 18px; }
 .notice li + li { margin-top: 2px; }
-.notice .check { color: var(--text); padding-top: 8px; font-size: 13px; }
+.notice .check { color: var(--text); padding-top: 8px; font-size: 0.8125rem; }
 
 /* AI review: unavailable is a quiet line, present is plain prose. Not a chat bubble. */
 .review-quiet { color: var(--text-dim); }
-.review-meta { color: var(--text-dim); font-size: 12px; padding-top: 12px; }
+.review-meta { color: var(--text-dim); font-size: 0.75rem; padding-top: 12px; }
 .quality { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 10px 18px; max-width: 90ch; }
 .quality dd p + p { margin-top: 2px; }
 .quality .note { white-space: pre-line; overflow-wrap: anywhere; color: var(--text); }
@@ -1073,7 +1228,7 @@ tr.is-deleted .cell.is-flagged { box-shadow: none; }
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   color: var(--text);
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.4;
   padding: 7px 10px;
 }
@@ -1085,12 +1240,12 @@ tr.is-deleted .cell.is-flagged { box-shadow: none; }
   :root { --gutter: 14px; --bar-h: 48px; --tabbar-h: 60px; }
   .topbar-inner { grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 10px; }
   .tb-season, .tb-dates, .tb-label { display: none; }
-  .tb-record { font-size: 12px; gap: 5px; padding: 2px 9px; }
+  .tb-record { font-size: 0.75rem; gap: 5px; padding: 2px 9px; }
   .tb-name { max-width: 8ch; }
   .tb-record.is-many { display: none; }   /* three or more names do not fit; the scoreboard lists each one's wins */
   .tb-week { gap: 8px; }
   .page-head { padding: 18px 0 12px; }
-  .page-title { font-size: 20px; }
+  .page-title { font-size: 1.75rem; }
   .section { padding: 14px 14px 16px; }
   .scoreboard { margin-top: 14px; padding: 14px 14px 0; }
   .notice-top { margin-top: 14px; }
@@ -1111,7 +1266,7 @@ tr.is-deleted .cell.is-flagged { box-shadow: none; }
     max-width: none;
     margin: 0;
     padding: 0 max(4px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(4px, env(safe-area-inset-left));
-    background: var(--surface);
+    background: var(--bg);
     border: 0;
     border-top: 1px solid var(--border);
     border-radius: 0;
@@ -1123,7 +1278,7 @@ tr.is-deleted .cell.is-flagged { box-shadow: none; }
     gap: 3px;
     padding: 8px 2px 6px;
     border-radius: 0;
-    font-size: 11px;
+    font-size: 0.6875rem;
     line-height: 1.2;
   }
   .subnav a[href] { min-height: var(--tabbar-h); }   /* outranks the 44px touch minimum below */
@@ -1155,11 +1310,11 @@ tr.is-deleted .cell.is-flagged { box-shadow: none; }
   .sb-record { grid-area: rec; }
   .sb-grid:not(.is-versus) { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }   /* three or four players: two by two */
   .sb-grid.is-solo { grid-template-columns: minmax(0, 1fr); }   /* one player: the whole width */
-  .sb-score { font-size: 26px; }
-  .ret-big { font-size: min(40px, 16cqi); padding: 6px 0 8px; }
+  .sb-score { font-size: 1.625rem; }
+  .ret-big { font-size: min(2.5rem, 16cqi); padding: 6px 0 8px; }
   .sb-player { padding: 10px 12px 12px 14px; }
   .is-versus .sb-player:last-child { padding: 10px 14px 12px 12px; }
-  .ret-big.ret-none { font-size: 15px; padding: 8px 0; }
+  .ret-big.ret-none { font-size: 0.9375rem; padding: 8px 0; }
   .sb-act { width: 100%; white-space: normal; text-align: center; }
 }
 
@@ -1182,12 +1337,12 @@ tr.is-deleted .cell.is-flagged { box-shadow: none; }
     content: attr(data-label);
     display: block;
     color: var(--text-dim);
-    font-size: 12px;
+    font-size: 0.75rem;
     padding-bottom: 1px;
   }
   .table-stack .cell-lead { align-self: center; }
-  .table-stack td.who { box-shadow: none; font-size: 14px; font-weight: 600; }
-  .table-stack td.cell-end { grid-row: 1; grid-column: 3; align-self: center; text-align: right; font-size: 15px; font-weight: 600; }
+  .table-stack td.who { box-shadow: none; font-size: 0.875rem; font-weight: 600; }
+  .table-stack td.cell-end { grid-row: 1; grid-column: 3; align-self: center; text-align: right; font-size: 0.9375rem; font-weight: 600; }
   .table-stack td.trip-notes { grid-column: 1 / -1; min-width: 0; }
   .table-stack td.trip-notes:empty { display: none; }
   /* The placeholder rows drop to symbol, side, one figure and the result, like the phone cards. */
@@ -1202,7 +1357,7 @@ tr.is-deleted .cell.is-flagged { box-shadow: none; }
 
 /* Phones zoom the whole page into any text box under 16px; this stops that. */
 @media (max-width: 760px), (pointer: coarse) {
-  input, select, textarea, .cell-input { font-size: 16px; }
+  input, select, textarea, .cell-input { font-size: max(16px, 1rem); }
 }
 
 /* Hover only where there is a real pointer: on a phone a tapped control would
@@ -1213,7 +1368,8 @@ tr.is-deleted .cell.is-flagged { box-shadow: none; }
   .subnav a:hover { color: var(--text); background: var(--surface-2); }
   .subnav a[aria-current="page"]:hover { color: var(--accent-text); background: none; }
   .link:hover, .btn-link:hover { color: var(--text); text-decoration-color: var(--accent-text); }
-  .btn:hover { background: var(--surface-3); border-color: var(--text-faint); }
+  .btn:hover { background: var(--surface-2); }
+  .list-row:hover { background: var(--surface-2); }
   .btn-primary:hover { background: var(--accent-strong); border-color: var(--accent-strong); }
   .input:hover, .form select:hover, .form textarea:hover, .cell-input:hover { border-color: var(--text-faint); }
   .form input[type="file"]:hover { border-color: var(--text-faint); }
@@ -1225,12 +1381,14 @@ tr.is-deleted .cell.is-flagged { box-shadow: none; }
   .table a:hover { color: var(--text); }
 }
 .btn:active:not(:disabled), .pick:active, .seg-item:active { transform: scale(0.97); }
-.btn:active:not(:disabled) { background: var(--surface-3); border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+.btn:active:not(:disabled) { background: var(--surface-2); }
+.list-row:active { background: var(--surface-3); }
 .btn-primary:active:not(:disabled) { background: var(--accent-strong); border-color: var(--accent-strong); }
 .pick:active { border-color: var(--accent-text); background: var(--accent-soft); }
 .subnav a:active .tab-icon { transform: scale(0.9); }
 a:active, .btn-link:active { opacity: 0.7; }
-.btn:active, .subnav a:active { opacity: 1; }
+.btn:active, .subnav a:active, .list-row:active, .back-link:active { opacity: 1; }
+.back-link:active { color: var(--text); }
 
 /* Touch screens: finger-sized targets. A mouse keeps the dense layout. */
 @media (pointer: coarse) {
@@ -1248,9 +1406,10 @@ a:active, .btn-link:active { opacity: 0.7; }
 }
 
 @media (max-width: 400px) {
-  .tb-battle { font-size: 13px; }
+  .tb-battle { font-size: 0.8125rem; }
   .tb-left { display: none; }
-  .page-title, .sb-title { font-size: 18px; }
+  .page-title { font-size: 1.5rem; }
+  .sb-title { font-size: 1.125rem; }
 }
 
 /* ==========================================================================
@@ -1293,9 +1452,10 @@ main { view-transition-name: page; }
 /* Continuous corners, the squircle iPhones use, where the browser can draw them. The curve is
    gentler, so the radii grow a little to look the same size. Elsewhere: ordinary round corners. */
 @supports (corner-shape: squircle) {
-  :root { --radius: 18px; --radius-sm: 12px; --radius-xs: 8px; }
-  .subnav, .subnav a, .section, .scoreboard, .sb-player, .capture-pane, .table-scroll, .btn, .feedback-item,
-  .input, .form select, .form textarea, .seg, .seg-item, .tile, .insight-card, .notice, .tip, .side, .pick {
+  :root { --radius: 22px; --radius-sm: 14px; --radius-xs: 8px; }
+  .section, .scoreboard, .sb-player, .capture-pane, .table-scroll, .btn, .feedback-item, .profile, .list,
+  .input, .form select, .form textarea, .seg, .seg-item, .tile, .insight-card, .notice, .tip, .side, .pick,
+  .theme-preview, .tp-card {
     corner-shape: squircle;
   }
 }

@@ -1,5 +1,5 @@
 /* TradeBattle service worker.
-   Caches the stylesheet, the fonts and the icons, and nothing else.
+   Caches the stylesheet and the icons, and nothing else (the font is the phone's own).
    Pages are never cached: a stale result in a competition is worse than a slow
    load, so every navigation and every data request goes to the network. */
 const VERSION = "__ASSET_VERSION__";
@@ -13,13 +13,11 @@ const PRECACHE = [
 ];
 
 function isStaticAsset(url) {
-  if (url.origin === self.location.origin) {
-    return url.pathname === "/static/app.css"
-      || url.pathname.startsWith("/static/icons/")
-      || url.pathname === "/favicon.ico"
-      || url.pathname === "/apple-touch-icon.png";
-  }
-  return url.hostname === "fonts.googleapis.com" || url.hostname === "fonts.gstatic.com";
+  return url.origin === self.location.origin && (
+    url.pathname === "/static/app.css"
+    || url.pathname.startsWith("/static/icons/")
+    || url.pathname === "/favicon.ico"
+    || url.pathname === "/apple-touch-icon.png");
 }
 
 self.addEventListener("install", (event) => {

@@ -45,12 +45,12 @@ import java.text.DateFormat
 import java.time.Instant
 import java.util.Date
 
-// The site's dark palette (static/app.css): zinc neutrals, emerald gains, muted rose losses.
-private val Surface = Color(0xFF131316)
-private val Ink = Color(0xFFF4F4F5)
-private val Dim = Color(0xFFA1A1AA)
-private val Gain = Color(0xFF34D399)
-private val Loss = Color(0xFFF47A8E)
+// The site's Graphite palette (static/app.css): grey neutrals, green gains, red losses.
+private val Surface = Color(0xFF1C1C1E)
+private val Ink = Color(0xFFF5F5F7)
+private val Dim = Color(0xFF98989F)
+private val Gain = Color(0xFF30D158)
+private val Loss = Color(0xFFFF6961)
 
 private const val STALE_AFTER_MS = 75 * 60 * 1000L // more than two missed refreshes
 

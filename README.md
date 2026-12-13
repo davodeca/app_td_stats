@@ -287,6 +287,16 @@ parts pulled in different directions, this is what was done and why.
   where the browser has them); buttons dip and ripple. PROMPT.md's art
   direction (no accent, monospace numbers, uppercase labels) is superseded;
   `tests/test_design.py` holds the current rules.
+- **Apple style** (December 2026, also asked for): the phone's own font (San
+  Francisco on an iPhone, Roboto on Android, nothing downloaded), Graphite greys
+  in even steps, grouped cards with no outline, large page titles and an iPhone
+  segmented control. Appearance keeps four choices on the device in cookies:
+  theme (Graphite, Pure black, Light, Match phone), accent colour (blue, violet,
+  green, orange, pink, graphite), text size (every size is in rem) and motion.
+  The tabs are This week, Submit, Breakdown, History and Settings; everything
+  that is not a week (Appearance, the widget, installing, your AI keys,
+  feedback, signing out, and for the admin the players, feedback and Status)
+  is one row in Settings, and each of those pages leads back to it.
 
 ## Known limits
 

@@ -28,27 +28,35 @@ def signed_in(viewer: Viewer):
 
 def test_only_known_words_leave_the_cookie():
     # The value is written into an attribute of <html>: anything else falls back to the default.
-    assert appearance_of(SimpleNamespace(cookies={})) == {"theme": "dark", "motion": "system"}
-    assert appearance_of(SimpleNamespace(cookies={"tb-theme": "light", "tb-motion": "reduced"})) == {
-        "theme": "light", "motion": "reduced"}
+    default = {"theme": "dark", "accent": "blue", "text": "standard", "motion": "system"}
+    assert appearance_of(SimpleNamespace(cookies={})) == default
+    chosen = {"tb-theme": "black", "tb-accent": "violet", "tb-text": "larger", "tb-motion": "reduced"}
+    assert appearance_of(SimpleNamespace(cookies=chosen)) == {
+        "theme": "black", "accent": "violet", "text": "larger", "motion": "reduced"}
     assert appearance_of(SimpleNamespace(cookies={"tb-theme": "system"}))["theme"] == "system"
-    for bad in ('light" onload="x', "Light", "", "dark ", "<script>"):
-        assert appearance_of(SimpleNamespace(cookies={"tb-theme": bad, "tb-motion": bad})) == {
-            "theme": "dark", "motion": "system"}, bad
+    for bad in ('light" onload="x', "Light", "", "dark ", "<script>", "red"):
+        cookies = {name: bad for name in ("tb-theme", "tb-accent", "tb-text", "tb-motion")}
+        assert appearance_of(SimpleNamespace(cookies=cookies)) == default, bad
+    assert main.appearance_summary(default) == "Graphite, Blue"
+    assert main.appearance_summary(dict(default, theme="black", text="large")) == "Pure black, Blue, Large text"
 
 
 def test_saving_sets_only_known_values_for_a_long_while():
     app.dependency_overrides[current_viewer] = signed_in(Viewer(1, "Ann", False, "p1"))
     try:
         client = TestClient(app, follow_redirects=False)
-        saved = client.post("/appearance", data={"theme": "light", "motion": "reduced"})
+        saved = client.post("/appearance", data={"theme": "light", "accent": "pink", "text": "large",
+                                                  "motion": "reduced"})
         assert saved.status_code == 303 and saved.headers["location"] == "/appearance?saved=1"
         cookies = saved.headers.get_list("set-cookie")
         assert any(c.startswith("tb-theme=light;") for c in cookies), cookies
         assert any(c.startswith("tb-motion=reduced;") for c in cookies), cookies
+        assert any(c.startswith("tb-accent=pink;") for c in cookies), cookies
+        assert any(c.startswith("tb-text=large;") for c in cookies), cookies
         assert all("Max-Age=34560000" in c and "SameSite=lax" in c and "Path=/" in c for c in cookies), cookies
 
-        refused = client.post("/appearance", data={"theme": '"><b>', "motion": "fast"})
+        refused = client.post("/appearance", data={"theme": '"><b>', "accent": "red", "text": "huge",
+                                                    "motion": "fast"})
         assert refused.status_code == 303 and refused.headers.get_list("set-cookie") == []
     finally:
         app.dependency_overrides.pop(current_viewer, None)
@@ -69,8 +77,8 @@ def test_speculation_rules_fetch_only_the_tabs():
     for kind in body.values():
         (rule,) = kind
         assert rule["source"] == "document"
-        # Only the tab bar and the scoreboard's page link, never the page you are on.
-        assert rule["where"] == {"and": [{"selector_matches": ".subnav a, a.page-link"},
+        # Only the tab bar, the scoreboard's page link and the rows of Settings, never the page you are on.
+        assert rule["where"] == {"and": [{"selector_matches": ".subnav a, a.page-link, a.list-row"},
                                          {"not": {"selector_matches": "[aria-current]"}}]}
     assert body["prefetch"][0]["eagerness"] == "eager" and body["prerender"][0]["eagerness"] == "moderate"
 
@@ -94,3 +102,12 @@ def test_pages_point_to_the_rules_except_those_that_reload_themselves():
     assert "speculation-rules" not in _headers_for({"refresh": 3})   # the reading page, every 3 seconds
     assert "speculation-rules" not in _headers_for({}, status_code=404)
     assert _headers_for({"refresh": None})["speculation-rules"]      # a page that has stopped reloading
+
+
+def test_settings_needs_a_sign_in_and_pages_load_nothing_from_elsewhere():
+    away = TestClient(app, follow_redirects=False).get("/settings")
+    assert away.status_code == 303 and away.headers["location"].startswith("/login")
+    # The font is the phone's own: no page may fetch styles or fonts from another site.
+    login = TestClient(app).get("/login")
+    policy = login.headers["content-security-policy"]
+    assert "style-src 'self';" in policy and "font-src 'self';" in policy and "googleapis" not in policy
