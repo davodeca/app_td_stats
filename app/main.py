@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import time
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timezone
@@ -38,7 +37,7 @@ STATIC_DIR = BASE_DIR / "static"
 # Sign-in: every page needs it, except these (and /static/*, which is a mount)
 # ---------------------------------------------------------------------------
 
-OPEN_PATHS = {"/login", "/install", "/speculation-rules.json", "/healthz", "/manifest.json", "/sw.js",
+OPEN_PATHS = {"/login", "/install", "/healthz", "/manifest.json", "/sw.js",
               "/favicon.ico", "/apple-touch-icon.png",
               "/widget.json",  # opened by a widget key instead of the cookie (app/widget.py)
               "/.well-known/assetlinks.json"}
@@ -138,10 +137,6 @@ async def response_headers(request: Request, call_next):
         response.headers["Cache-Control"] = "no-store"
         response.headers["Content-Security-Policy"] = (
             CONTENT_SECURITY_POLICY_TO_APP if getattr(request.state, "form_to_app", False) else CONTENT_SECURITY_POLICY)
-        # Fetch the tabs before they are tapped (see SPECULATION_RULES). Not from a page that
-        # reloads itself every few seconds: it would fetch every tab again on each reload.
-        if response.status_code == 200 and not getattr(request.state, "reloads_itself", False):
-            response.headers["Speculation-Rules"] = '"/speculation-rules.json"'
     return response
 
 
@@ -218,8 +213,6 @@ def shell(db: Session) -> Optional[dict]:
 
 def render(request: Request, name: str, context: dict, status_code: int = 200) -> HTMLResponse:
     context.setdefault("me", viewer_of(request))
-    if context.get("refresh"):
-        request.state.reloads_itself = True
     return templates.TemplateResponse(request, name, context, status_code=status_code)
 
 
@@ -916,25 +909,6 @@ def appearance_save(request: Request, theme: str = Form(""), accent: str = Form(
             response.set_cookie(cookie, chosen[key], max_age=APPEARANCE_MAX_AGE, path="/", samesite="lax",
                                 secure=request.url.scheme == "https")
     return response
-
-
-# Speculation rules: the browser fetches (and may fully prepare) the other tabs before
-# they are tapped, so a tab opens at once instead of after a round trip. Only the tab bar,
-# the scoreboard's page link and the rows of Settings, never a link that changes something. Sent as a header,
-# since the content security policy allows no inline script. Chrome and Edge use it;
-# other browsers ignore it.
-TAB_LINKS = {"and": [{"selector_matches": ".subnav a, a.page-link, a.list-row"},
-                     {"not": {"selector_matches": "[aria-current]"}}]}
-SPECULATION_RULES = json.dumps({
-    "prefetch": [{"source": "document", "where": TAB_LINKS, "eagerness": "eager"}],
-    "prerender": [{"source": "document", "where": TAB_LINKS, "eagerness": "moderate"}],
-})
-
-
-@app.get("/speculation-rules.json")
-def speculation_rules():
-    return Response(SPECULATION_RULES, media_type="application/speculationrules+json",
-                    headers={"Cache-Control": "no-cache"})
 
 
 # ---------------------------------------------------------------------------

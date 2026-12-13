@@ -1,14 +1,12 @@
-"""Appearance (theme and motion, kept on the device) and the speculation rules that fetch
-the tabs before they are tapped. No database: the sign-in guard is stood in for."""
+"""Appearance (theme, accent, text size and motion, kept on the device), and pages fetching the
+tabs themselves. No database: the sign-in guard is stood in for."""
 from __future__ import annotations
 
-import asyncio
 import json
 from pathlib import Path
 import warnings
 from types import SimpleNamespace
 
-from fastapi.responses import HTMLResponse
 from starlette.requests import Request
 
 with warnings.catch_warnings():  # starlette's notice about its httpx-based client; not ours to fix
@@ -68,41 +66,13 @@ def test_saving_needs_a_sign_in():
     assert away.status_code == 303 and away.headers["location"].startswith("/login")
 
 
-def test_speculation_rules_fetch_only_the_tabs():
+def test_tabs_are_fetched_by_the_page_itself_not_by_speculation_rules():
+    """Pages swap in place now (static/app.js, section 14) and fetch the other tabs themselves,
+    so Chrome's speculation rules would only fetch every tab a second time."""
     client = TestClient(app)
-    rules = client.get("/speculation-rules.json")
-    assert rules.status_code == 200
-    assert rules.headers["content-type"] == "application/speculationrules+json"
-    body = json.loads(rules.text)
-    assert set(body) == {"prefetch", "prerender"}
-    for kind in body.values():
-        (rule,) = kind
-        assert rule["source"] == "document"
-        # Only the tab bar, the scoreboard's page link and the rows of Settings, never the page you are on.
-        assert rule["where"] == {"and": [{"selector_matches": ".subnav a, a.page-link, a.list-row"},
-                                         {"not": {"selector_matches": "[aria-current]"}}]}
-    assert body["prefetch"][0]["eagerness"] == "eager" and body["prerender"][0]["eagerness"] == "moderate"
-
-
-def _headers_for(context: dict, status_code: int = 200) -> dict:
-    """render() then the header middleware, around a stand-in template."""
-    request = Request({"type": "http", "method": "GET", "path": "/", "headers": [], "query_string": b""})
-    original = main.templates.TemplateResponse
-    main.templates.TemplateResponse = lambda *args, **kwargs: HTMLResponse("<p>page</p>", status_code=status_code)
-    try:
-        async def call_next(_request):
-            return main.render(request, "index.html", dict(context), status_code=status_code)
-        response = asyncio.run(main.response_headers(request, call_next))
-    finally:
-        main.templates.TemplateResponse = original
-    return response.headers
-
-
-def test_pages_point_to_the_rules_except_those_that_reload_themselves():
-    assert _headers_for({})["speculation-rules"] == '"/speculation-rules.json"'
-    assert "speculation-rules" not in _headers_for({"refresh": 3})   # the reading page, every 3 seconds
-    assert "speculation-rules" not in _headers_for({}, status_code=404)
-    assert _headers_for({"refresh": None})["speculation-rules"]      # a page that has stopped reloading
+    assert client.get("/speculation-rules.json").status_code in (303, 404)
+    assert "speculation-rules" not in client.get("/login").headers
+    assert "speculation-rules" not in client.get("/install").headers
 
 
 def test_settings_needs_a_sign_in_and_pages_load_nothing_from_elsewhere():

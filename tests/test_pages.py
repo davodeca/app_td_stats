@@ -295,3 +295,16 @@ def test_page_swaps_never_fly_and_a_tap_answers_at_once():
     )
     assert done.returncode == 0 and "FAIL" not in done.stdout, done.stdout + done.stderr
     assert done.stdout.count("ok ") == 6
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node is not installed")
+def test_pages_change_in_place_and_anything_unusual_loads_the_ordinary_way():
+    """app.js against stub browser objects: a tap swaps the next page into this one, a press
+    starts the fetch early, recent pages come from memory, and a page that reloads itself, a
+    new version, a non-page answer or no connection is an ordinary page load instead."""
+    done = subprocess.run(
+        ["node", str(ROOT / "tests" / "js" / "soft_nav.js"), str(ROOT / "static" / "app.js")],
+        capture_output=True, text=True, timeout=60,
+    )
+    assert done.returncode == 0 and "FAIL" not in done.stdout, done.stdout + done.stderr
+    assert done.stdout.count("ok ") == 20

@@ -3,7 +3,8 @@
    3 confirmation table · 4 busy buttons · 5 remembered player
    6 tap-to-read explanations · 7 service worker registration
    8 fresh figures when the app comes back to the front · 9 press ripple on buttons
-   10 an answer the moment a link is tapped · 11 a clean page swap · 12 Appearance */
+   10 an answer the moment a link is tapped · 11 a clean page swap · 12 Appearance
+   13 copy buttons · 14 page changes in place (no new page load) */
 (function () {
   "use strict";
 
@@ -14,6 +15,17 @@
     var root = document.documentElement;
     if (root && root.getAttribute && root.getAttribute("data-motion") === "reduced") return true;
     return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  }
+
+  /* Listeners on window that belong to one page: removed when another page is swapped in. */
+  var pageListeners = [];
+  function onPage(type, fn) {
+    window.addEventListener(type, fn);
+    pageListeners.push([type, fn]);
+  }
+  function leavePage() {
+    pageListeners.forEach(function (pair) { window.removeEventListener(pair[0], pair[1]); });
+    pageListeners = [];
   }
 
   /* 1. A big return figure moves only when there is news: the first time this device shows it,
@@ -80,7 +92,9 @@
 
   /* 2. Countdown to the end of the week, "5h 33m left" at every width. Same format as
         present.countdown(). It changes the moment a minute runs out, not up to half a minute late. */
+  var clockTimer = null;
   function countdown() {
+    window.clearTimeout(clockTimer);  // a swapped-in page brings its own clock
     var el = document.querySelector("[data-close]");
     if (!el) return;
     var close = Date.parse(el.getAttribute("data-close"));
@@ -101,7 +115,7 @@
       return true;
     }
     function loop() {  // wake just after the next whole minute of time left runs out
-      if (tick()) window.setTimeout(loop, (close - Date.now()) % 60000 + 250);
+      if (tick()) clockTimer = window.setTimeout(loop, (close - Date.now()) % 60000 + 250);
     }
     loop();
   }
@@ -183,7 +197,7 @@
       }
     });
 
-    window.addEventListener("pageshow", refresh);
+    onPage("pageshow", refresh);
     refresh();
   }
 
@@ -268,16 +282,19 @@
   /* 8. A home-screen app has no reload button and iOS keeps it suspended for
         hours, so a scoreboard page (body[data-live]) fetches itself again when
         it comes back to the front after more than a minute away. */
+  var shownAt = Date.now();  // when this page was shown (a swapped-in page counts from its swap)
   function freshOnReturn() {
-    if (!document.body.hasAttribute("data-live")) return;
     var STALE_MS = 60 * 1000;
-    var loadedAt = Date.now();
     var hiddenAt = null;
     var submitting = false;  // a form on its way (Generate review) must not be cut short
+    shownAt = Date.now();
+    function live() { return document.body && document.body.hasAttribute("data-live"); }
     function reload() {
-      if (submitting) return;
+      if (submitting || !live()) return;
       // A one-off message in the query (?saved=1) is not worth showing again.
-      if (window.location.search) window.location.replace(window.location.pathname + window.location.hash);
+      var clean = window.location.pathname + window.location.hash;
+      if (soft.on) { softGo(new URL(clean, window.location.href), "replace", { fresh: true, keepScroll: true }); return; }
+      if (window.location.search) window.location.replace(clean);
       else window.location.reload();
     }
     document.addEventListener("submit", function () { submitting = true; });
@@ -288,7 +305,7 @@
     window.addEventListener("pageshow", function (event) {
       if (!event.persisted) return;
       submitting = false;  // back from the page the form led to
-      if (Date.now() - loadedAt > STALE_MS) reload();
+      if (Date.now() - shownAt > STALE_MS) reload();
     });
   }
 
@@ -342,7 +359,7 @@
       installOffer.prompt();
       installOffer.userChoice.then(function () { installOffer = null; button.hidden = true; });
     });
-    window.addEventListener("appinstalled", function () {
+    onPage("appinstalled", function () {
       button.hidden = true;
       done.hidden = false;
     });
@@ -370,16 +387,25 @@
          between the tap and the next page nothing used to move. Now a thin bar starts across
          the top if the page takes longer than 120ms (always on a cold start), and goes when
          the page is left or comes back from the back button. */
+  var bar = null, barTimer = null;
+  function barStart() {
+    barStop();
+    barTimer = window.setTimeout(function () { if (bar) bar.classList.add("is-running"); }, 120);
+  }
+  function barStop() {
+    window.clearTimeout(barTimer);
+    if (bar) bar.classList.remove("is-running");
+  }
+  function barOnPage() {  // a swapped-in page is a new body: put the bar back on it
+    if (bar && bar.parentNode !== document.body) document.body.appendChild(bar);
+  }
+
   function navFeedback() {
-    var bar = document.createElement("div");
+    bar = document.createElement("div");
     bar.className = "nav-progress";
     bar.setAttribute("aria-hidden", "true");
     document.body.appendChild(bar);
-    var timer = null;
-    function stop() {
-      window.clearTimeout(timer);
-      bar.classList.remove("is-running");
-    }
+    var stop = barStop;
     document.addEventListener("click", function (event) {
       if (event.defaultPrevented || event.button > 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       var link = event.target.closest && event.target.closest("a[href]");
@@ -387,8 +413,7 @@
       var to = new URL(link.href, window.location.href);
       if (to.origin !== window.location.origin) return;
       if (to.pathname === window.location.pathname && to.search === window.location.search) return;  // same page, maybe #anchor
-      stop();
-      timer = window.setTimeout(function () { bar.classList.add("is-running"); }, 120);
+      barStart();
     });
     window.addEventListener("pageshow", stop);
     window.addEventListener("pagehide", stop);
@@ -399,18 +424,22 @@
          sits on the new page would fly across the screen to get there, so its name is
          dropped just before the snapshot and it simply fades with the rest. Less motion
          skips the transition entirely. */
+  function dropScrolledNames() {
+    if (window.scrollY < 4) return;
+    var moved = [document.querySelector("main")];
+    var tabs = document.querySelector(".subnav");
+    // On a phone the tabs are a bar fixed to the bottom: it stays put, so its pill may still slide.
+    if (tabs && window.getComputedStyle(tabs).position !== "fixed") {
+      moved.push(tabs, tabs.querySelector("[aria-current] .tab-ink"));
+    }
+    moved.forEach(function (el) { if (el) el.style.viewTransitionName = "none"; });
+  }
+
   function cleanPageSwap() {
     window.addEventListener("pageswap", function (event) {
       if (!event.viewTransition) return;
       if (lessMotion()) { event.viewTransition.skipTransition(); return; }
-      if (window.scrollY < 4) return;
-      var moved = [document.querySelector("main")];
-      var tabs = document.querySelector(".subnav");
-      // On a phone the tabs are a bar fixed to the bottom: it stays put, so its pill may still slide.
-      if (tabs && window.getComputedStyle(tabs).position !== "fixed") {
-        moved.push(tabs, tabs.querySelector("[aria-current] .tab-ink"));
-      }
-      moved.forEach(function (el) { if (el) el.style.viewTransitionName = "none"; });
+      dropScrolledNames();
     });
   }
 
@@ -456,6 +485,7 @@
       } else {
         return;
       }
+      soft.cache = {};  // pages kept in memory were drawn for the old choice
       if (status) status.textContent = "Saved on this device.";
     });
   }
@@ -481,6 +511,203 @@
     });
   }
 
+  /* 14. Page changes in place. A tap on a link inside the app fetches the next page (already
+         on the press, before the finger lifts) and swaps it into this one: title, top bar, tabs
+         and page area. The new page area fades and rises in and the tab pill slides across,
+         animated here (transform and opacity only) rather than by a view transition: in WebKit,
+         the iPhone's engine, a same-document view transition crashed the page in 5 of 12 swaps
+         (scripts/check_browser.py, 2026-12-14), and 0 of 12 without one. No new document, so
+         no blank frame, no stylesheet or script to read again, and the tab bar never blinks. Pages fetched in
+         the last 30 seconds come from memory; while a page sits idle the other tabs are fetched
+         ahead. Anything unusual is left to the browser as an ordinary page load: another site,
+         a capture or a download, a page that reloads itself, a new version of the app, an error
+         reaching the server. Forms are never swapped: sending one is an ordinary page load. */
+  var soft = { on: false, cache: {}, inflight: {}, token: 0 };
+  var FRESH_MS = 30 * 1000;
+  var NOT_PAGES = /^\/(static\/|capture\/|admin\/backup|sw\.js|manifest\.json|favicon|widget\.json|apple-touch-icon)/;
+
+  function pageKey(url) { return url.pathname + url.search; }
+
+  function softUrl(href) {
+    var to;
+    try { to = new URL(href, window.location.href); } catch (e) { return null; }
+    if (to.origin !== window.location.origin || NOT_PAGES.test(to.pathname)) return null;
+    return to;
+  }
+
+  function softLink(event) {
+    if (event.defaultPrevented || event.button > 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return null;
+    var link = event.target && event.target.closest && event.target.closest("a[href]");
+    if (!link || link.target || link.hasAttribute("download") || link.hasAttribute("data-no-swap")) return null;
+    return softUrl(link.href);
+  }
+
+  function softLoad(url, fresh) {
+    var key = pageKey(url);
+    var kept = soft.cache[key];
+    if (!fresh && kept && Date.now() - kept.at < FRESH_MS) return Promise.resolve(kept);
+    if (!fresh && soft.inflight[key]) return soft.inflight[key];
+    var request = window.fetch(url.href, { credentials: "same-origin", headers: { "X-Page-Swap": "1" } })
+      .then(function (response) {
+        if ((response.headers.get("content-type") || "").indexOf("text/html") !== 0) throw new Error("not a page");
+        return response.text().then(function (html) {
+          var page = { at: Date.now(), html: html, url: response.url || url.href };
+          if (response.ok && !response.redirected) soft.cache[key] = page;
+          return page;
+        });
+      });
+    soft.inflight[key] = request;
+    request.then(function () { delete soft.inflight[key]; }, function () { delete soft.inflight[key]; });
+    return request;
+  }
+
+  function saveScroll() {
+    try {
+      window.history.replaceState(Object.assign({}, window.history.state, { tbScroll: window.scrollY }), "");
+    } catch (e) { /* history full or locked: the place on the page is simply not kept */ }
+  }
+
+  // Returns false when the page has to be loaded the ordinary way.
+  function softShow(page, url, mode, options) {
+    var doc = new window.DOMParser().parseFromString(page.html, "text/html");
+    var sheet = doc.querySelector('link[rel="stylesheet"]');
+    var mine = document.querySelector('link[rel="stylesheet"]');
+    if (!doc.body || !sheet || !mine || sheet.getAttribute("href") !== mine.getAttribute("href")) return false;  // a new version
+    if (doc.querySelector('meta[http-equiv="refresh"]')) return false;  // the page reloads itself: let it
+    var landed = new URL(page.url, window.location.href);
+    var address = landed.pathname + landed.search + (landed.hash || url.hash);
+    if (mode === "push") {
+      saveScroll();
+      window.history.pushState({ tb: 1 }, "", address);
+    } else if (mode === "replace") {
+      window.history.replaceState({ tb: 1 }, "", address);
+    }
+    var top = options.keepScroll ? window.scrollY : (options.scroll || 0);
+    var moving = mode !== "replace" && !lessMotion() && document.visibilityState === "visible";
+    var pill = moving ? pillBox() : null;
+    function update() {
+      leavePage();
+      document.title = doc.title;
+      Array.prototype.slice.call(document.body.attributes).forEach(function (a) { document.body.removeAttribute(a.name); });
+      Array.prototype.forEach.call(doc.body.attributes, function (a) { document.body.setAttribute(a.name, a.value); });
+      document.body.replaceChildren.apply(document.body, Array.prototype.slice.call(doc.body.childNodes));
+      var anchor = url.hash && document.getElementById(decodeURIComponent(url.hash.slice(1)));
+      if (anchor && mode === "push") anchor.scrollIntoView();
+      else window.scrollTo(0, top);
+      setUpPage(true);
+      if (mode === "push") announce(doc.title);
+    }
+    update();
+    if (moving) settleIn(pill);
+    return true;
+  }
+
+  /* A screen reader hears which page opened. Focus stays where it was: moved by script, WebKit
+     draws the keyboard ring around the whole page area after a tap. */
+  function announce(title) {
+    var say = document.createElement("p");
+    say.className = "sr";
+    say.setAttribute("aria-live", "polite");
+    document.body.appendChild(say);
+    window.setTimeout(function () { say.textContent = String(title || "").split(" · ")[0] + " page"; }, 80);
+  }
+
+  function pillBox() {
+    var ink = document.querySelector(".subnav [aria-current] .tab-ink");
+    return ink ? ink.getBoundingClientRect() : null;
+  }
+
+  // The new page area fades and rises in; the tab pill slides from where it was to its new tab.
+  function settleIn(before) {
+    var main = document.querySelector("main");
+    if (main && main.animate) {
+      main.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }],
+                   { duration: 240, easing: "cubic-bezier(0.23, 1, 0.32, 1)" });  // --ease
+    }
+    var ink = document.querySelector(".subnav [aria-current] .tab-ink");
+    if (!before || !ink || !ink.animate || !window.DOMMatrixReadOnly) return;
+    var now = ink.getBoundingClientRect();
+    if (!now.width || !before.width || Math.abs(before.top - now.top) > 2 || Math.abs(before.left - now.left) < 1) return;
+    var style = window.getComputedStyle(ink).transform;
+    var base = new window.DOMMatrixReadOnly(style && style !== "none" ? style : undefined);
+    if (!base.is2D || base.a !== 1 || base.b !== 0 || base.c !== 0 || base.d !== 1) return;  // only a plain shift
+    var left = now.left - base.e, top = now.top - base.f;  // the pill's own box, before its shift
+    ink.animate([
+      { transformOrigin: "0 0", transform: "translate(" + (before.left - left) + "px, " + (before.top - top) + "px) scale(" +
+          (before.width / now.width) + ", " + (before.height / now.height) + ")" },
+      { transformOrigin: "0 0", transform: "translate(" + base.e + "px, " + base.f + "px)" },
+    ], { duration: 300, easing: "cubic-bezier(0.3, 0.8, 0.2, 1)" });
+  }
+
+  function softGo(url, mode, options) {
+    options = options || {};
+    var token = ++soft.token;
+    barStart();
+    function ordinary() {
+      if (mode === "pop") window.location.reload();
+      else if (mode === "replace") window.location.replace(url.href);
+      else window.location.assign(url.href);
+    }
+    return softLoad(url, options.fresh).then(function (page) {
+      if (token !== soft.token) return;  // another tap came after this one
+      barStop();
+      if (!softShow(page, url, mode, options)) ordinary();
+    }, function () {
+      if (token !== soft.token) return;
+      barStop();
+      ordinary();
+    });
+  }
+
+  function warmTabs() {
+    if (document.querySelector('meta[http-equiv="refresh"]')) return;  // this page reloads itself: no
+    if (navigator.connection && navigator.connection.saveData) return;
+    var later = window.requestIdleCallback || function (fn) { return window.setTimeout(fn, 800); };
+    later(function () {
+      if (document.visibilityState !== "visible") return;
+      document.querySelectorAll(".subnav a[href]:not([aria-current])").forEach(function (link) {
+        var url = softUrl(link.href);
+        if (url) softLoad(url).catch(function () {});
+      });
+    });
+  }
+
+  function softNavigation() {
+    soft.on = !!(window.fetch && window.DOMParser && window.history && window.history.pushState &&
+                 document.body && document.body.replaceChildren && window.URL);
+    if (!soft.on) return;
+    window.history.scrollRestoration = "manual";
+    var state = window.history.state;
+    if (!state || !state.tb) window.history.replaceState(Object.assign({}, state, { tb: 1 }), "");
+    else if (typeof state.tbScroll === "number") window.scrollTo(0, state.tbScroll);  // back to a page that was reloaded
+    soft.current = pageKey(window.location);
+    window.addEventListener("pagehide", saveScroll);
+    // The press: start fetching before the finger lifts.
+    document.addEventListener("pointerdown", function (event) {
+      var url = softLink(event);
+      if (url && pageKey(url) !== pageKey(window.location)) softLoad(url).catch(function () {});
+    }, { passive: true });
+    document.addEventListener("click", function (event) {
+      var url = softLink(event);
+      if (!url) return;
+      if (pageKey(url) === pageKey(window.location)) {
+        if (url.hash) return;  // a place on this page: the browser scrolls there
+        event.preventDefault();
+        // The tab you are on: back to the top, as a phone app does; at the top, fresh figures.
+        if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: lessMotion() ? "auto" : "smooth" });
+        else softGo(url, "replace", { fresh: true });
+        return;
+      }
+      event.preventDefault();
+      softGo(url, "push");
+    });
+    window.addEventListener("popstate", function (event) {
+      var url = new URL(window.location.href);
+      if (pageKey(url) === soft.current) return;  // only the #place changed
+      softGo(url, "pop", { scroll: (event.state && event.state.tbScroll) || 0 });
+    });
+  }
+
   /* A page the browser prepared in advance (speculation rules) runs its script before it
      is shown. Wait until it is: a count-up nobody saw would mark the figure as seen. */
   function whenShown(start) {
@@ -488,23 +715,35 @@
     else start();
   }
 
-  document.addEventListener("DOMContentLoaded", function () {
-    // iOS applies :active (the tap feedback in app.css) only once a touch listener exists.
-    document.addEventListener("touchstart", function () {}, { passive: true });
-    navFeedback();
-    cleanPageSwap();
+  /* What each page sets up: on the first load, and again after every page swapped in. */
+  function setUpPage(swapped) {
+    if (swapped) {
+      shownAt = Date.now();
+      soft.current = pageKey(window.location);
+      barOnPage();
+    }
     appearanceControls();
     whenShown(countUp);
     countdown();
     appOnPhone();
     confirmTable();
-    busyButtons();
     rememberPlayer();
+    installGuide();
+    copyButtons();
+    if (soft.on) warmTabs();
+  }
+
+  document.addEventListener("DOMContentLoaded", function () {
+    // iOS applies :active (the tap feedback in app.css) only once a touch listener exists.
+    document.addEventListener("touchstart", function () {}, { passive: true });
+    softNavigation();  // before the bar's own click listener, which leaves swapped links alone
+    navFeedback();
+    cleanPageSwap();
+    busyButtons();
     tapTips();
     registerWorker();
     whenShown(freshOnReturn);  // its minute away counts from when the page was shown
     pressRipple();
-    installGuide();
-    copyButtons();
+    setUpPage(false);
   });
 })();
