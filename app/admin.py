@@ -155,7 +155,7 @@ def remove_player(db: Session, ctx: Context, player: Player) -> int:
 # Backup and reset
 # ---------------------------------------------------------------------------
 
-SKIPPED_TABLES = {"sign_ins", "player_keys"}  # signed-in devices, and players' own keys (secrets)
+SKIPPED_TABLES = {"sign_ins", "player_keys", "widget_keys"}  # signed-in devices, players' own keys, widget keys
 SKIPPED_COLUMNS = {("players", "passcode_hash")}  # passcodes are handed out again instead
 
 

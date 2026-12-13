@@ -4,7 +4,8 @@ A passcode is three short words and a number ("maple-river-42"), made by the
 admin and shown once. Only a scrypt hash is stored. Signing in creates a random
 token: the browser keeps it in an HttpOnly cookie, the database keeps its SHA-256,
 so a copy of the database signs nobody in. A device stays signed in for a year
-from its last visit. A new passcode, or removing a player, signs their devices out.
+from its last visit. A new passcode, or removing a player, signs their devices out
+and removes their home-screen widget's key (app/widget.py).
 
 No web imports here: the routes and the middleware in main.py call these.
 """
@@ -25,7 +26,7 @@ from typing import Optional
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from .models import Participant, Player, SignIn
+from .models import Participant, Player, SignIn, WidgetKey
 
 COOKIE = "tb_session"
 LIFETIME = timedelta(days=365)
@@ -181,7 +182,8 @@ def sign_out(db: Session, token: str) -> None:
 
 
 def sign_out_everywhere(db: Session, player_id: int) -> int:
-    """Sign every device of this player out. Returns how many there were."""
+    """Sign every device of this player out, and remove their widget key. Returns how many devices there were."""
+    db.execute(delete(WidgetKey).where(WidgetKey.player_id == player_id))
     result = db.execute(delete(SignIn).where(SignIn.player_id == player_id))
     return result.rowcount or 0
 

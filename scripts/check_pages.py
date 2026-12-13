@@ -330,6 +330,24 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     must('data-theme="light"' in pages[-1][3], "the choice should hold on every page")
     must('data-theme="dark"' in client.get("/").text, "the choice belongs to the device that made it")
     rival.post("/appearance", data={"theme": "dark", "motion": "system"})
+
+    # 3b''. The home-screen widget: a read-only key, shown once, that opens /widget.json and nothing else
+    snap("widget_empty", "/widget", by=rival, expect=["Home-screen widget", "What it shows", "Make a widget key"])
+    snap("widget_key_made", "/widget/key", method="post", by=rival,
+         expect=["Your new widget key", "shown only this once", "Make a new key", "not used yet"])
+    widget_key = re.search(r'value="(tbw_[\w-]+)" readonly', pages[-1][3]).group(1)
+    reader = TestClient(web.app, follow_redirects=False)  # the widget: no sign-in cookie
+    read = reader.get("/widget.json", headers={"Authorization": f"Bearer {widget_key}"})
+    must(read.status_code == 200 and [p["name"] for p in read.json()["players"]] == [p1, p2],
+         f"a widget key should read this week (answered {read.status_code})")
+    must([p["you"] for p in read.json()["players"]] == [False, True], "the widget should know whose key it is")
+    must(reader.get("/").status_code == 303, "a widget key must not sign anyone in")
+    must(widget_key not in rival.get("/widget").text, "a widget key should be shown only once")
+    snap("widget_key_saved", "/widget", by=rival, expect=["last read", "Remove my widget key"])
+    must(rival.post("/widget/key/remove").headers["location"] == "/widget?removed=1", "removing a key goes back")
+    snap("widget_removed", "/widget?removed=1", by=rival, expect=["Your widget key is removed."])
+    must(reader.get("/widget.json", headers={"Authorization": f"Bearer {widget_key}"}).status_code == 401,
+         "a removed widget key should open nothing")
     with budget_spent():
         snap("submit_own_key", "/submit", by=rival, expect=["your own key too", "read on your own key"])
 

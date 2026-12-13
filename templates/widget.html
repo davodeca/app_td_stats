@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <h1 class="page-title">Home-screen widget</h1>
+  <span class="page-meta">Android</span>
+</div>
+
+{% if note %}<div class="notice notice-ok notice-top" role="status"><p>{{ note }}</p></div>{% endif %}
+
+{% if new_key %}
+<section class="section" aria-labelledby="new-key-title">
+  <div class="section-head"><h2 class="label" id="new-key-title">Your new widget key</h2></div>
+  <div class="field">
+    <label class="label" for="widget-key">Paste this into the widget when it asks for a key</label>
+    <div class="copy-row">
+      <input class="input mono" id="widget-key" type="text" value="{{ new_key }}" readonly
+             autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+      <button class="btn btn-primary" type="button" data-copy="widget-key" hidden>Copy</button>
+    </div>
+    <span class="field-hint" data-copy-status role="status">It is shown only this once. If you lose it, make a new one.</span>
+  </div>
+</section>
+{% endif %}
+
+<section class="section" aria-labelledby="what-title">
+  <div class="section-head"><h2 class="label" id="what-title">What it shows</h2></div>
+  <div class="prose">
+    <p>The TradeBattle Android app puts this week on your home screen: each player's return in their colour, who
+      leads, and the time left until Sunday's close. It updates about every half hour, and a tap opens the app.</p>
+    <p class="dim">The widget reads the scores with a key of its own. The key can only read this week's scores: it
+      cannot upload, confirm or change anything, and it is not your passcode. A new passcode removes it. There is no
+      iPhone widget yet.</p>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="key-title">
+  <div class="section-head"><h2 class="label" id="key-title">Widget key</h2></div>
+  {% if key %}
+  <p class="key-saved">Made {{ fmt.local_stamp(key.created_at, zone()) }}{% if key.last_used_at %}, last read {{ fmt.local_stamp(key.last_used_at, zone()) }}{% else %}, not used yet{% endif %}.</p>
+  <form class="key-form key-actions" method="post" action="/widget/key">
+    <button class="btn" type="submit">Make a new key</button>
+    <span class="field-hint">The old key stops working.</span>
+  </form>
+  <form class="key-remove" method="post" action="/widget/key/remove">
+    <button class="btn-link" type="submit">Remove my widget key</button>
+  </form>
+  {% else %}
+  <form class="key-form" method="post" action="/widget/key">
+    <button class="btn btn-primary" type="submit">Make a widget key</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

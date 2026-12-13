@@ -1,0 +1,321 @@
+"""The home-screen widget: its read-only key, GET /widget.json and the Widget page.
+
+No PostgreSQL and no network: the key's storage runs on an in-memory SQLite database
+with only the tables it touches, and the routes run with the database stubbed out.
+"""
+from __future__ import annotations
+
+import logging
+import re
+import warnings
+from contextlib import contextmanager
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
+from pathlib import Path
+from types import SimpleNamespace
+from zoneinfo import ZoneInfo
+
+import pytest
+from sqlalchemy import create_engine, func, select
+from sqlalchemy.orm import Session
+
+with warnings.catch_warnings():  # starlette's notice about its httpx-based client; not ours to fix
+    warnings.simplefilter("ignore")
+    from fastapi.testclient import TestClient
+
+from fastapi import Request
+
+from app import auth, main, scoring, services, widget
+from app.auth import Viewer
+from app.db import Base
+from app.models import Battle, Participant, Player, SignIn, WidgetKey
+
+ROOT = Path(__file__).resolve().parent.parent
+CSS = (ROOT / "static" / "app.css").read_text(encoding="utf-8")
+SOFIA = ZoneInfo("Europe/Sofia")
+MONDAY = date(2026, 12, 7)
+
+
+# ---------------------------------------------------------------------------
+# The key, stored
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def db():
+    engine = create_engine("sqlite://")
+    tables = [Base.metadata.tables[name] for name in ("players", "battles", "participants", "sign_ins", "widget_keys")]
+    Base.metadata.create_all(engine, tables=tables)
+    with Session(engine) as session:
+        battle = Battle(name="Friends")
+        ann = Player(name="Ann", accent_color="p1", start_equity=Decimal("100000"), is_admin=True)
+        sam = Player(name="Sam", accent_color="p2", start_equity=Decimal("100000"))
+        session.add_all([battle, ann, sam])
+        session.flush()
+        session.add_all([Participant(battle_id=battle.id, player_id=ann.id),
+                         Participant(battle_id=battle.id, player_id=sam.id)])
+        session.commit()
+        yield session
+
+
+def sam_of(db: Session) -> Player:
+    return db.scalar(select(Player).where(Player.name == "Sam"))
+
+
+def test_a_key_is_shown_once_and_only_its_hash_is_kept(db):
+    sam = sam_of(db)
+    key = widget.create(db, sam.id)
+    assert key.startswith("tbw_") and len(key) > 40
+    row = db.scalar(select(WidgetKey))
+    assert row.token_hash == auth.token_hash(key) and key not in row.token_hash
+    assert widget.player_for(db, key, MONDAY).id == sam.id
+    assert widget.player_for(db, key + "x", MONDAY) is None
+    assert widget.player_for(db, "tbw_" + "a" * 43, MONDAY) is None
+    assert widget.player_for(db, auth.token_hash(key), MONDAY) is None  # the stored hash opens nothing
+
+
+def test_a_new_key_replaces_the_old_and_removing_it_closes_the_widget(db):
+    sam = sam_of(db)
+    first = widget.create(db, sam.id)
+    second = widget.create(db, sam.id)
+    assert db.scalar(select(func.count()).select_from(WidgetKey)) == 1
+    assert widget.player_for(db, first, MONDAY) is None
+    assert widget.player_for(db, second, MONDAY).id == sam.id
+    assert widget.revoke(db, sam.id) is True
+    assert widget.player_for(db, second, MONDAY) is None
+    assert widget.revoke(db, sam.id) is False
+
+
+def test_a_player_who_left_or_got_a_new_passcode_loses_the_widget(db):
+    sam = sam_of(db)
+    key = widget.create(db, sam.id)
+    span = db.scalar(select(Participant).where(Participant.player_id == sam.id))
+    span.left_on = MONDAY
+    db.commit()
+    assert widget.player_for(db, key, MONDAY) is None  # out of the battle this week
+    assert widget.player_for(db, key, MONDAY - timedelta(days=7)).id == sam.id  # still in, the week before
+    auth.set_passcode(db, sam, "amber-otter-42")
+    db.commit()
+    assert db.scalar(select(func.count()).select_from(WidgetKey)) == 0
+    assert widget.current(db, sam.id) is None
+
+
+def test_last_read_is_written_at_most_once_an_hour(db):
+    sam = sam_of(db)
+    key = widget.create(db, sam.id)
+    start = datetime(2026, 12, 13, 9, 0, tzinfo=timezone.utc)
+    widget.player_for(db, key, MONDAY, now=start)
+    widget.player_for(db, key, MONDAY, now=start + timedelta(minutes=30))
+    assert widget.current(db, sam.id).last_used_at.replace(tzinfo=timezone.utc) == start
+    widget.player_for(db, key, MONDAY, now=start + timedelta(minutes=61))
+    assert widget.current(db, sam.id).last_used_at.replace(tzinfo=timezone.utc) == start + timedelta(minutes=61)
+
+
+def test_the_key_is_read_from_a_bearer_header_only():
+    key = "tbw_" + "k" * 43
+    assert widget.bearer(f"Bearer {key}") == key
+    assert widget.bearer(f"bearer   {key}  ") == key
+    assert widget.bearer(key) == ""
+    assert widget.bearer(f"Basic {key}") == ""
+    assert widget.bearer("Bearer maple-river-42") == ""  # a passcode is not a widget key
+    assert widget.bearer("Bearer tbw_" + "k" * 200) == ""
+
+
+# ---------------------------------------------------------------------------
+# What the widget reads
+# ---------------------------------------------------------------------------
+
+def week_of(*, closed=False, accepts=True):
+    """This week between Ann (confirmed, +1.234%), Sam (waiting) and Cy (uploaded, not confirmed)."""
+    ann = SimpleNamespace(id=1, name="Ann", accent_color="p1")
+    sam = SimpleNamespace(id=2, name="Sam & Co", accent_color="p2")
+    cy = SimpleNamespace(id=3, name="Cy", accent_color="nonsense")
+    week = SimpleNamespace(id=9, week_start=MONDAY, week_end=MONDAY + timedelta(days=6))
+
+    def entry(player, ret, *, confirmed=False, draft=None, winner=False):
+        return SimpleNamespace(player=player, submission=SimpleNamespace() if confirmed else None, draft_id=draft,
+                               ret=scoring.WeekReturn(Decimal("100000"), None, ret), is_winner=winner)
+
+    players = [entry(ann, Decimal("1.2345"), confirmed=True, winner=True), entry(sam, None), entry(cy, None, draft=7)]
+    detail = SimpleNamespace(week=week, number=14, players=players, decided=False, winner=ann,
+                             margin=Decimal("1.2345"), is_current=True, is_closed=closed, accepts_submissions=accepts,
+                             missing=[sam, cy])
+    base = {"ctx": SimpleNamespace(season=SimpleNamespace(name="Winter"), current=week), "data": None,
+            "record": [(ann, 3), (sam, 1), (cy, 0)]}
+    return base, detail
+
+
+def test_the_widget_gets_the_scoreboard_in_plain_json(monkeypatch):
+    monkeypatch.setattr(services, "app_tz", lambda: SOFIA)
+    base, detail = week_of()
+    now = datetime(2026, 12, 13, 4, 30, tzinfo=timezone.utc)  # 06:30 Sunday in Sofia
+    body = widget.payload(base, detail, viewer_id=2, status="Ann leads by 1.23 percentage points", now=now)
+    assert body["week"] == {"number": 14, "start": "2026-12-07", "end": "2026-12-13",
+                            "closes_at": "2026-12-14T00:00:00+02:00", "closed": False, "left": "17h 30m"}
+    ann, sam, cy = body["players"]
+    assert ann == {"name": "Ann", "color": "p1", "hex": "#E6BB76", "state": "confirmed", "return_pct": 1.23,
+                   "return_text": "+1.23%", "sign": "pos", "leading": True, "weeks_won": 3, "you": False}
+    assert (sam["state"], sam["return_text"], sam["return_pct"], sam["sign"], sam["you"]) == (
+        "waiting", "No return yet", None, "none", True)
+    assert (cy["state"], cy["return_text"], cy["color"]) == ("uploaded", "Not confirmed", "p1")  # unknown colour: p1
+    assert body["status"] == "Ann leads by 1.23 percentage points"
+    assert body["updated_at"] == "2026-12-13T04:30:00+00:00" and body["season"] == "Winter"
+    # nothing to act on and no amounts of money
+    flat = repr(body)
+    assert "100000" not in flat and "equity" not in flat and "/submit" not in flat
+    _, closed = week_of(closed=True, accepts=False)
+    after = widget.payload(base, closed, 2, "", now)
+    assert after["players"][1]["return_text"] == "No result" and after["week"]["closed"] is True
+
+
+def test_widget_colours_are_the_stylesheets_player_colours():
+    root = re.search(r":root\s*\{(.*?)\}", CSS, re.S).group(1)
+    for token, hex_value in widget.PLAYER_HEX.items():
+        assert re.search(rf"--{token}:\s*{hex_value}\b", root), token
+
+
+# ---------------------------------------------------------------------------
+# GET /widget.json and /.well-known/assetlinks.json
+# ---------------------------------------------------------------------------
+
+GOOD = "tbw_" + "g" * 43
+
+
+@pytest.fixture
+def served(monkeypatch):
+    """The routes with no database: GOOD belongs to Sam, anything else to nobody."""
+    @contextmanager
+    def no_database():
+        yield SimpleNamespace()
+
+    base, detail = week_of()
+    sam = SimpleNamespace(id=2, name="Sam & Co")
+    monkeypatch.setattr(main, "new_session", no_database)
+    monkeypatch.setattr(services, "app_tz", lambda: SOFIA)
+    monkeypatch.setattr(main.services, "today", lambda: date(2026, 12, 13))
+    monkeypatch.setattr(main.widget, "player_for", lambda db, token, monday: sam if token == GOOD else None)
+    monkeypatch.setattr(main, "shell", lambda db: base)
+    monkeypatch.setattr(main.services, "week_detail", lambda db, data, week: detail)
+    monkeypatch.setattr(main.widget, "throttle", auth.Throttle(limit=3, window=60))
+    return TestClient(main.app)
+
+
+def test_the_widget_reads_this_week_with_its_key_and_no_cookie(served):
+    response = served.get("/widget.json", headers={"Authorization": f"Bearer {GOOD}"})
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/json"
+    assert response.headers["cache-control"] == "no-store"
+    assert "set-cookie" not in response.headers
+    body = response.json()
+    assert [p["name"] for p in body["players"]] == ["Ann", "Sam & Co", "Cy"]
+    assert body["players"][1]["you"] is True
+    assert body["status"] == "Ann leads by 1.23 percentage points"  # the scoreboard's own sentence, unescaped
+
+
+def test_no_key_a_wrong_key_or_a_key_in_the_address_is_refused(served, caplog):
+    assert served.get("/widget.json").status_code == 401
+    assert served.get(f"/widget.json?key={GOOD}").status_code == 401  # addresses end up in logs
+    served.cookies.set("tb_session", "x")
+    assert served.get("/widget.json").status_code == 401  # the sign-in cookie opens nothing here
+    served.cookies.clear()
+    with caplog.at_level(logging.INFO, logger="tradebattle.activity"):
+        wrong = served.get("/widget.json", headers={"Authorization": "Bearer tbw_" + "w" * 43})
+    assert wrong.status_code == 401 and wrong.headers["www-authenticate"] == "Bearer"
+    assert "Widget page" in wrong.json()["error"]
+    lines = [r.getMessage() for r in caplog.records if r.name == "tradebattle.activity"]
+    assert lines == ['widget-key-refused from="testclient"']  # who tried, never the key
+
+
+def test_wrong_keys_lead_to_a_wait(served):
+    for _ in range(3):
+        served.get("/widget.json", headers={"Authorization": "Bearer tbw_" + "w" * 43})
+    blocked = served.get("/widget.json", headers={"Authorization": f"Bearer {GOOD}"})
+    assert blocked.status_code == 429 and int(blocked.headers["retry-after"]) > 0
+
+
+def test_a_sleeping_database_gets_a_json_answer(served, monkeypatch):
+    from sqlalchemy.exc import OperationalError
+
+    @contextmanager
+    def asleep():
+        raise OperationalError("SELECT 1", {}, Exception("server closed the connection"))
+        yield  # pragma: no cover
+
+    monkeypatch.setattr(main, "new_session", asleep)
+    response = served.get("/widget.json", headers={"Authorization": f"Bearer {GOOD}"})
+    assert response.status_code == 503 and "tries again later" in response.json()["error"]
+
+
+def test_the_android_app_is_vouched_for_without_signing_in():
+    response = TestClient(main.app).get("/.well-known/assetlinks.json")
+    assert response.status_code == 200 and response.headers["content-type"] == "application/json"
+    [statement] = response.json()
+    assert statement["relation"] == ["delegate_permission/common.handle_all_urls"]
+    assert statement["target"]["package_name"] == "com.tradebattle.app"
+    [fingerprint] = statement["target"]["sha256_cert_fingerprints"]
+    assert re.fullmatch(r"(?:[0-9A-F]{2}:){31}[0-9A-F]{2}", fingerprint)
+    android = (ROOT / "android" / "app" / "build.gradle.kts")
+    if android.exists():  # the app's package is the one the site vouches for
+        assert 'applicationId = "com.tradebattle.app"' in android.read_text(encoding="utf-8")
+
+
+# ---------------------------------------------------------------------------
+# The Widget page
+# ---------------------------------------------------------------------------
+
+def signed_in(viewer: Viewer):
+    def guard(request: Request) -> Viewer:
+        request.state.viewer = viewer
+        return viewer
+    return guard
+
+
+@pytest.fixture
+def page(monkeypatch):
+    made = []
+    state = {"key": None}
+
+    def create(db, player_id):
+        made.append(player_id)
+        state["key"] = SimpleNamespace(created_at=datetime(2026, 12, 13, 4, 0, tzinfo=timezone.utc), last_used_at=None)
+        return "tbw_new-key-shown-once"
+
+    def revoke(db, player_id):
+        had, state["key"] = state["key"] is not None, None
+        return had
+
+    monkeypatch.setattr(main, "shell", lambda db: None)
+    monkeypatch.setattr(main.widget, "current", lambda db, player_id: state["key"])
+    monkeypatch.setattr(main.widget, "create", create)
+    monkeypatch.setattr(main.widget, "revoke", revoke)
+    main.app.dependency_overrides[main.get_db] = lambda: None
+    main.app.dependency_overrides[main.current_viewer] = signed_in(Viewer(2, "Sam", False, "p2"))
+    try:
+        yield TestClient(main.app), made
+    finally:
+        main.app.dependency_overrides.pop(main.get_db, None)
+        main.app.dependency_overrides.pop(main.current_viewer, None)
+
+
+def test_the_widget_page_makes_shows_once_and_removes_a_key(page):
+    client, made = page
+    empty = client.get("/widget")
+    assert empty.status_code == 200 and "Make a widget key" in empty.text and "tbw_" not in empty.text
+    assert 'href="/widget"' in empty.text  # the footer links here
+    shown = client.post("/widget/key", follow_redirects=False)
+    assert shown.status_code == 200 and made == [2]
+    assert 'value="tbw_new-key-shown-once" readonly' in shown.text  # in the page, never in an address
+    assert shown.headers["cache-control"] == "no-store"
+    assert "shown only this once" in shown.text and "Make a new key" in shown.text
+    again = client.get("/widget")
+    assert "tbw_new-key-shown-once" not in again.text and "not used yet" in again.text
+    removed = client.post("/widget/key/remove", follow_redirects=False)
+    assert removed.status_code == 303 and removed.headers["location"] == "/widget?removed=1"
+    assert "Your widget key is removed" in client.get("/widget?removed=1").text
+    assert client.get("/widget/key", follow_redirects=False).headers["location"] == "/widget"
+
+
+def test_the_widget_page_needs_a_sign_in():
+    client = TestClient(main.app)
+    for method, path in (("get", "/widget"), ("post", "/widget/key"), ("post", "/widget/key/remove")):
+        response = getattr(client, method)(path, follow_redirects=False)
+        assert response.status_code == 303 and response.headers["location"].startswith("/login"), path

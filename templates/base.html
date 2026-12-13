@@ -116,6 +116,7 @@
     <span>Signed in as <span class="pc-{{ fmt.player_token(me.accent_color) }} signed-in-name">{{ me.name }}</span>{% if me.is_admin %} (admin){% endif %}</span>
     <a class="link install-link" href="/install">Install the app</a>
     <a class="link" href="/keys">Your keys</a>
+    <a class="link" href="/widget">Widget</a>
     <a class="link" href="/appearance">Appearance</a>
     <a class="link" href="/feedback?page={{ request.url.path|urlencode }}">Feedback</a>
     <button class="btn-link" type="submit">Sign out</button>

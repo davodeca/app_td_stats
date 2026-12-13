@@ -22,6 +22,8 @@ Two readers, added with Groq:
     player_keys            a player's own key, for when the shared ones run out
 Feedback:
     feedback               what a player told the admin, the AI's read, the email
+Home-screen widget:
+    widget_keys            a player's read-only key for GET /widget.json
 Nothing in section 3 is removed or renamed. trades.entry_price / exit_price
 (both in the spec) are filled by FIFO pairing at confirmation time.
 """
@@ -129,6 +131,22 @@ class SignIn(Base):
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     device: Mapped[str] = mapped_column(String(120), default="")
+    player: Mapped[Player] = relationship()
+
+
+class WidgetKey(Base):
+    """The key a player's home-screen widget reads this week's scores with (app/widget.py).
+
+    One per player: making a new one replaces the old. Like a sign-in, only the SHA-256
+    of the key is stored. It opens GET /widget.json and nothing else.
+    """
+
+    __tablename__ = "widget_keys"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    player_id: Mapped[int] = mapped_column(ForeignKey("players.id", ondelete="CASCADE"), unique=True, index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_used_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     player: Mapped[Player] = relationship()
 
 

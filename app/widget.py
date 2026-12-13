@@ -1,0 +1,161 @@
+"""The Android home-screen widget: its read-only key, what it reads, and the app's site link.
+
+A widget runs outside the browser, so it cannot use the sign-in cookie. Instead the
+player makes a widget key on the Widget page and pastes it into the widget once. The
+key opens GET /widget.json and nothing else: this week's scores, never an upload, a
+confirmation or a setting. Like a sign-in token, only its SHA-256 is stored; it is
+shown once, when it is made. One key per player: a new key replaces the old one.
+A new passcode or leaving the battle removes it (auth.sign_out_everywhere).
+
+The Android app itself lives in android/ (android/README.md says how to build it).
+"""
+from __future__ import annotations
+
+import secrets
+from datetime import datetime, timedelta, timezone
+from typing import Optional
+
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+
+from . import auth, present
+from .models import Player, WidgetKey
+
+PREFIX = "tbw_"  # recognisable in a paste, and never mistaken for a passcode
+MAX_LENGTH = 100
+TOUCH_AFTER = timedelta(hours=1)  # last_used_at is written at most this often
+
+# Wrong keys from one address: a few dozen, then a wait. The widget itself asks about
+# every half hour, so only a guesser ever reaches this.
+throttle = auth.Throttle(limit=20, window=15 * 60)
+
+# The colours the widget draws each player in: the dark palette's identity colours in
+# static/app.css (tests/test_widget.py checks they match).
+PLAYER_HEX = {"p1": "#E6BB76", "p2": "#81C5E8", "p3": "#EFA683", "p4": "#C4D68C"}
+
+# The Android app (android/). Chrome shows the site without an address bar only when the
+# site lists the app's package and the SHA-256 of the certificate it was signed with. The
+# fingerprint is public (anyone can read it from the APK); the key itself never enters the
+# repo (android/README.md says where it lives).
+ANDROID_PACKAGE = "com.tradebattle.app"
+ANDROID_CERT_SHA256 = [
+    "A8:0E:63:1C:7E:4B:31:A5:E2:32:47:ED:FB:24:CA:0D:DE:3B:4F:13:0B:1D:0A:FE:8D:51:50:28:EF:87:F5:10",
+]
+
+
+def new_token() -> str:
+    return PREFIX + secrets.token_urlsafe(32)
+
+
+def bearer(header: str) -> str:
+    """The key from an 'Authorization: Bearer tbw_...' header, or ''."""
+    scheme, _, value = header.strip().partition(" ")
+    if scheme.lower() != "bearer":
+        return ""
+    value = value.strip()
+    return value if value.startswith(PREFIX) and len(value) <= MAX_LENGTH else ""
+
+
+def current(db: Session, player_id: int) -> Optional[WidgetKey]:
+    return db.scalar(select(WidgetKey).where(WidgetKey.player_id == player_id))
+
+
+def create(db: Session, player_id: int, now: Optional[datetime] = None) -> str:
+    """Make the player's widget key, replacing any earlier one. Returns the key, shown once."""
+    db.execute(delete(WidgetKey).where(WidgetKey.player_id == player_id))
+    token = new_token()
+    db.add(WidgetKey(player_id=player_id, token_hash=auth.token_hash(token),
+                     created_at=now or datetime.now(timezone.utc)))
+    db.commit()
+    return token
+
+
+def revoke(db: Session, player_id: int) -> bool:
+    """Remove the player's widget key. True if there was one."""
+    removed = db.execute(delete(WidgetKey).where(WidgetKey.player_id == player_id)).rowcount or 0
+    db.commit()
+    return removed > 0
+
+
+def _aware(moment: datetime) -> datetime:
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
+def player_for(db: Session, token: str, week_start, now: Optional[datetime] = None) -> Optional[Player]:
+    """The player this widget key belongs to, while they may still sign in; else None."""
+    if not token.startswith(PREFIX) or len(token) > MAX_LENGTH:
+        return None
+    row = db.scalar(select(WidgetKey).where(WidgetKey.token_hash == auth.token_hash(token)))
+    if row is None or not auth.may_sign_in(db, row.player, week_start):
+        return None
+    now = now or datetime.now(timezone.utc)
+    if row.last_used_at is None or now - _aware(row.last_used_at) > TOUCH_AFTER:
+        row.last_used_at = now
+        db.commit()
+    return row.player
+
+
+# ---------------------------------------------------------------------------
+# What the widget reads
+# ---------------------------------------------------------------------------
+
+def _player_state(pw, accepts_submissions: bool) -> tuple[str, str]:
+    """(state, the words the widget shows), the same words as the home page's scoreboard."""
+    if pw.submission is not None:
+        return "confirmed", present.pct(pw.ret.return_pct)
+    if pw.draft_id:
+        return "uploaded", "Not confirmed"
+    if accepts_submissions:
+        return "waiting", "No return yet"
+    return "none", "No result"
+
+
+def payload(base: dict, detail, viewer_id: int, status: str, now: datetime) -> dict:
+    """This week as the widget shows it. Plain JSON: no money amounts, nothing to act on."""
+    from . import services  # services imports the models and storage; keep this module light
+
+    wins = {player.id: won for player, won in base["record"]}
+    close = services.week_close(detail.week)
+    players = []
+    for pw in detail.players:
+        token = present.player_token(pw.player.accent_color)
+        state, text = _player_state(pw, detail.accepts_submissions)
+        value = pw.ret.return_pct if pw.submission is not None else None
+        players.append({
+            "name": pw.player.name,
+            "color": token,
+            "hex": PLAYER_HEX[token],
+            "state": state,
+            "return_pct": float(round(value, 2)) if value is not None else None,
+            "return_text": text,
+            "sign": present.sign_class(value),  # pos | neg | zero | none
+            "leading": bool(pw.is_winner),
+            "weeks_won": wins.get(pw.player.id, 0),
+            "you": pw.player.id == viewer_id,
+        })
+    return {
+        "version": 1,
+        "season": base["ctx"].season.name,
+        "week": {
+            "number": detail.number,
+            "start": detail.week.week_start.isoformat(),
+            "end": detail.week.week_end.isoformat(),
+            "closes_at": close.isoformat(),
+            "closed": bool(detail.is_closed),
+            "left": present.countdown(close, now.astimezone(close.tzinfo)),
+        },
+        "players": players,
+        "status": status,
+        "updated_at": now.astimezone(timezone.utc).isoformat(timespec="seconds"),
+    }
+
+
+def asset_links() -> list[dict]:
+    """/.well-known/assetlinks.json: lets the Android app open this site full screen."""
+    if not ANDROID_CERT_SHA256:
+        return []
+    return [{
+        "relation": ["delegate_permission/common.handle_all_urls"],
+        "target": {"namespace": "android_app", "package_name": ANDROID_PACKAGE,
+                   "sha256_cert_fingerprints": list(ANDROID_CERT_SHA256)},
+    }]

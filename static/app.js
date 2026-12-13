@@ -437,6 +437,27 @@
     });
   }
 
+  /* 13. Copy buttons (the widget key): copy the field they name. Without a clipboard the
+         button stays hidden and the field can still be selected and copied by hand. */
+  function copyButtons() {
+    if (!navigator.clipboard || !window.isSecureContext) return;
+    document.querySelectorAll("[data-copy]").forEach(function (button) {
+      var field = document.getElementById(button.getAttribute("data-copy"));
+      if (!field) return;
+      var status = button.closest(".field") && button.closest(".field").querySelector("[data-copy-status]");
+      button.hidden = false;
+      button.addEventListener("click", function () {
+        navigator.clipboard.writeText(field.value).then(function () {
+          button.textContent = "Copied";
+          if (status) status.textContent = "Copied. It is shown only this once.";
+        }, function () {
+          field.select();
+          if (status) status.textContent = "Could not copy. Select the key and copy it by hand.";
+        });
+      });
+    });
+  }
+
   /* A page the browser prepared in advance (speculation rules) runs its script before it
      is shown. Wait until it is: a count-up nobody saw would mark the figure as seen. */
   function whenShown(start) {
@@ -460,5 +481,6 @@
     whenShown(freshOnReturn);  // its minute away counts from when the page was shown
     pressRipple();
     installGuide();
+    copyButtons();
   });
 })();

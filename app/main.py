@@ -5,7 +5,7 @@ import hashlib
 import json
 import time
 from contextlib import asynccontextmanager
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 from typing import Optional
@@ -14,7 +14,7 @@ from urllib.parse import urlencode
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import text
@@ -22,7 +22,8 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import activity, admin, auth, awake, doctor, extraction, feedback, insight, jobs, keys, present, services, shared
+from . import (activity, admin, auth, awake, doctor, extraction, feedback, insight, jobs, keys, present, services,
+               shared, widget)
 from .config import BASE_DIR, ConfigError, get_settings
 from .db import get_db, new_session
 from .gemini import GeminiClient
@@ -38,7 +39,9 @@ STATIC_DIR = BASE_DIR / "static"
 # ---------------------------------------------------------------------------
 
 OPEN_PATHS = {"/login", "/install", "/speculation-rules.json", "/healthz", "/manifest.json", "/sw.js",
-              "/favicon.ico", "/apple-touch-icon.png"}
+              "/favicon.ico", "/apple-touch-icon.png",
+              "/widget.json",  # opened by a widget key instead of the cookie (app/widget.py)
+              "/.well-known/assetlinks.json"}
 
 
 class SignInRequired(Exception):
@@ -880,6 +883,92 @@ SPECULATION_RULES = json.dumps({
 def speculation_rules():
     return Response(SPECULATION_RULES, media_type="application/speculationrules+json",
                     headers={"Cache-Control": "no-cache"})
+
+
+# ---------------------------------------------------------------------------
+# The Android home-screen widget (app/widget.py, android/)
+# ---------------------------------------------------------------------------
+
+def widget_page(request: Request, db: Session, *, new_key: str = "", note: str = "", status_code: int = 200):
+    viewer = viewer_of(request)
+    return render(request, "widget.html", {
+        "shell": shell(db), "key": widget.current(db, viewer.id), "new_key": new_key, "note": note,
+        "title": "Home-screen widget",
+    }, status_code=status_code)
+
+
+@app.get("/widget", response_class=HTMLResponse)
+def widget_get(request: Request, removed: int = 0, db: Session = Depends(get_db)):
+    return widget_page(request, db, note="Your widget key is removed. A widget still using it stops updating."
+                       if removed else "")
+
+
+@app.post("/widget/key", response_class=HTMLResponse)
+def widget_key_make(request: Request, db: Session = Depends(get_db)):
+    """The key is shown in this response only (never in an address), and the page is not cached."""
+    viewer = viewer_of(request)
+    token = widget.create(db, viewer.id)
+    activity.record("widget-key-made", request, player=viewer.id, name=viewer.name)
+    return widget_page(request, db, new_key=token)
+
+
+@app.post("/widget/key/remove")
+def widget_key_remove(request: Request, db: Session = Depends(get_db)):
+    viewer = viewer_of(request)
+    if widget.revoke(db, viewer.id):
+        activity.record("widget-key-removed", request, player=viewer.id, name=viewer.name)
+    return RedirectResponse("/widget?removed=1", status_code=303)
+
+
+@app.get("/widget/key")
+@app.get("/widget/key/remove")
+def widget_key_form_get():
+    return RedirectResponse("/widget", status_code=303)
+
+
+def widget_status(detail) -> str:
+    """The scoreboard's one-line status ("Sam leads by 0.52 percentage points"), as plain text."""
+    return templates.env.get_template("_macros.html").module.week_status(detail).unescape()
+
+
+def widget_answer(body: dict, status_code: int = 200, **headers: str) -> JSONResponse:
+    return JSONResponse(body, status_code=status_code, headers={"Cache-Control": "no-store", **headers})
+
+
+@app.get("/widget.json")
+def widget_json(request: Request):
+    """This week's scores for the widget. Opened by a widget key in the Authorization header
+    (never in the address, which would end up in logs), not by the sign-in cookie."""
+    address = client_key(request)
+    wait = widget.throttle.blocked_for(address)
+    if wait:
+        return widget_answer({"error": "Too many wrong widget keys. Try again later."}, 429, **{"Retry-After": str(wait)})
+    token = widget.bearer(request.headers.get("authorization", ""))
+    if not token:
+        return widget_answer({"error": "This needs a widget key: make one on the Widget page."}, 401,
+                             **{"WWW-Authenticate": "Bearer"})
+    try:
+        with new_session() as db:
+            player = widget.player_for(db, token, services.monday_of(services.today()))
+            if player is None:
+                widget.throttle.failed(address)
+                activity.record("widget-key-refused", request)
+                return widget_answer({"error": "This widget key does not work any more. Make a new one on the "
+                                               "Widget page."}, 401, **{"WWW-Authenticate": "Bearer"})
+            base = shell(db)
+            if base is None:
+                return widget_answer({"error": "The battle is not set up yet."}, 503)
+            detail = services.week_detail(db, base["data"], base["ctx"].current)
+            body = widget.payload(base, detail, player.id, widget_status(detail), datetime.now(timezone.utc))
+    except (DBAPIError, ConfigError):
+        return widget_answer({"error": "The database did not answer. The widget tries again later."}, 503)
+    return widget_answer(body)
+
+
+@app.get("/.well-known/assetlinks.json")
+def asset_links():
+    """Lets the Android app (android/) show this site full screen, without Chrome's address bar."""
+    return JSONResponse(widget.asset_links(), headers={"Cache-Control": "public, max-age=3600"})
 
 
 def load_submission(db: Session, submission_id: int) -> Submission:
