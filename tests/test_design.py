@@ -212,3 +212,12 @@ def test_service_worker_caches_only_stylesheet_fonts_and_icons():
     # Navigations and data requests fall through to the network untouched.
     assert "!isStaticAsset(new URL(request.url))" in worker
     assert "navigate" not in worker and "text/html" not in worker
+
+
+def test_button_labels_stay_on_one_line():
+    # "Rena / me" on the admin page (2026-12-13): the body breaks long text anywhere and a
+    # button clips its contents, so a tight row split the label. Buttons opt out of both.
+    rule = re.search(r"\.btn, \.btn-link, \.seg-item, \.pick \{([^}]*)\}", CSS).group(1)
+    assert "white-space: nowrap" in rule and "flex-shrink: 0" in rule and "max-width: 100%" in rule
+    for row in (".admin-actions", ".actions", ".confirm-bar", ".setting-save"):  # rows of buttons wrap whole buttons
+        assert "flex-wrap: wrap" in re.search(re.escape(row) + r" \{([^}]*)\}", CSS).group(1), row

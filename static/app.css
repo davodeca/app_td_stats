@@ -594,6 +594,13 @@ figcaption.label { color: var(--text-dim); font-size: 12px; }
   transition: background-color 180ms var(--ease), border-color 180ms var(--ease), color 180ms var(--ease),
               box-shadow 180ms var(--ease), transform 120ms var(--ease);
 }
+/* A button's label stays on one line and never splits inside a word ("Rena / me" on a phone).
+   The page lets long text break anywhere (body), and a button clips its contents for the ripple,
+   so a tight row could squeeze it: a label opts out of both. A row that runs out of room moves
+   the whole button to the next line instead (every button row wraps). */
+.btn, .btn-link, .seg-item, .pick { white-space: nowrap; flex-shrink: 0; max-width: 100%; }
+/* Headings and labels break between words, never inside one (unless one word is wider than the line). */
+h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-word; }
 .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .btn:disabled { background: var(--surface); border-color: var(--border); color: var(--text-dim); cursor: not-allowed; }
 .ripple {
