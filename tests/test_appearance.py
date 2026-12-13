@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from pathlib import Path
 import warnings
 from types import SimpleNamespace
 
@@ -111,3 +112,11 @@ def test_settings_needs_a_sign_in_and_pages_load_nothing_from_elsewhere():
     login = TestClient(app).get("/login")
     policy = login.headers["content-security-policy"]
     assert "style-src 'self';" in policy and "font-src 'self';" in policy and "googleapis" not in policy
+
+
+def test_install_offers_hide_inside_the_installed_app():
+    # The Android app reports display-mode standalone (checked on an Android 15 emulator, 2026-12-13).
+    root = Path(__file__).resolve().parent.parent
+    css = (root / "static" / "app.css").read_text(encoding="utf-8")
+    assert "@media (display-mode: standalone) { .list-install, .login-install { display: none; } }" in css
+    assert 'class="field-hint login-install"' in (root / "templates" / "login.html").read_text(encoding="utf-8")

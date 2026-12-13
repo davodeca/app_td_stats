@@ -970,8 +970,8 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
 .list-chevron { flex: none; width: 14px; height: 14px; fill: none; stroke: var(--text-dim); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .list-danger { justify-content: center; color: var(--neg); }
 .list-foot { color: var(--text-dim); font-size: 0.8125rem; max-width: 66ch; padding: 7px 16px 0; }
-/* Opened from the home screen, the app is installed already: the row would only lead in a circle. */
-@media (display-mode: standalone) { .list-install { display: none; } }
+/* Inside the installed app (the Android app or a home-screen PWA) there is nothing left to install. */
+@media (display-mode: standalone) { .list-install, .login-install { display: none; } }
 
 /* Appearance: each choice shown as itself. A theme is a small picture of the app in it, an accent
    a dot of its colour; the chosen one gets a ring with a gap, like a phone's own picker. */
