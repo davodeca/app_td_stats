@@ -55,7 +55,9 @@ def test_manifest_share_target_matches_the_route():
     assert [f["name"] for f in target["params"]["files"]] == ["files"]
     routes = {(route.path, method) for route in web.app.routes for method in getattr(route, "methods", ())}
     assert ("/share", "POST") in routes and ("/install", "GET") in routes
-    assert all(shortcut["url"] in {"/submit"} for shortcut in manifest["shortcuts"])
+    # Long-press shortcuts on the home-screen icon (Android): pages that only show, never change things.
+    assert [shortcut["url"] for shortcut in manifest["shortcuts"]] == ["/submit", "/", "/history"]
+    assert all((shortcut["url"], "GET") in routes and shortcut["short_name"] for shortcut in manifest["shortcuts"])
     assert "/install" in web.OPEN_PATHS
 
 

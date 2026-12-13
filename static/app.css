@@ -51,6 +51,30 @@
   color-scheme: dark;      /* native controls, scrollbars and pickers render dark too */
 }
 
+/* Light, chosen in Appearance (or Match phone on a phone set to light). Dark stays the app's own
+   look. The same rules hold: zinc neutrals, every text colour 4.5:1 or better on every surface,
+   and each player's colour taken darker so a name still reads on white. The two blocks are equal. */
+:root[data-theme="light"] {
+  --bg: #F4F4F5; --surface: #FFFFFF; --surface-2: #F7F7F8; --surface-3: #EBEBEE;
+  --border: #E4E4E7; --border-strong: #D4D4D8;
+  --text: #18181B; --text-dim: #56565F; --text-faint: #C4C4CC;
+  --pos: #047857; --pos-soft: #E3F4EC; --neg: #B4324F; --neg-soft: #FBE9ED;
+  --p1: #8A5D14; --p2: #1D6A93; --p3: #A44D27; --p4: #526C16;
+  --accent: #7559D1; --accent-strong: #664ABF; --accent-text: #5A3EBF; --accent-soft: #ECE7FB; --on-accent: #FFFFFF;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] {
+    --bg: #F4F4F5; --surface: #FFFFFF; --surface-2: #F7F7F8; --surface-3: #EBEBEE;
+    --border: #E4E4E7; --border-strong: #D4D4D8;
+    --text: #18181B; --text-dim: #56565F; --text-faint: #C4C4CC;
+    --pos: #047857; --pos-soft: #E3F4EC; --neg: #B4324F; --neg-soft: #FBE9ED;
+    --p1: #8A5D14; --p2: #1D6A93; --p3: #A44D27; --p4: #526C16;
+    --accent: #7559D1; --accent-strong: #664ABF; --accent-text: #5A3EBF; --accent-soft: #ECE7FB; --on-accent: #FFFFFF;
+    color-scheme: light;
+  }
+}
+
 /* A player's identity colour, chosen by a class that comes from the database. */
 .pc-p1 { --pc: var(--p1); }
 .pc-p2 { --pc: var(--p2); }
@@ -379,6 +403,8 @@ body {
 td, th, dd, .ret-big, .badge, .tb-record, .side { font-variant-numeric: tabular-nums; }
 /* Mono only where every character matters: times, ids, model names, the cells a person checks. */
 .mono, .cell-input, .pick { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+/* Codes and passcodes: a slashed zero, so 0 and O never pass for each other. */
+.mono { font-variant-numeric: tabular-nums slashed-zero; }
 .label { color: var(--text); font-size: 13px; font-weight: 600; }
 h2.label { font-size: 15px; }
 figcaption.label { color: var(--text-dim); font-size: 12px; }
@@ -823,6 +849,17 @@ figcaption.label { color: var(--text-dim); font-size: 12px; }
   transition: background-color 180ms var(--ease), color 180ms var(--ease), transform 120ms var(--ease);
 }
 .seg-item[aria-current="page"] { background: var(--accent-soft); color: var(--accent-text); }
+/* The same control as a choice (Appearance): a radio inside each label, the chosen one on the pill. */
+.seg-choice { flex-wrap: wrap; }
+.seg-choice .seg-item { cursor: pointer; }
+.seg-item:has(input:checked) { background: var(--accent-soft); color: var(--accent-text); }
+.seg-item:has(input:focus-visible) { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+
+/* Appearance: grouped settings, one choice each, like a phone's own settings. */
+.appearance { display: grid; gap: 24px; margin-top: 4px; }
+.setting { display: grid; gap: 10px; justify-items: start; }
+.setting-title { font-size: 15px; font-weight: 600; }
+.setting-save { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
 
 /* ==========================================================================
    5. STAT CARDS AND THE TRADE BREAKDOWN
@@ -1222,9 +1259,50 @@ main { view-transition-name: page; }
 ::view-transition-group(tab-ink) { animation-duration: 300ms; animation-timing-function: cubic-bezier(0.3, 0.8, 0.2, 1); }
 @keyframes page-out { to { opacity: 0; } }
 @keyframes page-in { from { opacity: 0; transform: translateY(6px); } }
+/* The page area swaps in place: its box does not stretch or travel from where the old page sat.
+   (app.js drops the names of anything scrolled out of place before the swap, so nothing flies in.) */
+::view-transition-group(page) { animation: none; }
+
+/* A tap on a link answers at once: if the next page is not there within 120ms, a thin bar
+   starts across the top and creeps on until it arrives. Transform only, so it never stutters. */
+.nav-progress {
+  position: fixed;
+  top: env(safe-area-inset-top);
+  left: 0;
+  right: 0;
+  z-index: 30;
+  height: 2px;
+  background: var(--accent-text);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  pointer-events: none;
+}
+.nav-progress.is-running { animation: nav-progress 10s cubic-bezier(0.1, 0.7, 0.1, 1) forwards; }
+@keyframes nav-progress { from { transform: scaleX(0.08); } to { transform: scaleX(0.94); } }
+
+/* Continuous corners, the squircle iPhones use, where the browser can draw them. The curve is
+   gentler, so the radii grow a little to look the same size. Elsewhere: ordinary round corners. */
+@supports (corner-shape: squircle) {
+  :root { --radius: 18px; --radius-sm: 12px; --radius-xs: 8px; }
+  .subnav, .subnav a, .section, .scoreboard, .sb-player, .capture-pane, .table-scroll, .btn, .feedback-item,
+  .input, .form select, .form textarea, .seg, .seg-item, .tile, .insight-card, .notice, .tip, .side, .pick {
+    corner-shape: squircle;
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   @view-transition { navigation: none; }
   *, *::before, *::after { transition: none !important; animation: none !important; }
   .btn:active:not(:disabled), .pick:active, .seg-item:active, .subnav a:active .tab-icon { transform: none; }
+  .nav-progress.is-running { transform: none; opacity: 0.6; }   /* still there, just not moving */
 }
+/* Appearance > Less motion: the same, whatever the phone says. Page changes become a plain cut. */
+:root[data-motion="reduced"] *, :root[data-motion="reduced"] *::before, :root[data-motion="reduced"] *::after {
+  transition: none !important;
+  animation: none !important;
+}
+:root[data-motion="reduced"]::view-transition-group(*), :root[data-motion="reduced"]::view-transition-old(*),
+:root[data-motion="reduced"]::view-transition-new(*) { animation: none !important; }
+:root[data-motion="reduced"] .btn:active:not(:disabled), :root[data-motion="reduced"] .pick:active,
+:root[data-motion="reduced"] .seg-item:active, :root[data-motion="reduced"] .subnav a:active .tab-icon { transform: none; }
+:root[data-motion="reduced"] .nav-progress.is-running { transform: none; opacity: 0.6; }

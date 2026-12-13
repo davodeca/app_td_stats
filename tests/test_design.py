@@ -6,6 +6,7 @@ import re
 from decimal import Decimal
 from pathlib import Path
 
+import pytest
 from PIL import Image
 
 from app import present
@@ -30,12 +31,30 @@ SPEC_TOKENS = {
 }
 
 
+# Light, added 2026-12-13 when the players asked for appearance settings. Dark stays the
+# default and the app's own look; light keeps the same rules (zinc, 4.5:1 text, one violet).
+LIGHT_TOKENS = {
+    "--bg": "#F4F4F5", "--surface": "#FFFFFF", "--surface-2": "#F7F7F8", "--surface-3": "#EBEBEE",
+    "--border": "#E4E4E7", "--border-strong": "#D4D4D8",
+    "--text": "#18181B", "--text-dim": "#56565F", "--text-faint": "#C4C4CC",
+    "--pos": "#047857", "--pos-soft": "#E3F4EC", "--neg": "#B4324F", "--neg-soft": "#FBE9ED",
+    "--p1": "#8A5D14", "--p2": "#1D6A93", "--p3": "#A44D27", "--p4": "#526C16",
+    "--accent": "#7559D1", "--accent-strong": "#664ABF", "--accent-text": "#5A3EBF",
+    "--accent-soft": "#ECE7FB", "--on-accent": "#FFFFFF",
+}
+
+
 def root_block() -> str:
     return re.search(r":root\s*\{(.*?)\}", CSS, re.S).group(1)
 
 
-def tokens() -> dict[str, str]:
-    return dict(re.findall(r"(--[\w-]+):\s*(#[0-9A-Fa-f]{6})", root_block()))
+def light_blocks() -> list[str]:
+    """Light, as chosen, and Match phone on a light phone: two copies that must agree."""
+    return re.findall(r':root\[data-theme="(?:light|system)"\]\s*\{(.*?)\}', CSS, re.S)
+
+
+def tokens(block: str | None = None) -> dict[str, str]:
+    return dict(re.findall(r"(--[\w-]+):\s*(#[0-9A-Fa-f]{6})", root_block() if block is None else block))
 
 
 def luminance(hex_colour: str) -> float:
@@ -53,15 +72,25 @@ def test_tokens_are_exactly_the_spec_palette():
     assert tokens() == SPEC_TOKENS
 
 
+def test_light_tokens_are_exactly_the_light_palette_in_both_places():
+    blocks = light_blocks()
+    assert len(blocks) == 2
+    assert all(tokens(block) == LIGHT_TOKENS for block in blocks)
+    assert '@media (prefers-color-scheme: light) {\n  :root[data-theme="system"]' in CSS
+
+
 def test_no_colour_outside_the_token_set():
     rest = CSS.replace(root_block(), "")
+    for block in light_blocks():
+        rest = rest.replace(block, "")
     assert re.findall(r"#[0-9A-Fa-f]{3,8}\b", rest) == []
     assert re.findall(r"\b(?:rgb|rgba|hsl|hsla|oklch|color-mix)\(", rest) == []
     assert "gradient" not in rest and "backdrop-filter" not in rest and "blur(" not in rest
 
 
-def test_all_text_colours_pass_4_5_to_1():
-    palette = tokens()
+@pytest.mark.parametrize("palette_name", ["dark", "light"])
+def test_all_text_colours_pass_4_5_to_1(palette_name):
+    palette = tokens() if palette_name == "dark" else LIGHT_TOKENS
     for text in ("--text", "--text-dim", "--pos", "--neg", "--p1", "--p2", "--p3", "--p4", "--accent-text"):
         for background in ("--bg", "--surface", "--surface-2", "--surface-3"):
             ratio = contrast(palette[text], palette[background])
@@ -87,6 +116,7 @@ def test_the_accent_is_kept_for_things_you_can_act_on():
 def test_text_faint_is_decoration_only():
     # --text-faint is 3.2:1 on --bg, so it may colour borders but never text.
     assert contrast(tokens()["--text-faint"], tokens()["--bg"]) < 4.5
+    assert contrast(LIGHT_TOKENS["--text-faint"], LIGHT_TOKENS["--bg"]) < 4.5
     for declaration in re.findall(r"[\w-]+\s*:[^;{}]*var\(--text-faint\)[^;{}]*", CSS):
         prop = declaration.split(":")[0].strip()
         assert prop.startswith("border"), f"--text-faint used for '{prop}'"

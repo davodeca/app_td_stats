@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import time
 from datetime import date, datetime
 from decimal import Decimal
@@ -35,7 +36,8 @@ STATIC_DIR = BASE_DIR / "static"
 # Sign-in: every page needs it, except these (and /static/*, which is a mount)
 # ---------------------------------------------------------------------------
 
-OPEN_PATHS = {"/login", "/install", "/healthz", "/manifest.json", "/sw.js", "/favicon.ico", "/apple-touch-icon.png"}
+OPEN_PATHS = {"/login", "/install", "/speculation-rules.json", "/healthz", "/manifest.json", "/sw.js",
+              "/favicon.ico", "/apple-touch-icon.png"}
 
 
 class SignInRequired(Exception):
@@ -119,6 +121,10 @@ async def response_headers(request: Request, call_next):
         # Pages hold live scores. A stale result is worse than a slow load.
         response.headers["Cache-Control"] = "no-store"
         response.headers["Content-Security-Policy"] = CONTENT_SECURITY_POLICY
+        # Fetch the tabs before they are tapped (see SPECULATION_RULES). Not from a page that
+        # reloads itself every few seconds: it would fetch every tab again on each reload.
+        if response.status_code == 200 and not getattr(request.state, "reloads_itself", False):
+            response.headers["Speculation-Rules"] = '"/speculation-rules.json"'
     return response
 
 
@@ -195,6 +201,8 @@ def shell(db: Session) -> Optional[dict]:
 
 def render(request: Request, name: str, context: dict, status_code: int = 200) -> HTMLResponse:
     context.setdefault("me", viewer_of(request))
+    if context.get("refresh"):
+        request.state.reloads_itself = True
     return templates.TemplateResponse(request, name, context, status_code=status_code)
 
 
@@ -809,6 +817,62 @@ def admin_feedback_get(entry_id: int):
 def install_page(request: Request):
     """How to put the app on a phone's home screen. Open without signing in: it is sent with the passcode."""
     return render(request, "install.html", {"title": "Install the app"})
+
+
+# ---------------------------------------------------------------------------
+# Appearance: kept on the device in two cookies, not on the account, and read
+# here so the very first paint already has the chosen colours (no flash).
+# ---------------------------------------------------------------------------
+
+THEMES = ("dark", "light", "system")     # dark is the app's own look and the default
+MOTIONS = ("system", "reduced")           # system follows the phone's "reduce motion"
+APPEARANCE_MAX_AGE = 400 * 24 * 3600      # the longest a browser keeps a cookie
+
+
+def appearance_of(request: Request) -> dict:
+    """The device's choice, or the defaults. Only known words pass: the value lands in an attribute."""
+    theme, motion = request.cookies.get("tb-theme", ""), request.cookies.get("tb-motion", "")
+    return {"theme": theme if theme in THEMES else "dark", "motion": motion if motion in MOTIONS else "system"}
+
+
+templates.env.globals["appearance"] = appearance_of
+
+
+@app.get("/appearance", response_class=HTMLResponse)
+def appearance_page(request: Request, saved: int = 0, db: Session = Depends(get_db)):
+    """Light or dark, and less motion. A page of the app (tabs and all), though the choice is the device's."""
+    return render(request, "appearance.html", {"shell": shell(db), "title": "Appearance",
+                                               "look": appearance_of(request), "saved": bool(saved)})
+
+
+@app.post("/appearance")
+def appearance_save(request: Request, theme: str = Form(""), motion: str = Form("")):
+    # Without JavaScript the form posts here; with it, app.js sets the same cookies as you tap.
+    response = RedirectResponse("/appearance?saved=1", status_code=303)
+    for name, value, allowed in (("tb-theme", theme, THEMES), ("tb-motion", motion, MOTIONS)):
+        if value in allowed:
+            response.set_cookie(name, value, max_age=APPEARANCE_MAX_AGE, path="/", samesite="lax",
+                                secure=request.url.scheme == "https")
+    return response
+
+
+# Speculation rules: the browser fetches (and may fully prepare) the other tabs before
+# they are tapped, so a tab opens at once instead of after a round trip. Only the tab bar
+# and the scoreboard's page link, never a link that changes something. Sent as a header,
+# since the content security policy allows no inline script. Chrome and Edge use it;
+# other browsers ignore it.
+TAB_LINKS = {"and": [{"selector_matches": ".subnav a, a.page-link"},
+                     {"not": {"selector_matches": "[aria-current]"}}]}
+SPECULATION_RULES = json.dumps({
+    "prefetch": [{"source": "document", "where": TAB_LINKS, "eagerness": "eager"}],
+    "prerender": [{"source": "document", "where": TAB_LINKS, "eagerness": "moderate"}],
+})
+
+
+@app.get("/speculation-rules.json")
+def speculation_rules():
+    return Response(SPECULATION_RULES, media_type="application/speculationrules+json",
+                    headers={"Cache-Control": "no-cache"})
 
 
 def load_submission(db: Session, submission_id: int) -> Submission:

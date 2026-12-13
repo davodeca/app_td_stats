@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <h1 class="page-title">Appearance</h1>
+  <span class="page-meta">Kept on this phone or computer, not on your account</span>
+</div>
+
+{% if saved %}<p class="notice notice-ok notice-top">Saved on this device.</p>{% endif %}
+
+{# Works without JavaScript (the form posts); with it, each tap applies at once and Save hides. #}
+<form class="section appearance" method="post" action="/appearance" data-appearance>
+  <fieldset class="setting">
+    <legend class="setting-title">Theme</legend>
+    <div class="seg seg-choice">
+      {% for value, label in [('dark', 'Dark'), ('light', 'Light'), ('system', 'Match phone')] %}
+      <label class="seg-item"><input class="sr" type="radio" name="theme" value="{{ value }}"{% if look.theme == value %} checked{% endif %}>{{ label }}</label>
+      {% endfor %}
+    </div>
+    <p class="field-hint">Dark is TradeBattle's own look. Match phone switches with your phone's light and dark setting.</p>
+  </fieldset>
+
+  <fieldset class="setting">
+    <legend class="setting-title">Motion</legend>
+    <div class="seg seg-choice">
+      {% for value, label in [('system', 'Match phone'), ('reduced', 'Less motion')] %}
+      <label class="seg-item"><input class="sr" type="radio" name="motion" value="{{ value }}"{% if look.motion == value %} checked{% endif %}>{{ label }}</label>
+      {% endfor %}
+    </div>
+    <p class="field-hint">Less motion stops pages sliding, figures counting up and the press ripple. Everything still changes, just without moving.</p>
+  </fieldset>
+
+  <div class="setting-save">
+    <button class="btn btn-primary" type="submit" data-appearance-save>Save</button>
+    <span class="field-hint" data-appearance-status role="status"></span>
+  </div>
+</form>
+{% endblock %}

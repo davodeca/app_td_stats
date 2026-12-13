@@ -15,7 +15,8 @@ function visit(store, value, text, reduceMotion) {
   const listeners = {};
   const document = {
     visibilityState: "visible",
-    body: { hasAttribute: () => false },
+    body: { hasAttribute: () => false, appendChild: () => {} },
+    createElement: () => ({ setAttribute: () => {}, classList: { add: () => {}, remove: () => {} } }),
     addEventListener: (type, fn) => { (listeners[type] = listeners[type] || []).push(fn); },
     querySelector: () => null,
     querySelectorAll: (selector) => (selector.includes("data-countup") ? [figure] : []),
@@ -24,7 +25,7 @@ function visit(store, value, text, reduceMotion) {
     location: { search: "", pathname: "/", hash: "" },
     addEventListener: () => {},
     matchMedia: () => ({ matches: reduceMotion }),
-    setInterval: () => 0, setTimeout: () => 0,
+    setInterval: () => 0, setTimeout: () => 0, clearTimeout: () => {},
     requestAnimationFrame: (fn) => frames.push(fn),
     localStorage: {
       getItem: (key) => (key in store ? store[key] : null),

@@ -11,7 +11,8 @@ function makeEnv(live, search) {
   const calls = [];
   const document = {
     visibilityState: "visible",
-    body: { hasAttribute: (name) => live && name === "data-live" },
+    body: { hasAttribute: (name) => live && name === "data-live", appendChild: () => {} },
+    createElement: () => ({ setAttribute: () => {}, classList: { add: () => {}, remove: () => {} } }),
     addEventListener: (type, fn) => { (listeners[type] = listeners[type] || []).push(fn); },
     querySelector: () => null,
     querySelectorAll: () => [],
@@ -24,7 +25,7 @@ function makeEnv(live, search) {
     },
     addEventListener: (type, fn) => { (winListeners[type] = winListeners[type] || []).push(fn); },
     matchMedia: () => ({ matches: true }),
-    setInterval: () => 0, setTimeout: () => 0,
+    setInterval: () => 0, setTimeout: () => 0, clearTimeout: () => {},
     localStorage: { getItem: () => null, setItem: () => {} },
   };
   const navigator = {};

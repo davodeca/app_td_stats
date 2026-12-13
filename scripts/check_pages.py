@@ -314,6 +314,22 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
                                             "Feedback is not emailed yet"])
     must(OWN_KEY not in pages[-1][3], "the admin must not see a player's key")
     must("Groq key saved" not in client.get("/keys").text, "a key belongs to the player who saved it")
+
+    # 3b'. Appearance: kept on the device in two cookies; the light palette on a real page
+    snap("appearance", "/appearance", by=rival, expect=["Appearance", "Theme", "Dark", "Light", "Match phone",
+                                                         "Motion", "Less motion", "Kept on this phone"])
+    must('data-theme="dark"' in pages[-1][3] and 'data-motion="system"' in pages[-1][3],
+         "with no choice made, a page should be dark and follow the phone's motion setting")
+    chosen = rival.post("/appearance", data={"theme": "light", "motion": "reduced"})
+    must(chosen.status_code == 303, f"saving appearance answered {chosen.status_code}")
+    snap("appearance_saved", chosen.headers["location"], by=rival, expect=["Saved on this device."])
+    must('data-theme="light"' in pages[-1][3] and 'data-motion="reduced"' in pages[-1][3]
+         and '<meta name="theme-color" content="#F4F4F5">' in pages[-1][3],
+         "the choice should reach the page before it paints, status bar colour included")
+    snap("home_light", "/", by=rival, expect=["Season standings"])
+    must('data-theme="light"' in pages[-1][3], "the choice should hold on every page")
+    must('data-theme="dark"' in client.get("/").text, "the choice belongs to the device that made it")
+    rival.post("/appearance", data={"theme": "dark", "motion": "system"})
     with budget_spent():
         snap("submit_own_key", "/submit", by=rival, expect=["your own key too", "read on your own key"])
 

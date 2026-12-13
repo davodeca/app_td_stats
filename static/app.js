@@ -2,11 +2,19 @@
    1 count-up of the return figures · 2 countdown to Sunday close
    3 confirmation table · 4 busy buttons · 5 remembered player
    6 tap-to-read explanations · 7 service worker registration
-   8 fresh figures when the app comes back to the front · 9 press ripple on buttons */
+   8 fresh figures when the app comes back to the front · 9 press ripple on buttons
+   10 an answer the moment a link is tapped · 11 a clean page swap · 12 Appearance */
 (function () {
   "use strict";
 
   var MINUS = "−";
+
+  /* Less motion: the phone asks for it, or Appearance > Less motion (data-motion on <html>). */
+  function lessMotion() {
+    var root = document.documentElement;
+    if (root && root.getAttribute && root.getAttribute("data-motion") === "reduced") return true;
+    return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  }
 
   /* 1. A big return figure moves only when there is news: the first time this device shows it,
         it counts up from 0; when it has changed since the last visit, it counts from the old
@@ -40,7 +48,7 @@
   function countUp() {
     var figures = document.querySelectorAll("[data-countup][data-countup-key]");
     if (!figures.length) return;
-    var still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var still = lessMotion();
     var seen = readSeen();
     figures.forEach(function (el) {
       var target = parseFloat(el.getAttribute("data-countup"));
@@ -283,8 +291,8 @@
   /* 9. A press on a button sends a ripple out from the finger or the pointer.
         Decoration only: the button works the same without it. */
   function pressRipple() {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     document.addEventListener("pointerdown", function (event) {
+      if (lessMotion()) return;  // asked each time: Appearance can change it without a reload
       var button = event.target.closest && event.target.closest(".btn");
       if (!button || button.disabled || event.button > 0) return;
       var box = button.getBoundingClientRect();
@@ -336,17 +344,120 @@
     });
   }
 
+  /* 10. A tap on a link answers at once. Every tab is a new page from the server, so
+         between the tap and the next page nothing used to move. Now a thin bar starts across
+         the top if the page takes longer than 120ms (always on a cold start), and goes when
+         the page is left or comes back from the back button. */
+  function navFeedback() {
+    var bar = document.createElement("div");
+    bar.className = "nav-progress";
+    bar.setAttribute("aria-hidden", "true");
+    document.body.appendChild(bar);
+    var timer = null;
+    function stop() {
+      window.clearTimeout(timer);
+      bar.classList.remove("is-running");
+    }
+    document.addEventListener("click", function (event) {
+      if (event.defaultPrevented || event.button > 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      var link = event.target.closest && event.target.closest("a[href]");
+      if (!link || link.target || link.hasAttribute("download")) return;
+      var to = new URL(link.href, window.location.href);
+      if (to.origin !== window.location.origin) return;
+      if (to.pathname === window.location.pathname && to.search === window.location.search) return;  // same page, maybe #anchor
+      stop();
+      timer = window.setTimeout(function () { bar.classList.add("is-running"); }, 120);
+    });
+    window.addEventListener("pageshow", stop);
+    window.addEventListener("pagehide", stop);
+  }
+
+  /* 11. A clean page swap. The browser cross-fades the page area and slides the tab pill
+         (app.css, section 8). Anything named for that which is scrolled away from where it
+         sits on the new page would fly across the screen to get there, so its name is
+         dropped just before the snapshot and it simply fades with the rest. Less motion
+         skips the transition entirely. */
+  function cleanPageSwap() {
+    window.addEventListener("pageswap", function (event) {
+      if (!event.viewTransition) return;
+      if (lessMotion()) { event.viewTransition.skipTransition(); return; }
+      if (window.scrollY < 4) return;
+      var moved = [document.querySelector("main")];
+      var tabs = document.querySelector(".subnav");
+      // On a phone the tabs are a bar fixed to the bottom: it stays put, so its pill may still slide.
+      if (tabs && window.getComputedStyle(tabs).position !== "fixed") {
+        moved.push(tabs, tabs.querySelector("[aria-current] .tab-ink"));
+      }
+      moved.forEach(function (el) { if (el) el.style.viewTransitionName = "none"; });
+    });
+  }
+
+  /* 12. Appearance: each tap applies at once (the same two cookies the form would set),
+         so Save is only needed without JavaScript. */
+  function appearanceControls() {
+    var form = document.querySelector("[data-appearance]");
+    if (!form) return;
+    var save = form.querySelector("[data-appearance-save]");
+    var status = form.querySelector("[data-appearance-status]");
+    if (save) save.hidden = true;
+    var YEAR = 400 * 24 * 3600;
+    function setCookie(name, value) {
+      document.cookie = name + "=" + value + "; Max-Age=" + YEAR + "; Path=/; SameSite=Lax" +
+        (window.location.protocol === "https:" ? "; Secure" : "");
+    }
+    function themeMetas(theme) {
+      var head = document.head;
+      head.querySelectorAll('meta[name="theme-color"]').forEach(function (m) { m.remove(); });
+      var scheme = head.querySelector('meta[name="color-scheme"]');
+      if (scheme) scheme.setAttribute("content", theme === "light" ? "light" : theme === "system" ? "light dark" : "dark");
+      var colours = theme === "light" ? [["#F4F4F5", ""]] : theme === "system"
+        ? [["#F4F4F5", "(prefers-color-scheme: light)"], ["#09090B", "(prefers-color-scheme: dark)"]] : [["#09090B", ""]];
+      colours.forEach(function (pair) {
+        var meta = document.createElement("meta");
+        meta.name = "theme-color";
+        meta.content = pair[0];
+        if (pair[1]) meta.media = pair[1];
+        head.appendChild(meta);
+      });
+    }
+    form.addEventListener("change", function (event) {
+      var input = event.target;
+      if (!input || input.type !== "radio") return;
+      if (input.name === "theme") {
+        document.documentElement.setAttribute("data-theme", input.value);
+        setCookie("tb-theme", input.value);
+        themeMetas(input.value);
+      } else if (input.name === "motion") {
+        document.documentElement.setAttribute("data-motion", input.value);
+        setCookie("tb-motion", input.value);
+      } else {
+        return;
+      }
+      if (status) status.textContent = "Saved on this device.";
+    });
+  }
+
+  /* A page the browser prepared in advance (speculation rules) runs its script before it
+     is shown. Wait until it is: a count-up nobody saw would mark the figure as seen. */
+  function whenShown(start) {
+    if (document.prerendering) document.addEventListener("prerenderingchange", start, { once: true });
+    else start();
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     // iOS applies :active (the tap feedback in app.css) only once a touch listener exists.
     document.addEventListener("touchstart", function () {}, { passive: true });
-    countUp();
+    navFeedback();
+    cleanPageSwap();
+    appearanceControls();
+    whenShown(countUp);
     countdown();
     confirmTable();
     busyButtons();
     rememberPlayer();
     tapTips();
     registerWorker();
-    freshOnReturn();
+    whenShown(freshOnReturn);  // its minute away counts from when the page was shown
     pressRipple();
     installGuide();
   });

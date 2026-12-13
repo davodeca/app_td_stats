@@ -252,3 +252,15 @@ def test_return_figures_count_only_when_there_is_news():
     )
     assert done.returncode == 0 and "FAIL" not in done.stdout, done.stdout + done.stderr
     assert done.stdout.count("ok ") == 5
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node is not installed")
+def test_page_swaps_never_fly_and_a_tap_answers_at_once():
+    """app.js against stub browser objects: less motion skips the swap, a scrolled page drops
+    the names that would fly across the screen, and a tap on a link starts the top bar."""
+    done = subprocess.run(
+        ["node", str(ROOT / "tests" / "js" / "page_swap.js"), str(ROOT / "static" / "app.js")],
+        capture_output=True, text=True, timeout=60,
+    )
+    assert done.returncode == 0 and "FAIL" not in done.stdout, done.stdout + done.stderr
+    assert done.stdout.count("ok ") == 6

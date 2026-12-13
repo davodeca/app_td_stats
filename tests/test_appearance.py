@@ -1,0 +1,96 @@
+"""Appearance (theme and motion, kept on the device) and the speculation rules that fetch
+the tabs before they are tapped. No database: the sign-in guard is stood in for."""
+from __future__ import annotations
+
+import asyncio
+import json
+import warnings
+from types import SimpleNamespace
+
+from fastapi.responses import HTMLResponse
+from starlette.requests import Request
+
+with warnings.catch_warnings():  # starlette's notice about its httpx-based client; not ours to fix
+    warnings.simplefilter("ignore")
+    from fastapi.testclient import TestClient
+
+from app import main
+from app.auth import Viewer
+from app.main import app, appearance_of, current_viewer
+
+
+def signed_in(viewer: Viewer):
+    def guard(request: Request) -> Viewer:
+        request.state.viewer = viewer
+        return viewer
+    return guard
+
+
+def test_only_known_words_leave_the_cookie():
+    # The value is written into an attribute of <html>: anything else falls back to the default.
+    assert appearance_of(SimpleNamespace(cookies={})) == {"theme": "dark", "motion": "system"}
+    assert appearance_of(SimpleNamespace(cookies={"tb-theme": "light", "tb-motion": "reduced"})) == {
+        "theme": "light", "motion": "reduced"}
+    assert appearance_of(SimpleNamespace(cookies={"tb-theme": "system"}))["theme"] == "system"
+    for bad in ('light" onload="x', "Light", "", "dark ", "<script>"):
+        assert appearance_of(SimpleNamespace(cookies={"tb-theme": bad, "tb-motion": bad})) == {
+            "theme": "dark", "motion": "system"}, bad
+
+
+def test_saving_sets_only_known_values_for_a_long_while():
+    app.dependency_overrides[current_viewer] = signed_in(Viewer(1, "Ann", False, "p1"))
+    try:
+        client = TestClient(app, follow_redirects=False)
+        saved = client.post("/appearance", data={"theme": "light", "motion": "reduced"})
+        assert saved.status_code == 303 and saved.headers["location"] == "/appearance?saved=1"
+        cookies = saved.headers.get_list("set-cookie")
+        assert any(c.startswith("tb-theme=light;") for c in cookies), cookies
+        assert any(c.startswith("tb-motion=reduced;") for c in cookies), cookies
+        assert all("Max-Age=34560000" in c and "SameSite=lax" in c and "Path=/" in c for c in cookies), cookies
+
+        refused = client.post("/appearance", data={"theme": '"><b>', "motion": "fast"})
+        assert refused.status_code == 303 and refused.headers.get_list("set-cookie") == []
+    finally:
+        app.dependency_overrides.pop(current_viewer, None)
+
+
+def test_saving_needs_a_sign_in():
+    away = TestClient(app, follow_redirects=False).post("/appearance", data={"theme": "light"})
+    assert away.status_code == 303 and away.headers["location"].startswith("/login")
+
+
+def test_speculation_rules_fetch_only_the_tabs():
+    client = TestClient(app)
+    rules = client.get("/speculation-rules.json")
+    assert rules.status_code == 200
+    assert rules.headers["content-type"] == "application/speculationrules+json"
+    body = json.loads(rules.text)
+    assert set(body) == {"prefetch", "prerender"}
+    for kind in body.values():
+        (rule,) = kind
+        assert rule["source"] == "document"
+        # Only the tab bar and the scoreboard's page link, never the page you are on.
+        assert rule["where"] == {"and": [{"selector_matches": ".subnav a, a.page-link"},
+                                         {"not": {"selector_matches": "[aria-current]"}}]}
+    assert body["prefetch"][0]["eagerness"] == "eager" and body["prerender"][0]["eagerness"] == "moderate"
+
+
+def _headers_for(context: dict, status_code: int = 200) -> dict:
+    """render() then the header middleware, around a stand-in template."""
+    request = Request({"type": "http", "method": "GET", "path": "/", "headers": [], "query_string": b""})
+    original = main.templates.TemplateResponse
+    main.templates.TemplateResponse = lambda *args, **kwargs: HTMLResponse("<p>page</p>", status_code=status_code)
+    try:
+        async def call_next(_request):
+            return main.render(request, "index.html", dict(context), status_code=status_code)
+        response = asyncio.run(main.response_headers(request, call_next))
+    finally:
+        main.templates.TemplateResponse = original
+    return response.headers
+
+
+def test_pages_point_to_the_rules_except_those_that_reload_themselves():
+    assert _headers_for({})["speculation-rules"] == '"/speculation-rules.json"'
+    assert "speculation-rules" not in _headers_for({"refresh": 3})   # the reading page, every 3 seconds
+    assert "speculation-rules" not in _headers_for({}, status_code=404)
+    assert _headers_for({"refresh": None})["speculation-rules"]      # a page that has stopped reloading

@@ -1,15 +1,29 @@
-<!doctype html>
-<html lang="en">
+{% set device_look = appearance(request) %}<!doctype html>
+<html lang="en" data-theme="{{ device_look.theme }}" data-motion="{{ device_look.motion }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>{{ title }} · TradeBattle</title>
+{# Appearance (Dark is the app's own look). The browser's own controls and the status bar follow it. #}
+{% if device_look.theme == 'light' %}
+<meta name="color-scheme" content="light">
+{% elif device_look.theme == 'system' %}
+<meta name="color-scheme" content="light dark">
+{% else %}
 <meta name="color-scheme" content="dark">
+{% endif %}
 <meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
+{% if device_look.theme == 'light' %}
+<meta name="theme-color" content="#F4F4F5">
+{% elif device_look.theme == 'system' %}
+<meta name="theme-color" content="#F4F4F5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#09090B" media="(prefers-color-scheme: dark)">
+{% else %}
 <meta name="theme-color" content="#09090B">
+{% endif %}
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="{{ 'black-translucent' if device_look.theme == 'dark' else 'default' }}">
 <meta name="apple-mobile-web-app-title" content="TradeBattle">
 {# The card a chat app shows for a shared link. Crawlers follow the redirect to /login, so every page carries it. #}
 <meta name="description" content="A weekly trading competition among friends. Upload your trades, check what the AI read, and see who leads.">
@@ -102,6 +116,7 @@
     <span>Signed in as <span class="pc-{{ fmt.player_token(me.accent_color) }} signed-in-name">{{ me.name }}</span>{% if me.is_admin %} (admin){% endif %}</span>
     <a class="link install-link" href="/install">Install the app</a>
     <a class="link" href="/keys">Your keys</a>
+    <a class="link" href="/appearance">Appearance</a>
     <a class="link" href="/feedback?page={{ request.url.path|urlencode }}">Feedback</a>
     <button class="btn-link" type="submit">Sign out</button>
   </form>
