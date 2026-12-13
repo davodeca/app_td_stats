@@ -4,17 +4,16 @@ import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.content.ClipboardManager
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
-import com.google.androidbrowserhelper.trusted.LauncherActivity
 
 /**
- * Where the widget key is pasted. Opens when a widget is placed (unless a key is already
- * saved), and when the widget says its key was not accepted.
+ * The widget's setup screen, when a widget is placed (unless a key is already saved) or reconfigured.
+ * "Connect with one tap" is the usual way (ConnectActivity); pasting a key made on the Widget page
+ * is the fallback.
  */
 class WidgetKeyActivity : Activity() {
     private var widgetId = AppWidgetManager.INVALID_APPWIDGET_ID
@@ -43,6 +42,12 @@ class WidgetKeyActivity : Activity() {
             if (message != null) problem.setText(message)
         }
 
+        findViewById<Button>(R.id.connect).setOnClickListener {
+            setResult(RESULT_OK, result()) // the widget is placed now; its key follows from the site
+            ConnectActivity.start(this)
+            finish()
+        }
+
         findViewById<Button>(R.id.paste).setOnClickListener {
             val clip = getSystemService(ClipboardManager::class.java)?.primaryClip
             val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()?.trim().orEmpty()
@@ -55,8 +60,7 @@ class WidgetKeyActivity : Activity() {
         }
 
         findViewById<Button>(R.id.get).setOnClickListener {
-            // The Widget page, in the app (signed in already if this phone uses TradeBattle).
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$SITE/widget")).setClass(this, LauncherActivity::class.java))
+            openSite(this, "/widget") // the Widget page, in the app (signed in if this phone uses TradeBattle)
         }
 
         findViewById<Button>(R.id.save).setOnClickListener {

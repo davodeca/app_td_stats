@@ -1,7 +1,10 @@
 package com.tradebattle.app
 
 import android.content.Context
+import android.util.Base64
 import org.json.JSONObject
+import java.security.MessageDigest
+import java.security.SecureRandom
 import java.time.Duration
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -17,7 +20,7 @@ data class Saved(val key: String?, val json: String?, val fetchedAt: Long, val p
 
 /**
  * The widget's own small store, private to the app (no backup, see AndroidManifest.xml).
- * The key is kept here as it was pasted; the server keeps only its SHA-256.
+ * The key is kept here as it came (handed over by the app or pasted); the server keeps only its SHA-256.
  */
 object WidgetStore {
     private const val FILE = "widget"
@@ -45,6 +48,29 @@ object WidgetStore {
 
     fun saveProblem(context: Context, problem: Problem) {
         prefs(context).edit().putString("problem", problem.name).apply()
+    }
+
+    private const val PAIRING_LIFETIME_MS = 24 * 60 * 60 * 1000L
+
+    /** A random word for one hand-off (ConnectActivity): the site sends it back with the new key. */
+    fun newPairingWord(context: Context): String {
+        val bytes = ByteArray(24).also { SecureRandom().nextBytes(it) }
+        val word = Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
+        prefs(context).edit().putString("pairing", word).putLong("pairing_at", System.currentTimeMillis()).apply()
+        return word
+    }
+
+    /**
+     * True for the word this app is waiting for, once and within a day. A wrong word leaves the
+     * waiting one alone, so another app cannot cancel a hand-off by sending nonsense.
+     */
+    fun takePairingWord(context: Context, word: String): Boolean {
+        val p = prefs(context)
+        val waiting = p.getString("pairing", null) ?: return false
+        if (!MessageDigest.isEqual(waiting.toByteArray(), word.toByteArray())) return false
+        val age = System.currentTimeMillis() - p.getLong("pairing_at", 0L)
+        p.edit().remove("pairing").remove("pairing_at").apply()
+        return age in 0..PAIRING_LIFETIME_MS
     }
 }
 

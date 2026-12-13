@@ -29,11 +29,33 @@
             android:textColor="@color/tb_text"
             android:textSize="16sp" />
 
+        <!-- The one accent on this screen: the usual way in. -->
+        <Button
+            android:id="@+id/connect"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:backgroundTint="@color/tb_accent"
+            android:minHeight="52dp"
+            android:singleLine="true"
+            android:text="@string/key_connect"
+            android:textAllCaps="false"
+            android:textColor="@color/tb_on_accent"
+            android:textSize="16sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="32dp"
+            android:text="@string/key_or_paste"
+            android:textColor="@color/tb_text_dim"
+            android:textSize="14sp" />
+
         <EditText
             android:id="@+id/key"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
+            android:layout_marginTop="8dp"
             android:background="@drawable/field_bg"
             android:fontFamily="monospace"
             android:hint="@string/key_hint"
@@ -59,7 +81,7 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
+            android:layout_marginTop="12dp"
             android:orientation="horizontal">
 
             <Button
@@ -68,6 +90,7 @@
                 android:layout_height="wrap_content"
                 android:backgroundTint="@color/tb_surface_3"
                 android:minHeight="48dp"
+                android:singleLine="true"
                 android:text="@string/key_paste"
                 android:textAllCaps="false"
                 android:textColor="@color/tb_text" />
@@ -79,6 +102,7 @@
                 android:layout_marginStart="8dp"
                 android:backgroundTint="@color/tb_surface_3"
                 android:minHeight="48dp"
+                android:singleLine="true"
                 android:text="@string/key_get"
                 android:textAllCaps="false"
                 android:textColor="@color/tb_text" />
@@ -92,11 +116,12 @@
                 android:id="@+id/save"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:backgroundTint="@color/tb_accent"
+                android:backgroundTint="@color/tb_surface_3"
                 android:minHeight="48dp"
+                android:singleLine="true"
                 android:text="@string/key_save"
                 android:textAllCaps="false"
-                android:textColor="@color/tb_on_accent" />
+                android:textColor="@color/tb_text" />
         </LinearLayout>
 
         <TextView

@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import urlencode
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
@@ -118,6 +118,10 @@ CONTENT_SECURITY_POLICY = (
     "font-src https://fonts.gstatic.com; img-src 'self' data:; media-src 'self'; "
     "form-action 'self'; frame-ancestors 'none'; base-uri 'self'"
 )
+# Chrome applies form-action to where a form's answer redirects too. The Widget page's
+# "Connect the widget on this phone" redirects to the app's intent link, so that page alone
+# also allows intent: (app/widget.py, connect_link).
+CONTENT_SECURITY_POLICY_TO_APP = CONTENT_SECURITY_POLICY.replace("form-action 'self'", "form-action 'self' intent:")
 
 
 @app.middleware("http")
@@ -130,7 +134,8 @@ async def response_headers(request: Request, call_next):
     if response.headers.get("content-type", "").startswith("text/html"):
         # Pages hold live scores. A stale result is worse than a slow load.
         response.headers["Cache-Control"] = "no-store"
-        response.headers["Content-Security-Policy"] = CONTENT_SECURITY_POLICY
+        response.headers["Content-Security-Policy"] = (
+            CONTENT_SECURITY_POLICY_TO_APP if getattr(request.state, "form_to_app", False) else CONTENT_SECURITY_POLICY)
         # Fetch the tabs before they are tapped (see SPECULATION_RULES). Not from a page that
         # reloads itself every few seconds: it would fetch every tab again on each reload.
         if response.status_code == 200 and not getattr(request.state, "reloads_itself", False):
@@ -889,18 +894,47 @@ def speculation_rules():
 # The Android home-screen widget (app/widget.py, android/)
 # ---------------------------------------------------------------------------
 
-def widget_page(request: Request, db: Session, *, new_key: str = "", note: str = "", status_code: int = 200):
+def widget_page(request: Request, db: Session, *, new_key: str = "", note: str = "", note_ok: bool = True,
+                pairing_word: str = "", status_code: int = 200):
     viewer = viewer_of(request)
+    if pairing_word:
+        request.state.form_to_app = True  # the connect form redirects to the app's intent link
     return render(request, "widget.html", {
         "shell": shell(db), "key": widget.current(db, viewer.id), "new_key": new_key, "note": note,
-        "title": "Home-screen widget",
+        "note_ok": note_ok, "pairing_word": pairing_word, "title": "Home-screen widget",
     }, status_code=status_code)
 
 
 @app.get("/widget", response_class=HTMLResponse)
-def widget_get(request: Request, removed: int = 0, db: Session = Depends(get_db)):
-    return widget_page(request, db, note="Your widget key is removed. A widget still using it stops updating."
-                       if removed else "")
+def widget_get(request: Request, removed: int = 0, connected: int = 0, connect: str = "",
+               pairing: str = Query("", alias="app"),
+               db: Session = Depends(get_db)):
+    """?app=<pairing word>: opened by a tap on a widget without a key (android/), which shows the one-tap
+    connect button. ?connected=1: the app took the key. ?connect=failed: the app did not open."""
+    note, note_ok = "", True
+    if removed:
+        note = "Your widget key is removed. A widget still using it stops updating."
+    elif connected:
+        note = "The widget on this phone is connected. It shows this week within a minute."
+    elif connect == "failed":
+        note, note_ok = ("The TradeBattle app did not open, so no widget is connected. Make a key below and "
+                         "paste it into the widget instead."), False
+    word = pairing if widget.valid_pairing_word(pairing) else ""
+    return widget_page(request, db, note=note, note_ok=note_ok, pairing_word=word)
+
+
+@app.post("/widget/connect")
+def widget_connect(request: Request, word: str = Form(""), db: Session = Depends(get_db)):
+    """One tap from the app: makes a key and hands it straight to the app on this phone, through an
+    intent link only that app can receive (app/widget.py). The key is in no page and no site address."""
+    viewer = viewer_of(request)
+    if not widget.valid_pairing_word(word):
+        return RedirectResponse("/widget", status_code=303)
+    token = widget.create(db, viewer.id)
+    activity.record("widget-key-connected", request, player=viewer.id, name=viewer.name)
+    fallback = str(request.base_url) + "widget?connect=failed"
+    return RedirectResponse(widget.connect_link(token, word, fallback), status_code=303,
+                            headers={"Cache-Control": "no-store"})
 
 
 @app.post("/widget/key", response_class=HTMLResponse)
@@ -922,6 +956,7 @@ def widget_key_remove(request: Request, db: Session = Depends(get_db)):
 
 @app.get("/widget/key")
 @app.get("/widget/key/remove")
+@app.get("/widget/connect")
 def widget_key_form_get():
     return RedirectResponse("/widget", status_code=303)
 

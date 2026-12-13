@@ -7,8 +7,18 @@
     <string name="widget_name">This week</string>
     <string name="widget_description">Each player\'s return this week, who leads, and the time left to Sunday\'s close.</string>
 
-    <string name="key_title">Widget key</string>
-    <string name="key_intro">The widget reads this week\'s scores with a key of its own. Make one in TradeBattle under Widget, at the bottom of any page, then paste it here.</string>
+    <!-- Long-press shortcuts: the same three as the web app's manifest (static/manifest.json). -->
+    <string name="shortcut_submit_short">Submit</string>
+    <string name="shortcut_submit_long">Submit your week</string>
+    <string name="shortcut_week_short">This week</string>
+    <string name="shortcut_week_long">This week\'s scores</string>
+    <string name="shortcut_history_short">History</string>
+    <string name="shortcut_history_long">Past weeks</string>
+
+    <string name="key_title">Connect the widget</string>
+    <string name="key_intro">TradeBattle opens on its Widget page. One more tap there gives this widget a key of its own.</string>
+    <string name="key_connect">Connect with one tap</string>
+    <string name="key_or_paste">Or paste a key made on the Widget page</string>
     <string name="key_safe">The key can only read this week\'s scores. It stays on this phone.</string>
     <string name="key_hint">tbw_…</string>
     <string name="key_paste">Paste</string>
@@ -16,4 +26,7 @@
     <string name="key_save">Save</string>
     <string name="key_wrong">That is not a widget key. A widget key starts with tbw_.</string>
     <string name="key_clipboard_empty">The clipboard holds no widget key. Copy it on the Widget page first.</string>
+
+    <string name="connect_done">Widget connected</string>
+    <string name="connect_stale">That connect link is out of date. Tap the widget to try again.</string>
 </resources>

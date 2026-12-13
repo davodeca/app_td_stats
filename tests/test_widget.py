@@ -5,6 +5,7 @@ with only the tables it touches, and the routes run with the database stubbed ou
 """
 from __future__ import annotations
 
+import json
 import logging
 import re
 import warnings
@@ -340,3 +341,98 @@ def test_the_widget_page_needs_a_sign_in():
     for method, path in (("get", "/widget"), ("post", "/widget/key"), ("post", "/widget/key/remove")):
         response = getattr(client, method)(path, follow_redirects=False)
         assert response.status_code == 303 and response.headers["location"].startswith("/login"), path
+
+
+# ---------------------------------------------------------------------------
+# One tap from the app: /widget?app=<word> and POST /widget/connect
+# ---------------------------------------------------------------------------
+
+WORD = "Pq3_x-" + "a" * 26  # what the app makes: 24 random bytes, URL-safe base64, 32 characters
+
+
+def test_a_pairing_word_is_url_safe_and_of_sane_length():
+    assert widget.valid_pairing_word(WORD)
+    for bad in ("", "short", "a" * 65, "a" * 30 + "<b>", "a" * 30 + "/x", "a" * 30 + "%20"):
+        assert not widget.valid_pairing_word(bad), bad
+
+
+def test_the_connect_link_names_the_app_and_carries_no_key_in_its_fallback():
+    link = widget.connect_link("tbw_abc-_123", WORD, "https://example.test/widget?connect=failed")
+    assert link.startswith("intent://widget-key#Intent;scheme=tradebattle;package=com.tradebattle.app;")
+    assert ";S.key=tbw_abc-_123;" in link and f";S.word={WORD};" in link and link.endswith(";end")
+    fallback = link.split("S.browser_fallback_url=")[1]
+    assert fallback == "https%3A%2F%2Fexample.test%2Fwidget%3Fconnect%3Dfailed;end"
+
+
+def test_a_tap_on_the_widget_shows_the_one_tap_connect(page):
+    client, _ = page
+    shown = client.get(f"/widget?app={WORD}")
+    assert "Connect the widget on this phone" in shown.text
+    assert f'name="word" value="{WORD}"' in shown.text
+    assert "form-action 'self' intent:" in shown.headers["content-security-policy"]  # the redirect goes to the app
+    assert 'class="btn" type="submit">Make a widget key' in shown.text  # one primary button on the page
+    plain = client.get("/widget")
+    assert "Connect the widget on this phone" not in plain.text and "a tap on the widget connects it" in plain.text
+    assert "form-action 'self';" in plain.headers["content-security-policy"]  # no intent: elsewhere
+    odd = client.get("/widget", params={"app": "x" * 30 + '"><script>'})
+    assert "Connect the widget on this phone" not in odd.text and "<script>" not in odd.text
+
+
+def test_connect_hands_a_new_key_to_the_app_alone(page, caplog):
+    client, made = page
+    with caplog.at_level(logging.INFO):
+        handed = client.post("/widget/connect", data={"word": WORD}, follow_redirects=False)
+    assert handed.status_code == 303 and made == [2]
+    assert handed.headers["location"] == (
+        "intent://widget-key#Intent;scheme=tradebattle;package=com.tradebattle.app;"
+        f"S.key=tbw_new-key-shown-once;S.word={WORD};"
+        "S.browser_fallback_url=http%3A%2F%2Ftestserver%2Fwidget%3Fconnect%3Dfailed;end")
+    assert handed.headers["cache-control"] == "no-store" and "tbw_" not in handed.text
+    assert "tbw_new-key-shown-once" not in caplog.text  # logged as an event, never the key
+    assert "is connected" in client.get("/widget?connected=1").text
+    failed = client.get("/widget?connect=failed").text
+    assert "did not open" in failed and "notice-ok" not in failed
+
+
+def test_connect_needs_the_apps_pairing_word(page):
+    client, made = page
+    for word in ("", "short", "a" * 30 + "<"):
+        refused = client.post("/widget/connect", data={"word": word}, follow_redirects=False)
+        assert refused.status_code == 303 and refused.headers["location"] == "/widget", word
+    assert made == []
+    assert client.get("/widget/connect", follow_redirects=False).headers["location"] == "/widget"
+
+
+def test_connect_needs_a_sign_in():
+    response = TestClient(main.app).post("/widget/connect", data={"word": WORD}, follow_redirects=False)
+    assert response.status_code == 303 and response.headers["location"].startswith("/login")
+
+
+ANDROID = ROOT / "android" / "app" / "src" / "main"
+
+
+def test_the_app_receives_the_link_the_server_sends():
+    """The scheme, host and extra names on both sides of the hand-off (app/widget.py and the app)."""
+    connect = ANDROID / "java" / "com" / "tradebattle" / "app" / "ConnectActivity.kt"
+    if not connect.exists():
+        pytest.skip("no android/ folder")
+    code = connect.read_text(encoding="utf-8")
+    assert f'SCHEME = "{widget.ANDROID_SCHEME}"' in code and f'HOST = "{widget.CONNECT_HOST}"' in code
+    assert 'getStringExtra("key")' in code and 'getStringExtra("word")' in code
+    assert '"/widget?app=" +' in code and '"/widget?connected=1"' in code
+    manifest = (ANDROID / "AndroidManifest.xml").read_text(encoding="utf-8")
+    assert f'android:host="{widget.CONNECT_HOST}"' in manifest and f'android:scheme="{widget.ANDROID_SCHEME}"' in manifest
+    store = (ANDROID / "java" / "com" / "tradebattle" / "app" / "WidgetStore.kt").read_text(encoding="utf-8")
+    assert "ByteArray(24)" in store and "URL_SAFE" in store  # 32 characters: a valid pairing word
+
+
+def test_the_app_has_the_web_apps_shortcuts():
+    shortcuts = ANDROID / "res" / "xml" / "shortcuts.xml"
+    if not shortcuts.exists():
+        pytest.skip("no android/ folder")
+    web = json.loads((ROOT / "static" / "manifest.json").read_text(encoding="utf-8"))["shortcuts"]
+    paths = re.findall(r'android:data="https://tradebattle-4c7k\.onrender\.com(/[^"]*)"', shortcuts.read_text(encoding="utf-8"))
+    assert paths == [s["url"] for s in web]
+    strings = (ANDROID / "res" / "values" / "strings.xml").read_text(encoding="utf-8").replace("\\'", "'")
+    for s in web:
+        assert f">{s['name']}</string>" in strings and f">{s['short_name']}</string>" in strings

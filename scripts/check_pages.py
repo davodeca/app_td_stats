@@ -333,6 +333,18 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
 
     # 3b''. The home-screen widget: a read-only key, shown once, that opens /widget.json and nothing else
     snap("widget_empty", "/widget", by=rival, expect=["Home-screen widget", "What it shows", "Make a widget key"])
+    # One tap from the app: the key goes into an intent link for the app's package, not into a page
+    pairing = "w" * 32
+    snap("widget_connect", f"/widget?app={pairing}", by=rival, expect=["Connect the widget on this phone"])
+    handed = rival.post("/widget/connect", data={"word": pairing}, follow_redirects=False)
+    link = handed.headers.get("location", "")
+    must(handed.status_code == 303 and link.startswith("intent://widget-key#Intent;scheme=tradebattle;")
+         and ";package=com.tradebattle.app;" in link, "connect should hand the key to the app on this phone")
+    handed_key = re.search(r";S\.key=(tbw_[\w-]+);", link).group(1)
+    must(TestClient(web.app).get("/widget.json", headers={"Authorization": f"Bearer {handed_key}"}).status_code == 200,
+         "a key handed to the app should read this week")
+    snap("widget_connected", "/widget?connected=1", by=rival, expect=["is connected", "Make a new key"])
+    snap("widget_connect_failed", "/widget?connect=failed", by=rival, expect=["did not open"])
     snap("widget_key_made", "/widget/key", method="post", by=rival,
          expect=["Your new widget key", "shown only this once", "Make a new key", "not used yet"])
     widget_key = re.search(r'value="(tbw_[\w-]+)" readonly', pages[-1][3]).group(1)

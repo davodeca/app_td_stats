@@ -25,9 +25,12 @@ more.
 
 A web app cannot have a home-screen widget, so `android/` holds a small native
 app: the site full screen, plus a widget with this week's returns, who leads
-and the time left. It reads `/widget.json` with a read-only key made on the
-Widget page. `android/README.md` says how to build, sign and install it. An
-iPhone widget would need a Mac with Xcode and a paid Apple developer account.
+and the time left. It reads `/widget.json` with a read-only key of its own: a
+tap on the widget opens the Widget page in the app, and one more tap hands it
+a key (or a key made there is pasted in). The app also has the web app's
+long-press shortcuts. `android/README.md` says how to build, sign and install
+it. An iPhone widget would need a Mac with Xcode and a paid Apple developer
+account.
 
 ## How a week works
 

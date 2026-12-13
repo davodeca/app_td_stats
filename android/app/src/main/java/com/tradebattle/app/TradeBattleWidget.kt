@@ -9,6 +9,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.action.Action
 import androidx.glance.action.actionStartActivity
@@ -16,6 +17,7 @@ import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
+import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.appWidgetBackground
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
@@ -35,6 +37,7 @@ import androidx.glance.layout.width
 import androidx.glance.text.FontFamily
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
+import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.google.androidbrowserhelper.trusted.LauncherActivity
@@ -85,26 +88,31 @@ class TradeBattleWidgetReceiver : GlanceAppWidgetReceiver() {
 private fun Widget(saved: Saved) {
     val board = saved.json?.let(::parseBoard)
     val askForKey = saved.key == null || saved.problem == Problem.KEY
-    val tap: Action = if (askForKey) actionStartActivity<WidgetKeyActivity>() else actionStartActivity<LauncherActivity>()
-    Column(
-        modifier = GlanceModifier.fillMaxSize().appWidgetBackground().background(Surface).cornerRadius(20.dp)
-            .padding(horizontal = 16.dp, vertical = 14.dp).clickable(tap),
-    ) {
-        when {
-            saved.key == null -> Message("TradeBattle", "Tap to add your widget key")
-            saved.problem == Problem.KEY -> Message("Widget key not accepted", "Tap to paste a new one")
-            board == null && saved.problem == Problem.NETWORK -> Message("TradeBattle", "Could not reach the server. Trying again soon.")
-            board == null -> Message("TradeBattle", "Loading this week…")
-            else -> Scores(board, saved)
-        }
+    // No working key: a tap connects the widget in one step (ConnectActivity). Otherwise it opens the app.
+    val tap: Action = if (askForKey) actionStartActivity(ConnectActivity.startIntent(LocalContext.current))
+    else actionStartActivity<LauncherActivity>()
+    val frame = GlanceModifier.fillMaxSize().appWidgetBackground().background(Surface).cornerRadius(20.dp).clickable(tap)
+    when {
+        saved.key == null -> Message(frame, "TradeBattle", "Tap to connect this widget")
+        saved.problem == Problem.KEY -> Message(frame, "Widget key not accepted", "Tap to connect it again")
+        board == null && saved.problem == Problem.NETWORK -> Message(frame, "TradeBattle", "Could not reach the server. Trying again soon.")
+        board == null -> Message(frame, "TradeBattle", "Loading this week…")
+        else -> Column(modifier = frame.padding(horizontal = 16.dp, vertical = 14.dp)) { Scores(board, saved) }
     }
 }
 
+/** A short message in the middle of the widget, in the same quiet greys as the scores. */
 @Composable
-private fun Message(title: String, line: String) {
-    Text(title, style = style(Ink, 14.sp, FontWeight.Medium), maxLines = 1)
-    Spacer(GlanceModifier.height(6.dp))
-    Text(line, style = style(Dim, 13.sp), maxLines = 2)
+private fun Message(frame: GlanceModifier, title: String, line: String) {
+    Column(
+        modifier = frame.padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(title, style = style(Ink, 16.sp, FontWeight.Medium, align = TextAlign.Center), maxLines = 1)
+        Spacer(GlanceModifier.height(6.dp))
+        Text(line, style = style(Dim, 14.sp, align = TextAlign.Center), maxLines = 2)
+    }
 }
 
 @Composable
@@ -152,5 +160,6 @@ private fun PlayerRow(player: PlayerLine, closed: Boolean) {
     }
 }
 
-private fun style(color: Color, size: TextUnit, weight: FontWeight = FontWeight.Normal, family: FontFamily? = null) =
-    TextStyle(color = ColorProvider(color), fontSize = size, fontWeight = weight, fontFamily = family)
+private fun style(
+    color: Color, size: TextUnit, weight: FontWeight = FontWeight.Normal, family: FontFamily? = null, align: TextAlign? = null,
+) = TextStyle(color = ColorProvider(color), fontSize = size, fontWeight = weight, fontFamily = family, textAlign = align)

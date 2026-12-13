@@ -8,10 +8,16 @@ A web app cannot put a widget on a phone's home screen, so this is a small nativ
 - **The widget** (Jetpack Glance) shows this week: each player's return in their colour,
   who leads, the time left to Sunday's close and the scoreboard's status line. It reads
   `GET /widget.json` about every 30 minutes. A tap opens the app.
+- **Shortcuts.** Long-press the app icon: Submit your week, This week, History, the same
+  three as the web app's manifest, each opening its page in the app.
 - **The widget key.** The widget cannot use the browser's sign-in, so it reads the scores with
-  a key of its own: make one on the site's Widget page (footer link), then paste it into the
-  widget when it is placed. The key can only read this week's scores. The app keeps it in its
-  private storage, never backed up or copied to a new phone; the server keeps only its SHA-256.
+  a key of its own. A tap on a widget without one opens the Widget page in the app (already
+  signed in); **Connect the widget on this phone** makes a key and hands it to the app through
+  an intent link that Chrome gives to this package only (`ConnectActivity.kt`). The app takes
+  it only with the random pairing word it put in that page's address, once. Pasting a key made
+  on the Widget page still works, on the widget's setup screen. The key can only read this
+  week's scores. The app keeps it in its private storage, never backed up or copied to a new
+  phone; the server keeps only its SHA-256.
 
 There is no iPhone widget: that needs a Mac with Xcode and an Apple developer account
 ($99 a year), and cannot be built on Windows.
@@ -51,8 +57,10 @@ is lost, the app has to be uninstalled and reinstalled, and `ANDROID_CERT_SHA256
 1. Copy the APK to the phone (USB, Google Drive or a message to yourself).
 2. Open it in Files. Android asks once to allow installs from that app: allow it.
 3. Open TradeBattle once and sign in as usual.
-4. On the site, open **Widget** (footer), make a key and copy it.
-5. Long-press the home screen, add the **TradeBattle / This week** widget, paste the key, Save.
+4. Long-press the home screen and add the **TradeBattle / This week** widget. Its setup screen
+   says **Connect with one tap**: tap it, then **Connect the widget on this phone** on the page
+   that opens. (Or paste a key made on the Widget page.)
 
 An update is a newer APK installed over the old one (raise `versionCode` in
-`app/build.gradle.kts`); the key and the sign-in stay.
+`app/build.gradle.kts`): open it in Files and tap **Update**. Nothing is uninstalled, so the
+sign-in, the widget and its key stay.

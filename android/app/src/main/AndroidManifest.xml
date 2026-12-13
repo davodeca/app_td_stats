@@ -31,6 +31,9 @@
             <meta-data
                 android:name="android.support.customtabs.trusted.NAVIGATION_BAR_COLOR"
                 android:resource="@color/tb_bg" />
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
 
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -46,7 +49,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Where the widget key is pasted: when the widget is placed, or when a tap asks for a new key. -->
+        <!-- The widget's setup screen, when it is placed: connect with one tap, or paste a key. -->
         <activity
             android:name=".WidgetKeyActivity"
             android:exported="true"
@@ -54,6 +57,25 @@
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <!-- One-tap connect (ConnectActivity.kt). The site's intent link names this package, so
+             Chrome hands the key to this app only. Shows nothing; takes a key only with the
+             pairing word the app itself made. -->
+        <activity
+            android:name=".ConnectActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:host="widget-key"
+                    android:scheme="tradebattle" />
             </intent-filter>
         </activity>
 

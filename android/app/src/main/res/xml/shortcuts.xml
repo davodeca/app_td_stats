@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press the app icon: the same three shortcuts as static/manifest.json, each opening
+     its page in the app. tests/test_widget.py checks the paths match the manifest. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="submit"
+        android:shortcutLongLabel="@string/shortcut_submit_long"
+        android:shortcutShortLabel="@string/shortcut_submit_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://tradebattle-4c7k.onrender.com/submit"
+            android:targetClass="com.google.androidbrowserhelper.trusted.LauncherActivity"
+            android:targetPackage="com.tradebattle.app" />
+    </shortcut>
+    <shortcut
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="week"
+        android:shortcutLongLabel="@string/shortcut_week_long"
+        android:shortcutShortLabel="@string/shortcut_week_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://tradebattle-4c7k.onrender.com/"
+            android:targetClass="com.google.androidbrowserhelper.trusted.LauncherActivity"
+            android:targetPackage="com.tradebattle.app" />
+    </shortcut>
+    <shortcut
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="history"
+        android:shortcutLongLabel="@string/shortcut_history_long"
+        android:shortcutShortLabel="@string/shortcut_history_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://tradebattle-4c7k.onrender.com/history"
+            android:targetClass="com.google.androidbrowserhelper.trusted.LauncherActivity"
+            android:targetPackage="com.tradebattle.app" />
+    </shortcut>
+</shortcuts>

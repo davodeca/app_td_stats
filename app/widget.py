@@ -1,8 +1,8 @@
 """The Android home-screen widget: its read-only key, what it reads, and the app's site link.
 
-A widget runs outside the browser, so it cannot use the sign-in cookie. Instead the
-player makes a widget key on the Widget page and pastes it into the widget once. The
-key opens GET /widget.json and nothing else: this week's scores, never an upload, a
+A widget runs outside the browser, so it cannot use the sign-in cookie. Instead it gets a
+widget key: with one tap from the app (connect_link, at the end of this file), or made on
+the Widget page and pasted into the widget once. The key opens GET /widget.json and nothing else: this week's scores, never an upload, a
 confirmation or a setting. Like a sign-in token, only its SHA-256 is stored; it is
 shown once, when it is made. One key per player: a new key replaces the old one.
 A new passcode or leaving the battle removes it (auth.sign_out_everywhere).
@@ -11,9 +11,11 @@ The Android app itself lives in android/ (android/README.md says how to build it
 """
 from __future__ import annotations
 
+import re
 import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Optional
+from urllib.parse import quote
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -159,3 +161,27 @@ def asset_links() -> list[dict]:
         "target": {"namespace": "android_app", "package_name": ANDROID_PACKAGE,
                    "sha256_cert_fingerprints": list(ANDROID_CERT_SHA256)},
     }]
+
+
+# ---------------------------------------------------------------------------
+# One tap from the app: the key goes straight to the app on this phone
+# ---------------------------------------------------------------------------
+# A tap on a widget without a key opens /widget?app=<pairing word> in the app. The word is
+# random, made by the app for this one hand-off. "Connect the widget on this phone" posts it
+# back, and the answer is a redirect to an intent link: Chrome gives that link to the app
+# with this package name and to no other app, without loading anything, so the key goes to
+# no server and into no page. The app takes a key only with the word it is waiting for.
+ANDROID_SCHEME = "tradebattle"  # tradebattle://widget-key, the app's hand-off (android/.../ConnectActivity.kt)
+CONNECT_HOST = "widget-key"
+_PAIRING_WORD = re.compile(r"[A-Za-z0-9_-]{22,64}")
+
+
+def valid_pairing_word(value: str) -> bool:
+    return bool(value) and _PAIRING_WORD.fullmatch(value) is not None
+
+
+def connect_link(token: str, word: str, fallback: str) -> str:
+    """The intent link that hands a new key to the app. If the app is not on the phone, Chrome
+    opens the fallback page instead, which carries no key."""
+    return (f"intent://{CONNECT_HOST}#Intent;scheme={ANDROID_SCHEME};package={ANDROID_PACKAGE};"
+            f"S.key={token};S.word={word};S.browser_fallback_url={quote(fallback, safe='')};end")

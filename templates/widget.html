@@ -5,13 +5,24 @@
   <span class="page-meta">Android</span>
 </div>
 
-{% if note %}<div class="notice notice-ok notice-top" role="status"><p>{{ note }}</p></div>{% endif %}
+{% if note %}<div class="notice{% if note_ok %} notice-ok{% endif %} notice-top" role="status"><p>{{ note }}</p></div>{% endif %}
+
+{% if pairing_word %}
+<section class="section" aria-labelledby="connect-title">
+  <div class="section-head"><h2 class="label" id="connect-title">This phone</h2></div>
+  <form class="key-form" method="post" action="/widget/connect">
+    <input type="hidden" name="word" value="{{ pairing_word }}">
+    <button class="btn btn-primary" type="submit">Connect the widget on this phone</button>
+  </form>
+  <p class="field-hint">Makes a widget key and hands it straight to the app.{% if key %} The key you have now stops working.{% endif %}</p>
+</section>
+{% endif %}
 
 {% if new_key %}
 <section class="section" aria-labelledby="new-key-title">
   <div class="section-head"><h2 class="label" id="new-key-title">Your new widget key</h2></div>
   <div class="field">
-    <label class="label" for="widget-key">Paste this into the widget when it asks for a key</label>
+    <label class="label" for="widget-key">Paste this into the widget's key screen</label>
     <div class="copy-row">
       <input class="input mono" id="widget-key" type="text" value="{{ new_key }}" readonly
              autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
@@ -46,8 +57,9 @@
   </form>
   {% else %}
   <form class="key-form" method="post" action="/widget/key">
-    <button class="btn btn-primary" type="submit">Make a widget key</button>
+    <button class="btn{% if not pairing_word %} btn-primary{% endif %}" type="submit">Make a widget key</button>
   </form>
+  {% if not pairing_word %}<p class="field-hint">On your phone, a tap on the widget connects it in one step.</p>{% endif %}
   {% endif %}
 </section>
 {% endblock %}
