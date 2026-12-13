@@ -86,6 +86,7 @@ async function run(scenario) {
     Script: { setWidget: (w) => { seen.set = w; }, complete: () => { seen.completed = true; } },
     Date: Date, Math: Math, JSON: JSON, String: String, Object: Object, Error: Error,
   };
+  if ("parameter" in scenario) context.args = { widgetParameter: scenario.parameter };
   await vm.runInNewContext("(async () => {\n" + SOURCE + "\n})()", context);
   seen.files = files;
   seen.texts = flat(seen.widget).map((t) => t.text);
@@ -184,6 +185,70 @@ function payload(minutesLeft, extra) {
     lock.widget.backgroundColor.clear && lock.texts.includes("Sam") && !lock.texts.includes("Cleo"));
   const app = await run({ inApp: true, status: 200, body: JSON.stringify(payload(300)) });
   check("run in the app it shows a medium preview", app.presented && !app.set && app.completed);
+
+  // 8. The other designs, chosen in the widget's Parameter field
+  const body = JSON.stringify(payload(5 * 60 + 33));
+  const odd = await run({ parameter: "banana", status: 200, body: body });
+  check("an unknown parameter gives this week", odd.texts.includes("Week 10") && odd.texts.includes("Closes in "));
+
+  const table = await run({ parameter: " Standings ", status: 200, body: body });
+  check("standings: by weeks won, with the count beside each name",
+    table.texts.includes("Standings") && table.texts.indexOf("David") < table.texts.indexOf("Sam")
+    && table.texts.includes("4") && table.texts.includes(" weeks") && table.texts.includes(" week"));
+  check("standings small leaves out this week's returns", !table.texts.some((t) => t.indexOf("This week") === 0));
+  const tableMedium = await run({ parameter: "standings", family: "medium", status: 200, body: body });
+  check("standings medium adds the season and each player's week",
+    tableMedium.texts.includes("Season 1") && tableMedium.texts.includes("This week +3.20%")
+    && tableMedium.texts.includes("This week −1.05%"));
+  const tied = payload(300);
+  tied.players[1].weeks_won = 4;
+  const level = await run({ parameter: "standings", status: 200, body: JSON.stringify(tied) });
+  check("a tie shares the place", level.texts.filter((t) => t === "1").length === 2 && !level.texts.includes("2"));
+
+  const mine = await run({ parameter: "me", status: 200, body: body });
+  const figure = mine.items.find((t) => t.text === "+3.20%");
+  check("my week: my return in big figures, in its colour",
+    figure && figure.font.font === "boldRoundedSystemFont" && figure.font.size === 32 && figure.textColor.dark === "#30D158");
+  check("my week: where it puts me, and the time left",
+    mine.texts.includes("My week") && mine.texts.includes("Leading by 4.25 pts") && mine.texts.includes("[timer]")
+    && mine.widget.url === SITE);
+  const second = payload(300);
+  second.players[0].you = false;
+  second.players[1].you = true;
+  const behind = await run({ parameter: "me", status: 200, body: JSON.stringify(second) });
+  check("second place says how far behind, and behind whom",
+    behind.texts.includes("−1.05%") && behind.texts.includes("2nd, 4.25 pts behind David"));
+  const none = payload(300);
+  none.players[0].return_pct = null;
+  none.players[0].return_text = "No return yet";
+  none.players[0].sign = "none";
+  const empty = await run({ parameter: "me", status: 200, body: JSON.stringify(none) });
+  check("with no return yet, a tap opens Submit",
+    empty.texts.includes("No return yet") && empty.texts.includes("Tap to submit your week")
+    && empty.widget.url === SITE + "submit");
+  const mineMedium = await run({ parameter: "me", family: "medium", status: 200, body: body });
+  check("my week medium lists the others", mineMedium.texts.includes("Sam") && mineMedium.texts.includes("Week 10"));
+  const mineLock = await run({ parameter: "me", family: "accessoryRectangular", status: 200, body: body });
+  check("my week on the lock screen: the week and my figure",
+    mineLock.texts.join("|") === "Week 10|+3.20%" && mineLock.widget.backgroundColor.clear);
+
+  const clock = await run({ parameter: "countdown", status: 200, body: body });
+  const big = clock.items.find((t) => t.text === "[timer]");
+  check("countdown: a big live timer under a day",
+    clock.texts[0] === "Week 10 closes in" && big && big.font.size === 30
+    && Math.abs(big.date.getTime() - (Date.now() + (5 * 60 + 33) * 60000)) < 5000);
+  check("countdown: who leads, in their colour",
+    clock.texts.includes("David") && clock.texts.includes(" leads, ") && clock.texts.includes("+3.20%"));
+  const far = await run({ parameter: "countdown", status: 200, body: JSON.stringify(payload(2 * 1440 + 14 * 60 + 20)) });
+  check("countdown over a day reads 2d 14h", far.texts.includes("2d 14h") && !far.texts.includes("[timer]"));
+  const done = await run({ parameter: "countdown", family: "medium", status: 200, body: JSON.stringify(payload(-5)) });
+  check("countdown after the close: Closed, and who won",
+    done.texts.includes("Closed") && done.texts.includes(" won, ") && done.texts[0] === "Week 10"
+    && done.texts.includes("David leads by 4.25 percentage points"));
+  const nobody = payload(300);
+  nobody.players.forEach((p) => { p.leading = false; });
+  const open = await run({ parameter: "countdown", status: 200, body: JSON.stringify(nobody) });
+  check("countdown with nobody ahead says so", open.texts.includes("Nobody leads yet"));
 
   process.exit(failures ? 1 : 0);
 })().catch((error) => { console.log("FAIL threw " + (error && error.stack || error)); process.exit(1); });
