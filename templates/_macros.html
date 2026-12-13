@@ -145,7 +145,6 @@ No result: {{ fmt.names(detail.missing) }} did not submit
       <li><span>Screenshot the <strong>Account Summary</strong></span></li>
       <li><span>Upload both, check the rows, confirm</span></li>
     </ol>
-    <p class="pcard-act"><a class="link" href="/submit?player={{ pw.player.id }}&amp;week={{ detail.week.week_start }}">Submit{{ ' late' if not detail.is_current }}</a></p>
     {% else %}
     <p class="waiting-line dim">{{ pw.player.name }} has not uploaded {{ 'this week' if detail.is_current else 'week ' ~ detail.number }} yet.</p>
     {% endif %}

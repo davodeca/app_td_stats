@@ -505,7 +505,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
          expect=["No result: {p2} did not submit", "did not submit this week", "No review: not every player"])
     snap("season_week_nobody", f"/week/{weeks[3]}", expect=["No result: {p1} and {p2} did not submit"])
     snap("season_week_big", f"/week/{weeks[6]}", expect=["{p1} won by"])
-    snap("season_week_late", f"/week/{weeks[8]}", expect=["Waiting for {p2}", "Submit late"])
+    snap("season_week_late", f"/week/{weeks[8]}", expect=["Waiting for {p2}", "week late"])
     snap("season_submit_late", f"/submit?player={second.id}&week={weeks[8]}", expect=["(last week, late)"])
     snap("season_breakdown_no_trips", f"/week/{weeks[4]}/breakdown",
          expect=["No position was closed this week", "Available once there is a closed trade this week."])
