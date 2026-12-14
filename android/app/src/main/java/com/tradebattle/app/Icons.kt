@@ -33,6 +33,19 @@ object Icons {
         }
     }
 
+    /**
+     * After an update: exactly one entry on. Android keeps each entry's switch across updates,
+     * and an older or newer version may have put the first one back to its default, so the
+     * style picked last (an entry switched on by hand) wins, else Graphite.
+     */
+    fun settle(context: Context) {
+        val pm = context.packageManager
+        val picked = STYLES.drop(1).firstOrNull {
+            pm.getComponentEnabledSetting(entry(context, it)) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        } ?: STYLES[0]
+        use(context, picked)
+    }
+
     fun mipmap(style: String): Int = when (style) {
         "glass" -> R.mipmap.ic_launcher_glass
         "light" -> R.mipmap.ic_launcher_light

@@ -154,6 +154,7 @@ class RedrawWorker(context: Context, params: WorkerParameters) : CoroutineWorker
 class UpdatedReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        Icons.settle(context)
         Refresh.schedule(context)
         Refresh.now(context)
         Refresh.redrawNow(context, delayMs = 5_000)

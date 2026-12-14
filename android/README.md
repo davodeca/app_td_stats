@@ -20,7 +20,11 @@ A web app cannot put a widget on a phone's home screen, so this is a small nativ
   icon, **Use it in the Android app** sends an intent link to `IconActivity`, which asks first,
   then switches. The app closes for a moment while the icon changes. The Graphite entry keeps the
   launcher name of 1.4 and earlier, so an icon already on a home screen survives the update.
-  Every icon has a monochrome layer, for Android 13's themed icons.
+  Android keeps each entry's switch across updates, so after every update `Icons.settle` leaves
+  exactly one on: the one picked by hand, else Graphite. Every icon has a monochrome layer, for
+  Android 13's themed icons.
+- **Version 8** (1.5). 1.4.1 (versionCode 7) was built from main to stand in for 1.5 while the
+  live site had no `/start`; 1.5 is versionCode 8 so it installs over it.
 - **Alerts** (1.5). The site's push alerts (Settings, Alerts) show as this app's notifications and
   open in it: Chrome hands them over through the browser helper's `DelegationService`, with the
   small icon `ic_notification`. Android 13 and later ask for the permission when the person taps
