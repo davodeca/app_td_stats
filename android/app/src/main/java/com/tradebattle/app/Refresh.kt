@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import androidx.glance.GlanceId
 import androidx.glance.action.ActionParameters
@@ -152,8 +153,20 @@ class RedrawWorker(context: Context, params: WorkerParameters) : CoroutineWorker
  * now, and redraw a few seconds later from what is saved, even with no network.
  */
 class UpdatedReceiver : BroadcastReceiver() {
+    private companion object {
+        const val LAUNCHER = "com.google.androidbrowserhelper.trusted.LauncherActivity"
+    }
+
+
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        // 1.5 (a test build, versionCode 6) could switch this launcher entry off to show another icon,
+        // and Android keeps that switch across updates: put it back to the manifest's "on".
+        context.packageManager.setComponentEnabledSetting(
+            ComponentName(context.packageName, LAUNCHER),
+            PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,
+            PackageManager.DONT_KILL_APP,
+        )
         Refresh.schedule(context)
         Refresh.now(context)
         Refresh.redrawNow(context, delayMs = 5_000)
