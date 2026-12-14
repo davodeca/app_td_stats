@@ -154,6 +154,7 @@ class RedrawWorker(context: Context, params: WorkerParameters) : CoroutineWorker
 class UpdatedReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        // Exactly one launcher icon after any update, 1.4.1's reset included (Icons.settle).
         Icons.settle(context)
         Refresh.schedule(context)
         Refresh.now(context)
