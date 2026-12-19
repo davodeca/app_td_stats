@@ -1,5 +1,11 @@
 {% extends "base.html" %}
+{% from "_macros.html" import scoreboard %}
 {% set nav = 'settings' %}{% set back = ('/settings', 'Settings') %}
+{# The choices about the person or how the app opens, folded away until wanted: opened at once
+   when one of them is not the default, so a choice made there is never hidden. #}
+{% set advanced = ('glass', 'density', 'text', 'motion', 'start', 'icon') %}
+{% set changed = namespace(any=false) %}{% for key in advanced %}{% if look[key] != defaults[key] %}{% set changed.any = true %}{% endif %}{% endfor %}
+{% set reset_look = ['theme', 'accent', 'text', 'motion', 'style', 'glass', 'density'] %}
 {% block content %}
 <div class="page-head">
   <h1 class="page-title">Appearance</h1>
@@ -8,131 +14,172 @@
 
 {% if saved %}<p class="notice notice-ok notice-top">Saved on this device.</p>{% endif %}
 
-{# Works without JavaScript (the form posts); with it, each tap applies at once and Save hides. #}
-<form class="appearance" method="post" action="/appearance" data-appearance>
-  <fieldset class="setting">
-    <legend class="list-title">Looks</legend>
-    <div class="theme-picks">
-      {% for value, p in presets.items() %}
-      <button class="theme-pick preset" type="submit" name="preset" value="{{ value }}" data-preset data-look="{% for k, v in p.look.items() %}{{ k }}:{{ v }}{% if not loop.last %} {% endif %}{% endfor %}" aria-pressed="{{ 'true' if preset == value else 'false' }}">
-        <span class="theme-preview preset-preview-{{ value }}" aria-hidden="true"><span class="tp-card"><span class="tp-line"></span><span class="tp-line tp-short"></span></span>{% if value == 'glass' %}<span class="tp-bar"></span>{% else %}<span class="tp-dot"></span>{% endif %}</span>
-        <span class="theme-name">{{ p.label }}</span>
-      </button>
-      {% endfor %}
+<div class="appearance-layout">
+  {# A picture of the app in the look chosen now: this week's real scoreboard and a few of the
+     app's own controls, drawn with the same tokens, so a tap shows here at once. Nothing in it can
+     be pressed or focused, and a screen reader skips it. #}
+  <div class="preview" aria-hidden="true">
+    <span class="list-title">Preview</span>
+    <div class="preview-frame">
+      <div class="pv-top">
+        <span class="pv-brand">{{ shell.ctx.battle.name if shell else 'TradeBattle' }}</span>
+        {% if detail %}<span class="page-meta">{{ fmt.week_range(detail.week.week_start, detail.week.week_end) }}</span>{% endif %}
+      </div>
+      {% if detail %}{{ scoreboard(detail, shell.record, preview=true) }}{% endif %}
+      <div class="pv-row">
+        <span class="btn btn-primary">Submit your week</span>
+        <span class="btn">History</span>
+        <span class="chip chip-accent">AI read</span>
+        <span class="side side-long">Long</span>
+        <span class="side side-short">Short</span>
+      </div>
+      {% if shell and shell.record %}
+      <div class="table-scroll">
+        <table class="table">
+          <thead><tr><th>Player</th><th class="num">Weeks won</th></tr></thead>
+          <tbody>
+            {% for player, won in shell.record %}
+            <tr><td class="who pc-{{ fmt.player_token(player.accent_color) }}"><span class="who-name">{{ player.name }}</span></td><td class="num">{{ won }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
     </div>
-    <p class="list-foot">A whole look in one tap. Each sets the theme, style, bars and spacing below; your accent colour, text size and motion stay as they are.</p>
-  </fieldset>
-
-  <fieldset class="setting">
-    <legend class="list-title">Theme</legend>
-    <div class="theme-picks">
-      {% for value, label in themes.items() %}
-      <label class="theme-pick">
-        <input class="sr" type="radio" name="theme" value="{{ value }}"{% if look.theme == value %} checked{% endif %}>
-        <span class="theme-preview theme-preview-{{ value }}" aria-hidden="true"><span class="tp-card"><span class="tp-line"></span><span class="tp-line tp-short"></span></span><span class="tp-dot"></span></span>
-        <span class="theme-name">{{ label }}</span>
-      </label>
-      {% endfor %}
-    </div>
-    <p class="list-foot">Graphite is TradeBattle's own look. Pure black saves battery on a phone with an OLED screen. Match phone follows your phone's light and dark setting.</p>
-  </fieldset>
-
-  <fieldset class="setting">
-    <legend class="list-title">Style</legend>
-    <div class="theme-picks theme-picks-two">
-      {% for value, label in styles.items() %}
-      <label class="theme-pick">
-        <input class="sr" type="radio" name="style" value="{{ value }}"{% if look.style == value %} checked{% endif %}>
-        <span class="theme-preview style-preview-{{ value }}" aria-hidden="true"><span class="tp-card"><span class="tp-line"></span><span class="tp-line tp-short"></span></span><span class="tp-dot"></span></span>
-        <span class="theme-name">{{ label }}</span>
-      </label>
-      {% endfor %}
-    </div>
-    <p class="list-foot">LARP is a trading terminal: monospaced figures, hairline outlines, a faint grid and brighter player colours. Gains stay green and losses red.</p>
-  </fieldset>
-
-  <fieldset class="setting">
-    <legend class="list-title">Accent colour</legend>
-    <div class="accent-picks">
-      {% for value, label in accents.items() %}
-      <label class="accent-pick">
-        <input class="sr" type="radio" name="accent" value="{{ value }}"{% if look.accent == value %} checked{% endif %}>
-        <span class="accent-swatch accent-swatch-{{ value }}" aria-hidden="true"></span>
-        <span class="accent-name">{{ label }}</span>
-      </label>
-      {% endfor %}
-    </div>
-    <p class="list-foot">For buttons, links and the current tab. Gains stay green and losses red whichever you pick.</p>
-  </fieldset>
-
-  <fieldset class="setting">
-    <legend class="list-title">Bars</legend>
-    <div class="seg seg-choice">
-      {% for value, label in bars.items() %}
-      <label class="seg-item"><input class="sr" type="radio" name="glass" value="{{ value }}"{% if look.glass == value %} checked{% endif %}>{{ label }}</label>
-      {% endfor %}
-    </div>
-    <p class="list-foot">Glass frosts the top bar and floats the tab bar over the page, which shows through as you scroll.</p>
-  </fieldset>
-
-  <fieldset class="setting">
-    <legend class="list-title">Spacing</legend>
-    <div class="seg seg-choice">
-      {% for value, label in densities.items() %}
-      <label class="seg-item"><input class="sr" type="radio" name="density" value="{{ value }}"{% if look.density == value %} checked{% endif %}>{{ label }}</label>
-      {% endfor %}
-    </div>
-    <p class="list-foot">Compact fits more on a screen: tighter cards and a lower top bar.</p>
-  </fieldset>
-
-  <fieldset class="setting">
-    <legend class="list-title">Text size</legend>
-    <div class="seg seg-choice">
-      {% for value, label in text_sizes.items() %}
-      <label class="seg-item"><input class="sr" type="radio" name="text" value="{{ value }}"{% if look.text == value %} checked{% endif %}>{{ label }}</label>
-      {% endfor %}
-    </div>
-    <p class="list-foot">Makes every word and figure in the app bigger. Pinch to zoom still works as well.</p>
-  </fieldset>
-
-  <fieldset class="setting">
-    <legend class="list-title">Motion</legend>
-    <div class="seg seg-choice">
-      {% for value, label in [('system', 'Match phone'), ('reduced', 'Less motion')] %}
-      <label class="seg-item"><input class="sr" type="radio" name="motion" value="{{ value }}"{% if look.motion == value %} checked{% endif %}>{{ label }}</label>
-      {% endfor %}
-    </div>
-    <p class="list-foot">Less motion stops pages sliding, figures counting up and the press ripple. Everything still changes, just without moving.</p>
-  </fieldset>
-
-  <fieldset class="setting">
-    <legend class="list-title">Home Screen icon</legend>
-    <div class="accent-picks">
-      {% for value, (label, file) in icons.items() %}
-      <label class="accent-pick icon-pick">
-        <input class="sr" type="radio" name="icon" value="{{ value }}"{% if look.icon == value %} checked{% endif %}>
-        <img class="icon-swatch" src="/static/icons/{{ file }}" alt="" width="52" height="52">
-        <span class="accent-name">{{ label }}</span>
-      </label>
-      {% endfor %}
-    </div>
-    <p class="setting-android" data-android-icon hidden><a class="btn" href="{{ android_icon }}">Use it in the Android app</a></p>
-    <p class="list-foot">The Android app asks before it changes its icon, and closes for a moment while it does. An iPhone keeps the icon the app was added with, and the app keeps its settings apart from Safari. To change it: open this page in Safari, pick the icon here, tap Share, then Add to Home Screen, and remove the old one. You may need to sign in once in the new one.</p>
-  </fieldset>
-
-  <fieldset class="setting">
-    <legend class="list-title">Opens on</legend>
-    <div class="seg seg-choice">
-      {% for value, label in starts.items() %}
-      <label class="seg-item"><input class="sr" type="radio" name="start" value="{{ value }}"{% if look.start == value %} checked{% endif %}>{{ label }}</label>
-      {% endfor %}
-    </div>
-    <p class="list-foot">The tab the app shows when you open it from your home screen.</p>
-  </fieldset>
-
-  <div class="setting-save">
-    <button class="btn btn-primary" type="submit" data-appearance-save>Save</button>
-    <span class="field-hint" data-appearance-status role="status"></span>
   </div>
-</form>
+
+  {# Works without JavaScript (the form posts); with it, each tap applies at once and Save hides. #}
+  <form class="appearance" method="post" action="/appearance" data-appearance>
+    <fieldset class="setting">
+      <legend class="setting-title">Looks</legend>
+      <div class="look-grid">
+        {% for value, p in presets.items() %}
+        {% set art = {'standard': 'clean-dark', 'paper': 'clean-light', 'glass': 'glass-dark', 'mist': 'glass-light', 'terminal': 'larp-black', 'console': 'larp-light'}[value] %}
+        <button class="look-card" type="submit" name="preset" value="{{ value }}" data-preset data-look="{% for k, v in p.look.items() %}{{ k }}:{{ v }}{% if not loop.last %} {% endif %}{% endfor %}" aria-pressed="{{ 'true' if preset == value else 'false' }}">
+          <span class="art art-{{ art }}" aria-hidden="true"><span class="art-bar"></span><span class="art-card art-hero"><span class="art-line art-short"></span><span class="art-figs"><span class="art-fig"></span><span class="art-fig art-fig-neg"></span></span></span><span class="art-card art-low"><span class="art-line"></span></span><span class="art-tabs"></span></span>
+          <span class="look-name">{{ p.label }}</span>
+          <span class="look-about">{{ p.about }}</span>
+        </button>
+        {% endfor %}
+      </div>
+      <p class="list-foot">A whole look in one tap: it sets the style, theme, bars and spacing. Your accent colour, text size and motion stay as they are.</p>
+    </fieldset>
+
+    <fieldset class="setting">
+      <legend class="setting-title">Style</legend>
+      <div class="style-grid">
+        {% for value, label in styles.items() %}
+        <label class="style-card">
+          <input type="radio" name="style" value="{{ value }}"{% if look.style == value %} checked{% endif %}>
+          <span class="art art-{{ 'clean-dark' if value == 'clean' else value ~ '-dark' }}" aria-hidden="true"><span class="art-bar"></span><span class="art-card art-hero"><span class="art-line art-short"></span><span class="art-figs"><span class="art-fig"></span><span class="art-fig art-fig-neg"></span></span></span><span class="art-card art-low"><span class="art-line"></span></span><span class="art-tabs"></span></span>
+          <span class="look-name">{{ label }}</span>
+          <span class="look-about">{{ style_about[value] }}</span>
+        </label>
+        {% endfor %}
+      </div>
+      <p class="list-foot">Every style has a light and a dark mode, and keeps gains green, losses red and each player's own colour.</p>
+    </fieldset>
+
+    <fieldset class="setting">
+      <legend class="setting-title">Theme</legend>
+      <div class="seg seg-choice">
+        {% for value, label in themes.items() %}
+        <label class="seg-item"><input type="radio" name="theme" value="{{ value }}"{% if look.theme == value %} checked{% endif %}><span class="mode-dot mode-dot-{{ 'graphite' if value == 'dark' else value }}" aria-hidden="true"></span>{{ label }}</label>
+        {% endfor %}
+      </div>
+      <p class="list-foot">Graphite is TradeBattle's own look. Pure black saves battery on a phone with an OLED screen. Match phone follows your phone's light and dark setting.</p>
+    </fieldset>
+
+    <fieldset class="setting">
+      <legend class="setting-title">Accent colour</legend>
+      <div class="accent-picks">
+        {% for value, label in accents.items() %}
+        <label class="accent-pick">
+          <input type="radio" name="accent" value="{{ value }}"{% if look.accent == value %} checked{% endif %}>
+          <span class="accent-swatch accent-swatch-{{ value }}" aria-hidden="true"></span>
+          <span class="accent-name">{{ label }}</span>
+        </label>
+        {% endfor %}
+      </div>
+      <p class="list-foot">For buttons, links and the current tab. Gains stay green and losses red whichever you pick.</p>
+    </fieldset>
+
+    <details class="more advanced"{% if changed.any %} open{% endif %}>
+      <summary>More choices</summary>
+      <div class="setting-group">
+        <fieldset class="setting">
+          <legend class="setting-title">Bars</legend>
+          <div class="seg seg-choice">
+            {% for value, label in bars.items() %}
+            <label class="seg-item"><input type="radio" name="glass" value="{{ value }}"{% if look.glass == value %} checked{% endif %}>{{ label }}</label>
+            {% endfor %}
+          </div>
+          <p class="list-foot">Frosted makes the top bar see-through and floats the tab bar over the page as you scroll. The Glass style has frosted bars whichever you pick.</p>
+        </fieldset>
+
+        <fieldset class="setting">
+          <legend class="setting-title">Spacing</legend>
+          <div class="seg seg-choice">
+            {% for value, label in densities.items() %}
+            <label class="seg-item"><input type="radio" name="density" value="{{ value }}"{% if look.density == value %} checked{% endif %}>{{ label }}</label>
+            {% endfor %}
+          </div>
+          <p class="list-foot">Compact fits more on a screen: tighter cards and a lower top bar.</p>
+        </fieldset>
+
+        <fieldset class="setting">
+          <legend class="setting-title">Text size</legend>
+          <div class="seg seg-choice">
+            {% for value, label in text_sizes.items() %}
+            <label class="seg-item"><input type="radio" name="text" value="{{ value }}"{% if look.text == value %} checked{% endif %}>{{ label }}</label>
+            {% endfor %}
+          </div>
+          <p class="list-foot">Makes every word and figure in the app bigger. Pinch to zoom still works as well.</p>
+        </fieldset>
+
+        <fieldset class="setting">
+          <legend class="setting-title">Motion</legend>
+          <div class="seg seg-choice">
+            {% for value, label in [('system', 'Match phone'), ('reduced', 'Less motion')] %}
+            <label class="seg-item"><input type="radio" name="motion" value="{{ value }}"{% if look.motion == value %} checked{% endif %}>{{ label }}</label>
+            {% endfor %}
+          </div>
+          <p class="list-foot">Less motion stops figures counting up, the press ripple and the loading bar's movement. Everything still changes, just without moving.</p>
+        </fieldset>
+
+        <fieldset class="setting">
+          <legend class="setting-title">Opens on</legend>
+          <div class="seg seg-choice">
+            {% for value, label in starts.items() %}
+            <label class="seg-item"><input type="radio" name="start" value="{{ value }}"{% if look.start == value %} checked{% endif %}>{{ label }}</label>
+            {% endfor %}
+          </div>
+          <p class="list-foot">The tab the app shows when you open it from your home screen.</p>
+        </fieldset>
+
+        <fieldset class="setting">
+          <legend class="setting-title">Home Screen icon</legend>
+          <div class="icon-picks">
+            {% for value, (label, file) in icons.items() %}
+            <label class="icon-pick">
+              <input type="radio" name="icon" value="{{ value }}"{% if look.icon == value %} checked{% endif %}>
+              <img class="icon-swatch" src="/static/icons/{{ file }}" alt="" width="52" height="52">
+              <span class="accent-name">{{ label }}</span>
+            </label>
+            {% endfor %}
+          </div>
+          <p class="setting-android" data-android-icon hidden><a class="btn" href="{{ android_icon }}">Use it in the Android app</a></p>
+          <p class="list-foot">The Android app asks before it changes its icon, and closes for a moment while it does. An iPhone keeps the icon the app was added with, and the app keeps its settings apart from Safari. To change it: open this page in Safari, pick the icon here, tap Share, then Add to Home Screen, and remove the old one. You may need to sign in once in the new one.</p>
+        </fieldset>
+      </div>
+    </details>
+
+    <div class="setting-save">
+      <button class="btn btn-primary" type="submit" data-appearance-save>Save</button>
+      <button class="btn" type="submit" name="reset" value="1" data-reset data-look="{% for key in reset_look %}{{ key }}:{{ defaults[key] }}{% if not loop.last %} {% endif %}{% endfor %}">Reset to default</button>
+      <span class="field-hint" data-appearance-status role="status"></span>
+    </div>
+    <p class="list-foot">Reset puts the look back to Clean on Graphite with the Ocean accent at the standard size. Where the app opens and its icon stay as they are.</p>
+  </form>
+</div>
 {% endblock %}

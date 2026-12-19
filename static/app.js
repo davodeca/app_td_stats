@@ -207,15 +207,16 @@
     document.addEventListener("submit", function (event) {
       var form = event.target;
       var button = event.submitter || form.querySelector("[data-busy]");
-      if (!button || !button.hasAttribute("data-busy") || button.hasAttribute("data-label")) return;
-      button.setAttribute("data-label", button.textContent);
+      if (!button || !button.hasAttribute("data-busy") || button.hasAttribute("data-idle")) return;
+      button.setAttribute("data-idle", button.textContent);
       button.textContent = button.getAttribute("data-busy");
       window.setTimeout(function () { button.disabled = true; }, 0);  // after the browser has taken the submission
     });
     window.addEventListener("pageshow", function () {
-      document.querySelectorAll("[data-label]").forEach(function (button) {
-        button.textContent = button.getAttribute("data-label");
-        button.removeAttribute("data-label");
+      // Only the buttons this set going: a phone's trade cards use data-label for their headings.
+      document.querySelectorAll("[data-busy][data-idle]").forEach(function (button) {
+        button.textContent = button.getAttribute("data-idle");
+        button.removeAttribute("data-idle");
         if (!button.hasAttribute("data-submit")) button.disabled = false;
       });
     });
@@ -459,11 +460,12 @@
         (window.location.protocol === "https:" ? "; Secure" : "");
     }
     function themeMetas() {
-      // The status bar takes the page's own colour; LARP's greys are a little bluer (base.html agrees).
+      // The status bar takes the page's own colour in each style (app/main.py BAR_COLOURS agrees).
       var root = document.documentElement;
       var theme = root.getAttribute("data-theme");
-      var larp = root.getAttribute("data-style") === "larp";
-      var lightBar = larp ? "#EEF1F4" : "#F2F2F7", darkBar = larp ? "#06080B" : "#0B0B0D";
+      var BARS = { clean: ["#F2F2F7", "#0B0B0D"], larp: ["#EEF1F4", "#06080B"], glass: ["#E9EDF5", "#0A0C12"] };
+      var bar = BARS[root.getAttribute("data-style")] || BARS.clean;
+      var lightBar = bar[0], darkBar = bar[1];
       var head = document.head;
       head.querySelectorAll('meta[name="theme-color"]').forEach(function (m) { m.remove(); });
       var scheme = head.querySelector('meta[name="color-scheme"]');
@@ -511,9 +513,10 @@
       choose(input.name, input.value);
       saved();
     });
-    // A preset sets several choices in one tap; without JavaScript it posts like Save does.
+    // A preset sets several choices in one tap, and Reset sets every choice back to its default;
+    // without JavaScript both post like Save does.
     form.addEventListener("click", function (event) {
-      var button = event.target.closest && event.target.closest("[data-preset]");
+      var button = event.target.closest && event.target.closest("[data-preset], [data-reset]");
       if (!button) return;
       event.preventDefault();
       button.getAttribute("data-look").split(" ").forEach(function (pair) {

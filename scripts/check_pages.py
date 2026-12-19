@@ -210,7 +210,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
                                     "No confirmed weeks yet", "Settings"])
     must('href="/admin"' not in pages[-1][3], "the admin's pages live in Settings, not in a tab")
     snap("settings_admin", "/settings", expect=["Settings", "{p1}", "Signed in on this device", "runs the battle",
-                                                "This device", "Appearance", "Graphite, Blue", "Home-screen widget",
+                                                "This device", "Appearance", "Graphite, Ocean", "Home-screen widget",
                                                 "Install the app", "Your AI keys", "Running the battle",
                                                 "Players and season", "Feedback from players", "Status",
                                                 "Send feedback", "Sign out"])
@@ -341,10 +341,12 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     must(pages[-1][3].count(" checked>") == 2, "two alerts chosen should show two ticks")
 
     # 3b'. Appearance: kept on the device in cookies; each theme, accent and text size on a real page
-    snap("appearance", "/appearance", by=rival, expect=["Appearance", "Theme", "Graphite", "Pure black", "Light",
-                                                         "Match phone", "Accent colour", "Blue", "Violet", "Green",
-                                                         "Orange", "Pink", "Text size", "Standard", "Larger",
-                                                         "Motion", "Less motion", "Kept on this device"])
+    snap("appearance", "/appearance", by=rival, expect=["Appearance", "Preview", "Looks", "Style", "Clean", "LARP",
+                                                         "Glass", "Theme", "Graphite", "Pure black", "Light",
+                                                         "Match phone", "Accent colour", "Ocean", "Violet", "Emerald",
+                                                         "Teal", "Sky", "Amber", "Coral", "Rose", "More choices",
+                                                         "Text size", "Standard", "Larger", "Motion", "Less motion",
+                                                         "Reset to default", "Kept on this device"])
     must('data-theme="dark" data-accent="blue" data-text="standard" data-motion="system"' in pages[-1][3],
          "with no choice made, a page should be Graphite and blue at the standard size, following the phone's motion")
     chosen = rival.post("/appearance", data={"theme": "light", "accent": "green", "text": "larger", "motion": "reduced"})
@@ -355,7 +357,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
          "the choice should reach the page before it paints, status bar colour included")
     snap("home_light", "/", by=rival, expect=["Season standings"])
     must('data-theme="light" data-accent="green"' in pages[-1][3], "the choice should hold on every page")
-    snap("settings_light", "/settings", by=rival, expect=["Light, Green, Larger text"])
+    snap("settings_light", "/settings", by=rival, expect=["Light, Emerald, Larger text"])
     rival.post("/appearance", data={"theme": "black", "accent": "violet", "text": "large"})
     snap("home_black", "/", by=rival, expect=["Season standings"])
     must('data-theme="black" data-accent="violet" data-text="large"' in pages[-1][3]

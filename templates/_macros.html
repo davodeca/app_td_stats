@@ -55,19 +55,26 @@ No result: {{ fmt.names(detail.missing) }} did not submit
 <span class="side side-{{ value|lower }}">{{ caller() if caller else value|title }}</span>
 {%- endmacro %}
 
-{# The scoreboard: the week, the season record in the middle, each player's return.
-   `record` is the top bar's list of (player, weeks won). The page's h1 lives here;
-   whatever the caller passes in (links) sits beside it. #}
-{% macro scoreboard(detail, record) %}
+{# The scoreboard, the hero of every week: the week, who leads and by how much, each player's
+   return beside the season record, and the returns side by side. `record` is the top bar's list
+   of (player, weeks won). The page's h1 lives here; whatever the caller passes in (links) sits
+   beside it. With preview=true (the Appearance page's picture) it carries no heading, no ids, no
+   links or buttons and no count-up: a picture of the same thing. #}
+{% macro scoreboard(detail, record, preview=false) %}
 {% set two = detail.players|length == 2 %}
+{% set many = detail.players|length > 2 %}
 {% set wins = {} %}{% for player, won in record %}{% set _ = wins.update({player.id: won}) %}{% endfor %}
-<section class="scoreboard" aria-labelledby="sb-title">
+<section class="scoreboard"{% if not preview %} aria-labelledby="sb-title"{% endif %}>
   <div class="sb-head">
-    <h1 class="sb-title" id="sb-title">Week {{ detail.number }}</h1>
+    {% if preview %}<p class="sb-title">Week {{ detail.number }}</p>{% else %}<h1 class="sb-title" id="sb-title">Week {{ detail.number }}</h1>{% endif %}
     <span class="page-meta">{{ fmt.week_range(detail.week.week_start, detail.week.week_end) }}</span>
     <span class="state-chip{% if not detail.is_closed %} is-live{% endif %}">{{ 'Closed' if detail.is_closed else 'Live' }}</span>
-    {% if caller %}<span class="sb-links">{{ caller() }}</span>{% endif %}
+    {% if caller and not preview %}<span class="sb-links">{{ caller() }}</span>{% endif %}
   </div>
+  <p class="sb-lead">
+    {%- if detail.winner %}<span class="who-name pc-{{ fmt.player_token(detail.winner.accent_color) }}">{{ detail.winner.name }}</span> {{ 'won' if detail.is_closed else 'leads' }} by {{ fmt.money(detail.margin) }} percentage points
+    {%- else %}{{ week_status(detail) }}{% endif -%}
+  </p>
   <div class="sb-grid{% if two %} is-versus{% elif detail.players|length == 1 %} is-solo{% endif %}">
     {% for pw in detail.players %}
     {% set token = fmt.player_token(pw.player.accent_color) %}
@@ -80,12 +87,14 @@ No result: {{ fmt.names(detail.missing) }} did not submit
     {% endif %}
     <div class="sb-player pc-{{ token }}{% if not pw.submission %} is-waiting{% endif %}">
       <div class="sb-who">
-        <h2 class="sb-name">{{ pw.player.name }}</h2>
+        {% if preview %}<p class="sb-name">{{ pw.player.name }}</p>{% else %}<h2 class="sb-name">{{ pw.player.name }}</h2>{% endif %}
         {% if pw.is_winner %}<span class="winner-label">{{ 'Week winner' if detail.is_closed else 'Leading' }}</span>{% endif %}
-        {% if not two %}<span class="sb-won">{{ fmt.plural(wins.get(pw.player.id, 0), 'week') }} won</span>{% endif %}
+        {% if many %}<span class="sb-won">{{ fmt.plural(wins.get(pw.player.id, 0), 'week') }} won</span>{% endif %}
       </div>
       {% if pw.submission %}
-      <p class="ret-big {{ fmt.sign_class(pw.ret.return_pct) }}" data-countup="{{ '%.4f'|format(pw.ret.return_pct) }}" data-countup-key="{{ detail.week.week_start }}:{{ pw.player.id }}">{{ fmt.pct(pw.ret.return_pct) }}</p>
+      <p class="ret-big {{ fmt.sign_class(pw.ret.return_pct) }}"{% if not preview %} data-countup="{{ '%.4f'|format(pw.ret.return_pct) }}" data-countup-key="{{ detail.week.week_start }}:{{ pw.player.id }}"{% endif %}>{{ fmt.pct(pw.ret.return_pct) }}</p>
+      {% if many %}{% set place = namespace(n=1) %}{% for other in detail.players %}{% if other.submission and other.ret.return_pct > pw.ret.return_pct %}{% set place.n = place.n + 1 %}{% endif %}{% endfor %}
+      <p class="sb-rank">{{ fmt.ordinal(place.n) }} this week</p>{% endif %}
       {% else %}
       <p class="ret-big ret-none">
         {%- if pw.draft_id %}Uploaded, not confirmed
@@ -94,7 +103,7 @@ No result: {{ fmt.names(detail.missing) }} did not submit
         {%- else %}No result{% endif -%}
       </p>
       {% if pw.partial %}<p class="sb-days">{{ fmt.plural(pw.days, 'day') }} saved &middot; the return comes with the last upload</p>{% endif %}
-      {% if me and detail.accepts_submissions and me.may_act_for(pw.player.id) %}
+      {% if me and not preview and detail.accepts_submissions and me.may_act_for(pw.player.id) %}
       {% set yours = pw.player.id == me.id %}
       {% if pw.draft_id %}<a class="btn sb-act{% if yours %} btn-primary{% endif %}" href="/submit/{{ pw.draft_id }}/confirm">Finish confirming</a>
       {%- elif pw.partial %}<a class="btn sb-act{% if yours %} btn-primary{% endif %}" href="/submit?player={{ pw.player.id }}&amp;week={{ detail.week.week_start }}">Add {{ 'your' if yours else pw.player.name ~ "'s" }} next day</a>
@@ -110,7 +119,25 @@ No result: {{ fmt.names(detail.missing) }} did not submit
     </div>
     {% endfor %}
   </div>
-  <p class="sb-status">{{ week_status(detail) }}</p>
+  {# The returns side by side, from a centre line: the bigger move reaches the edge. Only once
+     someone has a return, and words beside every bar, so the picture is never the only record. #}
+  {% if detail.players|selectattr('submission')|list %}
+  {% set shown = [] %}{% for pw in detail.players %}{% set _ = shown.append(pw.ret.return_pct if pw.submission else none) %}{% endfor %}
+  <div class="sb-compare" role="group" aria-label="Returns side by side">
+    {% set bars = fmt.compare_bars(shown) %}
+    {% for pw in detail.players %}{% set bar = bars[loop.index0] %}
+    <div class="cmp-row pc-{{ fmt.player_token(pw.player.accent_color) }}">
+      <span class="cmp-name">{{ pw.player.name }}</span>
+      <svg class="cmp-bar" viewBox="0 0 200 10" preserveAspectRatio="none" aria-hidden="true">
+        <rect class="cmp-track" width="200" height="10" rx="2"/>
+        {% if bar %}<rect class="cmp-fill" x="{{ bar.x }}" width="{{ bar.w }}" height="10" rx="2"/>{% endif %}
+        <line class="cmp-mid" x1="100" x2="100" y1="0" y2="10"/>
+      </svg>
+      <span class="cmp-value {{ fmt.sign_class(shown[loop.index0]) }}">{{ fmt.pct(shown[loop.index0]) }}</span>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
 </section>
 {% endmacro %}
 

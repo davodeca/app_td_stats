@@ -13,9 +13,8 @@
 <meta name="color-scheme" content="dark">
 {% endif %}
 <meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
-{# The status bar takes the page's own colour (LARP's greys are a little bluer). app.js keeps it in step. #}
-{% set larp = device_look.style == 'larp' %}
-{% set light_bar, dark_bar = ('#EEF1F4', '#06080B') if larp else ('#F2F2F7', '#0B0B0D') %}
+{# The status bar takes the page's own colour in each style (app/main.py BAR_COLOURS). app.js keeps it in step. #}
+{% set light_bar, dark_bar = bar_colours[device_look.style] %}
 {% if device_look.theme == 'light' %}
 <meta name="theme-color" content="{{ light_bar }}">
 {% elif device_look.theme == 'system' %}

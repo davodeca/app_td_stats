@@ -212,7 +212,7 @@ def test_the_android_widget_reads_only_fields_the_server_sends(monkeypatch):
     # the accents (fill, text on dark, text on light), as on the site's Appearance page
     blocks = {"blue": re.search(r":root\s*\{(.*?)\}", CSS, re.S).group(1)}
     blocks |= {m.group(1): m.group(2) for m in re.finditer(r':root\[data-accent="(\w+)"\]\s*\{(.*?)\}', CSS)}
-    assert len(blocks) == 6
+    assert len(blocks) == 9
     for accent, block in blocks.items():
         fill, hi, lo = (hex_of(f"a-{part}", block) for part in ("fill", "hi", "lo"))
         assert f"{accent.upper()}(0xFF{fill}, 0xFF{hi}, 0xFF{lo})" in palette, accent

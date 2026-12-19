@@ -859,16 +859,20 @@ def install_page(request: Request):
 # "dark" is Graphite (the word predates the name, and devices already carry it).
 THEMES = ("dark", "black", "light", "system")
 THEME_NAMES = {"dark": "Graphite", "black": "Pure black", "light": "Light", "system": "Match phone"}
-ACCENTS = ("blue", "violet", "green", "orange", "pink", "graphite")
-ACCENT_NAMES = {"blue": "Blue", "violet": "Violet", "green": "Green", "orange": "Orange", "pink": "Pink",
-                "graphite": "Graphite"}
+# The words stay as devices already carry them; the names are what Appearance shows (2026-12-20:
+# blue is Ocean, green Emerald, orange became a coral, pink is Rose; teal, sky and amber are new).
+ACCENTS = ("blue", "violet", "green", "teal", "sky", "amber", "orange", "pink", "graphite")
+ACCENT_NAMES = {"blue": "Ocean", "violet": "Violet", "green": "Emerald", "teal": "Teal", "sky": "Sky",
+                "amber": "Amber", "orange": "Coral", "pink": "Rose", "graphite": "Graphite"}
 TEXT_SIZES = ("standard", "large", "larger")
 TEXT_NAMES = {"standard": "Standard", "large": "Large", "larger": "Larger"}
 MOTIONS = ("system", "reduced")           # system follows the phone's "reduce motion"
-STYLES = ("clean", "larp")                # LARP: the trading-terminal look (app.css, section 9)
-STYLE_NAMES = {"clean": "Clean", "larp": "LARP"}
+STYLES = ("clean", "larp", "glass")       # LARP: a trading terminal; Glass: translucent layers (app.css, 9)
+STYLE_NAMES = {"clean": "Clean", "larp": "LARP", "glass": "Glass"}
+STYLE_ABOUT = {"clean": "Calm grouped cards, as on a phone", "larp": "A dense trading terminal",
+               "glass": "Translucent layers over soft light"}
 BARS = ("solid", "glass")                 # glass: frosted top bar and floating tab bar
-BAR_NAMES = {"solid": "Solid", "glass": "Glass"}
+BAR_NAMES = {"solid": "Solid", "glass": "Frosted"}
 DENSITIES = ("comfortable", "compact")
 DENSITY_NAMES = {"comfortable": "Comfortable", "compact": "Compact"}
 STARTS = ("week", "submit", "breakdown", "history")   # the tab the app opens on
@@ -897,15 +901,23 @@ def icon_file(icon: str) -> str:
 # Presets: a whole look in one tap. They set the theme, style, bars and spacing, and leave the
 # choices that are about the person (accent, text size, motion, first tab) as they are.
 PRESETS = {
-    "standard": {"label": "Standard", "about": "Graphite, clean, solid",
+    "standard": {"label": "Standard", "about": "Clean on Graphite",
                  "look": {"theme": "dark", "style": "clean", "glass": "solid", "density": "comfortable"}},
-    "glass": {"label": "Glass", "about": "Frosted bars, a floating tab bar",
-              "look": {"theme": "dark", "style": "clean", "glass": "glass", "density": "comfortable"}},
-    "terminal": {"label": "Terminal", "about": "LARP on pure black, compact",
-                 "look": {"theme": "black", "style": "larp", "glass": "solid", "density": "compact"}},
-    "paper": {"label": "Paper", "about": "Light and clean",
+    "paper": {"label": "Paper", "about": "Clean on light",
               "look": {"theme": "light", "style": "clean", "glass": "solid", "density": "comfortable"}},
+    "glass": {"label": "Glass", "about": "Translucent, dark",
+              "look": {"theme": "dark", "style": "glass", "glass": "glass", "density": "comfortable"}},
+    "mist": {"label": "Mist", "about": "Translucent, light",
+             "look": {"theme": "light", "style": "glass", "glass": "glass", "density": "comfortable"}},
+    "terminal": {"label": "Terminal", "about": "LARP on pure black",
+                 "look": {"theme": "black", "style": "larp", "glass": "solid", "density": "compact"}},
+    "console": {"label": "Console", "about": "LARP on paper white",
+                "look": {"theme": "light", "style": "larp", "glass": "solid", "density": "compact"}},
 }
+# The status bar and the Android task switcher take the page's own colour in each style.
+BAR_COLOURS = {"clean": ("#F2F2F7", "#0B0B0D"), "larp": ("#EEF1F4", "#06080B"), "glass": ("#E9EDF5", "#0A0C12")}
+# Reset to default on Appearance: the look. Where the app opens and its Home Screen icon are left alone.
+RESET_KEYS = ("theme", "accent", "text", "motion", "style", "glass", "density")
 APPEARANCE_MAX_AGE = 400 * 24 * 3600      # the longest a browser keeps a cookie
 
 
@@ -919,9 +931,12 @@ def appearance_of(request: Request) -> dict:
 
 
 def appearance_summary(look: dict) -> str:
-    """The Settings row's value: "Graphite, Blue", with LARP, Glass and the text size when chosen."""
+    """The Settings row's value: "Graphite, Ocean", with the style, frosted bars and text size when chosen."""
     words = [THEME_NAMES[look["theme"]]]
-    words += [name for key, name in (("style", "LARP"), ("glass", "Glass")) if look.get(key) == APPEARANCE[key][1][1]]
+    if look.get("style", STYLES[0]) != STYLES[0]:
+        words.append(STYLE_NAMES[look["style"]])
+    if look.get("glass") == BARS[1] and look.get("style") != "glass":  # the Glass style has frosted bars anyway
+        words.append("Frosted bars")
     words.append(ACCENT_NAMES[look["accent"]])
     if look["text"] != TEXT_SIZES[0]:
         words.append(TEXT_NAMES[look["text"]] + " text")
@@ -930,6 +945,7 @@ def appearance_summary(look: dict) -> str:
 
 templates.env.globals["appearance"] = appearance_of
 templates.env.globals["icon_file"] = icon_file
+templates.env.globals["bar_colours"] = BAR_COLOURS
 
 
 @app.get("/settings", response_class=HTMLResponse)
@@ -945,8 +961,13 @@ def appearance_page(request: Request, saved: int = 0, db: Session = Depends(get_
     """Theme, accent colour, text size and motion. A page of the app, though the choice is the device's."""
     look = appearance_of(request)
     preset = next((key for key, p in PRESETS.items() if all(look[k] == v for k, v in p["look"].items())), "")
+    base = shell(db)
+    # The live preview draws this week's real scoreboard in the chosen look.
+    detail = services.week_detail(db, base["data"], base["ctx"].current) if base else None
     return render(request, "appearance.html", {
-        "shell": shell(db), "title": "Appearance", "look": look, "saved": bool(saved),
+        "shell": base, "title": "Appearance", "look": look, "saved": bool(saved), "detail": detail,
+        "defaults": {key: allowed[0] for key, (_, allowed) in APPEARANCE.items()},
+        "style_about": STYLE_ABOUT,
         "themes": THEME_NAMES, "accents": ACCENT_NAMES, "text_sizes": TEXT_NAMES, "styles": STYLE_NAMES,
         "bars": BAR_NAMES, "densities": DENSITY_NAMES, "starts": START_NAMES, "presets": PRESETS, "preset": preset,
         "icons": {key: (name, icon_file(key)) for key, name in ICON_NAMES.items()},
@@ -958,12 +979,14 @@ def appearance_page(request: Request, saved: int = 0, db: Session = Depends(get_
 def appearance_save(request: Request, theme: str = Form(""), accent: str = Form(""), text: str = Form(""),
                     motion: str = Form(""), style: str = Form(""), glass: str = Form(""),
                     density: str = Form(""), start: str = Form(""), icon: str = Form(""),
-                    preset: str = Form("")):
+                    preset: str = Form(""), reset: str = Form("")):
     # Without JavaScript the form posts here; with it, app.js sets the same cookies as you tap.
     response = RedirectResponse("/appearance?saved=1", status_code=303)
     chosen = {"theme": theme, "accent": accent, "text": text, "motion": motion, "style": style, "glass": glass,
               "density": density, "start": start, "icon": icon}
-    if preset in PRESETS:  # a preset button sends its name; its look wins over the radios sent with it
+    if reset == "1":  # Reset to default: the look goes back to its first words; the first tab and icon stay
+        chosen.update({key: APPEARANCE[key][1][0] for key in RESET_KEYS})
+    elif preset in PRESETS:  # a preset button sends its name; its look wins over the radios sent with it
         chosen.update(PRESETS[preset]["look"])
     for key, (cookie, allowed) in APPEARANCE.items():
         if chosen[key] in allowed:

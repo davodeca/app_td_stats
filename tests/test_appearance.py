@@ -40,9 +40,11 @@ def test_only_known_words_leave_the_cookie():
     for bad in ('light" onload="x', "Light", "", "dark ", "<script>", "red", "LARP", "week/../admin"):
         cookies = {name: bad for name, _ in main.APPEARANCE.values()}
         assert appearance_of(SimpleNamespace(cookies=cookies)) == default, bad
-    assert main.appearance_summary(default) == "Graphite, Blue"
-    assert main.appearance_summary(dict(default, theme="black", text="large")) == "Pure black, Blue, Large text"
-    assert main.appearance_summary(dict(default, style="larp", glass="glass")) == "Graphite, LARP, Glass, Blue"
+    assert main.appearance_summary(default) == "Graphite, Ocean"
+    assert main.appearance_summary(dict(default, theme="black", text="large")) == "Pure black, Ocean, Large text"
+    assert main.appearance_summary(dict(default, style="larp", glass="glass")) == "Graphite, LARP, Frosted bars, Ocean"
+    # the Glass style has frosted bars of its own, so they are not named twice
+    assert main.appearance_summary(dict(default, style="glass", glass="glass", accent="teal")) == "Graphite, Glass, Teal"
 
 
 def test_saving_sets_only_known_values_for_a_long_while():
@@ -185,3 +187,43 @@ def test_the_home_screen_icon_follows_the_choice():
     client.cookies.set("tb-icon", "light")
     html = client.get("/install").text
     assert '<link rel="apple-touch-icon" sizes="180x180" href="/static/icons/icon-180-light.png">' in html
+
+
+def test_reset_puts_the_look_back_and_leaves_the_first_tab_and_icon():
+    app.dependency_overrides[current_viewer] = signed_in(Viewer(1, "Ann", False, "p1"))
+    try:
+        client = TestClient(app, follow_redirects=False)
+        # The radios sent with it (as the form sends them without JavaScript) say otherwise: reset wins.
+        saved = client.post("/appearance", data={"reset": "1", "theme": "light", "accent": "pink", "style": "glass",
+                                                  "glass": "glass", "density": "compact", "text": "larger",
+                                                  "motion": "reduced", "start": "history", "icon": "mono"})
+        assert saved.status_code == 303
+        cookies = {c.split("=")[0]: c.split("=")[1].split(";")[0] for c in saved.headers.get_list("set-cookie")}
+        assert cookies == {"tb-theme": "dark", "tb-accent": "blue", "tb-text": "standard", "tb-motion": "system",
+                           "tb-style": "clean", "tb-glass": "solid", "tb-density": "comfortable",
+                           "tb-start": "history", "tb-icon": "mono"}
+        # The page needs the database (scripts/check_pages.py renders it); the button is in its template.
+        page = Path("templates/appearance.html").read_text(encoding="utf-8")
+        assert 'name="reset" value="1" data-reset' in page and "reset_look" in page
+        assert set(main.RESET_KEYS) == {"theme", "accent", "text", "motion", "style", "glass", "density"}
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_each_style_takes_its_own_status_bar_colour():
+    app.dependency_overrides[current_viewer] = signed_in(Viewer(1, "Ann", False, "p1"))
+    try:
+        for style, light, dark in (("clean", "#F2F2F7", "#0B0B0D"), ("larp", "#EEF1F4", "#06080B"),
+                                   ("glass", "#E9EDF5", "#0A0C12")):
+            client = TestClient(app)
+            client.cookies.set("tb-style", style)
+            assert f'<meta name="theme-color" content="{dark}">' in client.get("/install").text, style
+            client.cookies.set("tb-theme", "light")
+            assert f'<meta name="theme-color" content="{light}">' in client.get("/install").text, style
+        css = Path("static/app.css").read_text(encoding="utf-8")
+        js = Path("static/app.js").read_text(encoding="utf-8")
+        for style, (light, dark) in main.BAR_COLOURS.items():
+            assert f'{style}: ["{light}", "{dark}"]' in js, style  # app.js keeps the bar in step as you tap
+        assert '--bg: #E9EDF5;' in css and '--bg: #0A0C12;' in css and '--bg: #EEF1F4;' in css
+    finally:
+        app.dependency_overrides.clear()

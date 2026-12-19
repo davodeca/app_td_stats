@@ -232,8 +232,9 @@ class WidgetKeyActivity : Activity() {
             isClickable = true
             isFocusable = true
             setOnClickListener { change { it.copy(accent = accent) } }
-            addView(dot, FrameLayout.LayoutParams(dp(32), dp(32)).apply { gravity = android.view.Gravity.CENTER })
-            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+            addView(dot, FrameLayout.LayoutParams(dp(28), dp(28)).apply { gravity = android.view.Gravity.CENTER })
+            // nine accents share the row's width, so all of them fit a narrow phone
+            layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f)
         }
     }
 
@@ -241,6 +242,9 @@ class WidgetKeyActivity : Activity() {
         Accent.BLUE -> R.string.accent_blue
         Accent.VIOLET -> R.string.accent_violet
         Accent.GREEN -> R.string.accent_green
+        Accent.TEAL -> R.string.accent_teal
+        Accent.SKY -> R.string.accent_sky
+        Accent.AMBER -> R.string.accent_amber
         Accent.ORANGE -> R.string.accent_orange
         Accent.PINK -> R.string.accent_pink
         Accent.GRAPHITE -> R.string.accent_graphite

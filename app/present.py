@@ -154,6 +154,12 @@ def names(players: Sequence) -> str:
     return ", ".join(labels[:-1]) + " and " + labels[-1]
 
 
+def ordinal(n: int) -> str:
+    """1st, 2nd, 3rd, 4th, 11th, 21st: a place this week."""
+    suffix = "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+    return f"{n}{suffix}"
+
+
 def plural(count: int, one: str, many: Optional[str] = None) -> str:
     """'1 trade', '3 trades', '0 trades'."""
     return f"{count} {one if count == 1 else (many or one + 's')}"
@@ -234,3 +240,81 @@ def sparkline(values: Sequence[Optional[Decimal]], width: int = 160, height: int
     )
     dots = [segment[0] for segment in segments if len(segment) == 1]
     return {"path": path, "zero_y": y(0.0), "dots": dots, "width": width, "height": height, "empty": not known}
+
+
+# ---------------------------------------------------------------------------
+# Chart geometry (redesign 2026-12-20). Drawing only: every value passed in is one the page
+# already shows (a trip's net, a player's return), and nothing here becomes a figure on its own.
+# ---------------------------------------------------------------------------
+
+def bars(values: Sequence[Optional[Decimal]], width: int = 320, height: int = 120, pad: int = 6) -> dict:
+    """Bars above and below a zero line, one per value in order (a trip's net result, say).
+
+    Each bar is a dict with x, y, w, h and its sign class ("pos", "neg" or "zero"), so the
+    stylesheet colours it like the figure it stands for. A zero value gets a hairline bar.
+    """
+    known = [float(v) for v in values if v is not None]
+    top = max(known + [0.0])
+    bottom = min(known + [0.0])
+    if top == bottom:
+        top, bottom = 1.0, -1.0
+    span = top - bottom
+    inner = height - 2 * pad
+    zero_y = pad + top / span * inner
+    count = len(values)
+    slot = (width - 2 * pad) / count if count else 0.0
+    bar_w = max(1.0, slot * 0.68)
+    out = []
+    for index, value in enumerate(values):
+        if value is None:
+            continue
+        v = float(value)
+        h = abs(v) / span * inner
+        y = zero_y - h if v > 0 else zero_y
+        out.append({
+            "x": round(pad + index * slot + (slot - bar_w) / 2, 2), "y": round(y, 2),
+            "w": round(bar_w, 2), "h": round(max(h, 1.0), 2), "sign": sign_class(value),
+        })
+    return {"bars": out, "zero_y": round(zero_y, 2), "width": width, "height": height, "empty": not known}
+
+
+def equity_curve(base: Optional[Decimal], nets: Sequence[Decimal], width: int = 320, height: int = 120,
+                 pad: int = 6) -> dict:
+    """The account from closed trips: the start, then the level after each trip's net, as a line
+    and the area under it. It is the walk app/analysis.py takes for the maximum drawdown."""
+    if base is None or not nets:
+        return {"line": "", "area": "", "base_y": 0, "width": width, "height": height, "empty": True, "last": None}
+    levels = [Decimal(base)]
+    for net in nets:
+        levels.append(levels[-1] + Decimal(net))
+    floats = [float(v) for v in levels]
+    high, low = max(floats), min(floats)
+    if high == low:
+        high, low = high + 1.0, low - 1.0
+    span = high - low
+    step = (width - 2 * pad) / (len(floats) - 1)
+
+    def y(value: float) -> float:
+        return round(pad + (high - value) / span * (height - 2 * pad), 2)
+
+    points = [(round(pad + i * step, 2), y(v)) for i, v in enumerate(floats)]
+    line = "M" + " L".join(f"{px:g} {py:g}" for px, py in points)
+    area = f"{line} L{points[-1][0]:g} {height} L{points[0][0]:g} {height} Z"
+    return {"line": line, "area": area, "base_y": y(floats[0]), "width": width, "height": height,
+            "empty": False, "last": sign_class(levels[-1] - levels[0])}
+
+
+def compare_bars(values: Sequence[Optional[Decimal]], half: float = 100.0) -> list[Optional[dict]]:
+    """Side-by-side returns as bars from a centre line: the largest move reaches the edge.
+    Gives x and w on a 0..2*half scale for each value (None where there is no value)."""
+    known = [abs(float(v)) for v in values if v is not None]
+    top = max(known) if known and max(known) > 0 else 1.0
+    out: list[Optional[dict]] = []
+    for value in values:
+        if value is None:
+            out.append(None)
+            continue
+        w = abs(float(value)) / top * half
+        out.append({"x": round(half - w if value < 0 else half, 2), "w": round(max(w, 0.8), 2),
+                    "sign": sign_class(value)})
+    return out

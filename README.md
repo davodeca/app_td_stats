@@ -343,8 +343,8 @@ parts pulled in different directions, this is what was done and why.
   Francisco on an iPhone, Roboto on Android, nothing downloaded), Graphite greys
   in even steps, grouped cards with no outline, large page titles and an iPhone
   segmented control. Appearance keeps four choices on the device in cookies:
-  theme (Graphite, Pure black, Light, Match phone), accent colour (blue, violet,
-  green, orange, pink, graphite), text size (every size is in rem) and motion.
+  theme (Graphite, Pure black, Light, Match phone), accent colour (now nine;
+  see Three styles below), text size (every size is in rem) and motion.
   The tabs are This week, Submit, Breakdown, History and Settings; everything
   that is not a week (Appearance, the widget, installing, your AI keys,
   feedback, signing out, and for the admin the players, feedback and Status)
@@ -357,6 +357,23 @@ parts pulled in different directions, this is what was done and why.
   that set those in one tap, Opens on (the tab the installed app starts on,
   through `/start`) and the Home Screen icon. Every text colour keeps 4.5:1 in
   every theme, accent and style (`tests/test_design.py`).
+- **Three styles, one product on every screen** (December 2026, asked for):
+  Clean (the default, as on a phone), LARP (rebuilt as a denser trading
+  terminal: square panels with a corner tick and title strips, cyan only for
+  labels and headers, amber for warnings, mono figures, zebra tables, its own
+  light "Console" mode) and Glass (translucent cards over two soft glows; the
+  blur stays on the top bar, the tab bar and the tip). Accents are Ocean,
+  Violet, Emerald, Teal, Sky, Amber, Coral, Rose and Graphite, kept apart from
+  gains and losses and from the players' colours. Appearance shows a live
+  preview of this week's real scoreboard beside large pictures of six Looks and
+  three Styles, keeps the rarer choices under More choices, and has Reset to
+  default (the look only; the first tab and the icon stay). The scoreboard says
+  who leads and by how much and compares the returns side by side; Breakdown is
+  a report in five parts (Overview with Compare players, Performance with two
+  charts drawn from the figures already worked out, Risk, Execution, AI read).
+  Layout follows the width (360 to 1920) through media and container queries,
+  with trade tables turning into cards on a phone. Checked by rendering every
+  page state in WebKit at eight widths in six looks: nothing scrolls sideways.
 - **Pages change in place** (asked for: smoother, less like a website): a tap on
   a link inside the app fetches the next page as the finger goes down and swaps
   it into the open page, so the bars never blink and nothing is loaded twice.
