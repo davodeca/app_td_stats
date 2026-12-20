@@ -595,7 +595,132 @@ def test_every_widget_is_declared_with_a_real_preview_and_its_setup_screen():
         assert 'android:configure="com.tradebattle.app.WidgetKeyActivity"' in text and "reconfigurable" in text
         layout = (ANDROID / "res" / "layout" / f"{preview}.xml").read_text(encoding="utf-8")
         assert set(re.findall(r"<([A-Za-z.]+)[\s/>]", layout)) <= {"LinearLayout", "FrameLayout", "TextView", "ImageView"}
-        assert (ANDROID / "res" / "drawable-nodpi" / f"{preview}.png").read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+        # the preview stands on the same glass as the widget, in its colours, light or dark with the phone
+        assert 'android:background="@drawable/glass_phone"' in layout and "@color/tb_" not in layout, preview
+        for folder in ("drawable-nodpi", "drawable-night-nodpi"):
+            assert (ANDROID / "res" / folder / f"{preview}.png").read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+# ---------------------------------------------------------------------------
+# The widgets' glass
+
+# Android 12 and later tint the glass with the wallpaper's neutrals (res/color-v31). Their exact values
+# follow the wallpaper; Material's baseline tones stand in for them: neutral 10 and neutral 99.
+MONET = {"system_neutral1_900": "1C1B1F", "system_neutral1_10": "FFFBFE"}
+
+
+def rgb(hex6: str) -> list[float]:
+    return [int(hex6[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+
+
+def lum(colour: list[float]) -> float:
+    lin = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in colour]
+    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+
+def over(top: str, bottom: list[float]) -> list[float]:
+    """#RRGGBB or #AARRGGBB laid over a colour, as Android blends them."""
+    v = top.lstrip("#")
+    alpha = int(v[:2], 16) / 255 if len(v) == 8 else 1.0
+    return [t * alpha + b * (1 - alpha) for t, b in zip(rgb(v[-6:]), bottom)]
+
+
+def ratio(text: str, ground: list[float]) -> float:
+    a, b = lum(over(text, ground)), lum(ground)
+    return (max(a, b) + 0.05) / (min(a, b) + 0.05)
+
+
+def glass_colours(night: bool) -> dict[str, str]:
+    xml = (ANDROID / "res" / ("values-night" if night else "values") / "glass.xml").read_text(encoding="utf-8")
+    return dict(re.findall(r'<color name="glass_(\w+)">(#[0-9A-F]{6,8})</color>', xml))
+
+
+def palette_kt() -> str:
+    return (ANDROID / "java" / "com" / "tradebattle" / "app" / "Palette.kt").read_text(encoding="utf-8")
+
+
+def kt_colour(name: str) -> str:
+    """A colour constant in Palette.kt as #AARRGGBB, or #RRGGBB when it is opaque."""
+    v = re.search(rf"val {name} = Color\(0x([0-9A-F]{{8}})\)", palette_kt()).group(1)
+    return "#" + (v[2:] if v.startswith("FF") else v)
+
+
+def players(which: str) -> dict[str, str]:
+    block = palette_kt().split(f"val {which}Players", 1)[1].split(")\n", 1)[0]
+    return {token: "#" + hex6 for token, hex6 in re.findall(r'"(p\d)" to Color\(0xFF([0-9A-F]{6})\)', block)}
+
+
+def test_the_widget_glass_colours_are_the_same_in_code_and_in_the_previews():
+    if not (ANDROID / "res" / "values" / "glass.xml").exists():
+        pytest.skip("no android/ folder")
+    dark, light = glass_colours(night=True), glass_colours(night=False)
+    assert (dark["ink"], dark["dim"]) == (kt_colour("GlassDarkInk"), kt_colour("GlassDarkDim"))
+    assert (light["ink"], light["dim"]) == (kt_colour("GlassLightInk"), kt_colour("GlassLightDim"))
+    assert (dark["pos"], dark["neg"]) == (kt_colour("DarkGain"), kt_colour("GlassDarkLoss"))
+    assert (light["pos"], light["neg"]) == (kt_colour("LightGain"), kt_colour("LightLoss"))
+    for token in ("p1", "p2"):
+        assert dark[token] == players("Dark")[token] and light[token] == players("Light")[token], token
+    # gains stay the site's emerald; losses on smoked glass are a lighter rose (see the contrast test below)
+    assert "val loss = if (glassy) tone(GlassDarkLoss, LightLoss) else tone(DarkLoss, LightLoss)" in palette_kt()
+
+
+def plate(fill: str, monet: bool) -> tuple[str, float]:
+    """A glass fill (res/color or res/color-v31): its colour as #RRGGBB and its alpha."""
+    xml = (ANDROID / "res" / ("color-v31" if monet else "color") / f"{fill}.xml").read_text(encoding="utf-8")
+    alpha = float(re.search(r'android:alpha="([\d.]+)"', xml).group(1))
+    colour = re.search(r'android:color="([^"]+)"', xml).group(1)
+    return "#" + MONET[colour.removeprefix("@android:color/")] if monet else colour, alpha
+
+
+def edge(glass: str, angle: int) -> str:
+    """The top sheen (angle 270) or bottom shade (angle 90) of drawable/glass_*_edges.xml, at its strongest."""
+    xml = (ANDROID / "res" / "drawable" / f"glass_{glass}_edges.xml").read_text(encoding="utf-8")
+    return re.search(rf'android:angle="{angle}"[^/]*?android:startColor="(#[0-9A-F]{{8}})"', xml, re.S).group(1)
+
+
+# (fill, glass, the worst wallpaper behind it). The clearer light glass is used only on a wallpaper Android
+# marks for dark text: at most 5% of it may fall below 5.5:1 against black, so #828282 bounds the rest.
+GLASSES = [("glass_dark_fill", "dark", "#FFFFFF"), ("glass_light_fill", "light", "#000000"),
+           ("glass_light_clear_fill", "light", "#828282")]
+
+
+@pytest.mark.parametrize("fill,glass,wallpaper", GLASSES)
+@pytest.mark.parametrize("monet", [False, True], ids=["android-8-to-11", "android-12-tinted"])
+def test_widget_text_reads_on_glass_over_any_wallpaper(fill, glass, wallpaper, monet):
+    """A widget cannot blur what is behind it (RemoteViews have no blur), so its glass is a see-through
+    plate under a sheen and a shade. Over the worst wallpaper, text keeps 7:1, small grey text 4.5:1, and
+    gains, losses and player names 3:1; where the sheen or shade is strongest (the very top or bottom
+    edge), text and small grey text still keep 4.5:1."""
+    if not (ANDROID / "res" / "color" / f"{fill}.xml").exists():
+        pytest.skip("no android/ folder")
+    colour, alpha = plate(fill, monet)
+    ground = over("#%02X" % round(alpha * 255) + colour.lstrip("#"), rgb(wallpaper.lstrip("#")))
+    text = glass_colours(night=glass == "dark")
+    marks = {"ink": 7.0, "dim": 4.5, "pos": 3.0, "neg": 3.0}
+    marks |= {f"player {token}": 3.0 for token in players("Dark" if glass == "dark" else "Light")}
+    colours = text | {f"player {t}": c for t, c in players("Dark" if glass == "dark" else "Light").items()}
+    for name, least in marks.items():
+        assert ratio(colours[name], ground) >= least, (name, round(ratio(colours[name], ground), 2))
+    for angle in (270, 90):
+        shaded = over(edge(glass, angle), ground)
+        for name in ("ink", "dim"):
+            assert ratio(text[name], shaded) >= 4.5, (name, angle, round(ratio(text[name], shaded), 2))
+
+
+def test_the_widget_setup_screen_offers_glass_and_solid():
+    layout_file = ANDROID / "res" / "layout" / "activity_widget_key.xml"
+    if not layout_file.exists():
+        pytest.skip("no android/ folder")
+    layout = layout_file.read_text(encoding="utf-8")
+    for view in ("surface_glass", "surface_solid", "glass_auto", "glass_dark", "glass_light",
+                 "theme_graphite", "theme_black", "theme_phone", "background_hint"):
+        assert f'android:id="@+id/{view}"' in layout, view
+    store = (ANDROID / "java" / "com" / "tradebattle" / "app" / "WidgetStore.kt").read_text(encoding="utf-8")
+    # every widget turns to glass picked from the wallpaper; an earlier Solid theme is kept under Solid
+    assert '"surface"' in store and '"glass"' in store and "Surface.GLASS" in store and "Glass.WALLPAPER" in store
+    strings = (ANDROID / "res" / "values" / "strings.xml").read_text(encoding="utf-8")
+    for name in ("surface_glass", "surface_solid", "glass_auto", "hint_glass_auto", "hint_solid"):
+        assert f'<string name="{name}">' in strings, name
 
 
 def test_the_widget_retries_soon_and_says_why_it_failed():

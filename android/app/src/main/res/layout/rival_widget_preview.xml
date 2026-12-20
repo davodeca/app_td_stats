@@ -1,12 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The picker's preview of "You and your rival" (RivalWidget): one row, two players and the time left.
+<!-- The picker's preview of "You and your rival" (RivalWidget): one row, two players. At the picker's 4 x 1 the strip has no room
+     left for the time left, so neither has its preview.
      Only LinearLayout, FrameLayout, TextView and ImageView (RemoteViews). Older Android shows
      drawable/rival_widget_preview.png, drawn by scripts/make_widget_preview.py. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_preview_bg"
+    android:background="@drawable/glass_phone"
     android:gravity="center_vertical"
     android:orientation="horizontal"
     android:paddingHorizontal="16dp"
@@ -17,7 +18,7 @@
         android:layout_height="8dp"
         android:importantForAccessibility="no"
         android:src="@drawable/widget_dot"
-        android:tint="@color/tb_p1" />
+        android:tint="@color/glass_p1" />
 
     <TextView
         android:layout_width="wrap_content"
@@ -26,26 +27,26 @@
         android:fontFamily="sans-serif-medium"
         android:maxLines="1"
         android:text="@string/preview_p1"
-        android:textColor="@color/tb_p1"
+        android:textColor="@color/glass_p1"
         android:textSize="13sp" />
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginStart="6dp"
-        android:fontFamily="monospace"
+        android:fontFamily="sans-serif-medium"
         android:maxLines="1"
         android:text="@string/preview_p1_return"
-        android:textColor="@color/tb_pos"
+        android:textColor="@color/glass_pos"
         android:textSize="15sp" />
 
     <ImageView
         android:layout_width="8dp"
         android:layout_height="8dp"
-        android:layout_marginStart="16dp"
+        android:layout_marginStart="12dp"
         android:importantForAccessibility="no"
         android:src="@drawable/widget_dot"
-        android:tint="@color/tb_p2" />
+        android:tint="@color/glass_p2" />
 
     <TextView
         android:layout_width="wrap_content"
@@ -54,30 +55,16 @@
         android:fontFamily="sans-serif-medium"
         android:maxLines="1"
         android:text="@string/preview_p2"
-        android:textColor="@color/tb_p2"
+        android:textColor="@color/glass_p2"
         android:textSize="13sp" />
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginStart="6dp"
-        android:fontFamily="monospace"
+        android:fontFamily="sans-serif-medium"
         android:maxLines="1"
         android:text="@string/preview_p2_return"
-        android:textColor="@color/tb_neg"
+        android:textColor="@color/glass_neg"
         android:textSize="15sp" />
-
-    <FrameLayout
-        android:layout_width="0dp"
-        android:layout_height="match_parent"
-        android:layout_weight="1"
-        tools:ignore="UselessLeaf" />
-
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:maxLines="1"
-        android:text="@string/preview_left"
-        android:textColor="@color/tb_text_dim"
-        android:textSize="12sp" />
 </LinearLayout>

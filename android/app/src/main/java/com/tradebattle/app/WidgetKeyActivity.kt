@@ -41,7 +41,12 @@ class WidgetKeyActivity : Activity() {
     private lateinit var countdown: Switch
     private lateinit var accents: LinearLayout
     private lateinit var battery: View
+    private val surfaces = mutableMapOf<Surface, Button>()
+    private val glasses = mutableMapOf<Glass, Button>()
     private val themes = mutableMapOf<Theme, Button>()
+    private lateinit var glassRow: View
+    private lateinit var themeRow: View
+    private lateinit var backgroundHint: TextView
     private val greyButtons = mutableListOf<Button>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -67,6 +72,9 @@ class WidgetKeyActivity : Activity() {
         countdown = findViewById(R.id.countdown)
         accents = findViewById(R.id.accents)
         battery = findViewById(R.id.battery)
+        glassRow = findViewById(R.id.glass_row)
+        themeRow = findViewById(R.id.theme_row)
+        backgroundHint = findViewById(R.id.background_hint)
         val field = findViewById<EditText>(R.id.key)
         val problem = findViewById<TextView>(R.id.problem)
         greyButtons += listOf(R.id.refresh, R.id.paste, R.id.get, R.id.save, R.id.battery_allow).map { findViewById(it) }
@@ -119,6 +127,17 @@ class WidgetKeyActivity : Activity() {
             setResult(RESULT_OK, result())
         }
 
+        mapOf(Surface.GLASS to R.id.surface_glass, Surface.SOLID to R.id.surface_solid).forEach { (surface, id) ->
+            val button = findViewById<Button>(id)
+            surfaces[surface] = button
+            button.setOnClickListener { change { it.copy(surface = surface) } }
+        }
+        mapOf(Glass.WALLPAPER to R.id.glass_auto, Glass.DARK to R.id.glass_dark, Glass.LIGHT to R.id.glass_light)
+            .forEach { (glass, id) ->
+                val button = findViewById<Button>(id)
+                glasses[glass] = button
+                button.setOnClickListener { change { it.copy(glass = glass) } }
+            }
         mapOf(Theme.GRAPHITE to R.id.theme_graphite, Theme.BLACK to R.id.theme_black, Theme.PHONE to R.id.theme_phone)
             .forEach { (theme, id) ->
                 val button = findViewById<Button>(id)
@@ -178,11 +197,18 @@ class WidgetKeyActivity : Activity() {
         done.visibility = View.VISIBLE
         greyButtons.forEach { it.setTextColor(accent.hi.toArgb()) }
 
-        themes.forEach { (theme, button) ->
-            val chosen = theme == options.theme
-            button.isSelected = chosen
-            button.setTextColor(getColor(if (chosen) R.color.tb_text else R.color.tb_text_dim))
-        }
+        val glassy = options.surface == Surface.GLASS
+        surfaces.forEach { (surface, button) -> segment(button, surface == options.surface) }
+        glasses.forEach { (glass, button) -> segment(button, glass == options.glass) }
+        themes.forEach { (theme, button) -> segment(button, theme == options.theme) }
+        glassRow.visibility = if (glassy) View.VISIBLE else View.GONE
+        themeRow.visibility = if (glassy) View.GONE else View.VISIBLE
+        backgroundHint.setText(when {
+            !glassy -> R.string.hint_solid
+            options.glass == Glass.DARK -> R.string.hint_glass_dark
+            options.glass == Glass.LIGHT -> R.string.hint_glass_light
+            else -> R.string.hint_glass_auto
+        })
         for (i in 0 until accents.childCount) {
             val holder = accents.getChildAt(i)
             val chosen = holder.tag == accent
@@ -198,6 +224,12 @@ class WidgetKeyActivity : Activity() {
 
         val power = getSystemService(PowerManager::class.java)
         battery.visibility = if (connected && power?.isIgnoringBatteryOptimizations(packageName) == false) View.VISIBLE else View.GONE
+    }
+
+    /** One part of a segmented control: the chosen one on grey in white, the rest in grey. */
+    private fun segment(button: Button, chosen: Boolean) {
+        button.isSelected = chosen
+        button.setTextColor(getColor(if (chosen) R.color.tb_text else R.color.tb_text_dim))
     }
 
     private fun filled(button: Button, primary: Boolean, accent: Accent) {

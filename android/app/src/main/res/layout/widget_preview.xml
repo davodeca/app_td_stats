@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- What the widget picker shows on Android 12 and later: the widget with sample scores, laid out like
-     TradeBattleWidget's Scores (same sizes, colours and gaps). A picker preview is inflated by RemoteViews,
+     TradeBattleWidget's Scores (same sizes, colours and gaps) on the glass that follows the phone's dark mode. A picker preview is inflated by RemoteViews,
      so only LinearLayout, FrameLayout, TextView and ImageView. Older Android shows drawable/widget_preview.png,
      drawn from these same strings by scripts/make_widget_preview.py. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_preview_bg"
+    android:background="@drawable/glass_phone"
     android:orientation="vertical"
     android:paddingHorizontal="16dp"
     android:paddingVertical="14dp">
@@ -15,7 +15,7 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="8dp"
+        android:layout_marginBottom="6dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -26,7 +26,7 @@
             android:fontFamily="sans-serif-medium"
             android:maxLines="1"
             android:text="@string/preview_week"
-            android:textColor="@color/tb_text"
+            android:textColor="@color/glass_ink"
             android:textSize="13sp" />
 
         <TextView
@@ -34,8 +34,30 @@
             android:layout_height="wrap_content"
             android:maxLines="1"
             android:text="@string/preview_left"
-            android:textColor="@color/tb_text_dim"
+            android:textColor="@color/glass_dim"
             android:textSize="12sp" />
+    </LinearLayout>
+
+    <!-- The week's progress, like WeekBar: 4d 19h of 7 days gone (preview_left). -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="3dp"
+        android:layout_marginBottom="4dp"
+        android:background="@drawable/glass_bar_track"
+        android:orientation="horizontal">
+
+        <FrameLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="0.69"
+            android:background="@drawable/glass_bar_elapsed"
+            tools:ignore="UselessLeaf" />
+
+        <FrameLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="0.31"
+            tools:ignore="UselessLeaf" />
     </LinearLayout>
 
     <LinearLayout
@@ -50,7 +72,7 @@
             android:layout_height="8dp"
             android:importantForAccessibility="no"
             android:src="@drawable/widget_dot"
-            android:tint="@color/tb_p1" />
+            android:tint="@color/glass_p1" />
 
         <TextView
             android:layout_width="0dp"
@@ -60,7 +82,7 @@
             android:fontFamily="sans-serif-medium"
             android:maxLines="1"
             android:text="@string/preview_p1"
-            android:textColor="@color/tb_p1"
+            android:textColor="@color/glass_p1"
             android:textSize="14sp" />
 
         <TextView
@@ -69,16 +91,16 @@
             android:layout_marginEnd="8dp"
             android:maxLines="1"
             android:text="@string/preview_leading"
-            android:textColor="@color/tb_text_dim"
+            android:textColor="@color/glass_dim"
             android:textSize="12sp" />
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:fontFamily="monospace"
+            android:fontFamily="sans-serif-medium"
             android:maxLines="1"
             android:text="@string/preview_p1_return"
-            android:textColor="@color/tb_pos"
-            android:textSize="16sp" />
+            android:textColor="@color/glass_pos"
+            android:textSize="17sp" />
     </LinearLayout>
 
     <LinearLayout
@@ -93,7 +115,7 @@
             android:layout_height="8dp"
             android:importantForAccessibility="no"
             android:src="@drawable/widget_dot"
-            android:tint="@color/tb_p2" />
+            android:tint="@color/glass_p2" />
 
         <TextView
             android:layout_width="0dp"
@@ -103,17 +125,17 @@
             android:fontFamily="sans-serif-medium"
             android:maxLines="1"
             android:text="@string/preview_p2"
-            android:textColor="@color/tb_p2"
+            android:textColor="@color/glass_p2"
             android:textSize="14sp" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:fontFamily="monospace"
+            android:fontFamily="sans-serif-medium"
             android:maxLines="1"
             android:text="@string/preview_p2_return"
-            android:textColor="@color/tb_neg"
-            android:textSize="16sp" />
+            android:textColor="@color/glass_neg"
+            android:textSize="17sp" />
     </LinearLayout>
 
     <!-- Pushes the status line to the bottom, like the widget's Spacer(defaultWeight()). -->
@@ -128,6 +150,6 @@
         android:layout_height="wrap_content"
         android:maxLines="1"
         android:text="@string/preview_status"
-        android:textColor="@color/tb_text_dim"
+        android:textColor="@color/glass_dim"
         android:textSize="12sp" />
 </LinearLayout>

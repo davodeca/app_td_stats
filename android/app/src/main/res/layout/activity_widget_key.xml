@@ -181,8 +181,56 @@
             android:textColor="@color/tb_text_dim"
             android:textSize="14sp" />
 
-        <!-- A segmented control, as on the site's Appearance page: the chosen one sits on grey. -->
+        <!-- Segmented controls, as on the site's Appearance page: the chosen one sits on grey. Glass or a solid card first. -->
         <LinearLayout
+            android:id="@+id/surface_row"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/field_bg"
+            android:orientation="horizontal"
+            android:padding="4dp">
+
+            <Button
+                android:id="@+id/surface_glass"
+                style="@style/Segment"
+                android:text="@string/surface_glass" />
+
+            <Button
+                android:id="@+id/surface_solid"
+                style="@style/Segment"
+                android:text="@string/surface_solid" />
+        </LinearLayout>
+
+        <!-- Glass: light or dark picked from the wallpaper (Auto), or always one of them. -->
+        <LinearLayout
+            android:id="@+id/glass_row"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/field_bg"
+            android:orientation="horizontal"
+            android:padding="4dp">
+
+            <Button
+                android:id="@+id/glass_auto"
+                style="@style/Segment"
+                android:text="@string/glass_auto" />
+
+            <Button
+                android:id="@+id/glass_dark"
+                style="@style/Segment"
+                android:text="@string/glass_dark" />
+
+            <Button
+                android:id="@+id/glass_light"
+                style="@style/Segment"
+                android:text="@string/glass_light" />
+        </LinearLayout>
+
+        <!-- Solid: the card colours from before 1.7. -->
+        <LinearLayout
+            android:id="@+id/theme_row"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
@@ -205,6 +253,14 @@
                 style="@style/Segment"
                 android:text="@string/theme_phone" />
         </LinearLayout>
+
+        <TextView
+            android:id="@+id/background_hint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:textColor="@color/tb_text_dim"
+            android:textSize="14sp" />
 
         <TextView
             android:layout_width="wrap_content"

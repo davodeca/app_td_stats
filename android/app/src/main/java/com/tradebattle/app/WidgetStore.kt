@@ -76,7 +76,11 @@ object WidgetStore {
 
     fun options(context: Context): Options {
         val p = prefs(context)
+        // "surface" is new in 1.7: every widget turns to glass with the update, whatever card it had;
+        // the card's colour ("theme") is kept for whoever goes back to Solid.
         return Options(
+            surface = runCatching { Surface.valueOf(p.getString("surface", null)!!) }.getOrDefault(Surface.GLASS),
+            glass = runCatching { Glass.valueOf(p.getString("glass", null)!!) }.getOrDefault(Glass.WALLPAPER),
             theme = runCatching { Theme.valueOf(p.getString("theme", null)!!) }.getOrDefault(Theme.GRAPHITE),
             accent = runCatching { Accent.valueOf(p.getString("accent", null)!!) }.getOrDefault(Accent.BLUE),
             countdown = p.getBoolean("countdown", true),
@@ -84,7 +88,8 @@ object WidgetStore {
     }
 
     fun saveOptions(context: Context, options: Options) {
-        prefs(context).edit().putString("theme", options.theme.name).putString("accent", options.accent.name)
+        prefs(context).edit().putString("surface", options.surface.name).putString("glass", options.glass.name)
+            .putString("theme", options.theme.name).putString("accent", options.accent.name)
             .putBoolean("countdown", options.countdown).apply()
     }
 

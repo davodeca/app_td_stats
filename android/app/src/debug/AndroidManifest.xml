@@ -1,9 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Debug builds only: plain http to the computer running a stand-in server (10.0.2.2 from the emulator).
-     Release builds never get this file, so they speak only https to the live site. -->
+<!-- Debug builds only: plain http to the computer running a stand-in server (10.0.2.2 from the emulator),
+     WidgetShotsActivity and WallpaperReceiver, which set wallpapers on the test phone and save pictures of the
+     widgets, and PinActivity, which asks the launcher to add a widget.
+     Release builds never get this file, so they speak only https to the live site and have neither. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
+
     <application
         android:networkSecurityConfig="@xml/debug_network"
-        tools:ignore="UnusedAttribute" />
+        tools:ignore="UnusedAttribute">
+        <activity
+            android:name=".WidgetShotsActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <receiver
+            android:name=".WallpaperReceiver"
+            android:exported="true" />
+        <activity
+            android:name=".PinActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+    </application>
 </manifest>

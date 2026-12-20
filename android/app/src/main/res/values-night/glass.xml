@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="glass_phone" type="drawable">@drawable/glass_dark</item>
+    <color name="glass_ink">#FFFFFF</color>
+    <color name="glass_dim">#C7FFFFFF</color>
+    <color name="glass_pos">#30D158</color>
+    <color name="glass_neg">#FF8A80</color>
+    <color name="glass_p1">#E6BB76</color>
+    <color name="glass_p2">#81C5E8</color>
+</resources>

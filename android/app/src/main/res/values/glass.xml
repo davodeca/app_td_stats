@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Glass that follows the phone (when the wallpaper cannot say whether it is light or dark), and the
+     text colours the widget picker's previews use on it: light here, dark in values-night. The widget
+     itself takes its colours from Palette.kt; tests/test_widget.py keeps the two equal. -->
+<resources>
+    <item name="glass_phone" type="drawable">@drawable/glass_light</item>
+    <color name="glass_ink">#111113</color>
+    <color name="glass_dim">#47474D</color>
+    <color name="glass_pos">#187232</color>
+    <color name="glass_neg">#C42B2B</color>
+    <color name="glass_p1">#8A5D14</color>
+    <color name="glass_p2">#1D6A93</color>
+</resources>

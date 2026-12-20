@@ -28,6 +28,19 @@ A web app cannot put a widget on a phone's home screen, so this is a small nativ
 - **Version 9** (1.6). The "You and your rival" strip shows every player once the battle has
   three or more (each return short, a dash until there is one), and made taller than one row it
   draws the week as rows, every player in one, like the week widget. Nothing changed on the server.
+- **Version 10** (1.7). The widgets stand on glass: a see-through plate over the wallpaper with
+  a faint light along the top, a soft shade toward the bottom and a thin rim (`drawable/glass_*`).
+  Android gives widgets no blur (the launcher draws them from RemoteViews), so the wallpaper shows
+  through sharp, not frosted. **Auto**, the default, picks light or dark glass the way the
+  launcher picks the colour of its icon labels (`WallpaperColors`, `Palette.kt`); light glass is
+  clearer only on a wallpaper Android marks as light nearly everywhere. On Android 12 and later the
+  glass takes the wallpaper's neutral tint and the launcher's own corner radius. The setup screen
+  offers Glass (Auto, Dark, Light) or Solid (the old card); every widget turns to glass with the
+  update, and a Solid theme picked before is kept under Solid. Each layout fits its rows, lines and
+  the time left at the phone's text size. `tests/test_widget.py` checks text contrast over the
+  worst wallpaper for each glass. Debug builds add `WidgetShotsActivity` and `WallpaperReceiver`
+  (pictures of every widget over test wallpapers) and `PinActivity` (adds a widget to the home
+  screen). Nothing changed on the server.
 - **Alerts** (1.5). The site's push alerts (Settings, Alerts) show as this app's notifications and
   open in it: Chrome hands them over through the browser helper's `DelegationService`, with the
   small icon `ic_notification`. Android 13 and later ask for the permission when the person taps

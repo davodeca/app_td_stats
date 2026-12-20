@@ -6,7 +6,7 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_preview_bg"
+    android:background="@drawable/glass_phone"
     android:orientation="vertical"
     android:paddingHorizontal="16dp"
     android:paddingVertical="14dp">
@@ -16,7 +16,7 @@
         android:layout_height="wrap_content"
         android:maxLines="1"
         android:text="@string/preview_week"
-        android:textColor="@color/tb_text_dim"
+        android:textColor="@color/glass_dim"
         android:textSize="12sp" />
 
     <FrameLayout
@@ -37,7 +37,7 @@
             android:layout_height="8dp"
             android:importantForAccessibility="no"
             android:src="@drawable/widget_dot"
-            android:tint="@color/tb_p1" />
+            android:tint="@color/glass_p1" />
 
         <TextView
             android:layout_width="wrap_content"
@@ -46,25 +46,25 @@
             android:fontFamily="sans-serif-medium"
             android:maxLines="1"
             android:text="@string/preview_p1"
-            android:textColor="@color/tb_p1"
+            android:textColor="@color/glass_p1"
             android:textSize="14sp" />
     </LinearLayout>
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:fontFamily="monospace"
+        android:fontFamily="sans-serif-medium"
         android:maxLines="1"
         android:text="@string/preview_p1_return"
-        android:textColor="@color/tb_pos"
-        android:textSize="26sp" />
+        android:textColor="@color/glass_pos"
+        android:textSize="30sp" />
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:maxLines="1"
         android:text="@string/preview_leading"
-        android:textColor="@color/tb_text_dim"
+        android:textColor="@color/glass_dim"
         android:textSize="12sp" />
 
     <FrameLayout
@@ -78,6 +78,6 @@
         android:layout_height="wrap_content"
         android:maxLines="1"
         android:text="@string/preview_left"
-        android:textColor="@color/tb_text_dim"
+        android:textColor="@color/glass_dim"
         android:textSize="12sp" />
 </LinearLayout>

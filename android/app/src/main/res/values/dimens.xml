@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The widgets' corners. Android 12 and later: the launcher's own widget radius (Samsung's One UI sets
+         its own), so a TradeBattle widget has the same corners as the clock or weather beside it. -->
+    <dimen name="widget_radius">20dp</dimen>
+</resources>

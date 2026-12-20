@@ -66,6 +66,15 @@
     <string name="status_refreshing">Refreshing…</string>
     <string name="look_title">Look</string>
     <string name="look_theme">Background</string>
+    <string name="surface_glass">Glass</string>
+    <string name="surface_solid">Solid</string>
+    <string name="glass_auto">Auto</string>
+    <string name="glass_dark">Dark</string>
+    <string name="glass_light">Light</string>
+    <string name="hint_glass_auto">See-through glass over your wallpaper. Auto picks light or dark glass from the wallpaper, the way your phone picks the colour of the labels under the icons.</string>
+    <string name="hint_glass_dark">Smoked glass with white text, over any wallpaper.</string>
+    <string name="hint_glass_light">White glass with dark text. Reads best on a light wallpaper.</string>
+    <string name="hint_solid">A solid card. Reads best on a very busy wallpaper.</string>
     <string name="theme_graphite">Graphite</string>
     <string name="theme_black">Pure black</string>
     <string name="theme_phone">Match phone</string>

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What makes a plate read as smoked glass: light on the top edge, a little depth toward the bottom,
+     and a thin bright rim. Drawn over glass_dark.xml's plate. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="@dimen/widget_radius" />
+            <gradient android:angle="270" android:centerColor="#00FFFFFF" android:centerY="0.45"
+                android:endColor="#00FFFFFF" android:startColor="#14FFFFFF" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="@dimen/widget_radius" />
+            <gradient android:angle="90" android:centerColor="#00000000" android:centerY="0.4"
+                android:endColor="#00000000" android:startColor="#1F000000" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="@dimen/widget_radius" />
+            <stroke android:width="1dp" android:color="#2EFFFFFF" />
+        </shape>
+    </item>
+</layer-list>

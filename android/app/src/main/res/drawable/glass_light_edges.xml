@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Frosted glass's light, depth and rim: a faint dark hairline outside a bright rim, so the edge still
+     shows on a white wallpaper. Drawn over glass_light.xml's and glass_light_clear.xml's plates. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="@dimen/widget_radius" />
+            <gradient android:angle="270" android:centerColor="#00FFFFFF" android:centerY="0.45"
+                android:endColor="#00FFFFFF" android:startColor="#73FFFFFF" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="@dimen/widget_radius" />
+            <gradient android:angle="90" android:centerColor="#00000000" android:centerY="0.4"
+                android:endColor="#00000000" android:startColor="#0D000000" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="@dimen/widget_radius" />
+            <stroke android:width="1dp" android:color="#1F000000" />
+        </shape>
+    </item>
+    <item android:bottom="1dp" android:left="1dp" android:right="1dp" android:top="1dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="@dimen/widget_radius" />
+            <stroke android:width="1dp" android:color="#B3FFFFFF" />
+        </shape>
+    </item>
+</layer-list>

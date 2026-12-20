@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Smoked glass, white text. A widget cannot blur the wallpaper behind it (the launcher draws it from
+     RemoteViews, which have no blur), so the glass is layers: a translucent plate, then glass_dark_edges.
+     The plate is dense enough for white text over any wallpaper, a white one included. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="@dimen/widget_radius" />
+            <solid android:color="@color/glass_dark_fill" />
+        </shape>
+    </item>
+    <item android:drawable="@drawable/glass_dark_edges" />
+</layer-list>
