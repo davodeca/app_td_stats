@@ -1015,6 +1015,7 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
 /* The same control as a choice (Appearance): a radio inside each label, the chosen one on the pill. */
 .seg-choice { flex-wrap: wrap; }
 .history-seg { margin: 2px 0 18px; }
+.report-gap { margin: var(--gap) 0 0; padding: 12px var(--pad-x); color: var(--text-dim); font-size: 0.875rem; border-radius: var(--radius-sm); box-shadow: inset 0 0 0 1px var(--border); }
 .week-cards { display: none; }
 @media (max-width: 639px) {
   .week-table { display: none; }
@@ -1176,6 +1177,7 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
 .field-error { color: var(--neg); font-size: 0.8125rem; font-weight: 600; }
 .pick-files { display: grid; }
 .term-label { display: none; }
+.tb-path { display: none; }
 .term-text { display: inline; }
 
 /* Seven days as a strip of chips: the day's name, its date and a mark that says its state in a
@@ -1536,6 +1538,7 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
    arrow; the headline card (net) also sits on the matching tint. */
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .tiles-week { grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); }
+.tiles-week.tiles-first { grid-template-columns: repeat(auto-fit, minmax(min(100%, 136px), 1fr)); }
 .tile {
   background: var(--surface-2);
   border-radius: var(--radius-sm);
@@ -1853,6 +1856,7 @@ tr.is-deleted .cell.is-flagged { box-shadow: none; }
   .status-table td:first-child { white-space: normal; }   /* "Daily model budget" may take two lines */
   .status-table .status-detail { min-width: 18ch; }
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .tiles-first > :nth-child(odd):last-child { grid-column: 1 / -1; }   /* an odd last figure takes the whole row */
   .player-grid { grid-template-columns: minmax(0, 1fr); }
   .look-grid, .style-grid { gap: 10px; }
   .report-title { font-size: 1.0625rem; }
@@ -2241,6 +2245,25 @@ html[data-style="larp"], :root[data-style="larp"] body {
 :root[data-style="larp"] .tile-key.tile-pos { background: var(--pos-soft); }
 :root[data-style="larp"] .tile-key.tile-neg { background: var(--neg-soft); }
 :root[data-style="larp"] .tile dd { font-size: 1rem; font-weight: 500; }
+
+/* Terminal labels: where a section has a technical name (TRADE LOG, RISK MONITOR, SYSTEM STATUS),
+   LARP shows it in place of the plain title; a screen reader still reads the plain title. */
+:root[data-style="larp"] .term-label { display: inline; }
+:root[data-style="larp"] .term-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+:root[data-style="larp"] .page-title .term-label { letter-spacing: 0.02em; }
+@media (min-width: 761px) {
+  :root[data-style="larp"] .tb-path { display: inline; color: var(--text-dim); font-size: 0.75rem; letter-spacing: 0; text-transform: none; }
+}
+
+/* The day picker, the days and History's week cards: square cells, mono figures, hairlines. */
+:root[data-style="larp"] :is(.day-chip, .week-card, .board-row, .day-item, .pic, .upload-bar) { border-radius: var(--radius-xs); }
+:root[data-style="larp"] :is(.day-num, .day-dow, .board-count, .week-card-name, .week-card-dates, .week-card-returns dd, .day-state, .day-meta) {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums slashed-zero;
+}
+:root[data-style="larp"] .day-dow { font-size: 0.625rem; letter-spacing: 0.06em; text-transform: uppercase; }
+:root[data-style="larp"] .week-card { box-shadow: inset 2px 0 0 var(--pc), inset 0 0 0 1px var(--border-strong); padding: 10px 12px; }
+:root[data-style="larp"] .week-card-returns dt { font-family: var(--mono); font-size: 0.6875rem; letter-spacing: 0.04em; text-transform: uppercase; }
 :root[data-style="larp"] .tile-key dd { font-size: 1.125rem; }
 :root[data-style="larp"] .panel .tiles .tile { background: var(--surface); }
 

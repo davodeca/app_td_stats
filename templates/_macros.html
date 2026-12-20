@@ -162,7 +162,7 @@ No result: {{ fmt.names(detail.missing) }} did not submit
       {%- elif pw.partial %}<span class="page-meta pcard-equity">{{ fmt.plural(pw.days, 'day') }} saved, equity still to come</span>{% endif %}
     </header>
     {% if pw.saved and pw.stats %}
-    <dl class="tiles tiles-week">
+    <dl class="tiles tiles-week tiles-first">
       {% if pw.submission and pw.ret.end_equity is not none %}
       {% set change = pw.ret.end_equity - pw.ret.start_equity %}
       <div class="tile tile-key tile-{{ fmt.sign_class(change) }}"><dt>Net P&amp;L</dt><dd>{{ delta(change) }}</dd></div>

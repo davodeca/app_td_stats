@@ -64,7 +64,7 @@
 {% set token = fmt.player_token(focus.player.accent_color) %}
 <section class="section day-detail pc-{{ token }}" aria-labelledby="detail-title">
   <div class="section-head">
-    <h2 class="section-title" id="detail-title"><span class="who-name">{{ focus.player.name }}</span>'s days</h2>
+    <h2 class="section-title" id="detail-title"><span class="term-label" aria-hidden="true">DAY LOG &middot; <span class="who-name">{{ focus.player.name }}</span></span><span class="term-text"><span class="who-name">{{ focus.player.name }}</span>'s days</span></h2>
     {% if may_act and is_open %}<a class="btn btn-primary btn-small" href="/submit?player={{ focus.player.id }}">Submit a day</a>{% endif %}
   </div>
   <ol class="day-list">

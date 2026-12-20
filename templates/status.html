@@ -2,7 +2,7 @@
 {% set nav = 'settings' %}{% set back = ('/settings', 'Settings') %}
 {% block content %}
 <div class="page-head">
-  <h1 class="page-title">Status</h1>
+  <h1 class="page-title"><span class="term-label" aria-hidden="true">SYSTEM STATUS</span><span class="term-text">Status</span></h1>
   <span class="page-meta">
     {% if all_ok %}everything is wired up{% elif any_failed %}setup is not finished{% else %}working, with warnings{% endif %}
   </span>

@@ -22,7 +22,7 @@
 {{ player_cards(detail) }}
 
 <section class="section" aria-labelledby="quality-title">
-  <div class="section-head"><h2 class="label" id="quality-title">Reconciliation and data quality</h2></div>
+  <div class="section-head"><h2 class="label" id="quality-title"><span class="term-label" aria-hidden="true">DATA CHECKS</span><span class="term-text">Reconciliation and data quality</span></h2></div>
   <dl class="quality">
     {% for pw in detail.players %}
     <dt class="pc-{{ fmt.player_token(pw.player.accent_color) }}"><span class="who-name">{{ pw.player.name }}</span></dt>
@@ -78,7 +78,7 @@
 {% if pw.saved %}
 <section class="section pc-{{ fmt.player_token(pw.player.accent_color) }}" aria-labelledby="trades-{{ pw.player.id }}">
   <div class="section-head">
-    <h2 class="label" id="trades-{{ pw.player.id }}">Trades &middot; <span class="who-name">{{ pw.player.name }}</span></h2>
+    <h2 class="label" id="trades-{{ pw.player.id }}"><span class="term-label" aria-hidden="true">TRADE LOG</span><span class="term-text">Trades</span> &middot; <span class="who-name">{{ pw.player.name }}</span></h2>
     {% if pw.trades %}<span class="page-meta">{{ fmt.plural(pw.trades|length, 'fill') }}</span>{% endif %}
   </div>
   {% if pw.trades %}

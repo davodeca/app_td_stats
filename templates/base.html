@@ -55,6 +55,7 @@
     <a class="tb-brand" href="/">
       <span class="tb-battle">{{ shell.ctx.battle.name }}</span>
       <span class="tb-season">{{ shell.ctx.season.name }}</span>
+      <span class="tb-path" aria-hidden="true">~{{ request.url.path }}</span>
     </a>
     <div class="tb-record{% if shell.record|length > 2 %} is-many{% endif %}" role="group" aria-label="Weeks won this season">
       {% if shell.record|length == 2 %}

@@ -61,7 +61,7 @@
   {% endif %}
 
   <fieldset class="field day-pick">
-    <legend class="label">Trading day</legend>
+    <legend class="label"><span class="term-label" aria-hidden="true">SESSION DATE</span><span class="term-text">Trading day</span></legend>
     {% for wk in day_weeks %}
     <div class="day-week">
       <p class="day-week-name">Week {{ wk.number }} <span class="dim">&middot; {{ 'late, open until Sunday' if wk.late else fmt.week_range(wk.week.week_start, wk.week.week_end) }}</span></p>

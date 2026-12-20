@@ -27,7 +27,7 @@
       </div>
       {% if detail %}{{ scoreboard(detail, shell.record, preview=true) }}{% endif %}
       <div class="pv-row">
-        <span class="btn btn-primary">Submit your week</span>
+        <span class="btn btn-primary">Submit a day</span>
         <span class="btn">History</span>
         <span class="chip chip-accent">AI read</span>
         <span class="side side-long">Long</span>
@@ -50,21 +50,6 @@
 
   {# Works without JavaScript (the form posts); with it, each tap applies at once and Save hides. #}
   <form class="appearance" method="post" action="/appearance" data-appearance>
-    <fieldset class="setting">
-      <legend class="setting-title">Looks</legend>
-      <div class="look-grid">
-        {% for value, p in presets.items() %}
-        {% set art = {'standard': 'clean-dark', 'paper': 'clean-light', 'glass': 'glass-dark', 'mist': 'glass-light', 'terminal': 'larp-black', 'console': 'larp-light'}[value] %}
-        <button class="look-card" type="submit" name="preset" value="{{ value }}" data-preset data-look="{% for k, v in p.look.items() %}{{ k }}:{{ v }}{% if not loop.last %} {% endif %}{% endfor %}" aria-pressed="{{ 'true' if preset == value else 'false' }}">
-          <span class="art art-{{ art }}" aria-hidden="true"><span class="art-bar"></span><span class="art-card art-hero"><span class="art-line art-short"></span><span class="art-figs"><span class="art-fig"></span><span class="art-fig art-fig-neg"></span></span></span><span class="art-card art-low"><span class="art-line"></span></span><span class="art-tabs"></span></span>
-          <span class="look-name">{{ p.label }}</span>
-          <span class="look-about">{{ p.about }}</span>
-        </button>
-        {% endfor %}
-      </div>
-      <p class="list-foot">A whole look in one tap: it sets the style, theme, bars and spacing. Your accent colour, text size and motion stay as they are.</p>
-    </fieldset>
-
     <fieldset class="setting">
       <legend class="setting-title">Style</legend>
       <div class="style-grid">
@@ -102,6 +87,21 @@
         {% endfor %}
       </div>
       <p class="list-foot">For buttons, links and the current tab. Gains stay green and losses red whichever you pick.</p>
+    </fieldset>
+
+    <fieldset class="setting">
+      <legend class="setting-title">Ready-made looks</legend>
+      <div class="look-grid">
+        {% for value, p in presets.items() %}
+        {% set art = {'standard': 'clean-dark', 'paper': 'clean-light', 'glass': 'glass-dark', 'mist': 'glass-light', 'terminal': 'larp-black', 'console': 'larp-light'}[value] %}
+        <button class="look-card" type="submit" name="preset" value="{{ value }}" data-preset data-look="{% for k, v in p.look.items() %}{{ k }}:{{ v }}{% if not loop.last %} {% endif %}{% endfor %}" aria-pressed="{{ 'true' if preset == value else 'false' }}">
+          <span class="art art-{{ art }}" aria-hidden="true"><span class="art-bar"></span><span class="art-card art-hero"><span class="art-line art-short"></span><span class="art-figs"><span class="art-fig"></span><span class="art-fig art-fig-neg"></span></span></span><span class="art-card art-low"><span class="art-line"></span></span><span class="art-tabs"></span></span>
+          <span class="look-name">{{ p.label }}</span>
+          <span class="look-about">{{ p.about }}</span>
+        </button>
+        {% endfor %}
+      </div>
+      <p class="list-foot">Or take a whole look in one tap: it sets the style, theme, bars and spacing. Your accent colour, text size and motion stay as they are.</p>
     </fieldset>
 
     <details class="more advanced"{% if changed.any %} open{% endif %}>

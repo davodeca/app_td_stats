@@ -111,6 +111,10 @@
   </div>
 </section>
 
+{% if not view.has_trips %}
+<p class="report-gap">Performance, Risk and Execution appear once a position is closed {{ 'this season' if season else 'this week' }}: each needs at least one finished trip to measure.</p>
+{% endif %}
+
 {% if view.has_trips %}
 {# ---- B. Performance: what the trips made, and the account they built ---- #}
 <section class="section" id="performance" aria-labelledby="performance-title">
@@ -174,7 +178,7 @@
 <section class="section" id="risk" aria-labelledby="risk-title">
   <div class="report-head">
     <span class="report-letter" aria-hidden="true">C</span>
-    <h2 class="report-title" id="risk-title">Risk</h2>
+    <h2 class="report-title" id="risk-title"><span class="term-label" aria-hidden="true">RISK MONITOR</span><span class="term-text">Risk</span></h2>
     <span class="page-meta">Against the account at the start</span>
   </div>
   <div class="player-panels">

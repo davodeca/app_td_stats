@@ -20,7 +20,7 @@
 
 <section class="section" aria-labelledby="standings-title">
   <div class="section-head">
-    <h2 class="label" id="standings-title">Season standings</h2>
+    <h2 class="label" id="standings-title"><span class="term-label" aria-hidden="true">STANDINGS</span><span class="term-text">Season standings</span></h2>
     <span class="page-meta">{{ shell.ctx.season.name }} &middot; {{ fmt.plural(shell.ctx.weeks|length, 'week') }}</span>
   </div>
   {% if not standings|rejectattr('season.cumulative_return_pct', 'none')|list %}

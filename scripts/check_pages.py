@@ -351,7 +351,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     must(pages[-1][3].count(" checked>") == 2, "two alerts chosen should show two ticks")
 
     # 3b'. Appearance: kept on the device in cookies; each theme, accent and text size on a real page
-    snap("appearance", "/appearance", by=rival, expect=["Appearance", "Preview", "Looks", "Style", "Clean", "LARP",
+    snap("appearance", "/appearance", by=rival, expect=["Appearance", "Preview", "Ready-made looks", "Style", "Clean", "LARP",
                                                          "Glass", "Theme", "Graphite", "Pure black", "Light",
                                                          "Match phone", "Accent colour", "Ocean", "Violet", "Emerald",
                                                          "Teal", "Sky", "Amber", "Coral", "Rose", "More choices",
@@ -632,7 +632,8 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     snap("season_days_late", f"/days?week={weeks[8]}&player={second.id}", expect=["open for late uploads", "Missing"])
     snap("season_days_closed", f"/days?week={weeks[2]}&player={second.id}", expect=["closed", "Missed, closed"])
     snap("season_breakdown_no_trips", f"/week/{weeks[4]}/breakdown",
-         expect=["No position was closed this week", "Available once there is a closed trade this week."])
+         expect=["No position was closed this week", "Available once there is a closed trade this week.",
+                 "Performance, Risk and Execution appear once a position is closed this week"])
     snap("season_breakdown_nobody", f"/week/{weeks[3]}/breakdown/season",
          expect=["Season to week 4", "No position was closed this season yet"])
 
