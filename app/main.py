@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session as sa_object_session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import (activity, admin, auth, awake, doctor, extraction, feedback, insight, jobs, keys, present, push, services,
@@ -1295,6 +1295,11 @@ def asset_links():
     return JSONResponse(widget.asset_links(), headers={"Cache-Control": "public, max-age=3600"})
 
 
+def db_of(row) -> Session:
+    """The session a loaded row belongs to, for a lookup that needs it."""
+    return sa_object_session(row)
+
+
 def load_submission(db: Session, submission_id: int) -> Submission:
     submission = db.get(Submission, submission_id)
     if submission is None:
@@ -1312,6 +1317,7 @@ def reading_page(request: Request, base: dict, submission: Submission, progress:
         "shell": base, "submission": submission, "progress": progress,
         "refresh": 3 if progress.state == "running" else None,
         "week_number": services.week_number(base["ctx"].season, submission.week),
+        "upload_day": services.upload_day(db_of(submission), submission, submission.latest_batch or 1),
         "title": "Reading captures",
     })
 
@@ -1355,6 +1361,7 @@ def confirm_page(request, base, submission, draft, view, *, evaluation=None, nee
         "labels": services.FIELD_LABELS,
         "upload_notes": (submission.checks or {}).get("upload_warnings", []),
         "week_number": services.week_number(base["ctx"].season, submission.week),
+        "upload_day": services.upload_day(db_of(submission), submission, submission.latest_batch or 1),
         "title": "Confirm",
     }, status_code=status_code)
 

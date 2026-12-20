@@ -172,6 +172,12 @@ No result: {{ fmt.names(detail.missing) }} did not submit
       <div class="tile"><dt>Win rate{{ partial(pw.stats, 'win_rate') }}</dt><dd>{{ fmt.plain_pct(pw.stats.win_rate) }}
         {%- if pw.stats.win_rate is not none %}<svg class="winbar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="winbar-track" width="100" height="4"/><rect class="winbar-fill" width="{{ '%.1f'|format(pw.stats.win_rate) }}" height="4"/></svg>{% endif %}</dd></div>
       <div class="tile"><dt>Trades</dt><dd>{{ pw.stats.trade_count }}{% if pw.stats.closed_count %} <span class="tile-sub">{{ pw.stats.closed_count }} closed</span>{% endif %}</dd></div>
+    </dl>
+    {# With three or more players the page gets long on a phone: the rest of each player's figures
+       open with a tap (your own, and every card on a wide screen, start open). #}
+    <details class="pcard-more"{% if detail.players|length < 3 or (me and pw.player.id == me.id) %} open{% endif %} data-open-wide>
+    <summary>More figures</summary>
+    <dl class="tiles tiles-week">
       <div class="tile"><dt>Avg win{{ partial(pw.stats, 'avg_win') }}</dt><dd>{{ delta(pw.stats.avg_win) }}</dd></div>
       <div class="tile"><dt>Avg loss{{ partial(pw.stats, 'avg_loss') }}</dt><dd>{{ delta(pw.stats.avg_loss) }}</dd></div>
       <div class="tile"><dt>Biggest win{{ partial(pw.stats, 'biggest_win') }}</dt><dd>{{ delta(pw.stats.biggest_win) }}</dd></div>
@@ -179,6 +185,7 @@ No result: {{ fmt.names(detail.missing) }} did not submit
       <div class="tile"><dt>Commission{{ partial(pw.stats, 'total_commission') }}</dt><dd>{{ fmt.money(pw.stats.total_commission) }}</dd></div>
       <div class="tile"><dt>Most traded</dt><dd>{{ pw.stats.most_traded_symbol or fmt.DASH }}</dd></div>
     </dl>
+    </details>
     {% if pw.draft_id %}
     <p class="waiting-line dim">{{ pw.player.name }} has a new upload to confirm.
       {% if me and me.may_act_for(pw.player.id) %}<a class="link" href="/submit/{{ pw.draft_id }}/confirm">Finish confirming</a>{% endif %}</p>

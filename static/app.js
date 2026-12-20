@@ -758,6 +758,12 @@
   var PICTURE_TYPES = /^(image\/(png|jpeg|heic|heif)|video\/(mp4|quicktime))$/;
   var PICTURE_NAMES = /\.(png|jpe?g|heic|heif|mp4|mov)$/i;
 
+  /* A player's "More figures" starts open on a wide screen, where the cards sit side by side. */
+  function openWide() {
+    if (!window.matchMedia || !window.matchMedia("(min-width: 1025px)").matches) return;
+    document.querySelectorAll("details[data-open-wide]").forEach(function (box) { box.open = true; });
+  }
+
   function submitDay() {
     var form = document.querySelector("form[data-upload]");
     if (!form) return;
@@ -1064,6 +1070,7 @@
     confirmTable();
     rememberPlayer();
     submitDay();
+    openWide();
     installGuide();
     copyButtons();
     alertControls();

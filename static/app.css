@@ -516,6 +516,10 @@ body {
 /* One card per player under the scoreboard. */
 .player-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: var(--gap); margin-top: var(--gap); }
 .player-grid > .section { margin-top: 0; }
+.pcard-more { margin-top: 8px; }
+.pcard-more > summary { display: flex; align-items: center; min-height: 40px; color: var(--accent-text); cursor: pointer; font-size: 0.875rem; font-weight: 600; list-style: none; }
+.pcard-more > summary::-webkit-details-marker { display: none; }
+.pcard-more[open] > summary { display: none; }
 .pcard-equity { margin-left: auto; }
 
 /* Confirmation step: capture beside the parsed table. */
@@ -1011,6 +1015,21 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
 /* The same control as a choice (Appearance): a radio inside each label, the chosen one on the pill. */
 .seg-choice { flex-wrap: wrap; }
 .history-seg { margin: 2px 0 18px; }
+.week-cards { display: none; }
+@media (max-width: 639px) {
+  .week-table { display: none; }
+  .week-cards { display: grid; gap: 8px; }
+}
+.week-card { display: grid; gap: 8px; padding: 12px 14px; background: var(--surface); border-radius: var(--radius-sm); box-shadow: inset 3px 0 0 var(--pc); }
+.week-card-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; min-height: 44px; align-content: center; text-decoration: none; }
+.week-card-name { font-weight: 600; }
+.week-card-dates { color: var(--text-dim); font-size: 0.8125rem; }
+.week-card-winner { flex-basis: 100%; font-size: 0.875rem; }
+.week-card-returns { display: grid; grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); gap: 6px 12px; }
+.week-card-returns > div { display: grid; gap: 1px; min-width: 0; }
+.week-card-returns dt { font-size: 0.75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.week-card-returns dd { font-variant-numeric: tabular-nums; }
+.week-card-data { color: var(--text-dim); font-size: 0.8125rem; }
 /* Four choices on a small phone: an even two by two, never three and one left alone. */
 @media (max-width: 480px) {
   .seg-choice:has(> .seg-item:nth-child(4):last-child) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
@@ -1817,6 +1836,12 @@ tr.is-deleted .cell.is-flagged { box-shadow: none; }
   .tab-ink { inset: 4px auto auto 50%; width: 52px; height: 28px; border-radius: 999px; transform: translateX(-50%); }
   .tab-icon { width: 20px; height: 20px; }
   .tab-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Five labels share a 320px phone: never more than 3vw, whatever the text size. */
+  .subnav a { font-size: min(0.6875rem, 3vw); }
+  /* Typing: the keyboard pushes a fixed bar up over the field, so the bar steps aside until it closes. */
+  body:has(:is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="submit"]), textarea, select):focus) .subnav {
+    visibility: hidden;
+  }
 
   .quality { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .quality dd { padding-bottom: 12px; }
@@ -2173,7 +2198,7 @@ html[data-style="larp"], :root[data-style="larp"] body {
 /* Under 375px the terminal's face leaves no room for the name beside the record and the clock:
    the square mark stays, and the name is still read out (the link keeps its text). */
 @media (max-width: 374px) {
-  :root[data-style="larp"] .tb-battle { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  :root[data-style="larp"] .topbar-inner:has(.tb-record:not(.is-many)) .tb-battle { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 :root[data-style="larp"] .tb-record { background: none; border-radius: var(--radius-xs); box-shadow: inset 0 0 0 1px var(--border-strong); }
 :root[data-style="larp"] .dot { border-radius: 0; }
@@ -2181,6 +2206,9 @@ html[data-style="larp"], :root[data-style="larp"] body {
 /* The tabs: square, the current one marked by a line in the accent rather than a pill. */
 :root[data-style="larp"] .tab-ink { border-radius: 0; background: var(--accent-text); }
 :root[data-style="larp"] .subnav a { font-size: 0.6875rem; }
+@media (max-width: 760px) {
+  :root[data-style="larp"] .subnav a { font-size: min(0.625rem, 2.8vw); letter-spacing: 0.02em; }
+}
 @media (min-width: 761px) {
   :root[data-style="larp"] .subnav {
     width: 100%;
@@ -2345,7 +2373,7 @@ html[data-style="larp"], :root[data-style="larp"] body {
       padding: 0 4px;
       border: 0;
       border-radius: 999px;
-      background: color-mix(in srgb, var(--surface) 80%, transparent);
+      background: color-mix(in srgb, var(--surface) 88%, transparent);
       box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 12%, transparent),
                   0 8px 28px color-mix(in srgb, var(--shadow) 35%, transparent);
       -webkit-backdrop-filter: blur(22px) saturate(180%);

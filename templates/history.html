@@ -12,7 +12,25 @@
   <a class="seg-item" href="/history"{% if seg == 'weeks' %} aria-current="page"{% endif %}>Weeks</a>
   <a class="seg-item" href="/days"{% if seg == 'days' %} aria-current="page"{% endif %}>Days</a>
 </nav>
-<div class="table-scroll">
+<ol class="week-cards">
+  {% for row in rows %}
+  <li class="week-card{% if row.winner %} pc-{{ fmt.player_token(row.winner.accent_color) }}{% endif %}">
+    <a class="week-card-head" href="/week/{{ row.week.week_start }}">
+      <span class="week-card-name">Week {{ row.number }}</span>
+      <span class="week-card-dates">{{ fmt.week_range(row.week.week_start, row.week.week_end) }}</span>
+      <span class="week-card-winner">{% if row.winner %}<span class="who-name">{{ row.winner.name }}</span> {{ 'leads' if row.running else 'won' }}{% elif row.decided %}{{ 'Level so far' if row.running else 'Level' }}{% else %}<span class="dim">No winner yet</span>{% endif %}</span>
+    </a>
+    <dl class="week-card-returns">
+      {% for player, value in row.returns %}
+      <div class="pc-{{ fmt.player_token(player.accent_color) }}"><dt class="who-name">{{ player.name }}</dt><dd>{{ delta(value, '%') }}</dd></div>
+      {% endfor %}
+    </dl>
+    <p class="week-card-data">{% for sub in row.gaps %}{{ gap_badge(sub) }} {% endfor %}{% if not row.gaps %}<span class="dim">{{ 'reconciled' if row.decided else 'waiting' if row.open else 'incomplete' }}</span>{% endif %}
+      &middot; <a class="link" href="/days?week={{ row.week.week_start }}">Days</a></p>
+  </li>
+  {% endfor %}
+</ol>
+<div class="table-scroll week-table">
   <table class="table">
     <thead>
       <tr>

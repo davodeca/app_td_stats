@@ -5,8 +5,8 @@
 {% block head %}{% if refresh %}<meta http-equiv="refresh" content="{{ refresh }}">{% endif %}{% endblock %}
 {% block content %}
 <div class="page-head pc-{{ token }}">
-  <h1 class="page-title"><span class="h2h-name">{{ submission.player.name }}</span> Reading the captures</h1>
-  <span class="page-meta">Week {{ week_number }} &middot; {{ fmt.week_range(submission.week.week_start, submission.week.week_end) }}</span>
+  <h1 class="page-title"><span class="h2h-name">{{ submission.player.name }}</span> Reading the pictures</h1>
+  <span class="page-meta">{% if upload_day %}{{ fmt.long_day(upload_day) }} &middot; {% endif %}Week {{ week_number }} &middot; {{ fmt.week_range(submission.week.week_start, submission.week.week_end) }}</span>
 </div>
 
 {% if progress.state == 'running' %}
