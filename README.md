@@ -75,12 +75,17 @@ checked every 5 minutes by the server while it is awake, and only on Render
    **Account Summary**. If the History tab shows the **Stop Price**, **Take
    Profit**, **Stop Loss** or **Placing Time** columns, keep them in the
    screenshot: they let the breakdown measure the risk of each trade.
-2. On **Submit**: pick your name and choose the files. Upload once at the end
-   of the week, or at the end of each day: every upload adds that day's orders
-   to the week, and orders an earlier day already saved are left out. Type your
-   end-of-week equity with the last upload; until then the week shows its
+2. On **Submit**: choose the trading day (today is picked; at the weekend,
+   Friday), then the pictures, and add a note for the day if you like. Each
+   upload adds that day's orders to the week, and orders an earlier day
+   already saved are left out. A day you did not trade is one tap: **No
+   trades this day**. Type your end-of-week equity with the last upload of
+   the week (under "Last upload of the week?"); until then the week shows its
    trades so far but has no return. The upload returns straight away and a
-   progress page shows the captures being read; that takes a minute or two.
+   progress page shows the pictures being read; that takes a minute or two.
+   **Days** (under History) shows every player's week day by day: sent,
+   updated, no trades, being checked, missing (Monday to Friday only), and
+   missed once the week has closed, with each day's notes and pictures.
 3. Check the table the app read against your screenshots. Cells it is unsure
    about are marked; confirm or correct each one, then save.
 4. When both players have saved, the week has a winner. **Generate review** on
@@ -381,6 +386,27 @@ parts pulled in different directions, this is what was done and why.
   View transitions were tried and dropped: inside one document they crashed
   WebKit in 5 of 12 swaps, so the fade and the tab pill are animated by hand.
   The speculation rules went with them; the page fetches the tabs itself.
+
+### Days: what was decided, and what was left open
+
+The battle's rules say nothing about daily uploads, so these are choices made
+in the app, not new rules of the competition:
+
+- A week is still won on its return. Days only show what was sent and when;
+  a missing day costs nothing by itself.
+- Monday to Friday are expected; Saturday and Sunday are never "missing".
+- A day can get more pictures while its week is open (this week, and last
+  week until this one closes). A day that has been saved again shows as
+  "Updated".
+- An upload waiting to be checked belongs to one day: pictures for another
+  day are refused until it is saved or discarded, so two days never mix in
+  one check.
+- "No trades" is refused for a day that already has pictures, and sending
+  pictures for a day marked "no trades" lifts the mark.
+- "Start the week over" drops the week's day records along with its uploads.
+
+Open, for the players to agree: whether a missed weekday should count against
+a player, and whether a week with missed days can still win.
 
 ## Known limits
 

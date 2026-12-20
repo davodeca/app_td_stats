@@ -1205,7 +1205,7 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
 .day-chip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
 .day-chip.is-today { box-shadow: inset 0 0 0 1px var(--border-strong); }
 .day-chip.is-weekend .day-dow { opacity: 0.8; }
-.day-dow { font-size: 0.6875rem; color: var(--text-dim); line-height: 1.2; }
+.day-dow { font-size: 0.6875rem; color: var(--text-dim); line-height: 1.2; white-space: nowrap; }
 .day-num { font-size: 1.0625rem; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.25; }
 .day-mark { min-height: 1.1em; font-size: 0.75rem; font-weight: 700; line-height: 1.1; color: var(--text-dim); }
 .is-submitted > .day-mark, .is-updated > .day-mark, .is-no_trades > .day-mark,
@@ -1286,6 +1286,9 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
   border-top: 1px solid var(--border);
 }
 .board-row:first-child { border-top: 0; }
+@media (max-width: 639px) {
+  .board-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }   /* the week's strip gets the full width under the name */
+}
 .board-row.is-focus { box-shadow: inset 3px 0 0 var(--pc); padding-left: 12px; }
 .board-who { display: grid; align-content: center; min-height: 44px; min-width: 0; text-decoration: none; }
 .board-count { color: var(--text-dim); font-size: 0.75rem; }
@@ -1350,17 +1353,17 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
 }
 .look-name { display: flex; align-items: center; gap: 6px; font-size: 0.875rem; font-weight: 600; line-height: 1.25; }
 .look-about { color: var(--text-dim); font-size: 0.75rem; line-height: 1.3; }
-/* The tick on the chosen picture: a filled circle in the accent. */
-.look-name::after {
+/* The tick on the chosen picture: a filled circle in the accent, before the name it belongs to
+   (at the far edge it sat beside the next card's name on a phone). */
+.look-name::before {
   content: "";
   flex: none;
   width: 14px;
   height: 14px;
-  margin-left: auto;
   border-radius: 50%;
   box-shadow: inset 0 0 0 1.5px var(--border-strong);
 }
-.look-card[aria-pressed="true"] .look-name::after, .style-card:has(input:checked) .look-name::after {
+.look-card[aria-pressed="true"] .look-name::before, .style-card:has(input:checked) .look-name::before {
   background: var(--accent);
   box-shadow: inset 0 0 0 4px var(--accent), inset 0 0 0 7px var(--on-accent);
 }
@@ -2280,7 +2283,7 @@ html[data-style="larp"], :root[data-style="larp"] body {
 :root[data-style="larp"] .list-row { min-height: 46px; font-size: 0.9375rem; }
 :root[data-style="larp"] .report-nav a { border-radius: var(--radius-xs); background: var(--surface); box-shadow: inset 0 0 0 1px var(--border-strong); font-size: 0.6875rem; }
 :root[data-style="larp"] .report-letter { border-radius: 0; background: none; color: var(--info); box-shadow: inset 0 0 0 1px var(--info); }
-:root[data-style="larp"] .look-name::after { border-radius: 0; }
+:root[data-style="larp"] .look-name::before { border-radius: 0; }
 :root[data-style="larp"] :is(.accent-swatch, .mode-dot) { border-radius: 2px; }
 :root[data-style="larp"] .icon-swatch { border-radius: var(--radius-sm); }
 :root[data-style="larp"] :is(.input, .form select, .form textarea) { font-family: var(--mono); }

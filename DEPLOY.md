@@ -341,6 +341,22 @@ Never put a real value from this table in a tracked file, a commit message or a 
 - Uploading a recording is the heaviest thing the app does (ffmpeg plus image
   decoding in 512 MB of memory). Keep recordings short; screenshots are lighter.
 
+## Daily submissions (migration 0011)
+
+`0011_day_records` adds one table, `day_records`: which trading day each
+upload covered, a note for the day, and days marked as having no trades. It
+changes no existing row. Uploads from before it have no record; the Days page
+takes their day from when they arrived (in `APP_TIMEZONE`) and says so ("day
+taken from when it was sent"). Weekly scoring is unchanged: a week's return is
+still its end equity against its start, and its trades are every confirmed
+day's trades together.
+
+To ship it: merge the branch into `main` and push. Render rebuilds and the
+start runs `alembic upgrade head`, which adds the table; nothing needs doing by
+hand. Before the merge, a copy of the live database can be checked with
+`alembic upgrade head` then `alembic downgrade 0010_push_alerts` against a
+Neon branch.
+
 ## Rolling back
 
 Every unit of work is a commit on `main`. To go back, use Render's **Manual
@@ -352,6 +368,8 @@ not know a migration added after it: deployed over a newer database, it stops
 at that step ("Can't locate revision"). To roll back past a commit that added a
 migration, first run `alembic downgrade <the older commit's last revision>`
 with `DATABASE_URL` set to the live database, then deploy the older commit.
+`0011_day_records` downgrades cleanly (each upload's chosen day, the day
+notes and the "no trades" marks go; weeks, trades and scores stay);
 `0010_push_alerts` downgrades cleanly (alerts and their settings go);
 `0009_daily_uploads` refuses while a week is waiting for its last upload. A
 downgrade drops data and is not part of a normal rollback.
