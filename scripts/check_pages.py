@@ -206,17 +206,17 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     must(client.get("/login").status_code == 303, "the sign-in page should send a signed-in player on")
 
     # 1. Nothing submitted yet, and the error pages
-    snap("home_empty", "/", expect=["Waiting for {p1} and {p2}", "History tab", "Nothing uploaded yet", "Submit your week", "No return yet",
+    snap("home_empty", "/", expect=["Waiting for {p1} and {p2}", "You have not sent a day of this week yet", "Submit a day", "No return yet",
                                     "No confirmed weeks yet", "Settings"])
     must('href="/admin"' not in pages[-1][3], "the admin's pages live in Settings, not in a tab")
     snap("settings_admin", "/settings", expect=["Settings", "{p1}", "Signed in on this device", "runs the battle",
                                                 "This device", "Appearance", "Graphite, Ocean", "Home-screen widget",
                                                 "Install the app", "Your AI keys", "Running the battle",
-                                                "Players and season", "Feedback from players", "Status",
+                                                "Players and season", "Daily submissions", "Feedback from players", "Status",
                                                 "Send feedback", "Sign out"])
     must('aria-current="page"' in pages[-1][3] and 'href="/settings" aria-current="page"' in pages[-1][3],
          "the Settings tab should be the current one")
-    snap("home_empty_player", "/", by=rival, expect=["{p1} has not uploaded this week yet", "Settings"])
+    snap("home_empty_player", "/", by=rival, expect=["{p1} has not sent a day of this week yet", "Settings"])
     snap("settings_player", "/settings", by=rival, expect=["{p2}", "Signed in on this device", "Appearance",
                                                            "Your AI keys", "Send feedback", "Sign out"])
     must('href="/admin"' not in pages[-1][3] and "Running the battle" not in pages[-1][3],
@@ -224,13 +224,23 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     snap("admin_back", "/admin", expect=["Players"])
     must('<a class="back-link" href="/settings">' in pages[-1][3] and 'href="/settings" aria-current="page"' in pages[-1][3],
          "a page under Settings should lead back to it and keep its tab lit")
-    snap("submit_player", "/submit", by=rival, expect=["Uploading as {p2}"])
+    snap("submit_player", "/submit", by=rival, expect=["Uploading as {p2}", "Trading day", "No trades this day",
+                                                       "Send pictures", "Last upload of the week"])
     must('name="player_id" value="' in pages[-1][3] and "<select id=\"player_id\"" not in pages[-1][3],
          "a player's Submit form should have no player choice")
     snap("status_player", "/status", by=rival, status=403, expect=["Only the admin can open this page."])
     snap("history_empty", "/history", expect=["waiting"])
     snap("submit_empty", "/submit", expect=["What to capture in TradingView", "Gemini key or model name is not set",
-                                            "As the admin you can upload for anyone"])
+                                            "As the admin you can send for anyone"])
+    snap("days_empty", "/days", expect=["Who has sent what", "{p1}", "{p2}", "{p1}'s days", "Weeks", "Days"])
+    snap("days_player", f"/days?player={second.id}", by=rival, expect=["{p2}'s days", "Submit a day"])
+    marked = rival.post("/days/no-trades", data={"player_id": str(second.id), "day": str(monday), "notes": "Flat"})
+    must(marked.status_code == 303, f"marking a day without trades answered {marked.status_code}")
+    snap("days_no_trades", marked.headers["location"], by=rival,
+         expect=["is in as a day without trades", "Undo no trades", "Flat"])
+    must(rival.post("/days/no-trades", data={"player_id": str(first.id), "day": str(monday)}).status_code == 403,
+         "a player should not mark another player's day")
+    rival.post("/days/no-trades/clear", data={"player_id": str(second.id), "day": str(monday)})
     snap("week_empty", f"/week/{monday}", expect=["Available once every player has confirmed this week."])
     snap("status", "/status", expect=["GEMINI_API_KEY is not set", "Needs GEMINI_API_KEY and GEMINI_MODEL."])
     snap("not_found_week", "/week/2020-01-06", status=404, expect=["That week is not part of this season."])
@@ -239,7 +249,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     snap("not_allowed", "/history", method="post", status=405, expect=["only takes form submissions"])
     snap("submit_refused", "/submit", method="post", status=400,
          data={"player_id": "", "week_start": "", "end_equity": "abc"},
-         expect=["Nothing was submitted.", "Choose the capture files again",
+         expect=["Nothing was sent.", "Choose the pictures again",
                  "Choose which player you are uploading for."])
     snap("submit_refused_player", "/submit", method="post", status=400, by=rival,
          data={"player_id": str(first.id), "week_start": str(monday), "end_equity": "100"},
@@ -267,7 +277,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
         snap("reading_failed", f"/submit/{david_id}/confirm",
              expect=["shared readings are used up (Gemini 18 of 18, Groq 300 of 300 calls)",
                      "Add your own free Gemini or Groq key on the Your keys page", "resets at", "Read the rest"])
-        snap("submit_spent", "/submit", expect=["0 of 318 shared readings left today",
+        snap("submit_spent", "/submit", expect=["0 of 318 readings left today",
                                                 "Add your own free Gemini or Groq key"])
     # Gemini used up, Groq not: Groq reads both passes of the capture
     with new_session() as db:
@@ -286,7 +296,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     must(f"/submit/{david_id}/confirm" not in pages[-1][3], "another player's draft should not be linked")
     snap("confirm_not_yours", f"/submit/{david_id}/confirm", by=rival, status=403,
          expect=["This upload belongs to another player."])
-    snap("submit_draft", "/submit", expect=["has an unconfirmed upload", "of 318 shared readings left today"])
+    snap("submit_draft", "/submit", expect=["has pictures waiting to be checked", "of 318 readings left today"])
     snap("confirm_flagged", f"/submit/{david_id}/confirm",
          expect=["2 of 2 flagged cells to confirm", "The two readings differ", "100,244.00",
                  "Take profit", "Stop loss"])
@@ -463,7 +473,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     sent = rival.post("/share", files=shared_files)
     must(sent.status_code == 303 and sent.headers["location"] == "/submit", "sharing should land on the Submit page")
     snap("submit_shared", "/submit", by=rival, expect=["Shared from your phone", rival_samples[0][0], "KB",
-                                                        "Remove them", "More captures (optional)"])
+                                                        "Remove them", "More pictures (optional)"])
     must('name="use_shared" value="1"' in pages[-1][3], "the form should send the shared files along")
     rival.post("/share/clear")
     must("Shared from your phone" not in rival.get("/submit").text, "Remove them should drop the shared files")
@@ -489,12 +499,13 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     saved_day = rival.post(f"/submit/{rival_id}/confirm", data=day_one)
     must(saved_day.status_code == 303, f"saving a day without equity answered {saved_day.status_code}")
     snap("week_saved_day", saved_day.headers["location"], by=rival,
-         expect=["{p2}'s trades are saved", "so far this week", "when the end-of-week equity comes in",
+         expect=["is saved for {p2}", "so far this week", "when the end-of-week equity comes in", "See the days",
                  "1 day saved so far. Reconciliation runs once"])
-    snap("home_day_saved", "/", by=rival, expect=["trades in", "1 day saved", "the return comes with the last upload",
-                                                  "Add your next day", "Closed P&L so far", "Waiting for {p2}"])
-    snap("submit_day_saved", "/submit", by=rival, expect=["so far: 1 day saved", "Add to the week",
-                                                          "Start the week over", "still has to come with the last upload"])
+    snap("home_day_saved", "/", by=rival, expect=["trades in", "1 day saved", "The return comes with the last upload",
+                                                  "Submit a day", "Closed P&L so far", "Waiting for {p2}"])
+    snap("submit_day_saved", "/submit", by=rival, expect=["Add to the week", "Start the week over instead",
+                                                          "Last upload of the week"])
+    snap("days_day_saved", f"/days?player={second.id}", by=rival, expect=["{p2}'s days", "Submitted", "day taken from when it was sent"])
     # Day two: the same screenshots again, now with the week's equity. Nothing is counted twice.
     day_two = e2e.upload(rival, second, monday, rival_samples, sample.RIVAL_END_EQUITY)
     must(day_two == rival_id, "a second day should join the same week")
@@ -608,7 +619,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
         weeks = [w.week_start for w in ctx.weeks]
     # The four-figure week (long names) is followed by a crash, so the streaks differ.
     streak = "W1" if long_names else "W3"
-    snap("season_home", "/", expect=["Late submissions are open", "Submit {p2}'s week 9", streak])
+    snap("season_home", "/", expect=["is still open for late days until Sunday", "{p2} has not finished it", streak])
     snap("season_history", "/history", expect=["10 weeks", "level", "gap 212.40", "waiting", "incomplete"])
     snap("season_week_level", f"/week/{weeks[4]}", expect=["Level: no winner"])
     snap("season_week_gap", f"/week/{weeks[5]}", expect=["{p2} won by", "Week winner", "Gap of 212.40 unexplained"])
@@ -616,8 +627,10 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
          expect=["No result: {p2} did not submit", "did not submit this week", "No review: not every player"])
     snap("season_week_nobody", f"/week/{weeks[3]}", expect=["No result: {p1} and {p2} did not submit"])
     snap("season_week_big", f"/week/{weeks[6]}", expect=["{p1} won by"])
-    snap("season_week_late", f"/week/{weeks[8]}", expect=["Waiting for {p2}", "week late"])
-    snap("season_submit_late", f"/submit?player={second.id}&week={weeks[8]}", expect=["(last week, late)"])
+    snap("season_week_late", f"/week/{weeks[8]}", expect=["Waiting for {p2}"])
+    snap("season_submit_late", f"/submit?player={second.id}&week={weeks[8]}", expect=["late, open until Sunday"])
+    snap("season_days_late", f"/days?week={weeks[8]}&player={second.id}", expect=["open for late uploads", "Missing"])
+    snap("season_days_closed", f"/days?week={weeks[2]}&player={second.id}", expect=["closed", "Missed, closed"])
     snap("season_breakdown_no_trips", f"/week/{weeks[4]}/breakdown",
          expect=["No position was closed this week", "Available once there is a closed trade this week."])
     snap("season_breakdown_nobody", f"/week/{weeks[3]}/breakdown/season",
@@ -675,9 +688,10 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     must("sb-grid is-versus" not in pages[-1][3], "three players should not get the two-player scoreboard")
     must('href="/admin"' not in pages[-1][3], "a player should not see the admin's pages")
     snap("three_settings", "/settings", by=third, expect=[third_name, "Signed in on this device"])
-    snap("three_home_admin", "/", expect=["Submit {p2}'s week 9", "0 weeks won", "Waiting for " + third_name])
-    snap("three_submit", "/submit", by=third, expect=[f"Uploading as {third_name}", "(this week)"])
-    must("(last week, late)" not in visible_text(pages[-1][3]), "the newcomer should only be offered this week")
+    snap("three_home_admin", "/", expect=["0 weeks won", "Waiting for " + third_name])
+    snap("three_submit", "/submit", by=third, expect=[f"Uploading as {third_name}", "Trading day"])
+    must("late, open until Sunday" not in visible_text(pages[-1][3]), "the newcomer should only be offered this week")
+    snap("three_days", "/days", expect=["Who has sent what", third_name])
     snap("three_history", "/history", by=third, expect=[third_name])
     web._status_cache["checks"] = None  # the checks are kept a minute; the players just changed
     snap("three_status", "/status", expect=[f"Players: {p1}, {p2}, {third_name}."])

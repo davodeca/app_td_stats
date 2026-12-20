@@ -750,6 +750,200 @@
 
   /* A page the browser prepared in advance (speculation rules) runs its script before it
      is shown. Wait until it is: a count-up nobody saw would mark the figure as seen. */
+  /* 16. Submit a day (templates/submit.html). The chosen day is named under the strip. Chosen
+         pictures show as tiles that can be removed one by one, checked for type, size and count
+         before anything is sent. Sending shows real progress; if it fails, the pictures stay
+         chosen and the reason shows above the button, so nothing has to be picked again.
+         Without this script the form is an ordinary upload and the server checks the same. */
+  var PICTURE_TYPES = /^(image\/(png|jpeg|heic|heif)|video\/(mp4|quicktime))$/;
+  var PICTURE_NAMES = /\.(png|jpe?g|heic|heif|mp4|mov)$/i;
+
+  function submitDay() {
+    var form = document.querySelector("form[data-upload]");
+    if (!form) return;
+    var reload = form.querySelector("[data-reload]");
+    if (reload) {
+      reload.addEventListener("change", function () {
+        var url = new URL(window.location.href);
+        url.search = "";
+        url.searchParams.set(reload.getAttribute("data-reload"), reload.value);
+        window.location.assign(url.href);
+      });
+    }
+    var picked = form.querySelector("[data-day-picked]");
+    form.querySelectorAll('input[name="day"]').forEach(function (radio) {
+      radio.addEventListener("change", function () {
+        if (!picked || !radio.checked) return;
+        picked.textContent = radio.getAttribute("data-day-name") + " \u00b7 ";
+        var state = document.createElement("span");
+        state.className = "dim";
+        state.textContent = radio.getAttribute("data-day-state");
+        picked.appendChild(state);
+      });
+    });
+    var input = form.querySelector("input[data-pictures]");
+    if (input) pictureTiles(form, input);
+    form.addEventListener("submit", function (event) {
+      var button = event.submitter;
+      if (!button || !button.hasAttribute("data-upload-button") || !window.XMLHttpRequest || !window.FormData) return;
+      if (form.querySelector("[data-pics-error]:not([hidden])")) { event.preventDefault(); return; }
+      event.preventDefault();
+      sendWithProgress(form, button);
+    });
+  }
+
+  function fileSize(bytes) {
+    return bytes < 1024 * 1024 ? Math.max(1, Math.round(bytes / 1024)) + " KB" : (bytes / 1024 / 1024).toFixed(1) + " MB";
+  }
+
+  function pictureTiles(form, input) {
+    var list = form.querySelector("[data-pics]");
+    var error = form.querySelector("[data-pics-error]");
+    var noTrades = form.querySelector("[data-no-trades]");
+    var maxImages = parseInt(input.getAttribute("data-max-images"), 10) || 8;
+    var maxBytes = (parseInt(input.getAttribute("data-max-mb"), 10) || 60) * 1024 * 1024;
+    var urls = [];
+
+    function problems(files) {
+      var found = [], images = 0, total = 0;
+      files.forEach(function (file) {
+        total += file.size;
+        if (!PICTURE_TYPES.test(file.type) && !PICTURE_NAMES.test(file.name)) {
+          found.push(file.name + " is not a picture or a screen recording (PNG, JPEG, HEIC, MP4 or MOV).");
+        }
+        if (/^image\//.test(file.type) || /\.(png|jpe?g|heic|heif)$/i.test(file.name)) images += 1;
+      });
+      if (images > maxImages) found.push("That is " + images + " pictures; up to " + maxImages + " go in one upload. Remove " + (images - maxImages) + ".");
+      if (total > maxBytes) found.push("Together these are " + fileSize(total) + "; one upload takes up to " + fileSize(maxBytes) + ".");
+      return found;
+    }
+
+    function render() {
+      urls.forEach(function (url) { URL.revokeObjectURL(url); });
+      urls = [];
+      list.textContent = "";
+      var files = Array.prototype.slice.call(input.files || []);
+      files.forEach(function (file, index) {
+        var tile = document.createElement("li");
+        tile.className = "pic";
+        if (/^image\/(png|jpeg)$/.test(file.type)) {
+          var img = document.createElement("img");
+          var url = URL.createObjectURL(file);
+          urls.push(url);
+          img.src = url;
+          img.alt = "";
+          img.decoding = "async";
+          tile.appendChild(img);
+        } else {
+          var kind = document.createElement("span");
+          kind.className = "pic-video";
+          kind.textContent = /^video\//.test(file.type) ? "Recording" : "Picture";
+          tile.appendChild(kind);
+        }
+        var caption = document.createElement("span");
+        caption.className = "pic-size";
+        caption.textContent = fileSize(file.size);
+        tile.appendChild(caption);
+        var remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "pic-remove";
+        remove.setAttribute("aria-label", "Remove " + file.name);
+        remove.textContent = "\u00d7";
+        remove.addEventListener("click", function () { removeAt(index); });
+        tile.appendChild(remove);
+        list.appendChild(tile);
+      });
+      list.hidden = files.length === 0;
+      var found = problems(files);
+      error.textContent = found.join(" ");
+      error.hidden = found.length === 0;
+      input.setAttribute("aria-invalid", found.length ? "true" : "false");
+      if (noTrades) noTrades.hidden = files.length > 0;
+    }
+
+    function removeAt(index) {
+      if (!window.DataTransfer) return;
+      var keep = new DataTransfer();
+      Array.prototype.forEach.call(input.files, function (file, i) { if (i !== index) keep.items.add(file); });
+      input.files = keep.files;
+      render();
+      input.focus();
+    }
+
+    input.addEventListener("change", render);
+    render();
+  }
+
+  function sendWithProgress(form, button) {
+    var box = form.querySelector("[data-upload-progress]");
+    var bar = box && box.querySelector("[role=progressbar]");
+    var fill = box && box.querySelector(".upload-fill");
+    var text = box && box.querySelector("[data-upload-text]");
+    var old = document.querySelector("[data-upload-errors]");
+    if (old) old.remove();
+    function show(fraction, words) {
+      if (!box) return;
+      box.hidden = false;
+      var percent = Math.round(fraction * 100);
+      bar.setAttribute("aria-valuenow", String(percent));
+      fill.style.transform = "scaleX(" + fraction + ")";
+      text.textContent = words;
+    }
+    function failed(message, html) {
+      if (box) box.hidden = true;
+      button.textContent = button.getAttribute("data-idle") || button.textContent;
+      button.removeAttribute("data-idle");
+      button.disabled = false;
+      var notice = null;
+      if (html) {
+        var page = new DOMParser().parseFromString(html, "text/html");
+        notice = page.querySelector("[data-upload-errors]");
+        if (notice) {
+          var hint = notice.querySelector("p.dim");
+          if (hint) hint.textContent = "Your pictures are still chosen: fix the above and press Send again.";
+        }
+      }
+      if (!notice) {
+        notice = document.createElement("div");
+        notice.className = "notice notice-error";
+        notice.setAttribute("data-upload-errors", "");
+        var p = document.createElement("p");
+        p.textContent = message;
+        notice.appendChild(p);
+      }
+      notice.setAttribute("role", "alert");
+      form.parentNode.insertBefore(notice, form);
+      notice.scrollIntoView({ block: "center", behavior: lessMotion() ? "auto" : "smooth" });
+    }
+    var request = new XMLHttpRequest();
+    request.open("POST", form.action);
+    request.upload.addEventListener("progress", function (event) {
+      if (event.lengthComputable) show(event.loaded / event.total, event.loaded < event.total
+        ? "Uploading " + fileSize(event.loaded) + " of " + fileSize(event.total)
+        : "Uploaded. Opening the reading page\u2026");
+    });
+    request.addEventListener("load", function () {
+      var to = request.responseURL ? new URL(request.responseURL) : null;
+      if (request.status >= 200 && request.status < 300 && to && to.pathname !== "/submit") {
+        show(1, "Uploaded. Opening the reading page\u2026");
+        window.location.assign(to.href);
+      } else if (request.status >= 400 && request.status < 500) {
+        failed("Nothing was sent.", request.responseText);
+      } else {
+        failed("The server could not take the upload (error " + request.status + "). Nothing was sent; your pictures are still chosen. Try again in a minute.");
+      }
+    });
+    request.addEventListener("error", function () {
+      failed("The upload did not reach the server. Check your connection; your pictures are still chosen, so press Send again.");
+    });
+    request.addEventListener("timeout", function () {
+      failed("The upload took too long and stopped. Your pictures are still chosen: press Send again, or send fewer at a time.");
+    });
+    request.timeout = 5 * 60 * 1000;
+    show(0, "Starting the upload\u2026");
+    request.send(new FormData(form));
+  }
+
   /* 15. Alerts (templates/alerts.html, app/push.py). Turning them on takes a tap, when the
          browser asks for permission; the subscription it makes goes to the server, which then
          sends alerts through the browser's own push service, even with the app closed. */
@@ -869,6 +1063,7 @@
     appOnPhone();
     confirmTable();
     rememberPlayer();
+    submitDay();
     installGuide();
     copyButtons();
     alertControls();

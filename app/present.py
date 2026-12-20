@@ -318,3 +318,28 @@ def compare_bars(values: Sequence[Optional[Decimal]], half: float = 100.0) -> li
         out.append({"x": round(half - w if value < 0 else half, 2), "w": round(max(w, 0.8), 2),
                     "sign": sign_class(value)})
     return out
+
+
+def long_day(value: date) -> str:
+    """'Monday Nov 9': the name of a trading day in sentences and headings."""
+    return f"{value:%A} {day(value)}"
+
+
+def clock(value: Optional[datetime], zone: tzinfo) -> str:
+    """'18:42' in the battle's timezone, for when a day's pictures came in."""
+    if value is None:
+        return DASH
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return f"{value.astimezone(zone):%H:%M}"
+
+
+DAY_MARKS = {
+    "submitted": "✓", "updated": "✓", "no_trades": "–", "reading": "…", "check": "…",
+    "failed": "!", "missing": "!", "missed": "×", "open": "", "upcoming": "", "rest": "",
+}
+
+
+def day_mark(state: str) -> str:
+    """The small glyph beside a day's state. The state is always written out too."""
+    return DAY_MARKS.get(state, "")

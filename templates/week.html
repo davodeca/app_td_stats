@@ -7,11 +7,12 @@
 {% if saved %}
 <div class="notice notice-ok notice-top pc-{{ fmt.player_token(saved.player.accent_color) }}" role="status">
   {% if saved.submission %}
-  <p><span class="who-name">{{ saved.player.name }}</span>'s week is confirmed and on the scoreboard.
+  <p>{% if saved_day %}{{ fmt.long_day(saved_day) }} is saved and {% endif %}<span class="who-name">{{ saved.player.name }}</span>'s week is confirmed and on the scoreboard.
     {% if not detail.decided and detail.accepts_submissions %}It is decided once {{ fmt.names(detail.missing) }} {{ 'confirms' if detail.missing|length == 1 else 'confirm' }} too.{% endif %}</p>
   {% else %}
-  <p><span class="who-name">{{ saved.player.name }}</span>'s trades are saved: {{ fmt.plural(saved.trades|length, 'trade') }} so far this week.
-    The week gets its return with the last upload, when the end-of-week equity comes in.</p>
+  <p>{% if saved_day %}{{ fmt.long_day(saved_day) }} is saved for <span class="who-name">{{ saved.player.name }}</span>{% else %}<span class="who-name">{{ saved.player.name }}</span>'s trades are saved{% endif %}: {{ fmt.plural(saved.trades|length, 'trade') }} so far this week.
+    The week gets its return with the last upload, when the end-of-week equity comes in.
+    <a class="link" href="/days?week={{ detail.week.week_start }}&amp;player={{ saved.player.id }}">See the days</a></p>
   {% endif %}
 </div>
 {% endif %}

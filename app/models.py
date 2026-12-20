@@ -32,6 +32,10 @@ Day-by-day uploads:
                            the newest upload, and the newest one confirmed
     submissions.end_equity may now be empty: equity comes with the last upload
                            of the week, and until then the week has no return
+Daily records:
+    day_records            which day of the week each upload covered, the player's note for
+                           that day, or a day marked as having no trades. The week stays the
+                           unit of the battle: trades still belong to the week's submission.
 Nothing in section 3 is removed or renamed. trades.entry_price / exit_price
 (both in the spec) are filled by FIFO pairing at confirmation time.
 """
@@ -429,3 +433,27 @@ class AppSecret(Base):
     name: Mapped[str] = mapped_column(String(40), primary_key=True)
     value: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class DayRecord(Base):
+    """One player's trading day: the date it covers, an optional note, and the upload it came with.
+
+    The week stays the unit of the battle. Trades belong to the player's submission for the week
+    and are scored there; a day record says which upload (batch) of that week covered which day,
+    so the app can show the week day by day. batch is None for a day marked "no trades", where
+    nothing was uploaded. A day can have several records: an update is a further upload for it.
+    Uploads made before day records existed have none; their day is read from when they arrived.
+    """
+
+    __tablename__ = "day_records"
+    __table_args__ = (UniqueConstraint("player_id", "week_id", "batch"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    player_id: Mapped[int] = mapped_column(ForeignKey("players.id", ondelete="CASCADE"), index=True)
+    week_id: Mapped[int] = mapped_column(ForeignKey("weeks.id"), index=True)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    batch: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    note: Mapped[str] = mapped_column(Text, default="", server_default="")
+    no_trades: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    confirmed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    player: Mapped[Player] = relationship()

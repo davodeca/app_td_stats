@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% set nav = 'history' %}
+{% block content %}
+<div class="page-head">
+  <h1 class="page-title">Days</h1>
+  <span class="page-meta">Week {{ number }} &middot; {{ fmt.week_range(week.week_start, week.week_end) }}{% if is_current %} &middot; this week{% elif is_open %} &middot; open for late uploads{% else %} &middot; closed{% endif %}</span>
+</div>
+
+{% set seg = 'days' %}
+<nav class="seg history-seg" aria-label="History by">
+  <a class="seg-item" href="/history"{% if seg == 'weeks' %} aria-current="page"{% endif %}>Weeks</a>
+  <a class="seg-item" href="/days"{% if seg == 'days' %} aria-current="page"{% endif %}>Days</a>
+</nav>
+
+{% if saved_day and focus %}
+<div class="notice notice-ok pc-{{ fmt.player_token(focus.player.accent_color) }}" role="status">
+  {% for d in focus.days if d.day == saved_day %}
+  <p>{{ fmt.long_day(d.day) }} is in{% if d.state == 'no_trades' %} as a day without trades{% endif %}.
+    {% if may_act and d.state == 'no_trades' %}Traded after all? Send its pictures and the mark goes.{% endif %}</p>
+  {% endfor %}
+</div>
+{% endif %}
+
+<nav class="week-step" aria-label="Weeks">
+  {% if earlier %}<a class="btn btn-quiet" href="/days?week={{ earlier.week_start }}{% if focus %}&amp;player={{ focus.player.id }}{% endif %}" rel="prev"><span aria-hidden="true">&lsaquo;</span> Earlier</a>{% else %}<span></span>{% endif %}
+  <form class="week-jump" method="get" action="/days">
+    {% if focus %}<input type="hidden" name="player" value="{{ focus.player.id }}">{% endif %}
+    <label class="sr" for="on">Go to the week of a date</label>
+    <input class="input input-date" id="on" name="on" type="date" value="{{ week.week_start }}" min="{{ shell.ctx.weeks[0].week_start }}" max="{{ shell.ctx.current.week_end }}">
+    <button class="btn btn-quiet" type="submit">Go</button>
+  </form>
+  {% if later %}<a class="btn btn-quiet" href="/days?week={{ later.week_start }}{% if focus %}&amp;player={{ focus.player.id }}{% endif %}" rel="next">Later <span aria-hidden="true">&rsaquo;</span></a>{% else %}<span></span>{% endif %}
+</nav>
+
+<section class="section day-board" aria-labelledby="board-title">
+  <div class="section-head">
+    <h2 class="label" id="board-title"><span class="term-label" aria-hidden="true">PLAYER STATUS</span><span class="term-text">Who has sent what</span></h2>
+    <span class="page-meta">Monday to Friday count; weekends only if traded</span>
+  </div>
+  <ul class="board-list">
+    {% for b in boards %}
+    {% set token = fmt.player_token(b.player.accent_color) %}
+    <li class="board-row pc-{{ token }}{% if focus and focus.player.id == b.player.id %} is-focus{% endif %}">
+      <a class="board-who" href="/days?week={{ week.week_start }}&amp;player={{ b.player.id }}"{% if focus and focus.player.id == b.player.id %} aria-current="true"{% endif %}>
+        <span class="who-name">{{ b.player.name }}</span>
+        <span class="board-count">{{ b.sent }} of {{ b.due }} day{{ '' if b.due == 1 else 's' }} sent</span>
+      </a>
+      <ol class="day-strip is-static" aria-label="{{ b.player.name }}'s days">
+        {% for d in b.days %}
+        <li class="day-chip is-{{ d.state }}{% if d.day == today %} is-today{% endif %}{% if not d.expected %} is-weekend{% endif %}">
+          <span class="day-dow" aria-hidden="true">{{ d.day.strftime('%a') }}</span>
+          <span class="day-mark" aria-hidden="true">{{ fmt.day_mark(d.state) }}</span>
+          <span class="sr">{{ fmt.long_day(d.day) }}: {{ d.label }}</span>
+        </li>
+        {% endfor %}
+      </ol>
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="legend day-legend"><span><span class="day-mark" aria-hidden="true">✓</span> sent</span> <span><span class="day-mark" aria-hidden="true">–</span> no trades</span> <span><span class="day-mark" aria-hidden="true">…</span> being checked</span> <span><span class="day-mark" aria-hidden="true">!</span> missing</span> <span><span class="day-mark" aria-hidden="true">×</span> missed, closed</span></p>
+</section>
+
+{% if focus %}
+{% set token = fmt.player_token(focus.player.accent_color) %}
+<section class="section day-detail pc-{{ token }}" aria-labelledby="detail-title">
+  <div class="section-head">
+    <h2 class="section-title" id="detail-title"><span class="who-name">{{ focus.player.name }}</span>'s days</h2>
+    {% if may_act and is_open %}<a class="btn btn-primary btn-small" href="/submit?player={{ focus.player.id }}">Submit a day</a>{% endif %}
+  </div>
+  <ol class="day-list">
+    {% for d in focus.days if d.uploads or d.no_trades or d.expected %}
+    <li class="day-item is-{{ d.state }}{% if saved_day == d.day %} is-saved{% endif %}" id="d-{{ d.day }}">
+      <div class="day-item-head">
+        <h3 class="day-item-name">{{ fmt.long_day(d.day) }}</h3>
+        <span class="day-state is-{{ d.state }}"><span class="day-mark" aria-hidden="true">{{ fmt.day_mark(d.state) }}</span>{{ d.label }}</span>
+      </div>
+      {% if d.uploads %}
+      <p class="day-meta">
+        {% for u in d.uploads %}{% if not loop.first %} &middot; {% endif %}{{ 'updated' if not loop.first else 'sent' }} {{ fmt.clock(u.confirmed_at or u.at, zone) }}{% endfor %}
+        {% if d.trades %} &middot; {{ fmt.plural(d.trades, 'trade') }}{% endif %}
+        {% if d.uploads|selectattr('inferred')|list %} &middot; <span class="dim">day taken from when it was sent</span>{% endif %}
+      </p>
+      {% elif d.no_trades %}
+      <p class="day-meta">marked {{ fmt.clock(d.no_trades.created_at, zone) }}</p>
+      {% endif %}
+      {% if d.note %}<p class="note">{{ d.note }}</p>{% endif %}
+      {% set pics = [] %}{% for u in d.uploads if u.confirmed_at or may_act %}{% for c in u.captures %}{% set _ = pics.append(c) %}{% endfor %}{% endfor %}
+      {% if pics %}
+      <ul class="pics is-static">
+        {% for c in pics %}
+        <li class="pic">
+          <a class="pic-link" href="/capture/{{ c.id }}" target="_blank" rel="noopener">
+            {% if c.kind == 'image' %}<img src="/capture/{{ c.id }}" alt="Picture {{ loop.index }} of {{ fmt.long_day(d.day) }}" loading="lazy" decoding="async" width="160" height="120">
+            {% else %}<span class="pic-video">Recording</span>{% endif %}
+          </a>
+        </li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+      {% if may_act and is_open %}
+      <div class="day-actions">
+        {% if d.pending_id %}<a class="btn btn-small btn-primary" href="/submit/{{ d.pending_id }}/confirm">{{ 'Try reading again' if d.state == 'failed' else 'Check and save' }}</a>
+        {% elif d.state in ('missing', 'open', 'rest') or d.done and d.state != 'no_trades' %}<a class="btn btn-small" href="/submit?player={{ focus.player.id }}&amp;day={{ d.day }}">{{ 'Add pictures' if d.done else 'Send pictures' }}</a>{% endif %}
+        {% if d.state in ('missing', 'open', 'rest') %}
+        <form method="post" action="/days/no-trades"><input type="hidden" name="player_id" value="{{ focus.player.id }}"><input type="hidden" name="day" value="{{ d.day }}"><button class="btn btn-small btn-quiet" type="submit">No trades</button></form>
+        {% elif d.state == 'no_trades' %}
+        <form method="post" action="/days/no-trades/clear"><input type="hidden" name="player_id" value="{{ focus.player.id }}"><input type="hidden" name="day" value="{{ d.day }}"><button class="btn btn-small btn-quiet" type="submit">Undo no trades</button></form>
+        {% endif %}
+      </div>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+{% else %}
+<p class="waiting-line dim">Choose a player above to see their days, notes and pictures.</p>
+{% endif %}
+<p class="legend">Days follow the battle's clock ({{ zone.key }}). A day's pictures can be added to while its week is open: this week, and last week until Sunday.</p>
+{% endblock %}

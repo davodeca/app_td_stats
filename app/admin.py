@@ -18,8 +18,8 @@ from sqlalchemy.orm import Session
 from . import auth, present
 from .db import Base
 from .models import (
-    Capture, Extraction, Feedback, Insight, Participant, Player, PlayerKey, Review, SignIn, Submission, Trade,
-    UnfilledOrder, Week, WidgetKey,
+    Capture, DayRecord, Extraction, Feedback, Insight, Participant, Player, PlayerKey, Review, SignIn, Submission,
+    Trade, UnfilledOrder, Week, WidgetKey,
 )
 from .services import Context, monday_of, today
 from .storage import Storage, StorageError
@@ -223,7 +223,7 @@ def delete_player(db: Session, ctx: Context, player: Player, confirm: str,
     db.execute(delete(Review).where(Review.week_id.in_(weeks)))
     db.execute(delete(Insight).where(or_(Insight.week_id.in_(weeks),
                                          and_(Insight.scope == "season", Insight.week_id.in_(since)))))
-    for model in (Feedback, SignIn, WidgetKey, PlayerKey, Participant):
+    for model in (Feedback, SignIn, WidgetKey, PlayerKey, Participant, DayRecord):
         db.execute(delete(model).where(model.player_id == pid))
     db.execute(delete(Player).where(Player.id == pid))
     db.commit()
@@ -290,7 +290,7 @@ def reset_season(db: Session, ctx: Context, storage: Optional[Storage]) -> Reset
     paths = sorted(set(db.scalars(select(Capture.stored_path))))  # a re-upload can share a file
     submissions = db.scalar(select(func.count()).select_from(Submission)) or 0
     weeks = db.scalar(select(func.count()).select_from(Week).where(Week.season_id == ctx.season.id)) or 0
-    for model in (Trade, UnfilledOrder, Extraction, Capture, Submission, Review, Insight):
+    for model in (Trade, UnfilledOrder, Extraction, Capture, Submission, Review, Insight, DayRecord):
         db.execute(delete(model))
     db.execute(delete(Week).where(Week.season_id == ctx.season.id))
     this_week = monday_of(today())

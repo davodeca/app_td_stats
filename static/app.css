@@ -1010,6 +1010,7 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
 .seg-item[aria-current="page"] { background: var(--raised); color: var(--text); box-shadow: 0 1px 3px var(--shadow); }
 /* The same control as a choice (Appearance): a radio inside each label, the chosen one on the pill. */
 .seg-choice { flex-wrap: wrap; }
+.history-seg { margin: 2px 0 18px; }
 /* Four choices on a small phone: an even two by two, never three and one left alone. */
 @media (max-width: 480px) {
   .seg-choice:has(> .seg-item:nth-child(4):last-child) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
@@ -1094,7 +1095,8 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
   border-top: 1px solid var(--border);
 }
 .list-icon { flex: none; width: 22px; height: 22px; fill: none; stroke: var(--text-dim); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.list-label { flex: 1 1 auto; min-width: 0; }
+/* The row's name never breaks inside a word ("Appeara / nce"): the value beside it gives way first. */
+.list-label { flex: 1 0 auto; max-width: 100%; overflow-wrap: break-word; }
 .list-value { flex: 0 1 auto; min-width: 0; max-width: 55%; overflow: hidden; color: var(--text-dim); font-size: 0.875rem; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
 .list-chevron { flex: none; width: 14px; height: 14px; fill: none; stroke: var(--text-dim); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .list-danger { justify-content: center; color: var(--neg); }
@@ -1107,7 +1109,7 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
 
 /* Something to open for more: a quiet row with a chevron that turns. */
 .more { margin-top: 14px; }
-.more > summary {
+.more > summary, .disclose > summary {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1120,8 +1122,8 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
   font-weight: 600;
   list-style: none;
 }
-.more > summary::-webkit-details-marker { display: none; }
-.more > summary::before {
+.more > summary::-webkit-details-marker, .disclose > summary::-webkit-details-marker { display: none; }
+.more > summary::before, .disclose > summary::before {
   content: "";
   flex: none;
   width: 7px;
@@ -1132,7 +1134,152 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
   transform: rotate(-45deg);
   transition: transform 180ms var(--ease);
 }
-.more[open] > summary::before { transform: rotate(45deg) translate(-2px, -2px); }
+.more[open] > summary::before, .disclose[open] > summary::before { transform: rotate(45deg) translate(-2px, -2px); }
+
+/* The scoreboard's five weekdays under each player: a glyph per day, the count in words for a reader. */
+.sb-strip { display: flex; gap: 4px; margin-top: 10px; width: max-content; max-width: 100%; text-decoration: none; }
+.sb-day { display: grid; justify-items: center; min-width: 26px; padding: 3px 2px 2px; background: var(--surface-2); border-radius: var(--radius-xs); }
+.sb-day-l { color: var(--text-dim); font-size: 0.625rem; line-height: 1.2; }
+.sb-day .day-mark { min-height: 0; font-size: 0.6875rem; }
+.sb-day:is(.is-submitted, .is-updated, .is-no_trades) { background: var(--pos-soft); }
+.sb-day.is-submitted > .day-mark, .sb-day.is-updated > .day-mark, .sb-day.is-no_trades > .day-mark { color: var(--pos); }
+.sb-day.is-missing > .day-mark { color: var(--warn); }
+
+/* ---- Days: the trading day picker, picture tiles, the upload's progress, the Days page ---- */
+.submit-form { max-width: 640px; }
+.submit-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.disclose { display: grid; gap: 12px; }
+.disclose[open] > summary { margin-bottom: 2px; }
+.how-to { margin-top: 28px; max-width: 640px; background: var(--surface); border-radius: var(--radius); padding: 10px var(--pad-x) 14px; }
+.how-to[open] { gap: 14px; }
+.btn-quiet { background: transparent; }
+.btn-small { min-height: 36px; padding: 6px 14px; font-size: 0.875rem; }
+.field-error { color: var(--neg); font-size: 0.8125rem; font-weight: 600; }
+.pick-files { display: grid; }
+.term-label { display: none; }
+.term-text { display: inline; }
+
+/* Seven days as a strip of chips: the day's name, its date and a mark that says its state in a
+   glyph as well as in colour (the full state is in words for a screen reader, and under the strip). */
+.day-pick { gap: 10px; }
+.day-week { display: grid; gap: 8px; }
+.day-week + .day-week { margin-top: 10px; }
+.day-week-name { font-size: 0.8125rem; font-weight: 600; }
+.day-strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.day-chip {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 1px;
+  min-width: 0;
+  min-height: 62px;
+  padding: 6px 0 4px;
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  cursor: pointer;
+  transition: background-color 160ms var(--ease), color 160ms var(--ease), transform 120ms var(--ease);
+}
+.day-chip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.day-chip.is-today { box-shadow: inset 0 0 0 1px var(--border-strong); }
+.day-chip.is-weekend .day-dow { opacity: 0.8; }
+.day-dow { font-size: 0.6875rem; color: var(--text-dim); line-height: 1.2; }
+.day-num { font-size: 1.0625rem; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.25; }
+.day-mark { min-height: 1.1em; font-size: 0.75rem; font-weight: 700; line-height: 1.1; color: var(--text-dim); }
+.is-submitted > .day-mark, .is-updated > .day-mark, .is-no_trades > .day-mark,
+.day-state.is-submitted .day-mark, .day-state.is-updated .day-mark, .day-state.is-no_trades .day-mark { color: var(--pos); }
+.is-missing > .day-mark, .is-failed > .day-mark, .day-state.is-missing .day-mark, .day-state.is-failed .day-mark { color: var(--warn); }
+.day-chip:has(input:disabled) { cursor: default; opacity: 0.45; }
+.day-chip:has(input:checked) { background: var(--accent); color: var(--on-accent); }
+.day-chip:has(input:checked) :is(.day-dow, .day-mark) { color: var(--on-accent); }
+.day-chip:has(input:focus-visible) { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.day-chip:has(input:not(:disabled)):active { transform: scale(0.96); }
+.day-picked { font-size: 0.875rem; min-height: 1.47em; }
+.day-strip.is-static { gap: 3px; }
+.day-strip.is-static .day-chip { min-height: 44px; cursor: default; padding: 5px 0 3px; }
+.day-strip.is-static .day-chip.is-submitted, .day-strip.is-static .day-chip.is-updated,
+.day-strip.is-static .day-chip.is-no_trades { background: var(--pos-soft); }
+
+/* Picture tiles: what was chosen, before it is sent. A tile can be removed; the × has a full
+   finger's room even where it looks small. */
+.pics { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+.pic {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  background: var(--surface-3);
+  border-radius: var(--radius-sm);
+}
+.pic img { width: 100%; height: 100%; object-fit: cover; }
+.pic-link { display: block; width: 100%; height: 100%; }
+.pic-video { display: grid; place-items: center; height: 100%; color: var(--text-dim); font-size: 0.8125rem; }
+.pic-size {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  padding: 1px 6px;
+  background: var(--surface);
+  border-radius: var(--radius-xs);
+  color: var(--text-dim);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+}
+.pic-remove {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  background: var(--surface);
+  border: 0;
+  border-radius: 50%;
+  color: var(--text);
+  cursor: pointer;
+  font-size: 1.125rem;
+  line-height: 1;
+}
+.pic-remove::before { content: ""; position: absolute; inset: -8px; }
+.pics.is-static .pic { aspect-ratio: 4 / 3; }
+
+/* The upload's progress: a thin track that fills (a transform, never a width), with words. */
+.upload-progress { display: grid; gap: 6px; }
+.upload-bar { height: 6px; overflow: hidden; background: var(--surface-3); border-radius: 3px; }
+.upload-fill { display: block; width: 100%; height: 100%; background: var(--accent); transform: scaleX(0); transform-origin: left center; transition: transform 200ms var(--ease); }
+.upload-text { color: var(--text-dim); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+
+/* The Days page: a week's steps, everyone at a glance, then one player's days. */
+.week-step { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; margin: 4px 0 18px; }
+.week-jump { display: flex; justify-content: center; gap: 6px; min-width: 0; }
+.input-date { width: auto; min-width: 0; max-width: 11rem; }
+.day-board .section-head, .day-detail .section-head { flex-wrap: wrap; }
+.board-list { display: grid; }
+.board-row {
+  display: grid;
+  grid-template-columns: minmax(0, 12rem) minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 16px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.board-row:first-child { border-top: 0; }
+.board-row.is-focus { box-shadow: inset 3px 0 0 var(--pc); padding-left: 12px; }
+.board-who { display: grid; align-content: center; min-height: 44px; min-width: 0; text-decoration: none; }
+.board-count { color: var(--text-dim); font-size: 0.75rem; }
+.day-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.day-legend .day-mark { display: inline; }
+.day-list { display: grid; }
+.day-item { display: grid; gap: 8px; padding: 14px 0; border-top: 1px solid var(--border); }
+.day-item:first-child { border-top: 0; padding-top: 4px; }
+.day-item.is-saved { box-shadow: inset 3px 0 0 var(--pos); padding-left: 12px; }
+.day-item-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.day-item-name { font-size: 1rem; font-weight: 600; }
+.day-state { display: inline-flex; align-items: baseline; gap: 6px; color: var(--text-dim); font-size: 0.8125rem; }
+.day-meta { color: var(--text-dim); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+.day-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.day-actions form { display: contents; }
 
 /* ---- Appearance: a live preview beside the choices, each choice shown as itself ---- */
 .appearance-layout { display: grid; gap: 28px; margin-top: 4px; }

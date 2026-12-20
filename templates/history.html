@@ -7,6 +7,11 @@
   <h1 class="page-title">History</h1>
   <span class="page-meta">{{ shell.ctx.season.name }} &middot; {{ fmt.plural(rows|length, 'week') }}</span>
 </div>
+{% set seg = 'weeks' %}
+<nav class="seg history-seg" aria-label="History by">
+  <a class="seg-item" href="/history"{% if seg == 'weeks' %} aria-current="page"{% endif %}>Weeks</a>
+  <a class="seg-item" href="/days"{% if seg == 'days' %} aria-current="page"{% endif %}>Days</a>
+</nav>
 <div class="table-scroll">
   <table class="table">
     <thead>

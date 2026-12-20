@@ -102,13 +102,21 @@ No result: {{ fmt.names(detail.missing) }} did not submit
         {%- elif detail.accepts_submissions %}No return yet
         {%- else %}No result{% endif -%}
       </p>
-      {% if pw.partial %}<p class="sb-days">{{ fmt.plural(pw.days, 'day') }} saved &middot; the return comes with the last upload</p>{% endif %}
-      {% if me and not preview and detail.accepts_submissions and me.may_act_for(pw.player.id) %}
-      {% set yours = pw.player.id == me.id %}
-      {% if pw.draft_id %}<a class="btn sb-act{% if yours %} btn-primary{% endif %}" href="/submit/{{ pw.draft_id }}/confirm">Finish confirming</a>
-      {%- elif pw.partial %}<a class="btn sb-act{% if yours %} btn-primary{% endif %}" href="/submit?player={{ pw.player.id }}&amp;week={{ detail.week.week_start }}">Add {{ 'your' if yours else pw.player.name ~ "'s" }} next day</a>
-      {%- else %}<a class="btn sb-act{% if yours %} btn-primary{% endif %}" href="/submit?player={{ pw.player.id }}&amp;week={{ detail.week.week_start }}">Submit {{ 'your' if yours else pw.player.name ~ "'s" }} week{{ ' late' if not detail.is_current }}</a>{% endif %}
+      {% if pw.partial %}<p class="sb-days">The return comes with the last upload of the week</p>{% endif %}
+      {# One button, on your own block only: everyone else's day is theirs to send (the admin sends for others from Submit). #}
+      {% if me and not preview and detail.accepts_submissions and pw.player.id == me.id and not me.view_only %}
+      {% if pw.draft_id %}<a class="btn btn-primary sb-act" href="/submit/{{ pw.draft_id }}/confirm">Check and save</a>
+      {%- else %}<a class="btn btn-primary sb-act" href="/submit{% if not detail.is_current %}?week={{ detail.week.week_start }}{% endif %}">{{ 'Submit a day' if detail.is_current else 'Send a late day' }}</a>{% endif %}
       {% endif %}
+      {% endif %}
+      {% set strip = (week_days or {}).get(pw.player.id) if not preview else none %}
+      {% if strip %}
+      {% set weekdays = strip|selectattr('expected')|list %}
+      {% set sent = weekdays|selectattr('done')|list|length %}
+      <a class="sb-strip" href="/days?week={{ detail.week.week_start }}&amp;player={{ pw.player.id }}">
+        <span class="sr">{{ pw.player.name }}: {{ sent }} of 5 weekdays sent. </span>
+        {% for d in weekdays %}<span class="sb-day is-{{ d.state }}" aria-hidden="true"><span class="sb-day-l">{{ d.day.strftime('%a')[:2] }}</span><span class="day-mark">{{ fmt.day_mark(d.state) or '·' }}</span></span>{% endfor %}
+      </a>
       {% endif %}
       {% if pw.history|reject('none')|list or pw.outcomes|reject('none')|list %}
       <div class="spark-row">
@@ -179,16 +187,7 @@ No result: {{ fmt.names(detail.missing) }} did not submit
     <p class="waiting-line dim">{{ pw.player.name }} has uploaded captures but not confirmed them yet.
       {% if me and me.may_act_for(pw.player.id) %}<a class="link" href="/submit/{{ pw.draft_id }}/confirm">Finish confirming</a>{% endif %}</p>
     {% elif detail.accepts_submissions %}
-    {% if me and me.may_act_for(pw.player.id) %}
-    <p class="waiting-line dim">Nothing uploaded yet. From TradingView:</p>
-    <ol class="checklist is-steps pcard-steps">
-      <li><span>Screenshot the <strong>History tab</strong> with this week's orders</span></li>
-      <li><span>Screenshot the <strong>Account Summary</strong></span></li>
-      <li><span>Upload both, check the rows, confirm</span></li>
-    </ol>
-    {% else %}
-    <p class="waiting-line dim">{{ pw.player.name }} has not uploaded {{ 'this week' if detail.is_current else 'week ' ~ detail.number }} yet.</p>
-    {% endif %}
+    <p class="waiting-line dim">{% if me and pw.player.id == me.id %}You have{% else %}{{ pw.player.name }} has{% endif %} not sent a day of {{ 'this week' if detail.is_current else 'week ' ~ detail.number }} yet.</p>
     {% else %}
     <p class="waiting-line dim">{{ pw.player.name }} did not submit this week, so it has no result.</p>
     {% endif %}

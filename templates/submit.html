@@ -1,140 +1,164 @@
 {% extends "base.html" %}
 {% set nav = 'submit' %}
 {% block content %}
+{% set picked_name = fmt.long_day(picked_day) if picked_day else '' %}
 <div class="page-head">
-  <h1 class="page-title">Submit your week</h1>
-  <span class="page-meta">{{ calls_left }} of {{ calls_cap }} shared readings left today{% if own_keys %} &middot; your own key too{% endif %}</span>
+  <h1 class="page-title">Submit a day</h1>
+  <span class="page-meta">{{ calls_left }} of {{ calls_cap }} readings left today{% if own_keys %} &middot; your own key too{% endif %}</span>
 </div>
 
 {% if errors %}
-<div class="notice notice-error" role="alert">
-  <p class="notice-title">Nothing was submitted. Fix {{ 'this' if errors|length == 1 else 'these' }} and try again:</p>
+<div class="notice notice-error" role="alert" data-upload-errors>
+  <p class="notice-title">Nothing was sent. Fix {{ 'this' if errors|length == 1 else 'these' }} and try again:</p>
   <ul>{% for message in errors %}<li>{{ message }}</li>{% endfor %}</ul>
-  <p class="dim">Choose the capture files again: a browser forgets them after a failed upload.</p>
+  <p class="dim">Choose the pictures again: a browser forgets them after a failed upload.</p>
 </div>
 {% endif %}
 {% if own_keys %}
-{% if calls_left == 0 %}<div class="notice"><p>Today's shared readings are used up, so your captures are read on your own key.</p></div>{% endif %}
+{% if calls_left == 0 %}<div class="notice"><p>Today's shared readings are used up, so your pictures are read on your own key.</p></div>{% endif %}
 {% elif calls_left == 0 %}
-<div class="notice notice-late"><p>Today's shared readings are used up, so new captures cannot be read until {{ quota_reset() }}.
-  Captures that were already read cost nothing to upload again.</p>
+<div class="notice notice-late"><p>Today's shared readings are used up, so new pictures cannot be read until {{ quota_reset() }}.
+  Pictures that were already read cost nothing to send again.</p>
   <p><a class="link" href="/keys">Add your own free Gemini or Groq key</a> to read yours now.</p></div>
 {% elif calls_left < 4 %}
-<div class="notice"><p>Only {{ fmt.plural(calls_left, 'shared reading') }} left today. Each new capture takes two, so this reads at most {{ fmt.plural(calls_left // 2, 'capture') }}.
+<div class="notice"><p>Only {{ fmt.plural(calls_left, 'shared reading') }} left today. Each new picture takes two, so this reads at most {{ fmt.plural(calls_left // 2, 'picture') }}.
   <a class="link" href="/keys">A key of your own</a> keeps you going.</p></div>
 {% endif %}
 {% if key_missing %}
-<div class="notice"><p>The server's Gemini key or model name is not set yet, so new captures cannot be read.
+<div class="notice"><p>The server's Gemini key or model name is not set yet, so new pictures cannot be read.
   {% if me.is_admin %}The <a class="link" href="/status">Status page</a> shows what is missing.{% else %}Tell whoever runs the battle.{% endif %}</p></div>
 {% endif %}
 {% if storage_problem %}
-<div class="notice"><p>Capture storage is not set up yet, so uploads cannot be saved ({{ storage_problem }}).
+<div class="notice"><p>Picture storage is not set up yet, so uploads cannot be saved ({{ storage_problem }}).
   {% if me.is_admin %}The <a class="link" href="/status">Status page</a> shows what is missing.{% else %}Tell whoever runs the battle.{% endif %}</p></div>
 {% endif %}
 {% for player, week, submission_id in drafts %}
 <div class="notice pc-{{ fmt.player_token(player.accent_color) }}">
-  <p>{{ player.name }} has an unconfirmed upload for {{ fmt.week_range(week.week_start, week.week_end) }}.
-    <a class="link" href="/submit/{{ submission_id }}/confirm">Finish confirming it</a></p>
+  <p>{% if players|length > 1 %}{{ player.name }} has{% else %}You have{% endif %} pictures waiting to be checked.
+    <a class="link" href="/submit/{{ submission_id }}/confirm">Check and save them</a></p>
 </div>
 {% endfor %}
-{% for entry in so_far %}
-<div class="notice pc-{{ fmt.player_token(entry.player.accent_color) }}">
-  <p>{% if players|length > 1 %}{{ entry.player.name }}, w{% else %}W{% endif %}eek {{ week_numbers[entry.week.id] }} so far: {{ fmt.plural(entry.days, 'day') }} saved, {{ fmt.plural(entry.trades, 'trade') }}.
-    {% if entry.submission.end_equity is none %}The end-of-week equity still has to come with the last upload.{% else %}End-of-week equity is in: <span class="mono">{{ fmt.money(entry.submission.end_equity) }}</span>.{% endif %}</p>
-</div>
-{% endfor %}
-
-<section class="section" aria-labelledby="what-title">
-  <div class="section-head"><h2 class="label" id="what-title">What to capture in TradingView</h2></div>
-  <ol class="checklist">
-    <li><span><strong>History tab</strong> of the trading panel, showing the filled orders since your last upload. The column headers must be in the shot. Long list? Take several screenshots that overlap by a row or two. If it shows Stop Loss, Take Profit or Stop Price, keep those columns in: they measure the risk of each trade.</span></li>
-    <li><span><strong>Account Summary</strong>, showing balance and equity. Needed with your last upload of the week.</span></li>
-  </ol>
-  <p class="field-hint">Not the Balance History tab: it shows how the balance moved but not the trades behind it.</p>
-  <p class="field-hint">Use your phone's screenshot, not a photo of the screen. A screen recording under {{ max_seconds }} seconds works too. Up to {{ max_images }} images per submission.</p>
-</section>
 
 {% if me and me.view_only %}
 <div class="notice"><p>You are view only: you can see the battle but not upload. Whoever runs it can change that.</p></div>
-{% elif not players or not weeks %}
-<div class="notice"><p>There is no week you can submit for: you are not part of this week or last week.</p></div>
+{% elif not players or not weeks or not day_weeks %}
+<div class="notice"><p>There is no day you can send: you are not part of this week or last week.</p></div>
 {% else %}
-<section class="section" aria-labelledby="form-title">
-  <div class="section-head"><h2 class="label" id="form-title">Your submission</h2></div>
-  <form class="form" method="post" action="/submit" enctype="multipart/form-data">
-    {% if players|length == 1 %}
-    <input type="hidden" name="player_id" value="{{ players[0].id }}">
-    <p class="uploading-as">Uploading as <span class="pc-{{ fmt.player_token(players[0].accent_color) }} who-name">{{ players[0].name }}</span></p>
-    {% else %}
-    <div class="field">
-      <label class="label" for="player_id">Player</label>
-      <span class="select"><select id="player_id" name="player_id" required>
-        <option value="">Choose</option>
-        {% for player in players %}
-        <option value="{{ player.id }}"{% if values.get('player_id') == player.id|string %} selected{% endif %}>{{ player.name }}{{ ' (you)' if player.id == me.id else '' }}</option>
+<form class="form submit-form" method="post" action="/submit" enctype="multipart/form-data" data-upload>
+  {% if players|length == 1 %}
+  <input type="hidden" name="player_id" value="{{ players[0].id }}">
+  <p class="uploading-as">Uploading as <span class="pc-{{ fmt.player_token(players[0].accent_color) }} who-name">{{ players[0].name }}</span></p>
+  {% else %}
+  <div class="field">
+    <label class="label" for="player_id">Player</label>
+    <span class="select"><select id="player_id" name="player_id" required data-reload="player">
+      {% for player in players %}
+      <option value="{{ player.id }}"{% if chosen_player and chosen_player.id == player.id %} selected{% endif %}>{{ player.name }}{{ ' (you)' if player.id == me.id else '' }}</option>
+      {% endfor %}
+    </select></span>
+    <span class="field-hint">As the admin you can send for anyone, for example when their phone will not.</span>
+  </div>
+  {% endif %}
+
+  <fieldset class="field day-pick">
+    <legend class="label">Trading day</legend>
+    {% for wk in day_weeks %}
+    <div class="day-week">
+      <p class="day-week-name">Week {{ wk.number }} <span class="dim">&middot; {{ 'late, open until Sunday' if wk.late else fmt.week_range(wk.week.week_start, wk.week.week_end) }}</span></p>
+      <div class="day-strip">
+        {% for d in wk.days %}
+        {% set future = d.day > today %}
+        <label class="day-chip is-{{ d.state }}{% if d.day == today %} is-today{% endif %}{% if not d.expected %} is-weekend{% endif %}">
+          <input type="radio" name="day" value="{{ d.day }}"{% if d.day == picked_day %} checked{% endif %}{% if future %} disabled{% endif %}
+                 data-day-name="{{ fmt.long_day(d.day) }}" data-day-state="{{ d.label }}">
+          <span class="day-dow" aria-hidden="true">{{ d.day.strftime('%a') }}</span>
+          <span class="day-num" aria-hidden="true">{{ d.day.day }}</span>
+          <span class="day-mark" aria-hidden="true">{{ fmt.day_mark(d.state) }}</span>
+          <span class="sr">{{ fmt.long_day(d.day) }}, {{ d.label }}</span>
+        </label>
         {% endfor %}
-      </select></span>
-      <span class="field-hint">As the admin you can upload for anyone, for example when their phone will not.</span>
+      </div>
     </div>
-    {% endif %}
+    {% endfor %}
+    <p class="day-picked" aria-live="polite" data-day-picked>{% if picked_day %}{{ picked_name }}{% for wk in day_weeks %}{% for d in wk.days if d.day == picked_day %} &middot; <span class="dim">{{ d.label }}</span>{% endfor %}{% endfor %}{% endif %}</p>
+  </fieldset>
+
+  {% if shared and shared.files %}
+  <div class="field">
+    <input type="hidden" name="use_shared" value="1">
+    <span class="label">Shared from your phone</span>
+    <ul class="shared-list">
+      {% for item in shared.files %}<li><span class="mono">{{ item.name }}</span> <span class="dim">{{ fmt.file_size(item.size) }}</span></li>{% endfor %}
+    </ul>
+    {% for message in shared.refused %}<p class="field-hint">{{ message }}</p>{% endfor %}
+    <span class="field-hint">These go with this form. <button class="btn-link" type="submit" form="share-clear">Remove them</button></span>
+  </div>
+  {% elif shared and shared.refused %}
+  <div class="notice notice-error">{% for message in shared.refused %}<p>{{ message }}</p>{% endfor %}</div>
+  {% endif %}
+
+  <div class="field">
+    <label class="label" for="files">{{ 'More pictures (optional)' if shared and shared.files else 'Pictures' }}</label>
+    <div class="pick-files">
+      <input id="files" name="files" type="file" multiple{% if not (shared and shared.files) %} required{% endif %}
+             accept="image/png,image/jpeg,image/heic,image/heif,video/mp4,video/quicktime,.png,.jpg,.jpeg,.heic,.heif,.mp4,.mov"
+             aria-describedby="files-hint" data-pictures data-max-images="{{ max_images }}" data-max-mb="{{ max_upload_mb }}">
+    </div>
+    <ul class="pics" data-pics hidden></ul>
+    <p class="field-error" data-pics-error role="alert" hidden></p>
+    <span class="field-hint" id="files-hint">Screenshots of the History tab with the day's filled orders, and the Account Summary. Up to {{ max_images }} pictures, or a screen recording under {{ max_seconds }} seconds.</span>
+  </div>
+
+  <div class="field">
+    <label class="label" for="notes">Note for the day <span class="dim">(optional)</span></label>
+    <textarea id="notes" name="notes" maxlength="500" rows="2" aria-describedby="notes-hint">{{ values.get('notes', '') }}</textarea>
+    <span class="field-hint" id="notes-hint">The other players see it with your day.</span>
+  </div>
+
+  <details class="disclose"{% if values.get('end_equity') %} open{% endif %}>
+    <summary>Last upload of the week? Add the equity</summary>
     <div class="field">
-      <label class="label" for="week_start">Week</label>
-      <span class="select"><select id="week_start" name="week_start" required>
-        {% for week in weeks %}
-        <option value="{{ week.week_start }}"{% if values.get('week_start') == week.week_start|string %} selected{% endif %}>Week {{ week_numbers[week.id] }} &middot; {{ fmt.week_range(week.week_start, week.week_end) }}{{ ' (this week)' if week.id == shell.ctx.current.id else ' (last week, late)' }}</option>
-        {% endfor %}
-      </select></span>
+      <label class="label" for="end_equity">End-of-week equity</label>
+      <input class="input" id="end_equity" name="end_equity" inputmode="decimal" autocomplete="off"
+             placeholder="For example 101234.50" value="{{ values.get('end_equity', '') }}" aria-describedby="equity-hint">
+      <span class="field-hint" id="equity-hint">The Equity figure from your Account Summary. The week gets its return from it, checked against the picture. Leave it empty on other days.</span>
     </div>
-    {% if so_far %}
+  </details>
+
+  {% if so_far %}
+  <details class="disclose"{% if values.get('mode') == 'replace' %} open{% endif %}>
+    <summary>Start the week over instead</summary>
     <fieldset class="field choices">
-      <legend class="label">This upload</legend>
+      <legend class="sr">This upload</legend>
       <label class="choice"><input type="radio" name="mode" value="add"{% if values.get('mode') != 'replace' %} checked{% endif %}>
         <span><strong>Add to the week</strong><span class="field-hint">Keeps the days already saved. Orders that show up again are counted once.</span></span></label>
       <label class="choice"><input type="radio" name="mode" value="replace"{% if values.get('mode') == 'replace' %} checked{% endif %}>
-        <span><strong>Start the week over</strong><span class="field-hint">Drops this week's earlier uploads and trades.</span></span></label>
+        <span><strong>Start the week over</strong><span class="field-hint">Drops this week's earlier days and trades.</span></span></label>
     </fieldset>
-    {% endif %}
-    <div class="field">
-      <label class="label" for="end_equity">End-of-week equity (last upload only)</label>
-      <input class="input" id="end_equity" name="end_equity" inputmode="decimal" autocomplete="off"
-             placeholder="Leave empty during the week" value="{{ values.get('end_equity', '') }}" aria-describedby="equity-hint">
-      <span class="field-hint" id="equity-hint">On your last upload of the week, type the Equity figure from your Account Summary: the week gets its return then, checked against the capture. Leave it empty on other days.</span>
-    </div>
-    {% if shared and shared.files %}
-    <div class="field">
-      <input type="hidden" name="use_shared" value="1">
-      <span class="label">Shared from your phone</span>
-      <ul class="shared-list">
-        {% for item in shared.files %}<li><span class="mono">{{ item.name }}</span> <span class="dim">{{ fmt.file_size(item.size) }}</span></li>{% endfor %}
-      </ul>
-      {% for message in shared.refused %}<p class="field-hint">{{ message }}</p>{% endfor %}
-      <span class="field-hint">These go with this form. <button class="btn-link" type="submit" form="share-clear">Remove them</button></span>
-    </div>
-    <div class="field">
-      <label class="label" for="files">More captures (optional)</label>
-      <input id="files" name="files" type="file" multiple
-             accept="image/png,image/jpeg,image/heic,image/heif,video/mp4,video/quicktime,.png,.jpg,.jpeg,.heic,.heif,.mp4,.mov">
-    </div>
-    {% else %}
-    {% if shared and shared.refused %}
-    <div class="notice notice-error">{% for message in shared.refused %}<p>{{ message }}</p>{% endfor %}</div>
-    {% endif %}
-    <div class="field">
-      <label class="label" for="files">Captures</label>
-      <input id="files" name="files" type="file" multiple required
-             accept="image/png,image/jpeg,image/heic,image/heif,video/mp4,video/quicktime,.png,.jpg,.jpeg,.heic,.heif,.mp4,.mov">
-      <span class="field-hint">Select the History and Account Summary captures together.</span>
-    </div>
-    {% endif %}
-    <div class="field">
-      <label class="label" for="notes">Notes (optional)</label>
-      <textarea id="notes" name="notes" maxlength="500" aria-describedby="notes-hint">{{ values.get('notes', '') }}</textarea>
-      <span class="field-hint" id="notes-hint">Shown with your week on its page, for the other players to read.</span>
-    </div>
-    <p class="field-hint">Upload at the end of each day, or once at the end of the week. Each upload is confirmed on its own and adds to the week. After the upload you will see the captures being read; that can take a minute or two.</p>
-    <div><button class="btn btn-primary" type="submit" data-busy="Uploading…">Upload and read captures</button></div>
-  </form>
-  {% if shared and shared.files %}<form id="share-clear" method="post" action="/share/clear"></form>{% endif %}
-</section>
+  </details>
+  {% endif %}
+
+  <div class="upload-progress" data-upload-progress hidden>
+    <div class="upload-bar" role="progressbar" aria-label="Upload" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span class="upload-fill"></span></div>
+    <p class="upload-text" aria-live="polite" data-upload-text>Uploading…</p>
+  </div>
+
+  <div class="submit-actions">
+    <button class="btn btn-primary" type="submit" data-busy="Uploading…" data-upload-button>Send pictures</button>
+    <button class="btn" type="submit" formaction="/days/no-trades" formnovalidate data-no-trades>No trades this day</button>
+  </div>
+  <p class="field-hint">Next you see the pictures being read, then you check the rows and save. That takes a minute or two.</p>
+</form>
+{% if shared and shared.files %}<form id="share-clear" method="post" action="/share/clear"></form>{% endif %}
+
+<details class="disclose how-to">
+  <summary>What to capture in TradingView</summary>
+  <ol class="checklist">
+    <li><span><strong>History tab</strong> of the trading panel, showing the filled orders since your last upload. The column headers must be in the shot. Long list? Take several screenshots that overlap by a row or two. Keep the Stop Loss, Take Profit and Stop Price columns in if they show: they measure the risk of each trade.</span></li>
+    <li><span><strong>Account Summary</strong>, showing balance and equity. Needed with your last upload of the week.</span></li>
+  </ol>
+  <p class="field-hint">Not the Balance History tab: it shows how the balance moved but not the trades behind it. Use your phone's screenshot, not a photo of the screen.</p>
+</details>
+<p class="legend"><a class="link" href="/days{% if chosen_player %}?player={{ chosen_player.id }}{% endif %}">Your days so far</a></p>
 {% endif %}
 {% endblock %}

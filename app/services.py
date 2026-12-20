@@ -16,7 +16,7 @@ from typing import Any, Mapping, Optional, Sequence
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from PIL import Image, ImageOps
-from sqlalchemy import select
+from sqlalchemy import delete as sa_delete, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -26,7 +26,7 @@ from .config import Settings, get_settings
 from .extraction import AGREED, FieldResult, RowResult
 from .gemini import GeminiClient, GeminiError
 from .models import (
-    ApiUsage, Battle, Capture, Extraction, Insight, Participant, Player, Review, Season,
+    ApiUsage, Battle, Capture, DayRecord, Extraction, Insight, Participant, Player, Review, Season,
     Submission, Trade, UnfilledOrder, Week, utcnow,
 )
 from .review import build_review_payload, generate_review
@@ -775,6 +775,7 @@ def store_submission(
     db: Session, storage: Storage, gemini: Optional[GeminiClient], *,
     player: Player, week: Week, end_equity: Optional[Decimal], notes: str, uploads: Sequence[Upload],
     settings: Optional[Settings] = None, groq: Any = None, mode: str = "add",
+    day: Optional[date] = None, day_note: str = "",
 ) -> Submission:
     """Gate and store a player's captures for a week. Returns the submission.
 
@@ -792,8 +793,23 @@ def store_submission(
 
     end_equity may be None: equity comes with the last upload of the week. A
     value given here replaces the stored one; None keeps it.
+
+    day, when given, is the trading day the upload covers: it gets a day record with
+    day_note. An upload still waiting to be checked belongs to one day, so pictures for
+    another day are refused until that one is confirmed or discarded.
     """
     settings = settings or get_settings()
+    if day is not None and mode == "add":
+        waiting = db.scalar(
+            select(Submission).where(Submission.player_id == player.id, Submission.week_id == week.id)
+        )
+        if waiting is not None and waiting.pending:
+            waiting_day = upload_day(db, waiting, waiting.latest_batch or 1)
+            if waiting_day is not None and waiting_day != day:
+                raise SubmissionError(
+                    f"Your upload for {waiting_day:%A} {waiting_day.day} {waiting_day:%b} is still waiting for its rows "
+                    f"to be checked. Finish it or discard it, then send {day:%A}'s pictures. Nothing was saved."
+                )
     prepared, warnings = prepare_uploads(uploads, settings)
     readable = [p for p in prepared if p.image is not None]
 
@@ -826,6 +842,9 @@ def store_submission(
         db.add(submission)
     elif mode == "replace":
         replaced = [capture.stored_path for capture in submission.captures]
+        db.execute(sa_delete(DayRecord).where(
+            DayRecord.player_id == player.id, DayRecord.week_id == week.id, DayRecord.batch.is_not(None),
+        ))
         submission.trades.clear()
         submission.captures.clear()
         submission.unfilled_orders.clear()
@@ -844,6 +863,19 @@ def store_submission(
         submission.submitted_at = utcnow()
     batch = submission.latest_batch
     db.flush()
+    if day is not None:
+        record = db.scalar(select(DayRecord).where(
+            DayRecord.player_id == player.id, DayRecord.week_id == week.id, DayRecord.batch == batch,
+        ))
+        if record is None:
+            db.add(DayRecord(player_id=player.id, week_id=week.id, day=day, batch=batch, note=day_note))
+        elif day_note:
+            record.note = day_note
+        # Pictures for a day marked "no trades" mean it had trades after all.
+        db.execute(sa_delete(DayRecord).where(
+            DayRecord.player_id == player.id, DayRecord.week_id == week.id, DayRecord.day == day,
+            DayRecord.no_trades.is_(True),
+        ))
 
     try:
         for item in prepared:
@@ -885,6 +917,10 @@ def discard_pending(db: Session, storage: Storage, submission: Submission) -> bo
     Returns True when the week still has a submission (earlier days), False when
     nothing was ever confirmed and the whole submission went with the upload.
     """
+    db.execute(sa_delete(DayRecord).where(
+        DayRecord.player_id == submission.player_id, DayRecord.week_id == submission.week_id,
+        DayRecord.batch > (submission.confirmed_batch or 0),
+    ))
     if submission.confirmed_at is None:
         keys = {c.stored_path for c in submission.captures}
         db.delete(submission)
@@ -1682,6 +1718,11 @@ def confirm_submission(
     submission.end_equity = parsed.end_equity
     submission.confirmed_at = utcnow()
     submission.confirmed_batch = submission.latest_batch or 1
+    for record in db.scalars(select(DayRecord).where(
+        DayRecord.player_id == submission.player_id, DayRecord.week_id == submission.week_id,
+        DayRecord.batch == submission.confirmed_batch,
+    )):
+        record.confirmed_at = submission.confirmed_at
     rec = evaluation.reconciliation
     submission.reconciled = bool(rec and rec.ok)
     submission.reconcile_gap = rec.gap if rec else None
@@ -1779,3 +1820,212 @@ def generate_week_review(
     db.add(review)
     db.commit()
     return review, ""
+
+
+# ---------------------------------------------------------------------------
+# Days: the week, shown day by day
+# ---------------------------------------------------------------------------
+#
+# The battle is weekly: a week's trades and equity make its return. Players send
+# their pictures at the end of each trading day, and each upload is a batch of the
+# week's submission. A day record names the day a batch covered (and the player's
+# note), or marks a day with no trades. Monday to Friday are the days a player is
+# expected to send something; Saturday and Sunday are shown, but never missing.
+
+EXPECTED_WEEKDAYS = range(5)
+
+DAY_STATE_LABELS = {
+    "submitted": "Submitted",
+    "updated": "Updated",
+    "no_trades": "No trades",
+    "reading": "Reading the pictures",
+    "check": "Waiting for your check",
+    "failed": "Reading failed",
+    "open": "Not sent yet",
+    "missing": "Missing",
+    "missed": "Missed, closed",
+    "upcoming": "Upcoming",
+    "rest": "Weekend",
+}
+DAY_DONE = {"submitted", "updated", "no_trades"}
+DAY_BUSY = {"reading", "check", "failed"}
+
+
+@dataclass
+class DayUpload:
+    batch: int
+    at: Optional[datetime]  # when the pictures arrived
+    confirmed_at: Optional[datetime]
+    captures: list[Capture]
+    trades: int  # rows confirmed from this upload
+    note: str
+    inferred: bool  # an upload from before day records: its day is the day it arrived
+
+
+@dataclass
+class DayStatus:
+    day: date
+    state: str
+    uploads: list[DayUpload]
+    note: str  # the day's notes, newest last
+    no_trades: Optional[DayRecord]
+    pending_id: Optional[int]  # the submission whose upload for this day waits to be checked
+
+    @property
+    def label(self) -> str:
+        return DAY_STATE_LABELS[self.state]
+
+    @property
+    def done(self) -> bool:
+        return self.state in DAY_DONE
+
+    @property
+    def busy(self) -> bool:
+        return self.state in DAY_BUSY
+
+    @property
+    def expected(self) -> bool:
+        return self.day.weekday() in EXPECTED_WEEKDAYS
+
+    @property
+    def captures(self) -> list[Capture]:
+        return [c for upload in self.uploads for c in upload.captures]
+
+    @property
+    def trades(self) -> int:
+        return sum(upload.trades for upload in self.uploads)
+
+    @property
+    def last_at(self) -> Optional[datetime]:
+        stamps = [u.confirmed_at or u.at for u in self.uploads if (u.confirmed_at or u.at) is not None]
+        return max(stamps) if stamps else (self.no_trades.created_at if self.no_trades else None)
+
+
+def week_days(week: Week) -> list[date]:
+    return [week.week_start + timedelta(days=n) for n in range(7)]
+
+
+def week_of_day(ctx: "Context", day: date) -> Optional[Week]:
+    return next((w for w in ctx.weeks if w.week_start <= day <= w.week_end), None)
+
+
+def _local_day(stamp: Optional[datetime]) -> Optional[date]:
+    if stamp is None:
+        return None
+    if stamp.tzinfo is None:
+        stamp = stamp.replace(tzinfo=timezone.utc)
+    return stamp.astimezone(app_tz()).date()
+
+
+def upload_day(db: Session, submission: Submission, batch: int) -> Optional[date]:
+    """The day an upload covers: its day record, or the day its pictures arrived."""
+    record = db.scalar(select(DayRecord).where(
+        DayRecord.player_id == submission.player_id, DayRecord.week_id == submission.week_id,
+        DayRecord.batch == batch,
+    ))
+    if record is not None:
+        return record.day
+    stamps = [c.uploaded_at for c in submission.captures if (c.batch or 1) == batch]
+    return _local_day(min(stamps)) if stamps else None
+
+
+def player_days(
+    db: Session, player: Player, week: Week, submission: Optional[Submission], *,
+    open_for_late: bool, now: Optional[datetime] = None,
+) -> list[DayStatus]:
+    """Each day of a week for one player, from what is stored.
+
+    open_for_late: the week still takes uploads (this week, or last week while late
+    uploads are open), so a past weekday with nothing is "missing", not "missed".
+    """
+    today_here = now.astimezone(app_tz()).date() if now is not None else today()
+    records = list(db.scalars(select(DayRecord).where(
+        DayRecord.player_id == player.id, DayRecord.week_id == week.id,
+    ).order_by(DayRecord.created_at, DayRecord.id)))
+    by_batch = {r.batch: r for r in records if r.batch is not None}
+    uploads_by_day: dict[date, list[DayUpload]] = {}
+    pending_day: Optional[date] = None
+    if submission is not None:
+        batches = sorted({c.batch or 1 for c in submission.captures})
+        trades_by_capture: dict[int, int] = {}
+        for trade in submission.trades:
+            if trade.capture_id is not None:
+                trades_by_capture[trade.capture_id] = trades_by_capture.get(trade.capture_id, 0) + 1
+        for batch in batches:
+            captures = [c for c in submission.captures if (c.batch or 1) == batch]
+            record = by_batch.get(batch)
+            arrived = min((c.uploaded_at for c in captures), default=None)
+            day = record.day if record is not None else _local_day(arrived)
+            if day is None:
+                continue
+            confirmed = batch <= (submission.confirmed_batch or 0)
+            if not confirmed:
+                pending_day = day
+            uploads_by_day.setdefault(day, []).append(DayUpload(
+                batch=batch, at=arrived,
+                confirmed_at=(record.confirmed_at if record and record.confirmed_at else submission.confirmed_at)
+                if confirmed else None,
+                captures=[c for c in captures if c.kind == "image" or c.frame_index is None],
+                trades=sum(trades_by_capture.get(c.id, 0) for c in captures) if confirmed else 0,
+                note=record.note if record is not None else "",
+                inferred=record is None,
+            ))
+    no_trades = {r.day: r for r in records if r.no_trades}
+    reading = reading_progress(submission) if submission is not None and submission.pending else None
+    days: list[DayStatus] = []
+    for day in week_days(week):
+        uploads = uploads_by_day.get(day, [])
+        confirmed = [u for u in uploads if u.confirmed_at is not None]
+        if day == pending_day and reading is not None:
+            state = "failed" if reading.state in ("failed", "stalled") else "reading" if not reading.finished else "check"
+        elif confirmed:
+            state = "updated" if len(confirmed) > 1 else "submitted"
+        elif day in no_trades:
+            state = "no_trades"
+        elif day > today_here:
+            state = "upcoming"
+        elif day == today_here:
+            state = "open"
+        elif day.weekday() not in EXPECTED_WEEKDAYS:
+            state = "rest"
+        else:
+            state = "missing" if open_for_late else "missed"
+        notes = [u.note for u in uploads if u.note]
+        if day in no_trades and no_trades[day].note:
+            notes.append(no_trades[day].note)
+        days.append(DayStatus(
+            day=day, state=state, uploads=uploads, note="\n".join(notes), no_trades=no_trades.get(day),
+            pending_id=submission.id if submission is not None and day == pending_day and submission.pending else None,
+        ))
+    return days
+
+
+def mark_no_trades(db: Session, player: Player, week: Week, day: date, note: str = "") -> DayRecord:
+    """Record that a player had no trades on a day. Nothing is uploaded or scored."""
+    submission = db.scalar(select(Submission).where(Submission.player_id == player.id, Submission.week_id == week.id))
+    if submission is not None and any(upload_day(db, submission, b) == day
+                                      for b in {c.batch or 1 for c in submission.captures}):
+        raise SubmissionError(
+            f"{day:%A} already has pictures, so it cannot be marked as a day without trades. Nothing was changed."
+        )
+    record = db.scalar(select(DayRecord).where(
+        DayRecord.player_id == player.id, DayRecord.week_id == week.id, DayRecord.day == day,
+        DayRecord.no_trades.is_(True),
+    ))
+    if record is None:
+        record = DayRecord(player_id=player.id, week_id=week.id, day=day, batch=None, note=note,
+                           no_trades=True, confirmed_at=utcnow())
+        db.add(record)
+    else:
+        record.note = note or record.note
+    db.commit()
+    return record
+
+
+def clear_no_trades(db: Session, player: Player, week: Week, day: date) -> bool:
+    removed = db.execute(sa_delete(DayRecord).where(
+        DayRecord.player_id == player.id, DayRecord.week_id == week.id, DayRecord.day == day,
+        DayRecord.no_trades.is_(True),
+    )).rowcount
+    db.commit()
+    return bool(removed)

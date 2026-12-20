@@ -3,17 +3,14 @@
 {% set nav = 'week' %}
 {% block body_attrs %} data-live{% endblock %}
 {% block content %}
-{% call scoreboard(detail, shell.record) %}<a class="link page-link" href="/week/{{ detail.week.week_start }}">Trades, checks and review</a>{% endcall %}
+{% call scoreboard(detail, shell.record) %}<a class="link page-link" href="/week/{{ detail.week.week_start }}">Trades and checks</a>{% endcall %}
 
 {% if late %}
 <div class="notice notice-late">
-  <p>Week {{ late.number }} ({{ fmt.week_range(late.week.week_start, late.week.week_end) }}) still has no confirmed
-    submission from {{ fmt.names(late.missing) }}. Late submissions are open until this week closes.
-    {% for player, draft_id in late.entries if me.may_act_for(player.id) %}
-    {% set yours = player.id == me.id %}
-    {% if draft_id %}<a class="link" href="/submit/{{ draft_id }}/confirm">Finish confirming {{ 'your' if yours else player.name ~ "'s" }} upload</a>
-    {%- else %}<a class="link" href="/submit?player={{ player.id }}&amp;week={{ late.week.week_start }}">Submit {{ 'your' if yours else player.name ~ "'s" }} week {{ late.number }}</a>
-    {%- endif %}{% if not loop.last %} &middot;{% endif %}
+  <p>Week {{ late.number }} is still open for late days until Sunday: {{ fmt.names(late.missing) }} {{ 'has' if late.missing|length == 1 else 'have' }} not finished it.
+    {% for player, draft_id in late.entries if player.id == me.id and not me.view_only %}
+    {% if draft_id %}<a class="link" href="/submit/{{ draft_id }}/confirm">Check and save yours</a>
+    {%- else %}<a class="link" href="/submit?week={{ late.week.week_start }}">Send yours</a>{% endif %}
     {% endfor %}
   </p>
 </div>

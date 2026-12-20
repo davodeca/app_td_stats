@@ -5,7 +5,7 @@ import contextlib
 import hashlib
 import time
 from contextlib import asynccontextmanager
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 from typing import Optional
@@ -17,7 +17,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -355,8 +355,20 @@ def home(request: Request, db: Session = Depends(get_db)):
     detail = services.week_detail(db, base["data"], base["ctx"].current)
     return render(request, "index.html", {
         "shell": base, "detail": detail, "standings": standings(base), "late": late_week(base),
+        "week_days": days_by_player(db, base, detail.week),
         "title": f"Week {detail.number}",
     })
+
+
+def days_by_player(db: Session, base: dict, week: Week) -> dict:
+    """Each player's days of a week, for the strip under their block on the scoreboard."""
+    ctx = base["ctx"]
+    still_open = week in services.submittable_weeks(ctx)
+    return {
+        person.id: services.player_days(db, person, week, db.scalar(select(Submission).where(
+            Submission.player_id == person.id, Submission.week_id == week.id)), open_for_late=still_open)
+        for person in ctx.roster(week)
+    }
 
 
 def late_week(base: dict) -> Optional[dict]:
@@ -373,7 +385,7 @@ def late_week(base: dict) -> Optional[dict]:
 
 
 @app.get("/week/{week_start}", response_class=HTMLResponse)
-def week_page(request: Request, week_start: str, saved: str = "", db: Session = Depends(get_db)):
+def week_page(request: Request, week_start: str, saved: str = "", day: str = "", db: Session = Depends(get_db)):
     base = shell(db)
     if base is None:
         return not_seeded(request)
@@ -385,9 +397,11 @@ def week_page(request: Request, week_start: str, saved: str = "", db: Session = 
     writing = jobs.writing_since(key)
     return render(request, "week.html", {
         "shell": base, "detail": detail, "review": review, "writing": writing,
+        "week_days": days_by_player(db, base, week),
         "review_error": "" if writing is not None else jobs.last_problem(key, review.created_at if review else None),
         # Just confirmed: say so once (app.js drops the query if the page reloads itself later).
         "saved": next((pw for pw in detail.players if str(pw.player.id) == saved and pw.saved), None),
+        "saved_day": picked_day(day),
         "review_stale": bool(review and confirmed_times and review.created_at < max(confirmed_times)),
         "title": f"Week {detail.number}",
     })
@@ -570,6 +584,28 @@ def reading_budget(request: Request, db: Session) -> dict:
     }
 
 
+def default_day(today: date, weeks: list[dict]) -> Optional[date]:
+    """The day the Submit page starts on: today on a weekday, the Friday before on a weekend."""
+    choosable = [d.day for wk in weeks for d in wk["days"] if d.day <= today]
+    if not choosable:
+        return None
+    wanted = today if today.weekday() < 5 else today - timedelta(days=today.weekday() - 4)
+    return wanted if wanted in choosable else max(choosable)
+
+
+def day_weeks(db: Session, base: dict, player: Optional[Player]) -> list[dict]:
+    """The weeks a player can send days for, newest first, each with its seven days."""
+    if player is None:
+        return []
+    ctx = base["ctx"]
+    return [
+        {"week": week, "number": services.week_number(ctx.season, week), "late": week.id != ctx.current.id,
+         "days": services.player_days(db, player, week, db.scalar(select(Submission).where(
+             Submission.player_id == player.id, Submission.week_id == week.id)), open_for_late=True)}
+        for week in services.submittable_weeks(ctx, player)
+    ]
+
+
 def submit_form(request: Request, base: dict, db: Session, *, errors=(), values=None, status_code=200):
     ctx = base["ctx"]
     players = uploaders(request, ctx)
@@ -589,8 +625,20 @@ def submit_form(request: Request, base: dict, db: Session, *, errors=(), values=
     values = dict(values or {})
     if len(players) == 1:
         values["player_id"] = str(players[0].id)
+    viewer = viewer_of(request)
+    chosen_player = (next((p for p in players if str(p.id) == values.get("player_id")), None)
+                     or next((p for p in players if viewer and p.id == viewer.id), None)
+                     or (players[0] if players else None))
+    weeks_of_days = day_weeks(db, base, chosen_player)
+    today = services.today()
+    picked = None
+    with contextlib.suppress(ValueError):
+        picked = date.fromisoformat(values.get("day", ""))
+    if picked is None or not any(d.day == picked and d.day <= today for wk in weeks_of_days for d in wk["days"]):
+        picked = default_day(today, weeks_of_days)
     settings = get_settings()
     return render(request, "submit.html", {
+        "chosen_player": chosen_player, "day_weeks": weeks_of_days, "picked_day": picked, "today": today,
         "shared": shared.held(sign_in_key(request)),
         "shell": base, "players": players, "weeks": weeks, "errors": list(errors), "values": values,
         "week_numbers": {w.id: services.week_number(ctx.season, w) for w in weeks},
@@ -598,6 +646,7 @@ def submit_form(request: Request, base: dict, db: Session, *, errors=(), values=
         **reading_budget(request, db),
         "max_images": settings.max_images_per_submission,
         "max_seconds": settings.max_video_frames // settings.video_fps,
+        "max_upload_mb": settings.max_upload_mb,
         "key_missing": not (settings.gemini_api_key and settings.gemini_model),
         "storage_problem": storage_problem(),
         "title": "Submit",
@@ -605,11 +654,15 @@ def submit_form(request: Request, base: dict, db: Session, *, errors=(), values=
 
 
 @app.get("/submit", response_class=HTMLResponse)
-def submit_page(request: Request, player: str = "", week: str = "", db: Session = Depends(get_db)):
+def submit_page(request: Request, player: str = "", week: str = "", day: str = "", db: Session = Depends(get_db)):
     base = shell(db)
     if base is None:
         return not_seeded(request)
-    return submit_form(request, base, db, values={"player_id": player, "week_start": week})
+    if week and not day:  # an older link that names the week: start on its last day that can be sent
+        with contextlib.suppress(ValueError):
+            start = date.fromisoformat(week)
+            day = min(start + timedelta(days=4), services.today()).isoformat()
+    return submit_form(request, base, db, values={"player_id": player, "week_start": week, "day": day})
 
 
 @app.post("/submit")
@@ -617,6 +670,7 @@ def submit_upload(
     request: Request,
     player_id: str = Form(""),
     week_start: str = Form(""),
+    day: str = Form(""),
     end_equity: str = Form(""),
     notes: str = Form(""),
     mode: str = Form("add"),
@@ -637,7 +691,8 @@ def submit_upload(
             f"Capture storage is not set up on the server ({exc}). Nothing was saved. See the Status page.",
         ], status_code=503)
     mode = "replace" if mode == "replace" else "add"
-    values = {"player_id": player_id, "week_start": week_start, "end_equity": end_equity, "notes": notes, "mode": mode}
+    values = {"player_id": player_id, "week_start": week_start, "day": day, "end_equity": end_equity,
+              "notes": notes, "mode": mode}
     errors = []
     players = uploaders(request, ctx)
     if len(players) == 1 and not player_id:  # a player uploads for themselves; the form has no choice to make
@@ -646,9 +701,21 @@ def submit_upload(
     if player is None:
         errors.append("Choose which player you are uploading for." if len(players) > 1
                       else "You can only upload your own captures.")
-    week = next((w for w in services.submittable_weeks(ctx, player) if w.week_start.isoformat() == week_start), None)
-    if week is None:
-        errors.append("Choose the week you are submitting for.")
+    trading_day = picked_day(day)
+    if trading_day is not None:
+        week = services.week_of_day(ctx, trading_day)
+        if week is not None and week_start and week.week_start.isoformat() != week_start:
+            week = None
+        if trading_day > services.today():
+            week = None
+            errors.append("That day has not come yet. Choose today or an earlier day.")
+    else:
+        week = next((w for w in services.submittable_weeks(ctx, player) if w.week_start.isoformat() == week_start), None)
+    if week is not None and player is not None and week not in services.submittable_weeks(ctx, player):
+        week = None
+        errors.append("That day's week is closed: uploads are open for this week and, late, for last week.")
+    elif week is None and not errors:
+        errors.append("Choose the day you are sending pictures for.")
     # Equity comes with the last upload of the week; on other days it stays empty.
     equity: Optional[Decimal] = None
     if end_equity.strip():
@@ -674,8 +741,9 @@ def submit_upload(
         return submit_form(request, base, db, errors=errors, values=values, status_code=400)
     try:
         submission = services.store_submission(
-            db, storage, gemini, player=player, week=week, end_equity=equity, notes=notes.strip(), uploads=uploads,
-            groq=groq, mode=mode,
+            db, storage, gemini, player=player, week=week, end_equity=equity,
+            notes="" if trading_day else notes.strip()[:500], uploads=uploads, groq=groq, mode=mode,
+            day=trading_day, day_note=notes.strip()[:500] if trading_day else "",
         )
     except services.SubmissionError as exc:
         db.rollback()
@@ -1339,7 +1407,9 @@ def _confirm_post(request: Request, submission_id: int, form: dict, db: Session)
     before = standings_or_empty(db, submission.week)
     services.confirm_submission(db, submission, draft, parsed, evaluation)
     alert_others(db, submission, before)
-    return RedirectResponse(f"/week/{submission.week.week_start}?saved={submission.player_id}", status_code=303)
+    saved_day = services.upload_day(db, submission, submission.confirmed_batch)
+    suffix = f"&day={saved_day}" if saved_day else ""
+    return RedirectResponse(f"/week/{submission.week.week_start}?saved={submission.player_id}{suffix}", status_code=303)
 
 
 def standings_or_empty(db: Session, week: Week) -> dict:
@@ -1382,6 +1452,109 @@ def capture_file(
         raise HTTPException(404, "The capture file is no longer in storage.") from exc
     media_type = services.MIME_BY_EXT.get(Path(capture.stored_path).suffix, "application/octet-stream")
     return Response(data, media_type=media_type, headers={"Cache-Control": "private, max-age=86400"})
+
+
+# ---------------------------------------------------------------------------
+# Days: each player's week, day by day
+# ---------------------------------------------------------------------------
+
+def picked_day(value: str) -> Optional[date]:
+    try:
+        return date.fromisoformat(value) if value else None
+    except ValueError:
+        return None
+
+
+@app.get("/days", response_class=HTMLResponse)
+def days_page(
+    request: Request, week: str = "", on: str = "", player: str = "", saved: str = "", note: str = "",
+    db: Session = Depends(get_db),
+):
+    """Who sent which day: every player's week at a glance, and one player's days with their pictures."""
+    base = shell(db)
+    if base is None:
+        return not_seeded(request)
+    ctx = base["ctx"]
+    shown = None
+    if on_day := picked_day(on):
+        shown = services.week_of_day(ctx, on_day)
+    elif week:
+        shown = find_week(base, week)
+    shown = shown or ctx.current
+    open_ids = {w.id for w in services.submittable_weeks(ctx)}
+    roster = ctx.roster(shown)
+    boards = []
+    for person in roster:
+        submission = db.scalar(select(Submission).where(Submission.player_id == person.id, Submission.week_id == shown.id))
+        days = services.player_days(db, person, shown, submission, open_for_late=shown.id in open_ids)
+        weekdays = [d for d in days if d.expected]
+        boards.append({
+            "player": person, "days": days,
+            "sent": sum(1 for d in weekdays if d.done), "due": sum(1 for d in weekdays if d.day <= services.today()),
+        })
+    viewer = viewer_of(request)
+    focus = next((b for b in boards if str(b["player"].id) == player), None)
+    if focus is None and not player:
+        focus = next((b for b in boards if viewer and b["player"].id == viewer.id), None)
+    index = next(i for i, w in enumerate(ctx.weeks) if w.id == shown.id)
+    return render(request, "days.html", {
+        "shell": base, "week": shown, "number": services.week_number(ctx.season, shown),
+        "is_current": shown.id == ctx.current.id, "is_open": shown.id in open_ids,
+        "earlier": ctx.weeks[index - 1] if index > 0 else None,
+        "later": ctx.weeks[index + 1] if index + 1 < len(ctx.weeks) else None,
+        "boards": boards, "focus": focus, "saved_day": picked_day(saved), "note_saved": note == "1",
+        "may_act": bool(focus and viewer and viewer.may_act_for(focus["player"].id)),
+        "zone": services.app_tz(), "today": services.today(),
+        "title": "Days",
+    })
+
+
+def _day_target(request: Request, db: Session, player_id: str, day: str) -> tuple[Player, Week, date]:
+    """The player and day a day action is for, checked: theirs (or the admin's), in an open week, not ahead."""
+    base = shell(db)
+    if base is None:
+        raise HTTPException(404, "The battle is not set up yet.")
+    ctx = base["ctx"]
+    person = next((p for p in uploaders(request, ctx) if str(p.id) == player_id), None)
+    if person is None:
+        raise HTTPException(403, "You can only change your own days.")
+    trading_day = picked_day(day)
+    if trading_day is None or trading_day > services.today():
+        raise HTTPException(400, "Choose today or an earlier day.")
+    week = services.week_of_day(ctx, trading_day)
+    if week is None or week not in services.submittable_weeks(ctx, person):
+        raise HTTPException(400, "That day's week is closed: uploads are open for this week and, late, for last week.")
+    return person, week, trading_day
+
+
+@app.post("/days/no-trades")
+def day_no_trades(
+    request: Request, player_id: str = Form(""), day: str = Form(""), notes: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    """Mark a day as having no trades: it then counts as sent, with nothing to read or score."""
+    person, week, trading_day = _day_target(request, db, player_id, day)
+    try:
+        services.mark_no_trades(db, person, week, trading_day, notes.strip()[:500])
+    except services.SubmissionError as exc:
+        db.rollback()
+        base = shell(db)
+        return submit_form(request, base, db, errors=exc.messages,
+                           values={"player_id": player_id, "day": day, "notes": notes}, status_code=400)
+    return RedirectResponse(f"/days?week={week.week_start}&player={person.id}&saved={trading_day}", status_code=303)
+
+
+@app.post("/days/no-trades/clear")
+def day_no_trades_clear(request: Request, player_id: str = Form(""), day: str = Form(""), db: Session = Depends(get_db)):
+    person, week, trading_day = _day_target(request, db, player_id, day)
+    services.clear_no_trades(db, person, week, trading_day)
+    return RedirectResponse(f"/days?week={week.week_start}&player={person.id}", status_code=303)
+
+
+@app.get("/days/no-trades")
+@app.get("/days/no-trades/clear")
+def day_actions_get():
+    return RedirectResponse("/days", status_code=303)
 
 
 # ---------------------------------------------------------------------------
