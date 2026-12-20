@@ -75,7 +75,7 @@ No result: {{ fmt.names(detail.missing) }} did not submit
     {%- if detail.winner %}<span class="who-name pc-{{ fmt.player_token(detail.winner.accent_color) }}">{{ detail.winner.name }}</span> {{ 'won' if detail.is_closed else 'leads' }} by {{ fmt.money(detail.margin) }} percentage points
     {%- else %}{{ week_status(detail) }}{% endif -%}
   </p>
-  <div class="sb-grid{% if two %} is-versus{% elif detail.players|length == 1 %} is-solo{% endif %}">
+  <div class="sb-grid{% if two %} is-versus{% elif many %} is-many{% elif detail.players|length == 1 %} is-solo{% endif %}">
     {% for pw in detail.players %}
     {% set token = fmt.player_token(pw.player.accent_color) %}
     {% if two and loop.index == 2 %}
@@ -103,11 +103,6 @@ No result: {{ fmt.names(detail.missing) }} did not submit
         {%- else %}No result{% endif -%}
       </p>
       {% if pw.partial %}<p class="sb-days">The return comes with the last upload of the week</p>{% endif %}
-      {# One button, on your own block only: everyone else's day is theirs to send (the admin sends for others from Submit). #}
-      {% if me and not preview and detail.accepts_submissions and pw.player.id == me.id and not me.view_only %}
-      {% if pw.draft_id %}<a class="btn btn-primary sb-act" href="/submit/{{ pw.draft_id }}/confirm">Check and save</a>
-      {%- else %}<a class="btn btn-primary sb-act" href="/submit{% if not detail.is_current %}?week={{ detail.week.week_start }}{% endif %}">{{ 'Submit a day' if detail.is_current else 'Send a late day' }}</a>{% endif %}
-      {% endif %}
       {% endif %}
       {% set strip = (week_days or {}).get(pw.player.id) if not preview else none %}
       {% if strip %}
@@ -127,6 +122,17 @@ No result: {{ fmt.names(detail.missing) }} did not submit
     </div>
     {% endfor %}
   </div>
+  {# One action, under every block, for the person looking: their own day to send or check, so the
+     blocks stay the same height (the admin sends for others from Submit). #}
+  {% if me and not preview and detail.accepts_submissions and not me.view_only %}
+  {% set mine = detail.players|selectattr('player.id', 'equalto', me.id)|list %}
+  {% if mine and not mine[0].submission %}
+  <div class="sb-actions">
+    {% if mine[0].draft_id %}<a class="btn btn-primary sb-act" href="/submit/{{ mine[0].draft_id }}/confirm">Check and save</a>
+    {%- else %}<a class="btn btn-primary sb-act" href="/submit{% if not detail.is_current %}?week={{ detail.week.week_start }}{% endif %}">{{ 'Submit a day' if detail.is_current else 'Send a late day' }}</a>{% endif %}
+  </div>
+  {% endif %}
+  {% endif %}
   {# The returns side by side, from a centre line: the bigger move reaches the edge. Only once
      someone has a return, and words beside every bar, so the picture is never the only record. #}
   {% if detail.players|selectattr('submission')|list %}
@@ -151,8 +157,10 @@ No result: {{ fmt.names(detail.missing) }} did not submit
 
 {# One card per player: the week's figures as a grid of stat cards, or why there are none. #}
 {% macro player_cards(detail) %}
+{% set idle = [] %}{% for pw in detail.players %}{% if not (pw.saved and pw.stats) and not pw.draft_id and detail.accepts_submissions %}{% set _ = idle.append(pw) %}{% endif %}{% endfor %}
+{% if idle|length < detail.players|length %}
 <div class="player-grid">
-  {% for pw in detail.players %}
+  {% for pw in detail.players if pw not in idle %}
   {% set token = fmt.player_token(pw.player.accent_color) %}
   <article class="section pc-{{ token }}" aria-labelledby="pcard-{{ pw.player.id }}">
     <header class="section-head">
@@ -193,12 +201,16 @@ No result: {{ fmt.names(detail.missing) }} did not submit
     {% elif pw.draft_id %}
     <p class="waiting-line dim">{{ pw.player.name }} has uploaded captures but not confirmed them yet.
       {% if me and me.may_act_for(pw.player.id) %}<a class="link" href="/submit/{{ pw.draft_id }}/confirm">Finish confirming</a>{% endif %}</p>
-    {% elif detail.accepts_submissions %}
-    <p class="waiting-line dim">{% if me and pw.player.id == me.id %}You have{% else %}{{ pw.player.name }} has{% endif %} not sent a day of {{ 'this week' if detail.is_current else 'week ' ~ detail.number }} yet.</p>
     {% else %}
     <p class="waiting-line dim">{{ pw.player.name }} did not submit this week, so it has no result.</p>
     {% endif %}
   </article>
   {% endfor %}
 </div>
+{% endif %}
+{% if idle %}
+<p class="pcard-idle">
+  {%- for pw in idle %}<span class="who-name pc-{{ fmt.player_token(pw.player.accent_color) }}">{{ pw.player.name }}</span>{% if loop.revindex == 2 %} and {% elif not loop.last %}, {% endif %}{% endfor %}
+  {{ 'has' if idle|length == 1 else 'have' }} not sent a day of {{ 'this week' if detail.is_current else 'week ' ~ detail.number }} yet.</p>
+{% endif %}
 {% endmacro %}

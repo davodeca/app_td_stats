@@ -263,7 +263,7 @@ def bars(values: Sequence[Optional[Decimal]], width: int = 320, height: int = 12
     zero_y = pad + top / span * inner
     count = len(values)
     slot = (width - 2 * pad) / count if count else 0.0
-    bar_w = max(1.0, slot * 0.68)
+    bar_w = max(1.0, min(slot * 0.68, width / 9))   # one trip is a bar, not a block across the chart
     out = []
     for index, value in enumerate(values):
         if value is None:

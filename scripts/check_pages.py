@@ -206,7 +206,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     must(client.get("/login").status_code == 303, "the sign-in page should send a signed-in player on")
 
     # 1. Nothing submitted yet, and the error pages
-    snap("home_empty", "/", expect=["Waiting for {p1} and {p2}", "You have not sent a day of this week yet", "Submit a day", "No return yet",
+    snap("home_empty", "/", expect=["Waiting for {p1} and {p2}", "{p2} have not sent a day of this week yet", "Submit a day", "No return yet",
                                     "No confirmed weeks yet", "Settings"])
     must('href="/admin"' not in pages[-1][3], "the admin's pages live in Settings, not in a tab")
     snap("settings_admin", "/settings", expect=["Settings", "{p1}", "Signed in on this device", "runs the battle",
@@ -216,7 +216,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
                                                 "Send feedback", "Sign out"])
     must('aria-current="page"' in pages[-1][3] and 'href="/settings" aria-current="page"' in pages[-1][3],
          "the Settings tab should be the current one")
-    snap("home_empty_player", "/", by=rival, expect=["{p1} has not sent a day of this week yet", "Settings"])
+    snap("home_empty_player", "/", by=rival, expect=["{p2} have not sent a day of this week yet", "Settings"])
     snap("settings_player", "/settings", by=rival, expect=["{p2}", "Signed in on this device", "Appearance",
                                                            "Your AI keys", "Send feedback", "Sign out"])
     must('href="/admin"' not in pages[-1][3] and "Running the battle" not in pages[-1][3],

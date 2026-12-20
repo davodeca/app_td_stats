@@ -435,6 +435,9 @@ def test_chart_geometry_draws_only_the_figures_given():
     assert up["h"] == pytest.approx(2 * down["h"], rel=0.01) and flat["h"] == 1.0  # to scale; zero is a hairline
     assert up["x"] < down["x"] < flat["x"] and not chart["empty"]
     assert present.bars([None])["empty"] and present.bars([])["bars"] == []
+    lone = present.bars([Decimal("-290")])
+    assert lone["bars"][0]["w"] <= lone["width"] / 9 + 0.01  # a single trip stays a bar
+    assert lone["bars"][0]["x"] + lone["bars"][0]["w"] / 2 == pytest.approx(lone["width"] / 2, abs=0.05)  # centred
 
     curve = present.equity_curve(Decimal("1000"), [Decimal("100"), Decimal("-300"), Decimal("50")])
     ys = [float(n) for n in re.findall(r"[ML][\d.]+ ([\d.]+)", curve["line"])]

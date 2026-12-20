@@ -3,6 +3,9 @@
 {% set nav = 'week' %}
 {% block body_attrs %} data-live{% endblock %}
 {% block content %}
+{# One column on a phone and in Clean and Glass; on a wide screen in LARP the standings sit
+   beside the scoreboard as a second pane (static/app.css, "LARP on a wide screen"). #}
+<div class="home-dash">
 {% call scoreboard(detail, shell.record) %}<a class="link page-link" href="/week/{{ detail.week.week_start }}">Trades and checks</a>{% endcall %}
 
 {% if late %}
@@ -18,7 +21,7 @@
 
 {{ player_cards(detail) }}
 
-<section class="section" aria-labelledby="standings-title">
+<section class="section home-standings" aria-labelledby="standings-title">
   <div class="section-head">
     <h2 class="label" id="standings-title"><span class="term-label" aria-hidden="true">STANDINGS</span><span class="term-text">Season standings</span></h2>
     <span class="page-meta">{{ shell.ctx.season.name }} &middot; {{ fmt.plural(shell.ctx.weeks|length, 'week') }}</span>
@@ -52,4 +55,5 @@
   </div>
   {% endif %}
 </section>
+</div>
 {% endblock %}

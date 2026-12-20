@@ -29,8 +29,8 @@ android {
         applicationId = "com.tradebattle.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8  // 7 is 1.4.1, built from main to stand in for 1.5 until /start was live
-        versionName = "1.5"
+        versionCode = 9  // 8 is 1.5; 7 is 1.4.1, built from main to stand in for 1.5 until /start was live
+        versionName = "1.6"
         // Where the widgets read /widget.json. Always the live site, except in a debug build given
         // -PtbWidgetSite=http://10.0.2.2:8765 to test against a stand-in on the computer (README.md).
         buildConfigField("String", "WIDGET_SITE", "\"https://tradebattle-4c7k.onrender.com\"")

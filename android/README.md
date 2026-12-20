@@ -25,6 +25,9 @@ A web app cannot put a widget on a phone's home screen, so this is a small nativ
   Android 13's themed icons.
 - **Version 8** (1.5). 1.4.1 (versionCode 7) was built from main to stand in for 1.5 while the
   live site had no `/start`; 1.5 is versionCode 8 so it installs over it.
+- **Version 9** (1.6). The "You and your rival" strip shows every player once the battle has
+  three or more (each return short, a dash until there is one), and made taller than one row it
+  draws the week as rows, every player in one, like the week widget. Nothing changed on the server.
 - **Alerts** (1.5). The site's push alerts (Settings, Alerts) show as this app's notifications and
   open in it: Chrome hands them over through the browser helper's `DelegationService`, with the
   small icon `ic_notification`. Android 13 and later ask for the permission when the person taps

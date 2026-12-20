@@ -304,7 +304,7 @@ body {
 .wrap {
   max-width: var(--page);
   margin: 0 auto;
-  padding: 0 max(var(--gutter), env(safe-area-inset-right)) calc(48px + var(--tabbar-h)) max(var(--gutter), env(safe-area-inset-left));
+  padding: 0 max(var(--gutter), env(safe-area-inset-right)) calc(48px + var(--tabbar-h) + env(safe-area-inset-bottom)) max(var(--gutter), env(safe-area-inset-left));
 }
 
 /* Tabs. On a wide screen a row of capsules under the top bar; on a phone (section 7) a tab bar
@@ -460,7 +460,9 @@ body {
   pointer-events: none;
 }
 .is-versus .sb-player:last-child { box-shadow: inset -3px 0 0 var(--pc); padding: 12px 19px 14px 16px; }
-.sb-act { margin-top: 4px; white-space: nowrap; }
+.sb-act { white-space: nowrap; }
+.sb-actions { display: flex; gap: 10px; padding-top: 14px; }
+.pcard-idle { margin-top: var(--gap); padding: 12px var(--pad-x); color: var(--text-dim); background: var(--surface); border-radius: var(--radius); }
 .sb-days { color: var(--text-dim); font-size: 0.8125rem; margin: -2px 0 6px; }
 .uploading-as { color: var(--text-dim); font-size: 0.875rem; }
 /* The week's place in each player's season: the rank this week, as a word. */
@@ -495,7 +497,17 @@ body {
   .sb-grid { gap: 12px; padding: 14px 0 2px; }
   .sb-grid.is-versus { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "rec rec" "a b"; }
   .sb-record { grid-area: rec; }
-  .sb-grid:not(.is-versus) { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }   /* three or four players: two by two */
+  .sb-grid:not(.is-versus) { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* Three or more players: a row each, name and weeks won on the left, the return on the right,
+     the weekdays under both, so nothing is squeezed into half a phone. */
+  .sb-grid.is-many { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .is-many .sb-player { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; row-gap: 2px; }
+  .is-many .sb-who { grid-column: 1; }
+  .is-many .ret-big { grid-column: 2; grid-row: 1 / span 2; justify-self: end; padding: 0; font-size: 1.75rem; }
+  .is-many .ret-big.ret-none { font-size: 0.875rem; color: var(--text-dim); }
+  .is-many .sb-rank { grid-column: 1; }
+  .is-many :is(.sb-days, .sb-strip, .spark-row) { grid-column: 1 / -1; }
+  .sb-actions .sb-act { width: 100%; }
   .sb-grid.is-solo { grid-template-columns: minmax(0, 1fr); }   /* one player: the whole width */
   .sb-score { font-size: 1.625rem; }
   .ret-big { font-size: min(2.5rem, 16cqi); padding: 6px 0 8px; }
@@ -598,7 +610,7 @@ figcaption.label { color: var(--text-dim); font-size: 0.75rem; }
 .pcard-steps { margin-top: 10px; }
 /* Two classes, so it beats .checklist li::before further down: numbers in the player's colour. */
 .checklist.pcard-steps li::before { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--pc); color: var(--pc); }
-.spark-row { display: flex; align-items: center; gap: 14px; }
+.spark-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }   /* the pips drop under the line when the block is narrow */
 .spark { flex: none; }
 .spark-zero { stroke: var(--border-strong); stroke-width: 1; }
 .spark-line { fill: none; stroke: var(--pc); stroke-width: 1.75; stroke-linejoin: round; stroke-linecap: round; }
@@ -1157,9 +1169,11 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
 .more[open] > summary::before, .disclose[open] > summary::before { transform: rotate(45deg) translate(-2px, -2px); }
 
 /* The scoreboard's five weekdays under each player: a glyph per day, the count in words for a reader. */
-.sb-strip { display: flex; gap: 4px; margin-top: 10px; width: max-content; max-width: 100%; text-decoration: none; }
-.sb-day { display: grid; justify-items: center; min-width: 26px; padding: 3px 2px 2px; background: var(--surface-2); border-radius: var(--radius-xs); }
-.sb-day-l { color: var(--text-dim); font-size: 0.625rem; line-height: 1.2; }
+.sb-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin-top: 10px; width: 100%; max-width: 15rem; text-decoration: none; }
+.is-versus .sb-player:last-child .sb-strip { margin-left: auto; }
+.is-many .sb-strip { max-width: none; }
+.sb-day { display: grid; justify-items: center; min-width: 0; padding: 4px 0 3px; background: var(--surface-2); border-radius: var(--radius-xs); }
+.sb-day-l { color: var(--text-dim); font-size: 0.6875rem; line-height: 1.2; }
 .sb-day .day-mark { min-height: 0; font-size: 0.6875rem; }
 .sb-day:is(.is-submitted, .is-updated, .is-no_trades) { background: var(--pos-soft); }
 .sb-day.is-submitted > .day-mark, .sb-day.is-updated > .day-mark, .sb-day.is-no_trades > .day-mark { color: var(--pos); }
@@ -1468,6 +1482,96 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
 /* The radios themselves sit under their pictures, out of sight but in reach of a keyboard. */
 .style-card input, .accent-pick input, .icon-pick input, .seg-choice input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
 .style-card, .accent-pick, .icon-pick, .seg-choice .seg-item { position: relative; }
+
+/* ---- One choice tile for every pick on Appearance: a panel step holding the thing itself (a page
+   colour, an accent, an icon, a picture of the app) and its name. The chosen one carries a ring in
+   the accent, drawn inside the tile so nothing moves when it changes. ---- */
+.appearance { container: appearance / inline-size; }
+.appearance .seg-choice {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 6px;
+  width: 100%;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+.appearance .seg-choice .seg-item,
+.accent-pick, .icon-pick, .style-card, .look-card {
+  background: var(--surface);
+  border-radius: var(--radius-sm);
+  transition: background-color 180ms var(--ease), box-shadow 180ms var(--ease), transform 120ms var(--ease);
+}
+.appearance .seg-choice .seg-item {
+  min-height: 48px;
+  padding: 8px 12px;
+  color: var(--text-dim);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+.appearance .seg-choice .seg-item:has(input:checked),
+.accent-pick:has(input:checked), .icon-pick:has(input:checked),
+.style-card:has(input:checked), .look-card[aria-pressed="true"] {
+  color: var(--text);
+  font-weight: 600;
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 2px var(--accent-text);
+}
+.appearance .mode-dot { width: 16px; height: 16px; }
+/* Four choices in a narrow column: an even two by two. */
+@container appearance (max-width: 560px) {
+  .appearance .seg-choice:has(> .seg-item:nth-child(4):last-child) { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Accents: an even three by three, each a dot and its name. The chosen dot carries a tick. */
+.accent-picks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; width: 100%; }
+.accent-pick { display: flex; align-items: center; justify-items: start; gap: 10px; min-height: 48px; padding: 8px 12px; }
+.accent-swatch { position: relative; flex: none; width: 24px; height: 24px; margin: 0; }
+.accent-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.875rem; }
+.accent-pick:has(input:checked) .accent-swatch { box-shadow: none; }
+.accent-pick:has(input:checked) .accent-swatch::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  top: 4px;
+  width: 6px;
+  height: 11px;
+  border: solid var(--sw-light);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.accent-pick:has(input:focus-visible) .accent-swatch { outline-color: transparent; }
+.accent-pick:has(input:focus-visible), .icon-pick:has(input:focus-visible) { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+
+/* Icons: four even tiles, the real picture in each. */
+.icon-picks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; width: 100%; }
+.icon-pick { min-width: 0; padding: 12px 4px 10px; }
+.icon-swatch { width: min(60px, 100%); height: auto; aspect-ratio: 1; margin: 0; }
+.icon-pick:has(input:checked) .icon-swatch, .icon-pick:has(input:focus-visible) .icon-swatch { box-shadow: none; outline-color: transparent; }
+
+/* Styles and looks: the picture inside the tile, its corners nested in the tile's. */
+.style-card, .look-card { padding: 8px 8px 10px; }
+.style-card .art, .look-card .art { border-radius: max(2px, calc(var(--radius-sm) - 4px)); }
+.look-card[aria-pressed="true"] .art, .style-card:has(input:checked) .art { box-shadow: inset 0 0 0 1px var(--border-strong); }
+.look-name { padding: 0 2px; }
+.look-about { padding: 0 2px; }
+/* A narrow column: each style a row (picture, name, what it is), so the pictures stay big
+   enough to tell apart and the words have room. */
+@container appearance (max-width: 520px) {
+  .appearance .style-grid { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .style-card { grid-template-columns: 8.5rem minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: 14px; row-gap: 4px; align-items: start; padding: 8px; }
+  .style-card .art { grid-row: 1 / span 2; }
+  .style-card .look-name { align-self: end; padding-top: 4px; font-size: 0.9375rem; }
+  .style-card .look-about { display: block; font-size: 0.8125rem; }
+  .appearance .look-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+}
+/* A phone: each accent a dot over its name, so "Emerald" and "Graphite" are never cut. */
+@container appearance (max-width: 440px) {
+  .accent-pick { flex-direction: column; justify-content: center; gap: 6px; min-height: 72px; padding: 10px 4px 8px; }
+  .accent-swatch { width: 28px; height: 28px; }
+  .accent-pick:has(input:checked) .accent-swatch::after { left: 10px; top: 5px; width: 6px; height: 12px; }
+}
 
 /* The rest of the choices, folded away until wanted. */
 .advanced { border-top: 1px solid var(--border); padding-top: 6px; }
@@ -2179,18 +2283,19 @@ html[data-style="larp"], :root[data-style="larp"] body {
 :root[data-style="larp"] .ret-big { font-weight: 500; letter-spacing: -0.04em; }
 :root[data-style="larp"] .page-head { padding: 16px 0 10px; }
 
-/* Small uppercase labels: badges, chips, states, buttons, tabs. */
-:root[data-style="larp"] :is(.badge, .chip, .state-chip, .side, .verdict, .grade, .winner-label, .btn, .seg-item, .subnav a, .report-nav a) {
+/* Small uppercase labels, kept to short codes: badges, chips, states, tabs. Buttons and segments
+   stay in sentence case, so a long label ("Use it in the Android app") reads as words. */
+:root[data-style="larp"] :is(.badge, .chip, .state-chip, .side, .verdict, .grade, .winner-label, .subnav a, .report-nav a) {
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
-:root[data-style="larp"] :is(.badge, .chip, .state-chip, .side, .verdict, .grade, .winner-label) { border-radius: var(--radius-xs); font-size: 0.625rem; }
+:root[data-style="larp"] :is(.badge, .chip, .state-chip, .side, .verdict, .grade, .winner-label) { border-radius: var(--radius-xs); font-size: 0.6875rem; }
 :root[data-style="larp"] .state-chip.is-live { background: var(--pos-soft); color: var(--pos); }
 :root[data-style="larp"] .state-chip.is-live::before { border-radius: 0; }
-:root[data-style="larp"] .btn { font-size: 0.75rem; min-height: 36px; padding: 6px 14px; }
+:root[data-style="larp"] .btn { font-size: 0.8125rem; font-weight: 500; min-height: 40px; padding: 6px 16px; letter-spacing: 0; }
 :root[data-style="larp"] .btn:not(.btn-primary) { background: none; box-shadow: inset 0 0 0 1px var(--border-strong); }
 :root[data-style="larp"] .seg { box-shadow: inset 0 0 0 1px var(--border-strong); background: var(--surface); }
-:root[data-style="larp"] .seg-item { font-size: 0.6875rem; padding: 6px 12px; }
+:root[data-style="larp"] .seg-item { font-size: 0.8125rem; font-weight: 500; padding: 6px 12px; }
 :root[data-style="larp"] :is(.seg-item[aria-current="page"], .seg-item:has(input:checked)) { box-shadow: inset 0 -2px 0 var(--accent-text); background: var(--surface-3); }
 
 /* The top bar: technical. The record in brackets of hairlines, the clock in mono. */
@@ -2214,7 +2319,7 @@ html[data-style="larp"], :root[data-style="larp"] body {
 :root[data-style="larp"] .tab-ink { border-radius: 0; background: var(--accent-text); }
 :root[data-style="larp"] .subnav a { font-size: 0.6875rem; }
 @media (max-width: 760px) {
-  :root[data-style="larp"] .subnav a { font-size: min(0.625rem, 2.8vw); letter-spacing: 0.02em; }
+  :root[data-style="larp"] .subnav a { font-size: min(0.6875rem, 3vw); letter-spacing: 0; }
 }
 @media (min-width: 761px) {
   :root[data-style="larp"] .subnav {
@@ -2264,7 +2369,7 @@ html[data-style="larp"], :root[data-style="larp"] body {
   font-family: var(--mono);
   font-variant-numeric: tabular-nums slashed-zero;
 }
-:root[data-style="larp"] .day-dow { font-size: 0.625rem; letter-spacing: 0.06em; text-transform: uppercase; }
+:root[data-style="larp"] .day-dow { font-size: 0.6875rem; letter-spacing: 0.04em; text-transform: uppercase; }
 :root[data-style="larp"] .week-card { box-shadow: inset 2px 0 0 var(--pc), inset 0 0 0 1px var(--border-strong); padding: 10px 12px; }
 :root[data-style="larp"] .week-card-returns dt { font-family: var(--mono); font-size: 0.6875rem; letter-spacing: 0.04em; text-transform: uppercase; }
 :root[data-style="larp"] .tile-key dd { font-size: 1.125rem; }
@@ -2272,7 +2377,7 @@ html[data-style="larp"], :root[data-style="larp"] body {
 
 /* Terminal tables: dense rows, cyan headers, every other row a step lighter. */
 :root[data-style="larp"] .table { font-size: 0.78125rem; }
-:root[data-style="larp"] .table th { color: var(--info); font-size: 0.625rem; letter-spacing: 0.08em; text-transform: uppercase; padding: 7px 10px; border-bottom-color: var(--border-strong); }
+:root[data-style="larp"] .table th { color: var(--info); font-size: 0.6875rem; letter-spacing: 0.06em; text-transform: uppercase; padding: 7px 10px; border-bottom-color: var(--border-strong); }
 :root[data-style="larp"] .table td { padding: 6px 10px; }
 :root[data-style="larp"] .table tbody tr:nth-child(even) { background: var(--surface-2); }
 :root[data-style="larp"] .table-scroll { border-color: var(--border-strong); }
@@ -2284,11 +2389,52 @@ html[data-style="larp"], :root[data-style="larp"] body {
 :root[data-style="larp"] .report-nav a { border-radius: var(--radius-xs); background: var(--surface); box-shadow: inset 0 0 0 1px var(--border-strong); font-size: 0.6875rem; }
 :root[data-style="larp"] .report-letter { border-radius: 0; background: none; color: var(--info); box-shadow: inset 0 0 0 1px var(--info); }
 :root[data-style="larp"] .look-name::before { border-radius: 0; }
+/* The choice tiles: a hairline panel; the chosen one an accent outline with a rail on its left. */
+:root[data-style="larp"] :is(.appearance .seg-choice .seg-item, .accent-pick, .icon-pick, .style-card, .look-card) { box-shadow: inset 0 0 0 1px var(--border-strong); }
+:root[data-style="larp"] :is(.appearance .seg-choice .seg-item:has(input:checked), .accent-pick:has(input:checked), .icon-pick:has(input:checked),
+  .style-card:has(input:checked), .look-card[aria-pressed="true"]) {
+  background: var(--surface-3);
+  box-shadow: inset 3px 0 0 var(--accent-text), inset 0 0 0 1px var(--accent-text);
+}
+:root[data-style="larp"] .appearance .seg-choice { box-shadow: none; background: none; }
+:root[data-style="larp"] :is(.accent-name, .look-name) { font-family: var(--mono); font-size: 0.8125rem; }
 :root[data-style="larp"] :is(.accent-swatch, .mode-dot) { border-radius: 2px; }
 :root[data-style="larp"] .icon-swatch { border-radius: var(--radius-sm); }
 :root[data-style="larp"] :is(.input, .form select, .form textarea) { font-family: var(--mono); }
 :root[data-style="larp"] .checklist li::before { border-radius: 0; }
 :root[data-style="larp"] .pip { border-radius: 0; }
+
+/* ---- LARP on a wide screen: a workspace of panes, as on a trading desk. The home page puts the
+   standings beside the scoreboard and the Breakdown's overview puts the comparison beside the
+   players' reads; every section keeps its place in the reading order. Only from 1200px, where
+   both panes have room; a very wide screen gets a wider desk. ---- */
+@media (min-width: 1200px) {
+  :root[data-style="larp"] .home-dash {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 32rem);
+    grid-template-areas: "board side" "note note" "cards cards" "idle idle";
+    gap: var(--gap);
+    margin-top: 14px;
+  }
+  :root[data-style="larp"] .home-dash > .scoreboard { grid-area: board; margin-top: 0; }
+  :root[data-style="larp"] .home-dash > .home-standings { grid-area: side; margin-top: 0; }
+  :root[data-style="larp"] .home-dash > .notice-late { grid-area: note; margin-top: 0; max-width: none; }
+  :root[data-style="larp"] .home-dash > .player-grid { grid-area: cards; margin-top: 0; }
+  :root[data-style="larp"] .home-dash > .pcard-idle { grid-area: idle; margin-top: 0; }
+  :root[data-style="larp"] .home-standings .pips { flex-wrap: nowrap; }
+  :root[data-style="larp"] .home-standings .table th { white-space: normal; }
+
+  :root[data-style="larp"] .ov-grid:has(> .ov-compare) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--gap); align-items: start; }
+  :root[data-style="larp"] .ov-grid:has(> .ov-compare) .player-panels { grid-template-columns: minmax(0, 1fr); }
+  :root[data-style="larp"] .ov-compare .sub-title { margin-top: 0; }
+
+  :root[data-style="larp"] .submit-desk { display: grid; grid-template-columns: minmax(0, 44rem) minmax(0, 1fr); gap: var(--gap) 24px; align-items: start; }
+  :root[data-style="larp"] .submit-aside { position: sticky; top: calc(var(--bar-h) + env(safe-area-inset-top) + 16px); }
+  :root[data-style="larp"] .submit-aside .how-to { margin-top: 0; }
+}
+@media (min-width: 1680px) {
+  :root[data-style="larp"] { --page: 1600px; }
+}
 
 /* ---- Glass: translucent layers over a soft, still light. The light is one fixed layer behind
    the page, drawn once; the cards are see-through without blurring what is behind them (the

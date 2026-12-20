@@ -44,6 +44,8 @@
 {% elif not players or not weeks or not day_weeks %}
 <div class="notice"><p>There is no day you can send: you are not part of this week or last week.</p></div>
 {% else %}
+{# The form, and beside it on a wide LARP screen the help and the way to your days (app.css). #}
+<div class="submit-desk">
 <form class="form submit-form" method="post" action="/submit" enctype="multipart/form-data" data-upload>
   {% if players|length == 1 %}
   <input type="hidden" name="player_id" value="{{ players[0].id }}">
@@ -149,9 +151,9 @@
   </div>
   <p class="field-hint">Next you see the pictures being read, then you check the rows and save. That takes a minute or two.</p>
 </form>
-{% if shared and shared.files %}<form id="share-clear" method="post" action="/share/clear"></form>{% endif %}
 
-<details class="disclose how-to">
+<aside class="submit-aside" aria-label="Help">
+<details class="disclose how-to" data-open-wide>
   <summary>What to capture in TradingView</summary>
   <ol class="checklist">
     <li><span><strong>History tab</strong> of the trading panel, showing the filled orders since your last upload. The column headers must be in the shot. Long list? Take several screenshots that overlap by a row or two. Keep the Stop Loss, Take Profit and Stop Price columns in if they show: they measure the risk of each trade.</span></li>
@@ -160,5 +162,8 @@
   <p class="field-hint">Not the Balance History tab: it shows how the balance moved but not the trades behind it. Use your phone's screenshot, not a photo of the screen.</p>
 </details>
 <p class="legend"><a class="link" href="/days{% if chosen_player %}?player={{ chosen_player.id }}{% endif %}">Your days so far</a></p>
+</aside>
+</div>
+{% if shared and shared.files %}<form id="share-clear" method="post" action="/share/clear"></form>{% endif %}
 {% endif %}
 {% endblock %}

@@ -64,7 +64,9 @@
     <span class="page-meta">{{ fmt.plural(view.players|length, 'player') }} &middot; {{ fmt.plural(traded|map(attribute='breakdown')|map(attribute='count')|sum, 'closed trip') }}</span>
   </div>
 
+  <div class="ov-grid">
   {% if traded|length > 1 %}
+  <div class="ov-compare">
   <h3 class="sub-title">Compare players</h3>
   <div class="table-scroll">
     <table class="table compare-table">
@@ -85,6 +87,7 @@
         <tr><th scope="row">Stop on the trip</th>{% for pb in traded %}<td class="num">{{ pb.breakdown.with_stop }} <span class="tile-sub">of {{ pb.breakdown.count }}</span></td>{% endfor %}</tr>
       </tbody>
     </table>
+  </div>
   </div>
   {% endif %}
 
@@ -108,6 +111,7 @@
       {% endif %}
     </article>
     {% endfor %}
+  </div>
   </div>
 </section>
 

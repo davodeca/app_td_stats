@@ -132,21 +132,27 @@ abstract class TradeBattleReceiver : GlanceAppWidgetReceiver() {
 class TradeBattleWidget : TradeBattleGlance() {
     @Composable
     override fun ColumnScope.Scores(look: Look, board: Board) {
-        val p = look.palette
-        Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Week ${board.weekNumber}", style = style(p.ink, 13.sp, FontWeight.Medium), maxLines = 1,
-                modifier = GlanceModifier.defaultWeight())
-            Countdown(look, board, 12f, p.dim)
-        }
-        Spacer(GlanceModifier.height(8.dp))
-        val room = LocalSize.current.height
-        val rows = if (room < 100.dp) board.players.take(2) else board.players
-        val closed = closedOf(look, board)
-        rows.forEach { PlayerRow(look, it, closed) }
-        if (room >= 110.dp) {
-            Spacer(GlanceModifier.defaultWeight())
-            Footer(look, board)
-        }
+        WeekBoard(look, board)
+    }
+}
+
+/** The week as rows: a title line with the time left, a row per player, the status line when there is room. */
+@Composable
+private fun ColumnScope.WeekBoard(look: Look, board: Board) {
+    val p = look.palette
+    Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("Week ${board.weekNumber}", style = style(p.ink, 13.sp, FontWeight.Medium), maxLines = 1,
+            modifier = GlanceModifier.defaultWeight())
+        Countdown(look, board, 12f, p.dim)
+    }
+    Spacer(GlanceModifier.height(8.dp))
+    val room = LocalSize.current.height
+    val rows = if (room < 100.dp) board.players.take(2) else board.players
+    val closed = closedOf(look, board)
+    rows.forEach { PlayerRow(look, it, closed) }
+    if (room >= 110.dp) {
+        Spacer(GlanceModifier.defaultWeight())
+        Footer(look, board)
     }
 }
 
@@ -195,20 +201,37 @@ class YouWidgetReceiver : TradeBattleReceiver() {
     override val glanceAppWidget: GlanceAppWidget = YouWidget()
 }
 
-/** You and your rival (4 x 1): two returns side by side, and the time left when there is room. */
+/**
+ * You and your rival (4 x 1): two returns side by side, and the time left when there is room.
+ * With three or more players the strip shows everyone, each return short ("–" until there is one);
+ * made taller than a strip, it draws the week as rows, every player in one, like the week widget.
+ */
 class RivalWidget : TradeBattleGlance() {
     override val vertical: Dp = 8.dp
 
     @Composable
     override fun ColumnScope.Scores(look: Look, board: Board) {
         val p = look.palette
+        val size = LocalSize.current
+        if (size.height >= 100.dp) {
+            WeekBoard(look, board)
+            return
+        }
         val (you, rival) = youAndRival(board)
+        val everyone = board.players.size > 2
         Row(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            Chip(look, you)
-            Spacer(GlanceModifier.width(16.dp))
-            if (rival != null) Chip(look, rival) else Text("No rival yet", style = style(p.dim, 13.sp), maxLines = 1)
+            if (everyone) {
+                board.players.forEachIndexed { i, player ->
+                    if (i > 0) Spacer(GlanceModifier.width(12.dp))
+                    Chip(look, player, short = true)
+                }
+            } else {
+                Chip(look, you)
+                Spacer(GlanceModifier.width(16.dp))
+                if (rival != null) Chip(look, rival) else Text("No rival yet", style = style(p.dim, 13.sp), maxLines = 1)
+            }
             Spacer(GlanceModifier.defaultWeight())
-            if (LocalSize.current.width >= 280.dp) Countdown(look, board, 12f, p.dim)
+            if (size.width >= (if (everyone) 400.dp else 280.dp)) Countdown(look, board, 12f, p.dim)
         }
     }
 }
@@ -346,16 +369,17 @@ private fun PlayerRow(look: Look, player: PlayerLine, closed: Boolean) {
     }
 }
 
-/** A player's dot, name and return, for the strip. */
+/** A player's dot, name and return, for the strip; short, a return not yet in is a dash. */
 @Composable
-private fun Chip(look: Look, player: PlayerLine) {
+private fun Chip(look: Look, player: PlayerLine, short: Boolean = false) {
     val p = look.palette
     Row(verticalAlignment = Alignment.CenterVertically) {
         Dot(p.player(player))
         Spacer(GlanceModifier.width(6.dp))
         Text(player.name, style = style(p.player(player), 13.sp, FontWeight.Medium), maxLines = 1)
         Spacer(GlanceModifier.width(6.dp))
-        Figure(look, player, 15.sp)
+        if (short && player.sign == "none") Text("–", style = style(p.dim, 13.sp), maxLines = 1)
+        else Figure(look, player, 15.sp)
     }
 }
 
