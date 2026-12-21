@@ -7,11 +7,11 @@
 {% if saved %}
 <div class="notice notice-ok notice-top pc-{{ fmt.player_token(saved.player.accent_color) }}" role="status">
   {% if saved.submission %}
-  <p>{% if saved_day %}{{ fmt.long_day(saved_day) }} is saved and {% endif %}<span class="who-name">{{ saved.player.name }}</span>'s week is confirmed and on the scoreboard.
+  <p>{% if saved_day %}{{ fmt.long_day(saved_day) }} is saved: {% endif %}<span class="who-name">{{ saved.player.name }}</span>'s return so far is on the scoreboard.
     {% if not detail.decided and detail.accepts_submissions %}It is decided once {{ fmt.names(detail.missing) }} {{ 'confirms' if detail.missing|length == 1 else 'confirm' }} too.{% endif %}</p>
   {% else %}
   <p>{% if saved_day %}{{ fmt.long_day(saved_day) }} is saved for <span class="who-name">{{ saved.player.name }}</span>{% else %}<span class="who-name">{{ saved.player.name }}</span>'s trades are saved{% endif %}: {{ fmt.plural(saved.trades|length, 'trade') }} so far this week.
-    The week gets its return with the last upload, when the end-of-week equity comes in.
+    The week gets its return once a day is saved with your equity.
     <a class="link" href="/days?week={{ detail.week.week_start }}&amp;player={{ saved.player.id }}">See the days</a></p>
   {% endif %}
 </div>
@@ -60,7 +60,7 @@
       <p class="note"><span class="dim">Note from {{ pw.player.name }}:</span> {{ pw.submission.notes.strip() }}</p>
       {% endif %}
       {% elif pw.partial %}
-      <p class="dim">{{ fmt.plural(pw.days, 'day') }} saved so far. Reconciliation runs once the end-of-week equity comes in with the last upload.
+      <p class="dim">{{ fmt.plural(pw.days, 'day') }} saved so far. The return and its reconciliation come with the first day saved with an equity.
         {% if pw.draft_id and me.may_act_for(pw.player.id) %}<a class="link" href="/submit/{{ pw.draft_id }}/confirm">Finish confirming the new upload</a>{% endif %}</p>
       {% elif pw.draft_id %}
       <p class="dim">Uploaded but not confirmed yet.{% if me.may_act_for(pw.player.id) %} <a class="link" href="/submit/{{ pw.draft_id }}/confirm">Finish confirming</a>{% endif %}</p>

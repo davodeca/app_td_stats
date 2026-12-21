@@ -1,7 +1,7 @@
 """Arithmetic cross-checks and duplicate detection. Python only, never the model.
 
 These exist to catch a misread digit that looks perfectly plausible in a table.
-    1. per closed trade: (exit - entry) * qty * direction - commission vs the P&L column, within 1%
+    1. per closed trade: (exit - entry) * qty * direction * point value - commission vs the P&L column, within 1%
     2. reconciliation: sum of closed-trade P&L vs the week's equity change, within 2%
     3. sanity bounds on every row
     4. one order captured twice (overlapping scroll captures) is one trade
@@ -40,16 +40,18 @@ class PnlCheck:
         return self.shown - self.expected
 
 
-def expected_pnl(entry: Decimal, exit_: Decimal, qty: Decimal, direction: int, commission: Decimal) -> Decimal:
-    return (exit_ - entry) * qty * direction - commission
+def expected_pnl(
+    entry: Decimal, exit_: Decimal, qty: Decimal, direction: int, commission: Decimal, point_value: Decimal = Decimal(1),
+) -> Decimal:
+    return (exit_ - entry) * qty * direction * point_value - commission
 
 
 def check_trade_pnl(
     entry: Decimal, exit_: Decimal, qty: Decimal, direction: int,
-    commission: Optional[Decimal], pnl_shown: Decimal,
+    commission: Optional[Decimal], pnl_shown: Decimal, point_value: Decimal = Decimal(1),
 ) -> PnlCheck:
     """Check 1. A mismatch means one of the five numbers was misread."""
-    expected = expected_pnl(entry, exit_, qty, direction, commission or ZERO)
+    expected = expected_pnl(entry, exit_, qty, direction, commission or ZERO, point_value)
     ok = abs(expected - pnl_shown) <= tolerance_for(expected, pnl_shown, PNL_TOLERANCE_PCT)
     return PnlCheck(expected, pnl_shown, ok)
 

@@ -182,7 +182,7 @@ class Submission(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     player_id: Mapped[int] = mapped_column(ForeignKey("players.id"))
     week_id: Mapped[int] = mapped_column(ForeignKey("weeks.id"))
-    # Empty until the player's last upload of the week brings it: the trades of
+    # Empty until a day is saved with the account's equity (each later one replaces it): the trades of
     # earlier days are saved, but the week has no return until then.
     end_equity: Mapped[Optional[Decimal]] = mapped_column(MONEY, nullable=True)
     notes: Mapped[str] = mapped_column(Text, default="")
@@ -219,7 +219,7 @@ class Submission(Base):
 
     @property
     def finished(self) -> bool:
-        """Confirmed with the end-of-week equity: the week has a return."""
+        """Confirmed with an equity: the week has a return (so far, until it closes)."""
         return self.confirmed_at is not None and self.end_equity is not None
 
     @property
@@ -456,4 +456,6 @@ class DayRecord(Base):
     no_trades: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     confirmed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    # The account's equity saved with this day, when the player gave one: the week's return so far.
+    equity: Mapped[Optional[Decimal]] = mapped_column(MONEY, nullable=True)
     player: Mapped[Player] = relationship()

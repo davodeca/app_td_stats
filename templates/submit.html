@@ -108,7 +108,7 @@
     </div>
     <ul class="pics" data-pics hidden></ul>
     <p class="field-error" data-pics-error role="alert" hidden></p>
-    <span class="field-hint" id="files-hint">Screenshots of the History tab with the day's filled orders, and the Account Summary. Up to {{ max_images }} pictures, or a screen recording under {{ max_seconds }} seconds.</span>
+    <span class="field-hint" id="files-hint">Screenshots of the day's orders (the History tab), and if you like the Balance History or a chart with your position. Up to {{ max_images }} pictures, or a screen recording under {{ max_seconds }} seconds.</span>
   </div>
 
   <div class="field">
@@ -116,16 +116,6 @@
     <textarea id="notes" name="notes" maxlength="500" rows="2" aria-describedby="notes-hint">{{ values.get('notes', '') }}</textarea>
     <span class="field-hint" id="notes-hint">The other players see it with your day.</span>
   </div>
-
-  <details class="disclose"{% if values.get('end_equity') %} open{% endif %}>
-    <summary>Last upload of the week? Add the equity</summary>
-    <div class="field">
-      <label class="label" for="end_equity">End-of-week equity</label>
-      <input class="input" id="end_equity" name="end_equity" inputmode="decimal" autocomplete="off"
-             placeholder="For example 101234.50" value="{{ values.get('end_equity', '') }}" aria-describedby="equity-hint">
-      <span class="field-hint" id="equity-hint">The Equity figure from your Account Summary. The week gets its return from it, checked against the picture. Leave it empty on other days.</span>
-    </div>
-  </details>
 
   {% if so_far %}
   <details class="disclose"{% if values.get('mode') == 'replace' %} open{% endif %}>
@@ -156,10 +146,12 @@
 <details class="disclose how-to" data-open-wide>
   <summary>What to capture in TradingView</summary>
   <ol class="checklist">
-    <li><span><strong>History tab</strong> of the trading panel, showing the filled orders since your last upload. The column headers must be in the shot. Long list? Take several screenshots that overlap by a row or two. Keep the Stop Loss, Take Profit and Stop Price columns in if they show: they measure the risk of each trade.</span></li>
-    <li><span><strong>Account Summary</strong>, showing balance and equity. Needed with your last upload of the week.</span></li>
+    <li><span><strong>History tab</strong> of the trading panel (on a phone: the order list), showing the day's orders. A filled order and its stop or target are listed apart: that is right, the app pairs them. Long list? Take several screenshots that overlap by an order or two.</span></li>
+    <li><span><strong>Your equity.</strong> The phone app prints it at the top of every tab, so any of these pictures gives it; on a computer, add the Account Summary. Each day's equity moves the week's return.</span></li>
+    <li><span><strong>Balance History</strong>, if you like: each closed position with its realised P&amp;L, which checks the orders' figures.</span></li>
+    <li><span><strong>A chart</strong> with your position, its stop loss and take profit lines, if you like: the breakdown then knows the risk you planned.</span></li>
   </ol>
-  <p class="field-hint">Not the Balance History tab: it shows how the balance moved but not the trades behind it. Use your phone's screenshot, not a photo of the screen.</p>
+  <p class="field-hint">Use your phone's screenshot, not a photo of the screen.</p>
 </details>
 <p class="legend"><a class="link" href="/days{% if chosen_player %}?player={{ chosen_player.id }}{% endif %}">Your days so far</a></p>
 </aside>

@@ -70,26 +70,48 @@ checked every 5 minutes by the server while it is awake, and only on Render
 
 ## How a week works
 
-1. In TradingView, screenshot the **History** tab of the trading panel (column
-   headers visible; overlap the screenshots if the list is long) and the
-   **Account Summary**. If the History tab shows the **Stop Price**, **Take
-   Profit**, **Stop Loss** or **Placing Time** columns, keep them in the
-   screenshot: they let the breakdown measure the risk of each trade.
+1. In TradingView, screenshot the **History** tab of the trading panel
+   (overlap the screenshots if the list is long). On a phone each order is a
+   card with no column headers; that is read as it is. The **Equity** at the
+   top of any tab is read from whichever picture shows it. A filled order and
+   the stop or target attached to it are listed apart, so one trade shows as
+   an entry, an exit and a cancelled order: that is the data, not a misread.
+   Optional: the **Balance History** tab (its "Close long position ... point
+   value" lines give the exact P&L of each closed position, and a close missing
+   from the order pictures is added from it, its opening time marked for you
+   to check), and the **chart** with the position, stop and target lines.
+   The chart is read for the plan: a stop and target are kept only when they
+   sit on the right sides of the entry and the amounts printed on the lines
+   match level − entry × size × point value within 2%, so a misread line is
+   left out, never guessed. If the History tab shows the **Stop Price**,
+   **Take Profit**, **Stop Loss** or **Placing Time** columns, keep them: they
+   let the breakdown measure the risk of each trade. Futures are priced with
+   their point value (MNQ 2, NQ 20, MES 5, ES 50, ...; `app/instruments.py`).
 2. On **Submit**: choose the trading day (today is picked; at the weekend,
    Friday), then the pictures, and add a note for the day if you like. Each
    upload adds that day's orders to the week, and orders an earlier day
    already saved are left out. A day you did not trade is one tap: **No
-   trades this day**. Type your end-of-week equity with the last upload of
-   the week (under "Last upload of the week?"); until then the week shows its
-   trades so far but has no return. The upload returns straight away and a
+   trades this day**. Every day is saved on its own; there is no "last upload
+   of the week". The equity each day's picture shows becomes the week's
+   equity so far, and the scoreboard shows the return so far; a day saved
+   without one keeps the last day's. The upload returns straight away and a
    progress page shows the pictures being read; that takes a minute or two.
    **Days** (under History) shows every player's week day by day: sent,
    updated, no trades, being checked, missing (Monday to Friday only), and
    missed once the week has closed, with each day's notes and pictures.
-3. Check the table the app read against your screenshots. Cells it is unsure
-   about are marked; confirm or correct each one, then save.
-4. When both players have saved, the week has a winner. **Generate review** on
-   the week page writes the AI review.
+3. Check the day the app read against your screenshots. On a phone each
+   order is a card. Cells it is unsure about are marked and listed at the top
+   with a link to each; Save is never greyed out, and pressing it with cells
+   left takes you to the first one (the server refuses them anyway). The
+   first time you save an equity, the page asks for your **starting balance**
+   once, filled with equity − closed P&L when that adds up, so a 50,000
+   account is scored from 50,000, not from the default 100,000. A plan read
+   from the chart is shown with its risk as a share of the account and its
+   reward / risk; these are notes, never rules.
+4. While the week is open the scoreboard says who leads; the week is won,
+   and counts towards weeks won and streaks, only once it has closed with
+   everyone's equity in. **Generate review** on the week page writes the AI
+   review.
 5. **Breakdown** (in the tabs, or **Trade breakdown** on a week) groups every
    fill into round trips, one position from flat back to flat, for the week or
    the season so far: net result, share of the account, size, holding time,
@@ -392,8 +414,10 @@ parts pulled in different directions, this is what was done and why.
 The battle's rules say nothing about daily uploads, so these are choices made
 in the app, not new rules of the competition:
 
-- A week is still won on its return. Days only show what was sent and when;
-  a missing day costs nothing by itself.
+- A week is still won on its return: the equity of each player's last day
+  saved with one, against the week's start. Days only show what was sent and
+  when; a missing day costs nothing by itself.
+- Each day's equity and its change from the day before show on **Days**.
 - Monday to Friday are expected; Saturday and Sunday are never "missing".
 - A day can get more pictures while its week is open (this week, and last
   week until this one closes). A day that has been saved again shows as

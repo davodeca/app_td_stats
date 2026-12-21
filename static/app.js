@@ -138,23 +138,51 @@
     var body = form.querySelector("[data-rows]");
     var nextNew = parseInt(form.getAttribute("data-next-new"), 10) || 0;
 
+    var list = document.querySelector("[data-to-check]");
+
+    function waiting() {  // flagged cells not yet confirmed, in page order
+      var out = [];
+      form.querySelectorAll("[data-ok]").forEach(function (box) {
+        var row = box.closest("tr");
+        if (!(row && row.classList.contains("is-deleted")) && !box.checked) out.push(box);
+      });
+      return out;
+    }
+
     function refresh() {
       var total = 0, left = 0;
       form.querySelectorAll("[data-ok]").forEach(function (box) {
         var row = box.closest("tr");
         var deleted = row && row.classList.contains("is-deleted");
-        box.required = !deleted;
         if (!deleted) {
           total += 1;
           if (!box.checked) left += 1;
         }
         var cell = box.closest(".cell");
-        if (cell) cell.classList.toggle("is-ok", box.checked);
+        if (cell) {
+          cell.classList.toggle("is-ok", box.checked);
+          var item = list && cell.id && list.querySelector('[data-for="' + cell.id + '"]');
+          if (item) item.hidden = box.checked || deleted;
+        }
       });
-      submit.disabled = left > 0;
-      if (hint) hint.textContent = left > 0 ? "Confirm the flagged cells to save." : "";
+      if (list) list.hidden = left === 0;
+      // Save stays pressable: on a phone the doubtful cells can sit off the screen, and a greyed
+      // button says nothing about where they are. Pressing it goes to the first one instead.
+      if (hint) hint.textContent = left > 0 ? "Save takes you to the " + (left === 1 ? "cell" : left + " cells") + " still to check." : "";
       if (counter) counter.textContent = flagSummary(total, left);
     }
+
+    form.addEventListener("submit", function (event) {
+      var boxes = waiting();
+      if (!boxes.length) return;
+      event.preventDefault();
+      var cell = boxes[0].closest(".cell");
+      if (hint) hint.textContent = "Check this cell against the picture, then tick confirmed" +
+        (boxes.length > 1 ? " (" + boxes.length + " cells left)." : ".");
+      cell.scrollIntoView({ block: "center", behavior: lessMotion() ? "auto" : "smooth" });
+      var input = cell.querySelector(".cell-input");
+      if (input) input.focus({ preventScroll: true });
+    });
 
     form.addEventListener("input", function (event) {
       var input = event.target;
@@ -205,6 +233,7 @@
         cannot be pressed twice. Coming back with the Back button resets them. */
   function busyButtons() {
     document.addEventListener("submit", function (event) {
+      if (event.defaultPrevented) return;  // the form stopped it (cells still to check)
       var form = event.target;
       var button = event.submitter || form.querySelector("[data-busy]");
       if (!button || !button.hasAttribute("data-busy") || button.hasAttribute("data-idle")) return;

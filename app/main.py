@@ -716,7 +716,7 @@ def submit_upload(
         errors.append("That day's week is closed: uploads are open for this week and, late, for last week.")
     elif week is None and not errors:
         errors.append("Choose the day you are sending pictures for.")
-    # Equity comes with the last upload of the week; on other days it stays empty.
+    # An older Submit form sent the equity with the pictures: it starts the check page's field.
     equity: Optional[Decimal] = None
     if end_equity.strip():
         try:
@@ -724,7 +724,7 @@ def submit_upload(
         except extraction.Unparseable:
             pass
         if equity is None or equity <= 0:
-            errors.append("Enter your end-of-week equity as a number, for example 101234.50, or leave it empty.")
+            errors.append("Enter your equity as a number, for example 101234.50, or leave it empty.")
     uploads = []
     if use_shared:  # files shared from the phone's share sheet, waiting on the server
         uploads = [services.Upload(name, data, kind) for name, data, kind in shared.read(sign_in_key(request))]
@@ -736,7 +736,7 @@ def submit_upload(
         for f in files if f.filename
     ]
     if not uploads and not use_shared:
-        errors.append("Choose your captures: the History tab and the Account Summary.")
+        errors.append("Choose your pictures: at least the History tab.")
     if errors:
         return submit_form(request, base, db, errors=errors, values=values, status_code=400)
     try:
@@ -1353,7 +1353,13 @@ def discard_upload(request: Request, submission_id: int, db: Session = Depends(g
     return RedirectResponse(f"/submit?player={player_id}&week={week_start}", status_code=303)
 
 
-def confirm_page(request, base, submission, draft, view, *, evaluation=None, needs_ack=False, errors=None, status_code=200):
+def confirm_page(
+    request, base, submission, draft, view, *, evaluation=None, needs_ack=False, errors=None, status_code=200,
+    start_value=None, start_worked_out=False,
+):
+    db = db_of(submission)
+    read = draft.equity.value if draft.equity is not None and not draft.equity.flagged else None
+    account = read or services.start_of_week_equity(db, submission.player, submission.week)
     return render(request, "confirm.html", {
         "shell": base, "submission": submission, "draft": draft, "view": view,
         "evaluation": evaluation, "needs_ack": needs_ack,
@@ -1361,8 +1367,11 @@ def confirm_page(request, base, submission, draft, view, *, evaluation=None, nee
         "labels": services.FIELD_LABELS,
         "upload_notes": (submission.checks or {}).get("upload_warnings", []),
         "week_number": services.week_number(base["ctx"].season, submission.week),
-        "upload_day": services.upload_day(db_of(submission), submission, submission.latest_batch or 1),
-        "title": "Confirm",
+        "upload_day": services.upload_day(db, submission, submission.latest_batch or 1),
+        "plans": [(plan, services.plan_checks(plan, account)) for plan in draft.plans],
+        "start_value": start_value, "start_worked_out": start_worked_out,
+        "start_error": (errors or {}).get("start_equity", ""),
+        "title": "Check the day",
     }, status_code=status_code)
 
 
@@ -1381,6 +1390,9 @@ def confirm_get(request: Request, submission_id: int, db: Session = Depends(get_
     draft = services.build_draft(submission, submission.week)
     view = services.build_confirm_view(draft, submission)
     evaluation = None
+    offer_start = services.needs_start_balance(db, submission)
+    start = Decimal(submission.player.start_equity)
+    worked_out = False
     if view.flagged_total == 0 and not draft.unread:
         # Nothing to confirm cell by cell, so the cross-checks can already be shown.
         form = {cell.name: cell.value for row in view.rows for cell in row.cells}
@@ -1388,8 +1400,16 @@ def confirm_get(request: Request, submission_id: int, db: Session = Depends(get_
         parsed = services.parse_confirmation(draft, form, submission.week)
         if not parsed.errors:
             evaluation = services.evaluate(db, submission.player, submission.week, parsed.rows, parsed.end_equity)
+            suggested = services.worked_out_start(evaluation, parsed.end_equity) if offer_start else None
+            if suggested is not None and suggested != start:
+                start, worked_out = suggested, True
+                evaluation = services.evaluate(
+                    db, submission.player, submission.week, parsed.rows, parsed.end_equity, start,
+                )
     return confirm_page(request, base, submission, draft, view, evaluation=evaluation,
-                        needs_ack=bool(evaluation and not evaluation.clean))
+                        needs_ack=bool(evaluation and not evaluation.clean),
+                        start_value=services.format_money(start) if offer_start else None,
+                        start_worked_out=worked_out)
 
 
 def _confirm_post(request: Request, submission_id: int, form: dict, db: Session):
@@ -1403,14 +1423,22 @@ def _confirm_post(request: Request, submission_id: int, form: dict, db: Session)
     progress = services.reading_progress(submission, job_alive=jobs.is_running(submission.id))
     if not progress.finished:
         return reading_page(request, base, submission, progress)
+    offer_start = services.needs_start_balance(db, submission)
+    if not offer_start:
+        form.pop("start_equity", None)  # the start is fixed once an equity is saved
+    start_value = form.get("start_equity", "") if offer_start else None
     parsed = services.parse_confirmation(draft, form, submission.week)
     if parsed.errors:
         view = services.build_confirm_view(draft, submission, form, parsed.errors)
-        return confirm_page(request, base, submission, draft, view, errors=parsed.errors, status_code=400)
-    evaluation = services.evaluate(db, submission.player, submission.week, parsed.rows, parsed.end_equity)
+        return confirm_page(request, base, submission, draft, view, errors=parsed.errors, status_code=400,
+                            start_value=start_value)
+    evaluation = services.evaluate(
+        db, submission.player, submission.week, parsed.rows, parsed.end_equity, parsed.start_equity,
+    )
     if not evaluation.clean and not form.get("accept_gap"):
         view = services.build_confirm_view(draft, submission, form)
-        return confirm_page(request, base, submission, draft, view, evaluation=evaluation, needs_ack=True)
+        return confirm_page(request, base, submission, draft, view, evaluation=evaluation, needs_ack=True,
+                            start_value=start_value)
     before = standings_or_empty(db, submission.week)
     services.confirm_submission(db, submission, draft, parsed, evaluation)
     alert_others(db, submission, before)

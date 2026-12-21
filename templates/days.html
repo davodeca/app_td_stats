@@ -78,6 +78,7 @@
       <p class="day-meta">
         {% for u in d.uploads %}{% if not loop.first %} &middot; {% endif %}{{ 'updated' if not loop.first else 'sent' }} {{ fmt.clock(u.confirmed_at or u.at, zone) }}{% endfor %}
         {% if d.trades %} &middot; {{ fmt.plural(d.trades, 'trade') }}{% endif %}
+        {% if d.equity is not none %} &middot; equity <span class="mono">{{ fmt.money(d.equity) }}</span>{% if d.change is not none %} <span class="mono {{ 'pos' if d.change > 0 else 'neg' if d.change < 0 else 'dim' }}">{{ fmt.signed(d.change) }}</span>{% endif %}{% endif %}
         {% if d.uploads|selectattr('inferred')|list %} &middot; <span class="dim">day taken from when it was sent</span>{% endif %}
       </p>
       {% elif d.no_trades %}

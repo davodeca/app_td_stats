@@ -13,6 +13,8 @@ from datetime import date
 from decimal import Decimal
 from typing import Any, Hashable, Mapping, Optional, Sequence
 
+from .instruments import point_value
+
 HUNDRED = Decimal(100)
 ZERO = Decimal(0)
 PNL_STATS = ("win_rate", "avg_win", "avg_loss", "biggest_win", "biggest_loss")
@@ -91,12 +93,15 @@ def season_summary(
     start_equity: Mapping[Hashable, Decimal],
     end_equities: Mapping[Hashable, Sequence[Optional[Decimal]]],
     plays: Optional[Mapping[Hashable, Sequence[bool]]] = None,
+    closed: Optional[Sequence[bool]] = None,
 ) -> SeasonSummary:
     """Season table for any number of participants. Weeks are positional.
 
     `plays` says, per participant and week, whether they take part that week (a
     player who joins mid-season, or leaves). A week is decided once everyone who
-    takes part has a figure; the others neither win, lose nor hold it up.
+    takes part has a figure; the others neither win, lose nor hold it up. With `closed`
+    (per week), a week still open has a leader but no win or loss yet: equity comes in
+    every day, so its figures are only "so far" until it closes.
     """
     ids = list(start_equity)
     chains = {pid: equity_chain(start_equity[pid], end_equities[pid]) for pid in ids}
@@ -108,11 +113,12 @@ def season_summary(
         playing = [pid for pid in ids if plays is None or plays[pid][index]]
         returns = {pid: chains[pid][index].return_pct for pid in playing}
         is_decided = len(playing) >= 2 and all(value is not None for value in returns.values())
+        is_final = is_decided and (closed is None or closed[index])
         winner = week_winner(returns)
         winners.append(winner)
         decided.append(is_decided)
         for pid in ids:
-            if not is_decided or pid not in returns:
+            if not is_final or pid not in returns:
                 outcomes[pid].append(None)
             elif winner is None:
                 outcomes[pid].append("draw")
@@ -153,7 +159,7 @@ class Closure:
     closed_qty: Decimal
     entry_price: Decimal  # quantity-weighted average of the lots it closed
     direction: int  # +1 closed a long, -1 closed a short
-    gross: Decimal  # sum over lots of (exit - entry) * qty * direction
+    gross: Decimal  # sum over lots of (exit - entry) * qty * direction * point value
 
 
 def pair_fifo(fills: Sequence[Any]) -> dict[int, Closure]:
@@ -169,6 +175,7 @@ def pair_fifo(fills: Sequence[Any]) -> dict[int, Closure]:
         fill = fills[index]
         sign = 1 if fill.side == "buy" else -1
         price, remaining = Decimal(fill.fill_price), Decimal(fill.qty)
+        per_point = point_value(fill.symbol)  # a futures contract moves the account by its point value
         book = books[fill.symbol]
         closed = cost = gross = ZERO
         direction = 0
@@ -176,7 +183,7 @@ def pair_fifo(fills: Sequence[Any]) -> dict[int, Closure]:
             lot = book[0]  # [direction, qty, price]
             take = min(remaining, lot[1])
             direction = lot[0]
-            gross += (price - lot[2]) * take * direction
+            gross += (price - lot[2]) * take * direction * per_point
             cost += lot[2] * take
             closed += take
             remaining -= take

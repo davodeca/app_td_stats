@@ -194,7 +194,7 @@ def test_empty_equity_is_allowed_and_a_bad_one_is_not(db, storage):
     submission = upload(db, storage, "history_1")
     draft = services.build_draft(submission, submission.week)
     status, message = services.equity_status(draft, None)
-    assert status == "pending" and "last upload of the week" in message
+    assert status == "pending" and "keeps the equity of its last saved day" in message
     form = {"end_equity": "-5"}
     assert "end_equity" in services.parse_confirmation(draft, form, submission.week).errors
     assert "end_equity" not in services.parse_confirmation(draft, {"end_equity": ""}, submission.week).errors

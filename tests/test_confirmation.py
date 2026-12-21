@@ -152,12 +152,16 @@ def test_sanity_bounds_and_bad_input_block_saving_with_a_reason(draft, submissio
 
 
 def test_end_equity_that_contradicts_the_capture_must_be_confirmed():
-    submission = make_submission(end_equity="100242.00")  # typo: capture says 100,244.00
+    submission = make_submission(end_equity="100242.00")  # an earlier day's figure, or a typo
     draft = services.build_draft(submission, submission.week)
     view = services.build_confirm_view(draft, submission)
+    assert view.equity.value == "100244.00" and view.equity_status == "verified"  # the field starts from the picture
+    form = resolved_form(draft, submission)
+    form["end_equity"] = "100242.00"  # typed over it: the picture says 100,244.00
+    view = services.build_confirm_view(draft, submission, form)
     assert view.equity.flagged and view.equity_status == "differs"
     assert view.flagged_total == 3
-    form = resolved_form(draft, submission)
+    assert view.to_check[-1]["where"] == "Equity now"
     assert "end_equity" in services.parse_confirmation(draft, form, submission.week).errors
     form["end_equity.ok"] = "1"
     assert services.parse_confirmation(draft, form, submission.week).errors == {}
@@ -170,18 +174,18 @@ def test_missing_account_summary_is_stated_not_hidden():
     submission = make_submission(stems=("history_1", "history_2"))
     draft = services.build_draft(submission, submission.week)
     assert draft.equity is None
-    assert services.equity_status(draft, D("100244.00"))[0] == "unverified"
-    assert any("No Account Summary" in note for note in draft.notes)
+    status, message = services.equity_status(draft, D("100244.00"))
+    assert status == "unverified" and "No picture shows your equity" in message
 
 
 def test_cut_off_edges_are_reported_only_where_no_capture_overlaps(draft):
     # history_1 is cut off at the bottom and history_2 at the top, but they share
     # two rows, so nothing can have been lost between them.
-    assert not any("continues past" in note for note in draft.notes)
+    assert not any("reaches the" in note for note in draft.notes)
 
     alone = make_submission(stems=("history_1", "account_summary"))
     notes = services.build_draft(alone, alone.week).notes
-    assert any("continues past the bottom edge" in note and "orders may be missing" in note for note in notes)
+    assert any("reaches the bottom edge" in note and "add a screenshot that overlaps" in note for note in notes)
 
 
 def test_stored_equity_is_shown_the_way_it_was_typed(draft, submission):
@@ -276,5 +280,5 @@ def test_a_balance_history_capture_is_named_and_nothing_is_read_from_it():
     submission.captures.append(capture)
     draft = services.build_draft(submission, submission.week)
     assert len(draft.rows) == 6  # the History captures, nothing more
-    assert any(note.startswith("Capture 3 is the Balance History tab.") and "Upload the History tab" in note
+    assert any(note.startswith("Capture 3 is the Balance History tab, but no closed position shows in it")
                for note in draft.notes)

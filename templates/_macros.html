@@ -28,7 +28,9 @@
 {%- endmacro %}
 
 {% macro gap_badge(submission) -%}
+{%- if submission.reconcile_gap is not none -%}
 <span class="badge badge-gap" title="Closed-trade P&amp;L does not explain the equity change. Unexplained: {{ fmt.signed(submission.reconcile_gap) }}">gap {{ fmt.money(submission.reconcile_gap|abs) }}</span>
+{%- endif -%}
 {%- endmacro %}
 
 {# Provenance of one trade cell: attributes for the span that wraps the value. #}
@@ -102,7 +104,7 @@ No result: {{ fmt.names(detail.missing) }} did not submit
         {%- elif detail.accepts_submissions %}No return yet
         {%- else %}No result{% endif -%}
       </p>
-      {% if pw.partial %}<p class="sb-days">The return comes with the last upload of the week</p>{% endif %}
+      {% if pw.partial %}<p class="sb-days">The return comes with a day saved with its equity</p>{% endif %}
       {% endif %}
       {% set strip = (week_days or {}).get(pw.player.id) if not preview else none %}
       {% if strip %}

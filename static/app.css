@@ -990,6 +990,55 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
 .capture-pane img { width: 100%; height: auto; }
 .confirm-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding-top: 16px; }
 .row-tools { display: flex; align-items: center; gap: 8px; padding-top: 8px; }
+.card-only { display: none; }
+
+/* The cells still to check, listed under the title: on a phone the table runs off the screen. */
+.to-check-list { display: grid; gap: 6px; padding-top: 8px; }
+.to-check-list li { display: flex; flex-wrap: wrap; gap: 2px 8px; }
+.to-check-list li[hidden] { display: none; }
+.cell { scroll-margin-top: 96px; scroll-margin-bottom: 120px; }
+
+/* A position read from a chart: its stop and target, and what they risk. */
+.plan + .plan { border-top: 1px solid var(--border); margin-top: 12px; padding-top: 12px; }
+.plan-head { font-weight: 600; }
+.plan-figs { display: flex; flex-wrap: wrap; gap: 8px 24px; padding-top: 8px; }
+.plan-figs dt { color: var(--text-dim); font-size: 0.75rem; }
+.plan-figs dd { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.plan-notes { display: grid; gap: 4px; padding-top: 10px; font-size: 0.875rem; }
+.plan-notes li { padding-left: 12px; box-shadow: inset 2px 0 0 var(--border-strong); }
+.plan-notes li.is-good { box-shadow: inset 2px 0 0 var(--pos); }
+.plan-notes li.is-warn { box-shadow: inset 2px 0 0 var(--warn); }
+
+/* A phone: each order of the check table is a card, its cells two to a row under their names,
+   so nothing to check is hidden off the side of the screen. */
+@media (max-width: 640px) {
+  .confirm-cards, .confirm-cards tbody { display: block; }
+  .confirm-cards thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .confirm-cards tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 10px;
+    padding: 12px 12px 14px;
+    border-top: 1px solid var(--border);
+  }
+  .confirm-cards tbody tr:first-child { border-top: 0; }
+  .confirm-cards td { display: block; min-width: 0; padding: 0; border: 0; }
+  .confirm-cards td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--text-dim);
+    font-size: 0.75rem;
+    padding: 0 0 2px 6px;
+  }
+  .confirm-cards .card-only { display: inline; }
+  .confirm-cards td.row-head { grid-column: 1 / -1; padding-top: 0; color: var(--text); font-weight: 600; }
+  .confirm-cards td.is-wide, .confirm-cards td.is-flagged, .confirm-cards td[colspan] { grid-column: 1 / -1; }
+  .confirm-cards td.is-flagged { padding: 6px 8px 8px; border-radius: var(--radius-xs); }
+  .confirm-cards td.row-from { padding-top: 8px; }
+  .confirm-cards td.row-end { justify-self: end; }
+  .confirm-cards .cell-input, .confirm-cards .cell-input.wide { min-width: 0; }
+  .table-scroll:has(> .confirm-cards) { overflow: visible; }
+}
 .check { display: inline-flex; align-items: center; gap: 6px; color: var(--text-dim); font-size: 0.75rem; cursor: pointer; }
 .choices { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: 8px; }
 .choice { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: var(--radius-sm);

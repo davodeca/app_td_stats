@@ -296,7 +296,7 @@ def test_already_ahead_is_not_passing_and_a_day_without_equity_is_trades_added(d
     day = saved_week(db, "Ann", None, added=3)
     items = push.after_confirm(db, day, push.standings(db, week(db)))
     assert [(i.alert.title, i.alert.body) for i in items] == [
-        ("Ann added trades", "3 trades for week 1. Their return comes with the last upload.")]
+        ("Ann added trades", "3 trades for week 1. Their return comes with a day saved with its equity.")]
 
 
 def test_week_closing_goes_once_on_sunday_evening_to_those_without_a_return(db):

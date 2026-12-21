@@ -21,7 +21,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import analysis, checks, extraction, insight, keys, quality, scoring, video
+from . import analysis, checks, extraction, insight, instruments, keys, quality, scoring, video
 from .config import Settings, get_settings
 from .extraction import AGREED, FieldResult, RowResult
 from .gemini import GeminiClient, GeminiError
@@ -64,6 +64,8 @@ REASON_TEXT = {
     "unpaired_row": "Only one of the two readings saw this row",
     "duplicate_conflict": "Overlapping captures show different values",
     "out_of_bounds": "Fails a sanity check",
+    "opening_time": "The Balance History does not say when the position was opened: this is when it closed. "
+                    "Change it if you know",
 }
 
 
@@ -225,7 +227,11 @@ def load_season(db: Session, ctx: Context) -> SeasonData:
         for p in ctx.players
     }
     plays = {p.id: [ctx.plays(p.id, w) for w in ctx.weeks] for p in ctx.players}
-    return SeasonData(ctx, confirmed, drafts, scoring.season_summary(start, ends, plays), partial)
+    # Equity comes in every day now, so an open week has returns before Sunday: it has a leader,
+    # but it is won (and counted in weeks won) only once it closes.
+    now = datetime.now(app_tz())
+    closed = [now >= week_close(w) for w in ctx.weeks]
+    return SeasonData(ctx, confirmed, drafts, scoring.season_summary(start, ends, plays, closed), partial)
 
 
 @dataclass
@@ -238,7 +244,7 @@ class TradeView:
 @dataclass
 class PlayerWeek:
     player: Player
-    submission: Optional[Submission]  # finished: confirmed with the week's equity
+    submission: Optional[Submission]  # finished: confirmed with an equity (the return so far)
     draft_id: Optional[int]  # an upload still waiting to be confirmed
     ret: scoring.WeekReturn
     stats: Optional[scoring.WeekStats]
@@ -246,7 +252,7 @@ class PlayerWeek:
     history: list[Optional[Decimal]]  # weekly return_pct up to and including this week
     outcomes: list[Optional[str]]  # one per earlier week: won | lost | draw | None
     is_winner: bool
-    partial: Optional[Submission] = None  # days confirmed, the week's equity still to come
+    partial: Optional[Submission] = None  # days confirmed, none of them with an equity yet
 
     @property
     def saved(self) -> Optional[Submission]:
@@ -695,7 +701,7 @@ def fmt_count(count: int, noun: str) -> str:
 def prepare_uploads(uploads: Sequence[Upload], settings: Settings) -> tuple[list[Prepared], list[str]]:
     """Run every file through the quality gate. Raises SubmissionError listing all problems."""
     if not uploads:
-        raise SubmissionError("Choose at least one file: the History tab and the Account Summary.")
+        raise SubmissionError("Choose at least one picture: the History tab.")
     prepared: list[Prepared] = []
     warnings: list[str] = []
     problems: list[str] = []
@@ -791,7 +797,7 @@ def store_submission(
     mode "replace": the week starts over; earlier captures, trades and the
     confirmation are dropped.
 
-    end_equity may be None: equity comes with the last upload of the week. A
+    end_equity may be None: it only starts the check page's equity field (see below). A
     value given here replaces the stored one; None keeps it.
 
     day, when given, is the trading day the upload covers: it gets a day record with
@@ -836,7 +842,7 @@ def store_submission(
     replaced: list[str] = []
     if submission is None:
         submission = Submission(
-            player_id=player.id, week_id=week.id, end_equity=end_equity, notes=notes,
+            player_id=player.id, week_id=week.id, end_equity=None, notes=notes,
             latest_batch=1, confirmed_batch=0,
         )
         db.add(submission)
@@ -848,7 +854,7 @@ def store_submission(
         submission.trades.clear()
         submission.captures.clear()
         submission.unfilled_orders.clear()
-        submission.end_equity, submission.notes = end_equity, notes
+        submission.end_equity, submission.notes = None, notes
         submission.submitted_at = utcnow()
         submission.confirmed_at = None
         submission.reconciled, submission.reconcile_gap = False, None
@@ -856,8 +862,6 @@ def store_submission(
     else:
         if not submission.pending:  # the earlier days are confirmed: this upload is a new day
             submission.latest_batch = submission.confirmed_batch + 1
-        if end_equity is not None:
-            submission.end_equity = end_equity
         if notes:
             submission.notes = notes
         submission.submitted_at = utcnow()
@@ -895,10 +899,15 @@ def store_submission(
     # Quality-gate warnings are kept with the draft so the confirmation page can show them.
     # Checks of the days already confirmed stay: the week page shows them.
     kept_checks = dict(submission.checks or {}) if submission.confirmed_at is not None else {}
+    # An equity typed with the upload is only a starting value for the check page: the week's
+    # equity changes when the player saves the day, never before, so an empty field there can
+    # mean "keep the last saved day's".
+    typed = str(end_equity) if end_equity is not None else (submission.checks or {}).get("upload_equity")
     submission.checks = {
         **kept_checks,
         "upload_warnings": warnings,
         "reading": _reading_state("running" if needed else "done"),
+        **({"upload_equity": typed} if typed and submission.pending else {}),
     }
     db.commit()
     kept = {capture.stored_path for capture in submission.captures}
@@ -1122,6 +1131,8 @@ class Draft:
     shown_when_read: frozenset = frozenset()  # optional columns some row has a reading for
     already_saved: int = 0  # rows left out because an earlier day of the week already confirmed them
     earlier_days: int = 0  # confirmed uploads of this week before this one
+    plans: list["ChartPlan"] = field(default_factory=list)  # positions read from chart pictures
+    closes_matched: int = 0  # closing orders whose P&L came from the Balance History
 
     @property
     def fields(self) -> list[str]:
@@ -1145,6 +1156,8 @@ def build_draft(submission: Submission, week: Week) -> Draft:
     notes: list[str] = []
     equity: Optional[FieldResult] = None
     histories: list[tuple[int, int, extraction.ImageResult]] = []
+    plans: list[ChartPlan] = []
+    closes: list[tuple[int, int, instruments.ClosedPosition]] = []  # (capture number, capture id, position)
     unread = history_seen = 0
     for number, capture in enumerate(captures, 1):
         passes = {e.pass_no: e.raw_json for e in capture.extractions}
@@ -1153,21 +1166,40 @@ def build_draft(submission: Submission, week: Week) -> Draft:
             continue
         result = extraction.compare_passes(passes[1], passes[2])
         notes.extend(f"Capture {number}: {note}" for note in result.notes)
-        if result.screen_type == "account_summary":
-            reading = result.account.get("equity")
-            if reading is not None and (equity is None or (equity.flagged and not reading.flagged)):
-                equity = reading
-        elif result.screen_type == "balance_history":
-            notes.append(
-                f"Capture {number} is the Balance History tab. It shows how the balance changed, not the "
-                "orders behind it, so nothing was read from it. Upload the History tab (the orders) and the "
-                "Account Summary instead."
-            )
+        # Equity is read wherever it is printed: the phone shows it above every tab of the panel.
+        reading = result.account.get("equity")
+        if reading is not None and (reading.value is not None or reading.flagged) and (
+            equity is None or (equity.flagged and not reading.flagged)
+        ):
+            equity = reading
+        if result.screen_type == "balance_history":
+            found, doubtful = closed_positions(result.balance_rows)
+            closes.extend((number, capture.id, position) for position in found)
+            if doubtful:
+                notes.append(
+                    f"Capture {number} (Balance History): {fmt_count(doubtful, 'closed position')} could not be "
+                    f"read the same way twice and {'was' if doubtful == 1 else 'were'} left out. Add the History "
+                    "tab for those orders."
+                )
+            elif not found:
+                notes.append(f"Capture {number} is the Balance History tab, but no closed position shows in it.")
             continue
-        elif result.screen_type == "other":
+        if result.screen_type == "chart":
+            found, dropped = chart_plans(capture.id, result.chart) if result.chart is not None else ([], 0)
+            plans.extend(found)
+            if dropped:
+                notes.append(
+                    f"Capture {number} is a chart, but its position could not be read so that its figures add up "
+                    "(entry, stop, target and the amounts on their lines), so it was left out rather than "
+                    "guessed. The day saves without it."
+                )
+            elif not found:
+                notes.append(f"Capture {number} is a chart with no position drawn on it, so nothing was taken from it.")
+            continue
+        if result.screen_type == "other":
             notes.append(
-                f"Capture {number} does not look like the History tab or the Account Summary. "
-                "Nothing was read from it."
+                f"Capture {number} does not look like the History tab, the Account Summary, the Balance "
+                "History or a chart. Nothing was read from it."
             )
         if result.rows:
             history_seen += 1
@@ -1191,9 +1223,11 @@ def build_draft(submission: Submission, week: Week) -> Draft:
             ) if is_cut and not any(checks.same_order(row, other) for other in others)
         ]
         if uncovered:
+            # A phone list ends at the screen's edge too, so this is a question, not an alarm: the
+            # day's equity check says whether anything is really missing.
             notes.append(
-                f"Capture {number}: the table continues past the {' and '.join(uncovered)} edge and no other "
-                "capture overlaps it there, so orders may be missing. Add a screenshot that overlaps."
+                f"Capture {number} reaches the {' and '.join(uncovered)} edge of the screen with no other picture "
+                "past it. If the list goes on there with orders from this day, add a screenshot that overlaps."
             )
 
     rows, merged = checks.dedupe_rows(rows)
@@ -1209,6 +1243,28 @@ def build_draft(submission: Submission, week: Week) -> Draft:
             excluded.append(row)
         else:
             included.append(row)
+
+    # The Balance History: each closed position's realised P&L goes onto its closing order, and a
+    # position whose orders are not in these pictures becomes its two orders, to be checked.
+    closes_matched = 0
+    for number, capture_id, position in closes:
+        closing = next((row for row in included if closes_position(row, position)), None)
+        if closing is not None:
+            pnl, commission = closing.fields["pnl"], closing.fields["commission"]
+            if pnl.value is None and not pnl.flagged and not commission.flagged:
+                closing.fields["pnl"] = FieldResult(position.realized - (commission.value or ZERO), AGREED, None, [], 1.0)
+                closes_matched += 1
+            continue
+        if any(closes_position(row, position, loose=True) for row in included):
+            continue  # its order is here with a doubtful cell: the player settles that cell
+        if any(saved_close(trade, position) for trade in saved_trades):
+            continue
+        included.extend(rows_from_close(capture_id, position))
+        notes.append(
+            f"Capture {number} (Balance History) shows a closed position whose orders are not in these pictures "
+            f"({position.symbol}, {format_value(position.qty)} at {format_value(position.exit_price)}). Its two "
+            "orders were added from it: check when the position was opened."
+        )
 
     # Check 3 on values both passes agreed on: flag the cell before the player submits.
     # Cells that are already flagged get a harmless stand-in so only agreed values are judged.
@@ -1233,11 +1289,10 @@ def build_draft(submission: Submission, week: Week) -> Draft:
             f"{unread} capture(s) have not been read yet. Upload the same files again to finish; "
             "captures already read are cached."
         )
-    elif captures and not history_seen:
-        notes.append("None of the captures was recognised as the History tab, so there are no orders to confirm.")
-    if equity is None and not unread and submission.end_equity is not None:
+    elif captures and not history_seen and not closes and not plans:
         notes.append(
-            "No Account Summary capture was recognised, so your end equity is not backed by a capture."
+            "None of the pictures was recognised as the History tab or the Balance History, so there are no "
+            "orders to confirm. A day with no trades can be saved like this."
         )
     if already_saved:
         notes.append(
@@ -1261,34 +1316,307 @@ def build_draft(submission: Submission, week: Week) -> Draft:
         ),
         already_saved=already_saved,
         earlier_days=submission.confirmed_batch if submission.confirmed_at is not None else 0,
+        plans=plans,
+        closes_matched=closes_matched,
     )
 
 
-def equity_status(draft: Draft, entered: Optional[Decimal]) -> tuple[str, str]:
-    """How the typed end equity compares with the Account Summary capture.
+# ---------------------------------------------------------------------------
+# The Balance History and charts
+# ---------------------------------------------------------------------------
 
+def closed_positions(entries: Sequence[dict[str, FieldResult]]) -> tuple[list[instruments.ClosedPosition], int]:
+    """Closed positions in Balance History entries both readers agree on; and how many were doubtful.
+
+    The Action text is long, so the two readers may wrap or punctuate it differently: what has to
+    agree is what Python reads out of each (symbol, side, size, prices), plus the time and the P&L.
+    Entries that are not a closed position (a commission, a deposit) are skipped.
+    """
+    found: list[instruments.ClosedPosition] = []
+    doubtful = 0
+    for entry in entries:
+        action = entry["action"]
+        texts = [action.value] if not action.flagged else list(action.candidates)
+        texts = [text for text in texts if text]
+        if not texts or all(instruments.closed_position(text, ZERO, datetime.min) is None for text in texts):
+            continue  # not a closed position
+        when, realized = entry["time"], entry["realized_pnl"]
+        if when.flagged or realized.flagged or when.value is None or realized.value is None:
+            doubtful += 1
+            continue
+        closed_at = datetime.fromisoformat(when.value)
+        positions = [instruments.closed_position(text, realized.value, closed_at) for text in texts]
+        shapes = {
+            None if p is None else (p.symbol, p.direction, p.qty, p.exit_price, p.entry_price, p.point_value)
+            for p in positions
+        }
+        if len(shapes) != 1 or None in shapes:
+            doubtful += 1
+            continue
+        found.append(positions[0])
+    return found, doubtful
+
+
+def _near(a: Optional[datetime], b: Optional[datetime]) -> bool:
+    return a is not None and b is not None and abs((a - b).total_seconds()) <= checks.DUPLICATE_WINDOW_SECONDS
+
+
+def closes_position(row: RowResult, position: instruments.ClosedPosition, loose: bool = False) -> bool:
+    """Is this order the one that closed the position? On agreed values; with `loose`, a doubtful
+    cell may match on either reading (the order is the same one, its P&L is not taken from it)."""
+    def readings(name: str) -> list[Any]:
+        result = row.fields[name]
+        if not result.flagged:
+            return [result.value]
+        return [result.value, *result.candidates] if loose else []
+    closings = [datetime.fromisoformat(v) for v in readings("closing_time") if v]
+    return (
+        any(instruments.same_instrument(v or "", position.symbol) for v in readings("symbol"))
+        and position.closing_side in readings("side") and position.qty in readings("qty")
+        and position.exit_price in readings("fill_price")
+        and any(_near(closing, position.closed_at) for closing in closings)
+    )
+
+
+def saved_close(trade: Any, position: instruments.ClosedPosition) -> bool:
+    """A trade saved on an earlier day that closed this position: the Balance History lists it again."""
+    return (
+        instruments.same_instrument(trade.symbol, position.symbol) and trade.side == position.closing_side
+        and Decimal(trade.qty) == position.qty and Decimal(trade.fill_price) == position.exit_price
+        and _near(trade.closing_time, position.closed_at)
+    )
+
+
+def rows_from_close(capture_id: int, position: instruments.ClosedPosition) -> list[RowResult]:
+    """The opening and closing orders of a position the Balance History shows and no History picture does.
+
+    The close is printed in full. The opening price is the position's average; when it opened is not
+    printed, so the close's time is proposed and flagged for the player to check.
+    """
+    def row(values: dict[str, Any], flags: dict[str, str]) -> RowResult:
+        fields = {}
+        for name in extraction.FIELDS:
+            value = values.get(name)
+            if name in flags:
+                fields[name] = FieldResult(value, extraction.NEEDS_REVIEW, flags[name], [] if value is None else [value], 0.0)
+            else:
+                fields[name] = FieldResult(value, AGREED, None, [], 1.0)
+        return RowResult(fields, [capture_id])
+
+    closed_at = position.closed_at.isoformat(timespec="seconds")
+    common = {"symbol": position.symbol, "qty": position.qty, "status": "filled"}
+    opening = row(
+        {**common, "side": position.opening_side, "fill_price": position.entry_price, "closing_time": closed_at},
+        {"closing_time": "opening_time", **({"fill_price": "missing"} if position.entry_price is None else {})},
+    )
+    closing = row(
+        {**common, "side": position.closing_side, "fill_price": position.exit_price, "closing_time": closed_at,
+         "pnl": position.realized},
+        {},
+    )
+    return [opening, closing]
+
+
+@dataclass
+class ChartPlan:
+    """A position drawn on a chart picture, with its stop-loss and take-profit lines."""
+    capture_id: int
+    symbol: str
+    timeframe: Optional[str]
+    direction: int  # +1 long, -1 short
+    qty: Decimal
+    entry: Optional[Decimal]
+    stop: Optional[Decimal]
+    stop_money: Optional[Decimal]  # what the stop line's label says hitting it would cost
+    target: Optional[Decimal]
+    target_money: Optional[Decimal]
+    open_pnl: Optional[Decimal]
+
+    @property
+    def side(self) -> str:
+        return "long" if self.direction > 0 else "short"
+
+    @property
+    def closing_side(self) -> str:
+        return "sell" if self.direction > 0 else "buy"
+
+    @property
+    def risk(self) -> Optional[Decimal]:
+        """Money lost if the stop is hit: the label's amount, else entry to stop times size."""
+        if self.stop is None:
+            return None
+        if self.stop_money is not None:
+            return abs(self.stop_money)
+        if self.entry is None:
+            return None
+        return abs(self.entry - self.stop) * self.qty * instruments.point_value(self.symbol)
+
+    @property
+    def reward(self) -> Optional[Decimal]:
+        if self.target is None:
+            return None
+        if self.target_money is not None:
+            return abs(self.target_money)
+        if self.entry is None:
+            return None
+        return abs(self.target - self.entry) * self.qty * instruments.point_value(self.symbol)
+
+    @property
+    def reward_risk(self) -> Optional[Decimal]:
+        if self.risk and self.reward is not None:
+            return self.reward / self.risk
+        return None
+
+
+MAX_BALANCE = Decimal(10) ** 15  # the money columns hold 16 digits before the point
+MAX_RISK_PCT = Decimal(2)  # the breakdown's own line: a loss above 2% of the account is called out
+HUNDRED_PCT = Decimal(100)
+
+
+PLAN_MONEY_TOLERANCE = Decimal("0.02")  # a line's printed amount against its arithmetic
+
+
+def _plan_adds_up(plan: "ChartPlan") -> bool:
+    """A chart is read from labels and price tags that sit close together, and both readers can
+    make the same mistake (seen 2026-12-21: a short read as a long, its entry as the stop). The
+    chart itself says what is right: the stop below a long's entry and above a short's, the target
+    the other way, and the amount on each line equal to the distance times size times point value."""
+    if plan.entry is None:
+        return plan.stop is None and plan.target is None
+    for level, sign in ((plan.stop, -1), (plan.target, 1)):
+        if level is not None and (level - plan.entry) * plan.direction * sign <= 0:
+            return False
+    per_point = instruments.point_value(plan.symbol)
+    for level, printed in ((plan.stop, plan.stop_money), (plan.target, plan.target_money)):
+        if level is None or printed is None:
+            continue
+        expected = abs(level - plan.entry) * plan.qty * per_point
+        if abs(abs(printed) - expected) > max(abs(printed), expected) * PLAN_MONEY_TOLERANCE:
+            return False
+    return True
+
+
+def chart_plans(capture_id: int, chart: extraction.ChartResult) -> tuple[list[ChartPlan], int]:
+    """Positions on a chart, from values both readers agreed on, kept only when the chart's own
+    figures add up (see _plan_adds_up). Returns the plans and how many positions were left out."""
+    symbol = chart.symbol.value if not chart.symbol.flagged else None
+    if not symbol:
+        return [], len(chart.positions)
+    timeframe = chart.timeframe.value if not chart.timeframe.flagged else None
+    plans, dropped = [], 0
+    for position in chart.positions:
+        def agreed(name: str, position: dict = position) -> Optional[Decimal]:
+            result = position[name]
+            return None if result.flagged else result.value
+        qty = agreed("qty")
+        if qty is None or qty == 0:
+            dropped += 1
+            continue
+        entry, stop, target = agreed("entry_price"), agreed("stop_price"), agreed("target_price")
+        open_pnl, stop_money, target_money = agreed("open_pnl"), agreed("stop_pnl"), agreed("target_pnl")
+        # As read; then with the position line and the stop line the other way round, which the
+        # phone app invites (both labels show the same size and an amount). The swap is taken only
+        # when the stop's printed amount proves it.
+        readings = [(entry, stop, stop_money, open_pnl, False), (stop, entry, open_pnl, stop_money, True)]
+        found = None
+        for at, stop_at, stop_amount, open_amount, swapped in readings:
+            if swapped and (at is None or stop_at is None or stop_amount is None):
+                continue
+            plan = ChartPlan(
+                capture_id, symbol, timeframe, _direction(at, stop_at, target, qty), abs(qty), at,
+                stop_at, stop_amount, target, target_money, open_amount,
+            )
+            if _plan_adds_up(plan):
+                found = plan
+                break
+        if found is None:
+            dropped += 1
+        else:
+            plans.append(found)
+    return plans, dropped
+
+
+def _direction(entry: Optional[Decimal], stop: Optional[Decimal], target: Optional[Decimal], qty: Decimal) -> int:
+    """Long or short from where the lines sit (a target above the entry, or a stop below it, is a
+    long); the size's sign only when the chart has no line to tell. Readers drop that minus sign."""
+    if entry is not None:
+        if target is not None and target != entry:
+            return 1 if target > entry else -1
+        if stop is not None and stop != entry:
+            return 1 if stop < entry else -1
+    return 1 if qty > 0 else -1
+
+
+def plan_checks(plan: ChartPlan, equity: Optional[Decimal]) -> list[tuple[str, str]]:
+    """Plain statements about a plan on a chart: (level, text), level good | warn | info."""
+    out: list[tuple[str, str]] = []
+    if plan.stop is None:
+        out.append(("warn", "No stop-loss line on the chart."))
+    elif plan.risk is not None:
+        if equity:
+            share = plan.risk / equity * HUNDRED_PCT
+            level = "warn" if share > MAX_RISK_PCT else "good"
+            out.append((level, f"Risks {money_text(plan.risk)} if the stop is hit: {share.quantize(Decimal('0.1'))}% of the account."))
+        else:
+            out.append(("info", f"Risks {money_text(plan.risk)} if the stop is hit."))
+    if plan.target is None:
+        out.append(("info", "No take-profit line on the chart."))
+    rr = plan.reward_risk
+    if rr is not None:
+        out.append(("good" if rr >= 1 else "warn", f"Reward to risk {rr.quantize(Decimal('0.01'))}."))
+    return out
+
+
+def chart_orders(submission: Submission, plans: Sequence[ChartPlan], day: date) -> list[UnfilledOrder]:
+    """A chart's stop and target lines, kept like cancelled bracket orders: the breakdown reads them for
+    the planned risk of a trip open that day. Status "chart" says where they came from; never scored."""
+    start, end = datetime.combine(day, time.min), datetime.combine(day, time(23, 59, 59))
+    kept: list[UnfilledOrder] = []
+    for plan in plans:
+        for kind, level in (("stop", plan.stop), ("limit", plan.target)):
+            if level is None:
+                continue
+            if any(
+                o.status == "chart" and o.symbol == plan.symbol and o.order_type == kind and o.placing_time == start
+                and Decimal(o.stop_price if kind == "stop" else o.limit_price) == level
+                for o in list(submission.unfilled_orders) + kept
+            ):
+                continue
+            kept.append(UnfilledOrder(
+                player_id=submission.player_id, week_id=submission.week_id, capture_id=plan.capture_id,
+                symbol=plan.symbol, side=plan.closing_side, order_type=kind, qty=plan.qty,
+                limit_price=level if kind == "limit" else None, stop_price=level if kind == "stop" else None,
+                status="chart", placing_time=start, closing_time=end,
+            ))
+    return kept
+
+
+def equity_status(draft: Draft, entered: Optional[Decimal]) -> tuple[str, str]:
+    """How the equity typed for this day compares with the pictures.
+
+    Every day's save can carry the account's equity; the week's return so far follows it.
     Returns (status, message). status: verified | differs | unreadable | unverified
-    | pending (nothing entered: the week's equity comes with a later upload).
+    | pending (nothing entered: the week keeps the equity of its last saved day).
     """
     reading = draft.equity
     if entered is None:
         if reading is not None and not reading.flagged and reading.value is not None:
             return "pending", (
-                f"Your Account Summary shows {money_text(reading.value)}. Type it in if this is your "
-                "last upload of the week; otherwise leave it empty."
+                f"Your picture shows {money_text(reading.value)}. Left empty, the week keeps the equity "
+                "of its last saved day."
             )
-        return "pending", "Only with your last upload of the week. Leave it empty on other days."
+        return "pending", (
+            "The Equity your account shows now (at the top of the Account panel). Left empty, the week "
+            "keeps the equity of its last saved day."
+        )
     if reading is None:
-        return "unverified", "No Account Summary capture was recognised."
+        return "unverified", "No picture shows your equity, so this is not backed by one."
     if reading.flagged:
         seen = " / ".join(money_text(c) for c in reading.candidates) or "nothing readable"
-        return "unreadable", f"The Account Summary could not be read reliably (readings: {seen})."
+        return "unreadable", f"The equity in your pictures could not be read reliably (readings: {seen})."
     if reading.value == entered:
-        return "verified", f"Matches the Account Summary capture ({money_text(reading.value)})."
-    return "differs", (
-        f"The Account Summary capture shows {money_text(reading.value)}, "
-        f"but {money_text(entered)} was entered."
-    )
+        return "verified", f"Matches your picture ({money_text(reading.value)})."
+    return "differs", f"Your picture shows {money_text(reading.value)}, but {money_text(entered)} was entered."
 
 
 # ---------------------------------------------------------------------------
@@ -1373,6 +1701,23 @@ class ConfirmView:
         return cells + ([self.equity] if self.equity.flagged else [])
 
     @property
+    def to_check(self) -> list[dict[str, str]]:
+        """The flagged cells not yet confirmed, in page order, each with a link to its cell. On a
+        phone the table runs off the screen, so the page lists them under its title."""
+        out = []
+        for number, row in enumerate(self.rows, 1):
+            if row.deleted:
+                continue
+            for cell in row.cells:
+                if cell.flagged and not cell.ok:
+                    out.append({"anchor": "cell-" + cell.name.replace(".", "-"),
+                                "where": f"Order {number}, {FIELD_LABELS.get(cell.field, cell.field).lower()}",
+                                "reason": cell.reason})
+        if self.equity.flagged and not self.equity.ok:
+            out.append({"anchor": "cell-end_equity", "where": "Equity now", "reason": self.equity.reason})
+        return out
+
+    @property
     def flag_summary(self) -> str:
         """The page's count of cells still to confirm. static/app.js writes the same sentence."""
         cells = self._flagged_cells()
@@ -1432,7 +1777,9 @@ def build_confirm_view(
         ]
         rows.append(ConfirmRow(key, cells, is_new=True, deleted=bool(form.get(f"{key}.delete"))))
 
-    entered = None if submission.end_equity is None else Decimal(submission.end_equity)
+    read = draft.equity.value if draft.equity is not None and not draft.equity.flagged else None
+    typed = (submission.checks or {}).get("upload_equity") if submission.pending else None
+    entered = Decimal(typed) if typed else read
     if form is not None:
         try:
             entered = extraction.parse_number(form.get("end_equity", ""))
@@ -1440,10 +1787,9 @@ def build_confirm_view(
             pass
     status, message = equity_status(draft, entered)
     equity_flagged = status in ("differs", "unreadable")
-    stored = "" if submission.end_equity is None else format_money(Decimal(submission.end_equity))
     equity = Cell(
         name="end_equity", field="end_equity",
-        value=form.get("end_equity", "") if form is not None else stored,
+        value=form.get("end_equity", "") if form is not None else ("" if entered is None else format_money(entered)),
         flagged=equity_flagged,
         ok=bool(form is not None and form.get("end_equity.ok")),
         reason=message,
@@ -1470,6 +1816,7 @@ class ParsedConfirmation:
     end_equity: Optional[Decimal]
     errors: dict[str, str]  # cell name -> message
     not_filled: list[int] = field(default_factory=list)  # draft rows the player marked as not filled
+    start_equity: Optional[Decimal] = None  # the starting balance, when the page offered it
 
 
 def parse_confirmation(draft: Draft, form: Mapping[str, str], week: Week) -> ParsedConfirmation:
@@ -1552,7 +1899,7 @@ def parse_confirmation(draft: Draft, form: Mapping[str, str], week: Week) -> Par
         values = {name: (read(f"{key}.{name}", name) if name in visible else None) for name in stored}
         finish(key, values, {name: "human" for name in stored}, None, None)
 
-    # Empty is allowed: the week's equity comes with the player's last upload.
+    # Empty is allowed: the week keeps the equity of its last day saved with one.
     end_equity = None
     typed = form.get("end_equity", "").strip()
     if typed:
@@ -1560,12 +1907,21 @@ def parse_confirmation(draft: Draft, form: Mapping[str, str], week: Week) -> Par
             end_equity = extraction.parse_number(typed)
         except extraction.Unparseable:
             pass
-        if end_equity is None or end_equity <= 0:
-            errors["end_equity"] = "Enter your end-of-week equity as a number greater than 0, or leave it empty."
+        if end_equity is None or not ZERO < end_equity < MAX_BALANCE:
+            errors["end_equity"] = "Enter your equity as a number greater than 0, or leave it empty."
             end_equity = None
         elif equity_status(draft, end_equity)[0] in ("differs", "unreadable") and not form.get("end_equity.ok"):
-            errors["end_equity"] = "Confirm or correct your end equity."
-    return ParsedConfirmation(rows, end_equity, errors, not_filled)
+            errors["end_equity"] = "Confirm or correct your equity."
+    start_equity = None
+    if "start_equity" in form:
+        try:
+            start_equity = extraction.parse_number(form.get("start_equity", ""))
+        except extraction.Unparseable:
+            start_equity = None
+        if start_equity is None or not ZERO < start_equity < MAX_BALANCE:
+            errors["start_equity"] = "Enter your starting balance as a number greater than 0."
+            start_equity = None
+    return ParsedConfirmation(rows, end_equity, errors, not_filled, start_equity)
 
 
 @dataclass
@@ -1598,6 +1954,32 @@ class Evaluation:
         return (self.reconciliation is None or self.reconciliation.ok) and not self.mismatches
 
 
+def needs_start_balance(db: Session, submission: Submission) -> bool:
+    """Ask for the starting balance until the player has saved an equity: their return is measured
+    from it, and accounts differ (one player's starts at 50,000, another's at 100,000). Once an
+    equity is saved the start is fixed, so it cannot be moved to rewrite a return afterwards."""
+    if submission.confirmed_at is not None and submission.end_equity is not None:
+        return False
+    other = db.scalar(
+        select(Submission.id).join(Week, Week.id == Submission.week_id).where(
+            Submission.player_id == submission.player_id, Submission.id != submission.id,
+            Submission.confirmed_at.is_not(None), Submission.end_equity.is_not(None),
+            Week.season_id == submission.week.season_id,
+        ).limit(1)
+    )
+    return other is None
+
+
+def worked_out_start(evaluation: "Evaluation", end_equity: Optional[Decimal]) -> Optional[Decimal]:
+    """The starting balance that makes this day's trades add up to the equity now: equity less the
+    closed P&L. None while a position is open (its open P&L moves the equity too)."""
+    rec = evaluation.reconciliation
+    if end_equity is None or rec is None or evaluation.open_positions:
+        return None
+    start = end_equity - rec.expected_change
+    return start if start > 0 else None
+
+
 def start_of_week_equity(db: Session, player: Player, week: Week) -> Decimal:
     """Previous confirmed end_equity in this season, else the player's start_equity."""
     previous = db.scalar(
@@ -1613,6 +1995,7 @@ def start_of_week_equity(db: Session, player: Player, week: Week) -> Decimal:
 
 def evaluate(
     db: Session, player: Player, week: Week, rows: Sequence[FinalRow], end_equity: Optional[Decimal],
+    start_equity: Optional[Decimal] = None,
 ) -> Evaluation:
     """Run cross-checks 1 and 2 on the final rows (check 3 ran while parsing).
 
@@ -1643,13 +2026,14 @@ def evaluate(
             check = checks.check_trade_pnl(
                 closure.entry_price, row.values["fill_price"], closure.closed_qty,
                 closure.direction, row.values["commission"], row.values["pnl"],
+                instruments.point_value(row.values["symbol"]),
             )
             pnl_checks[row.key] = check
             if not check.ok:
                 fills[position].flags.append("pnl_mismatch")
 
     stats = scoring.week_stats(fills, week.week_start, week.week_end)
-    start = start_of_week_equity(db, player, week)
+    start = start_equity if start_equity is not None else start_of_week_equity(db, player, week)
     reconciliation = None
     if end_equity is not None:
         reconciliation = checks.reconcile(stats.closed_pnl, start, end_equity, stats.opening_commission)
@@ -1692,8 +2076,8 @@ def confirm_submission(
     """Add the confirmed rows to `trades` and record every check result.
 
     Trades confirmed on earlier days of the week stay; this upload's rows join
-    them. The week's equity is whatever this confirmation carries: empty means
-    the week is saved so far but has no return yet.
+    them. An equity with this day's save becomes the week's equity so far (and the
+    day's); left empty, the week keeps the equity of its last saved day.
     """
     previous = dict(submission.checks or {}) if submission.confirmed_at is not None else {}
     for row in parsed.rows:
@@ -1715,17 +2099,29 @@ def confirm_submission(
         ))
     submission.unfilled_orders.extend(unfilled_orders(submission, draft, parsed))
     status, message = equity_status(draft, parsed.end_equity)
-    submission.end_equity = parsed.end_equity
+    if parsed.start_equity is not None:
+        submission.player.start_equity = parsed.start_equity
+    if parsed.end_equity is not None:
+        submission.end_equity = parsed.end_equity
     submission.confirmed_at = utcnow()
     submission.confirmed_batch = submission.latest_batch or 1
-    for record in db.scalars(select(DayRecord).where(
+    records = list(db.scalars(select(DayRecord).where(
         DayRecord.player_id == submission.player_id, DayRecord.week_id == submission.week_id,
         DayRecord.batch == submission.confirmed_batch,
-    )):
+    )))
+    for record in records:
         record.confirmed_at = submission.confirmed_at
+        if parsed.end_equity is not None:
+            record.equity = parsed.end_equity
+    if draft.plans:
+        day = records[0].day if records else today()
+        submission.unfilled_orders.extend(chart_orders(submission, draft.plans, day))
     rec = evaluation.reconciliation
-    submission.reconciled = bool(rec and rec.ok)
-    submission.reconcile_gap = rec.gap if rec else None
+    if rec is not None:
+        submission.reconciled, submission.reconcile_gap = rec.ok, rec.gap
+    elif submission.end_equity is None:
+        submission.reconciled, submission.reconcile_gap = False, None
+    # else: no equity with this day, so the week keeps the equity, and the check, of its last day with one
     days = list(previous.get("days", []))
     if not days and previous:  # a week confirmed before uploads came day by day
         days.append({"batch": 1, "at": None, "added": None})
@@ -1749,6 +2145,8 @@ def confirm_submission(
     }
     if rec is not None:
         checks_now["reconciliation"] = rec.as_dict()
+    elif submission.end_equity is not None and "reconciliation" in previous:
+        checks_now["reconciliation"] = previous["reconciliation"]
     submission.checks = checks_now
     db.commit()
 
@@ -1860,6 +2258,7 @@ class DayUpload:
     trades: int  # rows confirmed from this upload
     note: str
     inferred: bool  # an upload from before day records: its day is the day it arrived
+    equity: Optional[Decimal] = None  # the equity saved with it, when there was one
 
 
 @dataclass
@@ -1870,6 +2269,8 @@ class DayStatus:
     note: str  # the day's notes, newest last
     no_trades: Optional[DayRecord]
     pending_id: Optional[int]  # the submission whose upload for this day waits to be checked
+    equity: Optional[Decimal] = None  # the last equity saved with this day
+    change: Optional[Decimal] = None  # against the equity before it: the day before, or the week's start
 
     @property
     def label(self) -> str:
@@ -1969,6 +2370,7 @@ def player_days(
                 trades=sum(trades_by_capture.get(c.id, 0) for c in captures) if confirmed else 0,
                 note=record.note if record is not None else "",
                 inferred=record is None,
+                equity=Decimal(record.equity) if confirmed and record is not None and record.equity is not None else None,
             ))
     no_trades = {r.day: r for r in records if r.no_trades}
     reading = reading_progress(submission) if submission is not None and submission.pending else None
@@ -1996,7 +2398,14 @@ def player_days(
         days.append(DayStatus(
             day=day, state=state, uploads=uploads, note="\n".join(notes), no_trades=no_trades.get(day),
             pending_id=submission.id if submission is not None and day == pending_day and submission.pending else None,
+            equity=next((u.equity for u in reversed(confirmed) if u.equity is not None), None),
         ))
+    if any(d.equity is not None for d in days):
+        before = start_of_week_equity(db, player, week)
+        for status in days:
+            if status.equity is not None:
+                status.change = status.equity - before
+                before = status.equity
     return days
 
 

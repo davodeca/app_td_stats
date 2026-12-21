@@ -175,7 +175,10 @@ def test_a_value_is_not_trusted_without_its_column_header():
 
     reading["headers_seen"] = []
     result = compare_passes(reading, reading)
-    assert all(f.flagged for row in filled(result) for f in row.fields.values() if f.value is not None)
+    # The symbol is the exception: a phone's order card prints it at the top with no label.
+    assert all(f.flagged for row in filled(result) for name, f in row.fields.items()
+               if f.value is not None and name != "symbol")
+    assert not any(row.fields["symbol"].flagged for row in filled(result))
     assert any("No column headers" in note for note in result.notes)
 
 

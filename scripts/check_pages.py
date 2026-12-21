@@ -225,7 +225,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     must('<a class="back-link" href="/settings">' in pages[-1][3] and 'href="/settings" aria-current="page"' in pages[-1][3],
          "a page under Settings should lead back to it and keep its tab lit")
     snap("submit_player", "/submit", by=rival, expect=["Uploading as {p2}", "Trading day", "No trades this day",
-                                                       "Send pictures", "Last upload of the week"])
+                                                       "Send pictures", "Balance History"])
     must('name="player_id" value="' in pages[-1][3] and "<select id=\"player_id\"" not in pages[-1][3],
          "a player's Submit form should have no player choice")
     snap("status_player", "/status", by=rival, status=403, expect=["Only the admin can open this page."])
@@ -315,7 +315,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     done = client.post(f"/submit/{david_id}/confirm", data=resolved)
     assert done.status_code == 303, done.status_code
     snap("week_saved", done.headers["location"],
-         expect=["{p1}'s week is confirmed and on the scoreboard.", "It is decided once {p2} confirms too."])
+         expect=["{p1}'s return so far is on the scoreboard.", "It is decided once {p2} confirms too."])
 
     # 3b. A player's own key: checked, stored encrypted, never shown again
     snap("keys_empty", "/keys", by=rival, expect=["Your keys", "Why a key of your own", "Gemini", "Groq",
@@ -481,7 +481,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     rival.post("/share", files=shared_files)
     snap("submit_shared_refused", "/submit", method="post", status=400, by=rival,
          data={"week_start": str(monday), "end_equity": "abc", "use_shared": "1"},
-         expect=["Enter your end-of-week equity", "Shared from your phone"])
+         expect=["Enter your equity", "Shared from your phone"])
     posted = rival.post("/submit", data={"week_start": str(monday), "end_equity": sample.RIVAL_END_EQUITY,
                                          "notes": "", "use_shared": "1"})
     must(posted.status_code == 303, f"submitting shared files answered {posted.status_code}")
@@ -499,26 +499,27 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     saved_day = rival.post(f"/submit/{rival_id}/confirm", data=day_one)
     must(saved_day.status_code == 303, f"saving a day without equity answered {saved_day.status_code}")
     snap("week_saved_day", saved_day.headers["location"], by=rival,
-         expect=["is saved for {p2}", "so far this week", "when the end-of-week equity comes in", "See the days",
-                 "1 day saved so far. Reconciliation runs once"])
-    snap("home_day_saved", "/", by=rival, expect=["trades in", "1 day saved", "The return comes with the last upload",
+         expect=["is saved for {p2}", "so far this week", "once a day is saved with your equity", "See the days",
+                 "1 day saved so far. The return and its reconciliation come"])
+    snap("home_day_saved", "/", by=rival, expect=["trades in", "1 day saved", "The return comes with a day saved",
                                                   "Submit a day", "Closed P&L so far", "Waiting for {p2}"])
-    snap("submit_day_saved", "/submit", by=rival, expect=["Add to the week", "Start the week over instead",
-                                                          "Last upload of the week"])
+    snap("submit_day_saved", "/submit", by=rival, expect=["Add to the week", "Start the week over instead"])
+    must("Last upload of the week" not in pages[-1][3], "the Submit page no longer asks for the week's equity")
     snap("days_day_saved", f"/days?player={second.id}", by=rival, expect=["{p2}'s days", "Submitted", "day taken from when it was sent"])
     # Day two: the same screenshots again, now with the week's equity. Nothing is counted twice.
     day_two = e2e.upload(rival, second, monday, rival_samples, sample.RIVAL_END_EQUITY)
     must(day_two == rival_id, "a second day should join the same week")
     snap("confirm_day_two", f"/submit/{rival_id}/confirm", by=rival,
-         expect=["Add to the week", "1 earlier upload already saved", "already saved on an earlier day",
-                 "Save to the week", "Discard this upload", "No filled orders were read"])
+         expect=["Check ", "1 earlier upload already saved", "already saved on an earlier day",
+                 "Equity now", "Discard this upload", "No filled orders were read",
+                 "Starting balance"])  # day one was saved without an equity, so the start is still open
     _, resolved, _ = e2e.confirmation_form(rival_id, {})
     saved = rival.post(f"/submit/{rival_id}/confirm", data=resolved)
     if saved.status_code != 303:
         raise SystemExit(f"{variant}: confirming {p2} answered {saved.status_code}: {visible_text(saved.text)[:1500]}")
-    snap("home_both", "/", expect=["{p1} leads by 0.53 percentage points", "Leading", "W1", "L1"])
+    snap("home_both", "/", expect=["{p1} leads by 0.53 percentage points", "Leading"])  # no W1/L1 while it runs
     snap("week_saved_last", saved.headers["location"], by=rival,
-         expect=["{p2}'s week is confirmed and on the scoreboard."])
+         expect=["{p2}'s return so far is on the scoreboard."])
     snap("week_both", f"/week/{monday}", expect=["Generate review", "no hand-entered values"])
     with new_session() as db:
         week_id = services.load_context(db).current.id
@@ -617,8 +618,9 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
                 ))
         db.commit()
         weeks = [w.week_start for w in ctx.weeks]
-    # The four-figure week (long names) is followed by a crash, so the streaks differ.
-    streak = "W1" if long_names else "W3"
+    # The four-figure week (long names) is followed by a crash, so the streaks differ. This week is
+    # still open: it has a leader but adds nothing to a streak until it closes.
+    streak = "L1" if long_names else "W2"
     snap("season_home", "/", expect=["is still open for late days until Sunday", "{p2} has not finished it", streak])
     snap("season_history", "/history", expect=["10 weeks", "level", "gap 212.40", "waiting", "incomplete"])
     snap("season_week_level", f"/week/{weeks[4]}", expect=["Level: no winner"])

@@ -391,7 +391,7 @@ def after_confirm(db: Session, submission: Submission, before: Mapping[int, Opti
         else:
             trades = present.plural(added, "trade") if added else "Their trades"
             alert = Alert("submitted", f"{me.name} added trades",
-                          f"{trades} for week {number}. Their return comes with the last upload.",
+                          f"{trades} for week {number}. Their return comes with a day saved with its equity.",
                           week_url(week), f"saved-{me.id}-{week.id}")
         items.extend(deliveries(db, [other], alert))
     return items

@@ -23,6 +23,7 @@ from decimal import Decimal
 from typing import Any, Optional, Sequence
 
 from . import present, scoring
+from .instruments import point_value, same_instrument
 
 ZERO = Decimal(0)
 HUNDRED = Decimal(100)
@@ -219,7 +220,7 @@ def _guards(trip: Trip, order: Any) -> bool:
     position was open. Without a placing time, the order must have been
     cancelled while the trip was open or just as it closed (a bracket's other leg).
     """
-    if order.symbol != trip.symbol or order.side != ("sell" if trip.direction > 0 else "buy"):
+    if not same_instrument(order.symbol, trip.symbol) or order.side != ("sell" if trip.direction > 0 else "buy"):
         return False
     placed, closed = getattr(order, "placing_time", None), getattr(order, "closing_time", None)
     if placed is not None:
@@ -271,7 +272,7 @@ def attach_levels(trip: Trip, fills: Sequence[Any], orders: Sequence[Any]) -> No
     if trip.stop is None:
         return
     per_unit = abs(entry - trip.stop)
-    trip.risk = per_unit * trip.peak
+    trip.risk = per_unit * trip.peak * point_value(trip.symbol)
     trip.r_multiple = trip.net / trip.risk
     if trip.target is not None:
         trip.planned_rr = abs(trip.target - entry) / per_unit
@@ -458,7 +459,7 @@ def analyse(
     for trip in b.trips + b.open_trips:
         entry = trip.entry_price
         if entry is not None and b.equity_base:
-            trip.size_pct = _pct(trip.peak * entry, b.equity_base)
+            trip.size_pct = _pct(trip.peak * entry * point_value(trip.symbol), b.equity_base)
         if trip.closed_at is not None and b.equity_base:
             trip.account_pct = _pct(trip.net, b.equity_base)
     for trip in b.trips:
