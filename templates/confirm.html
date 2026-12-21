@@ -44,7 +44,7 @@
 {% if needs_ack and evaluation %}
 {% set rec = evaluation.reconciliation %}
 <div class="notice notice-gap" role="status">
-  {% if not rec.ok %}
+  {% if rec and not evaluation.adds_up %}
   <p class="notice-title">Reconciliation gap of <span class="mono">{{ fmt.money(rec.gap|abs) }}</span></p>
   <p>Closed-trade P&amp;L adds up to <span class="mono">{{ fmt.signed(rec.expected_change) }}</span>, but your equity changed by
     <span class="mono">{{ fmt.signed(rec.equity_change) }}</span> (from <span class="mono">{{ fmt.money(evaluation.start_equity) }}</span>).
@@ -53,9 +53,6 @@
     <li>a number was misread: compare each row with the capture;</li>
     <li>trades were scrolled past and never captured: add them as rows, or upload again with overlapping screenshots.</li>
   </ul>
-  {% if evaluation.open_positions %}
-  <p class="dim">Positions still open ({{ evaluation.open_positions|join(', ') }}) also move equity without a closed trade.</p>
-  {% endif %}
   {% endif %}
   {% if evaluation.mismatches %}
   <p class="notice-title">{{ evaluation.mismatches|length }} row{{ '' if evaluation.mismatches|length == 1 else 's' }} with a P&amp;L that does not match the arithmetic</p>
@@ -66,7 +63,25 @@
     {% endfor %}
   </ul>
   {% endif %}
-  <label class="check"><input type="checkbox" name="accept_gap" value="1" form="confirm-form"> Save anyway. The day will show a gap badge.</label>
+  <label class="check"><input type="checkbox" name="accept_gap" value="1" form="confirm-form"> Save anyway.{% if rec and not evaluation.adds_up %} The day will show a gap badge.{% endif %}</label>
+</div>
+{% endif %}
+
+{% if start_suggested %}
+<div class="notice" role="status">
+  <p class="notice-title">One thing before it saves: your starting balance</p>
+  <p>Your trades and your equity add up if the account started at <span class="mono">{{ fmt.money(start_suggested) }}</span>,
+    so that is filled in below now. Check it, then press Save again.</p>
+</div>
+{% endif %}
+
+{% if outdated %}
+<div class="notice">
+  <p class="notice-title">{{ 'These pictures' if outdated > 1 else 'A picture here' }} can be read better now</p>
+  <p>{{ fmt.plural(outdated, 'picture') }} {{ 'was' if outdated == 1 else 'were' }} read before the reader learned the phone's order cards, the Balance History and
+    charts, or could not be read. Reading again takes a minute or two and replaces what is below.</p>
+  {% if can_read_again %}<button class="btn" type="submit" form="read-again-form" data-busy="Starting…">Read {{ 'them' if outdated > 1 else 'it' }} again</button>
+  {% else %}<p class="dim">Today's shared readings are used up, so this can be done from {{ quota_reset() }}.</p>{% endif %}
 </div>
 {% endif %}
 
@@ -163,7 +178,7 @@
         <p class="plan-head"><span class="mono">{{ plan.symbol }}</span>{% if plan.timeframe %} <span class="dim">&middot; {{ plan.timeframe }}</span>{% endif %}
           &middot; {{ plan.side|capitalize }} {{ fmt.number(plan.qty) }}{% if plan.entry is not none %} at <span class="mono">{{ fmt.price(plan.entry) }}</span>{% endif %}</p>
         <dl class="plan-figs">
-          <div><dt>Stop</dt><dd>{% if plan.stop is not none %}<span class="mono">{{ fmt.price(plan.stop) }}</span>{% if plan.risk is not none %} <span class="neg">{{ fmt.signed(-plan.risk) }}</span>{% endif %}{% else %}<span class="dim">none</span>{% endif %}</dd></div>
+          <div><dt>Stop</dt><dd>{% if plan.stop is not none %}<span class="mono">{{ fmt.price(plan.stop) }}</span>{% if plan.stop_result %} <span class="{{ 'neg' if plan.stop_result < 0 else 'pos' }}">{{ fmt.signed(plan.stop_result) }}</span>{% endif %}{% else %}<span class="dim">none</span>{% endif %}</dd></div>
           <div><dt>Target</dt><dd>{% if plan.target is not none %}<span class="mono">{{ fmt.price(plan.target) }}</span>{% if plan.reward is not none %} <span class="pos">{{ fmt.signed(plan.reward) }}</span>{% endif %}{% else %}<span class="dim">none</span>{% endif %}</dd></div>
           {% if plan.open_pnl is not none %}<div><dt>Open now</dt><dd class="{{ 'pos' if plan.open_pnl > 0 else 'neg' if plan.open_pnl < 0 else '' }}">{{ fmt.signed(plan.open_pnl) }}</dd></div>{% endif %}
         </dl>
@@ -214,5 +229,6 @@
     </div>
   </form>
   <form id="discard-form" method="post" action="/submit/{{ submission.id }}/discard"></form>
+  {% if outdated %}<form id="read-again-form" method="post" action="/submit/{{ submission.id }}/read"><input type="hidden" name="again" value="1"></form>{% endif %}
 </div>
 {% endblock %}

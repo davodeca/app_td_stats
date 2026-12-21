@@ -33,7 +33,10 @@
       {# These figures were stored when the player confirmed; nothing is recomputed here. #}
       {% if rec %}
       {% set fees = fmt.sign_class(rec.opening_commission) != 'zero' %}
-      {% if pw.submission.reconciled %}
+      {% if pw.submission.reconciled and not rec.ok %}
+      <p>Open now: {{ checks.open_positions|join(', ') }}. Closed-trade P&amp;L is <span class="mono">{{ fmt.signed(rec.closed_pnl) }}</span> and
+        equity changed by <span class="mono">{{ fmt.signed(rec.equity_change) }}</span>; the rest is the open position.</p>
+      {% elif pw.submission.reconciled %}
       <p>Reconciled. Closed-trade P&amp;L <span class="mono">{{ fmt.signed(rec.closed_pnl) }}</span>{% if fees %},
         less <span class="mono">{{ fmt.money(rec.opening_commission) }}</span> commission on opening fills,{% endif %}
         accounts for the equity change of <span class="mono">{{ fmt.signed(rec.equity_change) }}</span>.</p>

@@ -104,6 +104,8 @@ class GeminiClient:
                     "model_not_found",
                     f"Gemini does not know the model '{self.model}'. Set GEMINI_MODEL to a current Flash model id.",
                 )
+            if response.status_code in (401, 403) or "api key" in detail.lower():
+                raise GeminiError("not_configured", "Gemini rejected the API key.")  # not about the picture
             raise GeminiError(
                 "bad_response", f"Gemini rejected the request (HTTP {response.status_code}). {detail}".strip()
             )

@@ -23,7 +23,7 @@ from decimal import Decimal
 from typing import Any, Optional, Sequence
 
 from . import present, scoring
-from .instruments import point_value, same_instrument
+from .instruments import bare, point_value, same_instrument
 
 ZERO = Decimal(0)
 HUNDRED = Decimal(100)
@@ -160,7 +160,8 @@ def build_trips(fills: Sequence[Any]) -> tuple[list[Trip], list[Trip]]:
         sign = 1 if fill.side == "buy" else -1
         qty, price = Decimal(fill.qty), Decimal(fill.fill_price)
         commission = Decimal(fill.commission or 0)
-        trip = open_trips.get(fill.symbol)
+        key = bare(fill.symbol)
+        trip = open_trips.get(key)
         if trip is not None and trip.direction != sign:
             take = min(qty, trip.size)
             trip.fills.append(index)
@@ -177,12 +178,12 @@ def build_trips(fills: Sequence[Any]) -> tuple[list[Trip], list[Trip]]:
             if trip.size == 0:
                 trip.closed_at = fill.closing_time
                 closed.append(trip)
-                del open_trips[fill.symbol]
+                del open_trips[key]
             trip = None
         if qty > 0:
             if trip is None:
                 trip = Trip(fill.symbol, sign, fill.closing_time)
-                open_trips[fill.symbol] = trip
+                open_trips[key] = trip
             trip.fills.append(index)
             trip.entry_fills.append(index)
             trip.entries += 1

@@ -13,7 +13,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any, Hashable, Mapping, Optional, Sequence
 
-from .instruments import point_value
+from .instruments import bare, point_value
 
 HUNDRED = Decimal(100)
 ZERO = Decimal(0)
@@ -176,7 +176,7 @@ def pair_fifo(fills: Sequence[Any]) -> dict[int, Closure]:
         sign = 1 if fill.side == "buy" else -1
         price, remaining = Decimal(fill.fill_price), Decimal(fill.qty)
         per_point = point_value(fill.symbol)  # a futures contract moves the account by its point value
-        book = books[fill.symbol]
+        book = books[bare(fill.symbol)]  # MNQH2027 closes what CME_MINI:MNQH2027 opened
         closed = cost = gross = ZERO
         direction = 0
         while remaining > 0 and book and book[0][0] == -sign:
@@ -210,9 +210,12 @@ def realised_pnl(fill: Any, closure: Optional[Closure]) -> Optional[Decimal]:
 def open_positions(fills: Sequence[Any]) -> dict[str, Decimal]:
     """Net signed quantity still open per symbol after all fills."""
     net: dict[str, Decimal] = defaultdict(lambda: ZERO)
+    shown: dict[str, str] = {}
     for fill in fills:
-        net[fill.symbol] += Decimal(fill.qty) * (1 if fill.side == "buy" else -1)
-    return {symbol: qty for symbol, qty in net.items() if qty != 0}
+        key = bare(fill.symbol)
+        shown.setdefault(key, fill.symbol)
+        net[key] += Decimal(fill.qty) * (1 if fill.side == "buy" else -1)
+    return {shown[key]: qty for key, qty in net.items() if qty != 0}
 
 
 # ---------------------------------------------------------------------------

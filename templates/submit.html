@@ -103,7 +103,7 @@
     <label class="label" for="files">{{ 'More pictures (optional)' if shared and shared.files else 'Pictures' }}</label>
     <div class="pick-files">
       <input id="files" name="files" type="file" multiple{% if not (shared and shared.files) %} required{% endif %}
-             accept="image/png,image/jpeg,image/heic,image/heif,video/mp4,video/quicktime,.png,.jpg,.jpeg,.heic,.heif,.mp4,.mov"
+             accept="image/*,video/mp4,video/quicktime,.mp4,.mov"
              aria-describedby="files-hint" data-pictures data-max-images="{{ max_images }}" data-max-mb="{{ max_upload_mb }}">
     </div>
     <ul class="pics" data-pics hidden></ul>

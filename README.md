@@ -83,7 +83,12 @@ checked every 5 minutes by the server while it is awake, and only on Render
    The chart is read for the plan: a stop and target are kept only when they
    sit on the right sides of the entry and the amounts printed on the lines
    match level − entry × size × point value within 2%, so a misread line is
-   left out, never guessed. If the History tab shows the **Stop Price**,
+   left out, never guessed. The readers only list the price tags on the axis;
+   which tag belongs to which line is worked out from the amounts, because
+   indicator tags sit right beside them (`services._solve_lines`).
+   A stop moved to the entry or into profit counts as
+   nothing at risk. A computer's screenshot with the chart above the order list
+   is read for both. Orders of other weeks are left out by themselves. If the History tab shows the **Stop Price**,
    **Take Profit**, **Stop Loss** or **Placing Time** columns, keep them: they
    let the breakdown measure the risk of each trade. Futures are priced with
    their point value (MNQ 2, NQ 20, MES 5, ES 50, ...; `app/instruments.py`).
@@ -138,7 +143,8 @@ checked every 5 minutes by the server while it is awake, and only on Render
 
 | Stage | What it does | Where |
 |---|---|---|
-| Quality gate | Rejects images under 700px, camera photos of a screen, and images with no table, each with the fix | `app/quality.py` |
+| Quality gate | Refuses thumbnails, blank or broken files and camera photos of a screen, each with the fix; a chart, a crop or a shrunken screenshot goes through (the last with a warning). A file that is refused is left out and named, the others go ahead | `app/quality.py` |
+| Odd answers | A picture no reader gives a usable answer for is marked "could not be read" and the rest go on. Every reading carries the version of the instruction it was made with: pictures read by an older one are read again when sent again, or with **Read them again** on the check page | `services.read_captures` |
 | Recordings | ffmpeg samples 2 frames/second; near-duplicate frames are dropped by a perceptual hash | `app/video.py` |
 | Extraction | Gemini Flash in JSON-schema mode at temperature 0. Numbers are transcribed as text; the model computes nothing | `app/extraction.py`, `app/gemini.py` |
 | Two passes | Every image is read twice, independently. A field is accepted only if both readings match and both are at least 90% confident. Otherwise it is flagged; a winner is never picked automatically | `extraction.compare_passes` |

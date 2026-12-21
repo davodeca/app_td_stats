@@ -205,7 +205,8 @@
       if (pick) {
         var cell = pick.closest(".cell");
         cell.querySelector(".cell-input").value = pick.getAttribute("data-pick");
-        cell.querySelector("[data-ok]").checked = true;
+        var tick = cell.querySelector("[data-ok]");
+        if (tick) tick.checked = true;
         refresh();
         return;
       }
@@ -784,8 +785,8 @@
          before anything is sent. Sending shows real progress; if it fails, the pictures stay
          chosen and the reason shows above the button, so nothing has to be picked again.
          Without this script the form is an ordinary upload and the server checks the same. */
-  var PICTURE_TYPES = /^(image\/(png|jpeg|heic|heif)|video\/(mp4|quicktime))$/;
-  var PICTURE_NAMES = /\.(png|jpe?g|heic|heif|mp4|mov)$/i;
+  var PICTURE_TYPES = /^(image|video)\//;
+  var PICTURE_NAMES = /\.(png|jpe?g|heic|heif|webp|avif|mp4|mov|m4v)$/i;
 
   /* A player's "More figures" starts open on a wide screen, where the cards sit side by side. */
   function openWide() {
@@ -844,9 +845,9 @@
       files.forEach(function (file) {
         total += file.size;
         if (!PICTURE_TYPES.test(file.type) && !PICTURE_NAMES.test(file.name)) {
-          found.push(file.name + " is not a picture or a screen recording (PNG, JPEG, HEIC, MP4 or MOV).");
+          found.push(file.name + " is not a picture or a screen recording.");
         }
-        if (/^image\//.test(file.type) || /\.(png|jpe?g|heic|heif)$/i.test(file.name)) images += 1;
+        if (/^image\//.test(file.type) || /\.(png|jpe?g|heic|heif|webp|avif)$/i.test(file.name)) images += 1;
       });
       if (images > maxImages) found.push("That is " + images + " pictures; up to " + maxImages + " go in one upload. Remove " + (images - maxImages) + ".");
       if (total > maxBytes) found.push("Together these are " + fileSize(total) + "; one upload takes up to " + fileSize(maxBytes) + ".");
@@ -861,7 +862,7 @@
       files.forEach(function (file, index) {
         var tile = document.createElement("li");
         tile.className = "pic";
-        if (/^image\/(png|jpeg)$/.test(file.type)) {
+        if (/^image\/(png|jpeg|webp|gif)$/.test(file.type)) {
           var img = document.createElement("img");
           var url = URL.createObjectURL(file);
           urls.push(url);

@@ -13,6 +13,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Optional
 
+from .instruments import same_instrument
 from .extraction import NEEDS_REVIEW, OPTIONAL_COLUMNS, FieldResult, RowResult
 
 PNL_TOLERANCE_PCT = Decimal(1)
@@ -141,7 +142,9 @@ def same_order(a: RowResult, b: RowResult) -> bool:
     id_a, id_b = a.accepted("order_id"), b.accepted("order_id")
     if id_a is not None and id_b is not None:
         return id_a == id_b
-    for name in ("symbol", "side", "qty", "fill_price"):
+    if not same_instrument(a.accepted("symbol") or "", b.accepted("symbol") or ""):
+        return False  # with or without its exchange: a phone and a computer print the symbol differently
+    for name in ("side", "qty", "fill_price"):
         value_a, value_b = a.accepted(name), b.accepted(name)
         if value_a is None or value_b is None or value_a != value_b:
             return False
@@ -162,7 +165,9 @@ def matches_saved(row: RowResult, saved: Any) -> bool:
     row_id, saved_id = row.value("order_id"), getattr(saved, "order_id", None)
     if row_id is not None and saved_id:
         return str(row_id) == str(saved_id)
-    names = ("symbol", "side", "qty", "fill_price") if hasattr(saved, "fill_price") else ("symbol", "side", "qty")
+    if not same_instrument(row.value("symbol") or "", getattr(saved, "symbol", "") or ""):
+        return False
+    names = ("side", "qty", "fill_price") if hasattr(saved, "fill_price") else ("side", "qty")
     for name in names:
         value, kept = row.value(name), getattr(saved, name, None)
         if value is None or kept is None or value != kept:
@@ -183,6 +188,8 @@ def _merge_field(name: str, a: FieldResult, b: FieldResult) -> FieldResult:
     candidates = list(a.candidates)
     candidates += [c for c in b.candidates if c not in candidates]
     if not a.flagged and not b.flagged:
+        if name == "symbol" and same_instrument(a.value or "", b.value or ""):
+            return FieldResult(max(a.value, b.value, key=len), a.status, None, candidates, confidence)
         if a.value == b.value or name == "closing_time":
             # Times within the duplicate window are the same fill; keep the first.
             return FieldResult(a.value, a.status, None, candidates, confidence)

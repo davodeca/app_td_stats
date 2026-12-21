@@ -5,7 +5,7 @@ import io
 
 import numpy as np
 import pytest
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from app import quality
 
@@ -26,18 +26,75 @@ def test_account_summary_counts_as_tabular(fixtures):
     assert checked.warnings == []
 
 
-def test_small_image_is_rejected_with_the_fix(fixtures):
-    with pytest.raises(quality.QualityRejected) as caught:
-        quality.check_image((fixtures / "too_small.png").read_bytes(), "File 2")
-    assert "800x450px" in caught.value.reason and "700px" in caught.value.reason
-    assert "full-size screenshot" in caught.value.fix
+def chart_picture(size=(1179, 2556)) -> bytes:
+    """A price chart with nothing table-like on it: candles on a dark ground."""
+    image = Image.new("RGB", size, (19, 23, 34))
+    draw = ImageDraw.Draw(image)
+    rng = np.random.default_rng(3)
+    level = size[1] // 2
+    for x in range(20, size[0] - 160, 26):
+        step = int(rng.integers(-60, 61))
+        draw.line([(x + 8, level - 70), (x + 8, level + 70)], fill=(120, 123, 134), width=2)
+        draw.rectangle([x, min(level, level + step), x + 16, max(level, level + step) + 2],
+                       fill=(8, 153, 129) if step < 0 else (242, 54, 69))
+        level = min(max(level + step, 300), size[1] - 300)
+    return quality.to_png(image)
 
 
-def test_image_without_a_table_is_rejected(fixtures):
+def test_a_chart_is_accepted_though_it_has_no_table():
+    """The gate used to refuse every picture without a table on it, and with it the whole upload."""
+    data = chart_picture()
+    assert not quality.looks_tabular(Image.open(io.BytesIO(data)))
+    checked = quality.check_image(data, "File 1")
+    assert checked.warnings == [] and checked.data == data
+
+
+def test_a_crop_of_one_order_card_is_accepted():
+    whole = Image.open(io.BytesIO(chart_picture()))
+    assert quality.check_image(quality.to_png(whole.crop((0, 1000, 1179, 1420)))).warnings == []
+
+
+def test_a_shrunken_screenshot_is_accepted_with_a_warning(fixtures):
+    checked = quality.check_image((fixtures / "too_small.png").read_bytes(), "File 2")
+    assert len(checked.warnings) == 1 and "800x450px" in checked.warnings[0]
+    phone = Image.open(io.BytesIO(chart_picture())).resize((590, 1280))  # what a chat app makes of it
+    assert "original screenshot" in quality.check_image(quality.to_png(phone)).warnings[0]
+
+
+def test_a_thumbnail_is_rejected_with_the_fix():
+    small = Image.open(io.BytesIO(chart_picture())).resize((160, 347))
     with pytest.raises(quality.QualityRejected) as caught:
-        quality.check_image((fixtures / "not_a_table.png").read_bytes(), "File 3")
-    assert "does not show a table" in caught.value.reason
-    assert "History tab" in caught.value.fix
+        quality.check_image(quality.to_png(small), "File 3")
+    assert "160x347px" in caught.value.reason and "original screenshot" in caught.value.fix
+
+
+def test_a_broken_or_enormous_file_is_rejected_and_never_an_error():
+    data = chart_picture()
+    for broken in (data[: len(data) // 2], data[:40], b"GIF89a", b"\xff\xd8\xff\xe0" + b"0" * 50):
+        with pytest.raises(quality.QualityRejected):
+            quality.check_image(broken, "File 1")
+    huge = io.BytesIO()
+    Image.new("1", (20000, 20000)).save(huge, "PNG")
+    with pytest.raises(quality.QualityRejected) as caught:
+        quality.check_image(huge.getvalue(), "File 2")
+    assert "far larger than a screenshot" in caught.value.reason
+
+
+@pytest.mark.parametrize("kind", ["WEBP", "GIF", "BMP", "TIFF"])
+def test_other_picture_types_are_converted(kind):
+    buffer = io.BytesIO()
+    Image.open(io.BytesIO(chart_picture())).save(buffer, kind)
+    checked = quality.check_image(buffer.getvalue())
+    assert checked.mime_type == "image/png" and checked.data.startswith(PNG_SIGNATURE)
+
+
+def test_a_picture_stored_on_its_side_is_saved_upright():
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    buffer = io.BytesIO()
+    Image.open(io.BytesIO(chart_picture((1600, 900)))).save(buffer, "JPEG", exif=exif)
+    checked = quality.check_image(buffer.getvalue())
+    assert checked.image.size == (900, 1600) == Image.open(io.BytesIO(checked.data)).size
 
 
 def test_blank_image_is_rejected():

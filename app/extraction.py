@@ -6,6 +6,8 @@ digit is never rounded or reformatted on its way out of the model.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -70,7 +72,10 @@ RULES
 8. screen_type: "order_history" for the History / Order History list of orders,
    "account_summary" for the Account Summary (balance, equity) with no order list,
    "balance_history" for the Balance History tab (balance before and after each change),
-   "chart" for a price chart (candles or lines against a price axis), otherwise "other".
+   "chart" for a price chart (candles or lines against a price axis), otherwise "other"
+   (the Positions tab and the tab of working orders are "other": they are not a history).
+   When one screenshot shows a chart AND a list or a summary under or beside it (a computer's
+   screen), name the list or summary, and fill in chart as well (rule 12).
 9. rows: one object per order in an order_history screen, top to bottom, including
    cancelled and rejected orders. Use an empty list for other screens.
    On the phone each order is a card: the symbol at the top of the card, then lines of
@@ -90,8 +95,10 @@ RULES
    balance_before, balance_after, realized_pnl (with its sign, as printed) and action (the
    whole Action text, word for word, even when it wraps over several lines). Empty list for
    other screens.
-12. chart: for a chart screen, symbol is the ticker printed on the chart (for example BTCUSD),
-   not its long name, and timeframe as printed (for example 1h). positions: one object per
+12. chart: for any screen that shows a price chart, symbol is the ticker printed on the chart (for example BTCUSD),
+   not its long name, and timeframe as printed (for example 1h). price_tags: EVERY price printed
+   in a coloured or outlined tag on the price axis, top to bottom, whatever it belongs to (lines,
+   indicators, the last price); not the plain numbers of the scale. positions: one object per
    position drawn on the chart. A position is drawn as three horizontal lines, each with a
    label on the line and a price tag on the right-hand price axis at the line's height:
    - the position line: its label shows the size and the open P&L. qty is that size with its
@@ -110,7 +117,10 @@ RULES
    of the last price (often with a countdown under it), which belong to none of these lines.
    Never take a price from a label's text or the size as a price. For a long, the stop is
    below the entry and the target above; for a short, the other way round. null for a line
-   that is not drawn. For other screens: symbol and timeframe null, positions empty.
+   that is not drawn. A stop moved past the entry prints a gain. A drawing (a trend line, a zone,
+   the coloured box of a long or short position tool), an alert or a pending order is not a
+   position: leave it out. No position on the chart, or no chart: positions empty; no chart at
+   all: symbol and timeframe null too.
 """
 
 SECOND_READER_NOTE = (
@@ -164,15 +174,21 @@ def response_schema() -> dict:
                 "type": "OBJECT",
                 "properties": {
                     **_with_confidence(CHART_HEAD_FIELDS)["properties"],
+                    "price_tags": {"type": "ARRAY", "items": {"type": "STRING"}},
                     "positions": {"type": "ARRAY", "items": _with_confidence(CHART_FIELDS)},
                 },
-                "required": list(CHART_HEAD_FIELDS) + ["confidence", "positions"],
+                "required": list(CHART_HEAD_FIELDS) + ["confidence", "price_tags", "positions"],
             },
         },
         "required": [
             "screen_type", "headers_seen", "cut_off_top", "cut_off_bottom", "rows", "account", "balance_rows", "chart",
         ],
     }
+
+
+def _reader_version() -> str:
+    asked = EXTRACTION_INSTRUCTION + SECOND_READER_NOTE + json.dumps(response_schema(), sort_keys=True)
+    return hashlib.sha256(asked.encode("utf-8")).hexdigest()[:12]
 
 
 def _with_confidence(names: tuple[str, ...]) -> dict:
@@ -184,6 +200,21 @@ def _with_confidence(names: tuple[str, ...]) -> dict:
     return {"type": "OBJECT", "properties": props, "required": list(names) + ["confidence"]}
 
 
+# What the readers were asked, in one word. Each stored reading carries it, so a picture sent again
+# is read afresh when the instruction has changed since, instead of repeating what was missed then.
+READER_VERSION = _reader_version()
+VERSION_KEY, FAILED_KEY = "_reader", "_failed"
+
+
+def stamped(raw: dict) -> dict:
+    return {**raw, VERSION_KEY: READER_VERSION}
+
+
+def failed_reading(reason: str) -> dict:
+    """Stands in for a reading no reader could give, so one odd picture does not hold up the day."""
+    return stamped({FAILED_KEY: reason[:300]})
+
+
 # ---------------------------------------------------------------------------
 # Normalisation: text exactly as printed -> comparable Python values
 # ---------------------------------------------------------------------------
@@ -192,6 +223,8 @@ class Unparseable(ValueError):
     """The cell had content, but not content we can read as this field."""
 
 
+MAX_NUMBER = Decimal(10) ** 15  # two cells run together, not a price; the money columns hold no more either
+MAX_DIGITS = 30
 _EMPTY = {"", "-", "–", "—", "−", "n/a", "none", "null"}
 _SPACES = dict.fromkeys(map(ord, "    "), " ")
 _PLAIN = re.compile(r"^[+-]?\d+(\.\d+)?$")
@@ -203,6 +236,7 @@ TIME_FORMATS = (
     "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M",
     "%d %b %Y %H:%M:%S", "%d %b %Y %H:%M", "%b %d, %Y %H:%M:%S", "%b %d, %Y %H:%M",
     "%d %b '%y %H:%M:%S", "%d %b '%y %H:%M",
+    "%d.%m.%Y %H:%M:%S", "%d.%m.%Y %H:%M",  # with dots it is always day first
 )
 
 
@@ -232,9 +266,29 @@ def parse_number(raw: Any) -> Optional[Decimal]:
     if not _PLAIN.match(text):
         raise Unparseable(f"not a number: {raw!r}")
     try:
-        return Decimal(text)
+        number = Decimal(text)
     except InvalidOperation as exc:  # pragma: no cover - guarded by the regex
         raise Unparseable(str(exc)) from exc
+    if abs(number) >= MAX_NUMBER or len(text) > MAX_DIGITS:
+        raise Unparseable(f"no figure in a trading panel is this long: {text[:20]}...")
+    return number
+
+
+_DECIMAL_COMMA = re.compile(r"^[+-]?(\d+|\d{1,3}([. ]\d{3})+),\d+$")
+
+
+def parse_typed_number(raw: Any) -> Optional[Decimal]:
+    """A number a person typed. An iPhone set to a region that writes decimals with a comma has no
+    dot on its number keypad, so '50112,50' is that person's 50112.50. A comma before exactly three
+    digits still means thousands ('52,016'), as everywhere else here."""
+    try:
+        return parse_number(raw)
+    except Unparseable:
+        text = (_clean(raw) or "").replace("\u2212", "-").replace("\u2013", "-")
+        if not _DECIMAL_COMMA.match(text):
+            return parse_number(text)  # an en dash for the minus; anything else raises again
+        whole, _, fraction = text.rpartition(",")
+        return parse_number(whole.replace(".", "").replace(" ", "") + "." + fraction)
 
 
 def parse_time(raw: Any) -> Optional[datetime]:
@@ -329,11 +383,15 @@ class ChartResult:
     symbol: FieldResult
     timeframe: FieldResult
     positions: list[dict[str, FieldResult]]
+    tags: list[Decimal] = field(default_factory=list)  # every price tag either reader saw on the axis
 
 
 def _confidence(container: Any, name: str) -> float:
     try:
-        return max(0.0, min(1.0, float((container or {}).get("confidence", {}).get(name, 0))))
+        given = (container or {}).get("confidence", {})
+        if isinstance(given, (int, float)):  # one figure for the whole record instead of one per cell
+            return max(0.0, min(1.0, float(given)))
+        return max(0.0, min(1.0, float(given.get(name, 0))))
     except (TypeError, ValueError, AttributeError):
         return 0.0
 
@@ -439,7 +497,15 @@ def compare_chart(chart1: Any, chart2: Any) -> Optional[ChartResult]:
         for name in CHART_HEAD_FIELDS
     }
     positions, _ = compare_records(CHART_FIELDS, list(chart1.get("positions") or []), list(chart2.get("positions") or []))
-    return ChartResult(head["symbol"], head["timeframe"], positions)
+    tags: list[Decimal] = []
+    for raw in list(chart1.get("price_tags") or []) + list(chart2.get("price_tags") or []):
+        try:
+            price = parse_number(raw)
+        except Unparseable:
+            continue
+        if price is not None and price > 0 and price not in tags:
+            tags.append(price)
+    return ChartResult(head["symbol"], head["timeframe"], positions, tags)
 
 
 def _lone_field(name: str, raw: Any, conf: float) -> FieldResult:
@@ -528,13 +594,35 @@ def fields_backed_by_headers(headers_seen: list[str]) -> set[str]:
     return backed
 
 
+def _shaped(raw: Any) -> dict:
+    """An answer in the shape asked for. Not every model is held to the schema: a list may arrive as
+    null or as one object, a row as a bare string. What does not fit is dropped here, so an odd
+    answer is a picture with less read from it and never a page that fails."""
+    raw = dict(raw) if isinstance(raw, dict) else {}
+
+    def records(value: Any) -> list[dict]:
+        if isinstance(value, dict):
+            value = [value]
+        return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+
+    for name in ("rows", "balance_rows"):
+        raw[name] = records(raw.get(name))
+    raw["account"] = raw["account"] if isinstance(raw.get("account"), dict) else {}
+    chart = raw["chart"] if isinstance(raw.get("chart"), dict) else {}
+    tags = chart.get("price_tags")
+    raw["chart"] = {**chart, "positions": records(chart.get("positions")),
+                    "price_tags": [t for t in tags if isinstance(t, (str, int, float))][:60] if isinstance(tags, list) else []}
+    headers = raw.get("headers_seen")
+    raw["headers_seen"] = [h for h in headers if isinstance(h, str)] if isinstance(headers, list) else []
+    return raw
+
+
 def compare_passes(pass1: dict, pass2: dict) -> ImageResult:
     """Merge two independent extractions of the same image, field by field."""
+    pass1, pass2 = _shaped(pass1), _shaped(pass2)
     notes: list[str] = []
     type1, type2 = pass1.get("screen_type"), pass2.get("screen_type")
     screen_type = type1 if type1 == type2 else "unknown"
-    if screen_type == "unknown":
-        notes.append("The two readings disagree on what kind of screen this is.")
 
     headers: list[str] = []
     for header in list(pass1.get("headers_seen") or []) + list(pass2.get("headers_seen") or []):
@@ -582,13 +670,19 @@ def compare_passes(pass1: dict, pass2: dict) -> ImageResult:
                 result.flag("missing")
 
     balance_rows: list[dict[str, FieldResult]] = []
-    if screen_type == "balance_history":
+    if "balance_history" in (type1, type2) or (pass1["balance_rows"] and pass2["balance_rows"]):
         balance_rows, note = compare_records(
             BALANCE_FIELDS, list(pass1.get("balance_rows") or []), list(pass2.get("balance_rows") or []), key="time",
         )
         if note:
             notes.append(note)
-    chart = compare_chart(pass1.get("chart"), pass2.get("chart")) if screen_type == "chart" else None
+    # A computer's screenshot can show the chart above the order list, so the chart is read wherever
+    # both readers saw a position on one, not only when the whole picture is a chart.
+    drawn = pass1["chart"]["positions"] and pass2["chart"]["positions"]
+    chart = compare_chart(pass1["chart"], pass2["chart"]) if drawn or "chart" in (type1, type2) else None
+
+    if screen_type == "unknown" and not rows and not balance_rows and not (chart and chart.positions):
+        notes.insert(0, "The two readings disagree on what kind of screen this is.")
 
     account: dict[str, FieldResult] = {}
     acct1, acct2 = pass1.get("account") or {}, pass2.get("account") or {}

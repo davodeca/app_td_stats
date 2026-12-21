@@ -720,7 +720,7 @@ def submit_upload(
     equity: Optional[Decimal] = None
     if end_equity.strip():
         try:
-            equity = extraction.parse_number(end_equity)
+            equity = extraction.parse_typed_number(end_equity)
         except extraction.Unparseable:
             pass
         if equity is None or equity <= 0:
@@ -1324,13 +1324,17 @@ def reading_page(request: Request, base: dict, submission: Submission, progress:
 
 @app.post("/submit/{submission_id}/read")
 def read_again(
-    request: Request, submission_id: int, db: Session = Depends(get_db),
+    request: Request, submission_id: int, again: str = Form(""), db: Session = Depends(get_db),
     gemini: Optional[GeminiClient] = Depends(get_gemini), groq: Optional[GroqClient] = Depends(get_groq),
 ):
-    """Read whatever is still unread. Only ever started by the player pressing the button."""
+    """Read whatever is still unread; with `again`, also what an older instruction read or no reader
+    could. Only ever started by the player pressing the button."""
     submission = load_submission(db, submission_id)
     require_owner(request, submission.player_id)
     if submission.pending and not jobs.is_running(submission.id):
+        # The old readings go only when there are readings left to replace them with.
+        if again and enough_readings(reading_budget(request, db), len(services.outdated_captures(submission))):
+            services.forget_readings(db, submission)
         if not services.reading_progress(submission, job_alive=False).finished:
             services.set_reading(db, submission, "running")
             jobs.start_reading(submission.id, get_storage(), gemini, groq)
@@ -1353,13 +1357,19 @@ def discard_upload(request: Request, submission_id: int, db: Session = Depends(g
     return RedirectResponse(f"/submit?player={player_id}&week={week_start}", status_code=303)
 
 
+def enough_readings(budget: dict, pictures: int) -> bool:
+    return bool(budget["own_keys"]) or budget["calls_left"] >= 2 * pictures
+
+
 def confirm_page(
     request, base, submission, draft, view, *, evaluation=None, needs_ack=False, errors=None, status_code=200,
-    start_value=None, start_worked_out=False,
+    start_value=None, start_worked_out=False, start_suggested=None,
 ):
     db = db_of(submission)
     read = draft.equity.value if draft.equity is not None and not draft.equity.flagged else None
     account = read or services.start_of_week_equity(db, submission.player, submission.week)
+    outdated = len(services.outdated_captures(submission))
+    budget = reading_budget(request, db)
     return render(request, "confirm.html", {
         "shell": base, "submission": submission, "draft": draft, "view": view,
         "evaluation": evaluation, "needs_ack": needs_ack,
@@ -1369,7 +1379,8 @@ def confirm_page(
         "week_number": services.week_number(base["ctx"].season, submission.week),
         "upload_day": services.upload_day(db, submission, submission.latest_batch or 1),
         "plans": [(plan, services.plan_checks(plan, account)) for plan in draft.plans],
-        "start_value": start_value, "start_worked_out": start_worked_out,
+        "start_value": start_value, "start_worked_out": start_worked_out, "start_suggested": start_suggested,
+        "outdated": outdated, "can_read_again": enough_readings(budget, outdated), **budget,
         "start_error": (errors or {}).get("start_equity", ""),
         "title": "Check the day",
     }, status_code=status_code)
@@ -1435,6 +1446,19 @@ def _confirm_post(request: Request, submission_id: int, form: dict, db: Session)
     evaluation = services.evaluate(
         db, submission.player, submission.week, parsed.rows, parsed.end_equity, parsed.start_equity,
     )
+    if offer_start and not evaluation.adds_up and not form.get("accept_gap"):
+        # The page could not work the balance out while cells were in doubt; now it can. Only when it
+        # settles everything, and only filled in: the player presses Save again.
+        suggested = services.worked_out_start(evaluation, parsed.end_equity)
+        if suggested is not None:
+            settled = services.evaluate(
+                db, submission.player, submission.week, parsed.rows, parsed.end_equity, suggested,
+            )
+            if settled.clean:
+                view = services.build_confirm_view(draft, submission, form)
+                return confirm_page(request, base, submission, draft, view, evaluation=settled,
+                                    start_value=services.format_money(suggested), start_worked_out=True,
+                                    start_suggested=suggested)
     if not evaluation.clean and not form.get("accept_gap"):
         view = services.build_confirm_view(draft, submission, form)
         return confirm_page(request, base, submission, draft, view, evaluation=evaluation, needs_ack=True,

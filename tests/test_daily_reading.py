@@ -193,7 +193,7 @@ def test_a_chart_position_with_its_stop_and_target_is_read_into_a_plan():
     assert plan.risk == D("6185.27") and plan.reward_risk.quantize(D("0.01")) == D("1.50")
     assert services.plan_checks(plan, D("100000")) == [
         ("warn", "Risks 6,185.27 if the stop is hit: 6.2% of the account."), ("good", "Reward to risk 1.50.")]
-    assert notes == []
+    assert len(notes) == 1 and "Add a screenshot of the History tab" in notes[0]  # a chart alone scores nothing
 
 
 def test_a_lost_minus_sign_is_settled_by_where_the_lines_sit():
@@ -281,11 +281,14 @@ def test_the_starting_balance_is_asked_for_once_and_saved_with_the_first_equity(
 
 
 def test_a_worked_out_start_is_equity_less_the_days_closed_pnl():
-    rec = checks.reconcile(D("236"), D("100000"), D("50112"), D("4"))
-    evaluation = services.Evaluation(D("100000"), rec, {}, {}, {})
-    assert services.worked_out_start(evaluation, D("50112")) == D("49880")
+    rec = checks.reconcile(D("236"), D("100000"), D("50232"), D("4"))
+    closed = {"r1": scoring.Closure(D(4), D(21500), 1, D(242))}
+    evaluation = services.Evaluation(D("100000"), rec, closed, {}, {})
+    assert services.worked_out_start(evaluation, D("50232")) == D("50000")
+    assert services.worked_out_start(evaluation, D("50112")) is None  # 49,880: a trade is missing, not a start
+    assert services.worked_out_start(services.Evaluation(D("100000"), rec, {}, {}, {}), D("50232")) is None  # nothing closed
     evaluation.open_positions = {"BTCUSD": D(1)}
-    assert services.worked_out_start(evaluation, D("50112")) is None  # open P&L moves equity too
+    assert services.worked_out_start(evaluation, D("50232")) is None  # open P&L moves equity too
 
 
 # --- the check page as an iPhone gets it ------------------------------------------------------------
