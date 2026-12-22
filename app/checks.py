@@ -9,11 +9,12 @@ These exist to catch a misread digit that looks perfectly plausible in a table.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Optional
 
 from .instruments import same_instrument
+from .scoring import TIME_UNKNOWN
 from .extraction import NEEDS_REVIEW, OPTIONAL_COLUMNS, FieldResult, RowResult
 
 PNL_TOLERANCE_PCT = Decimal(1)
@@ -132,6 +133,15 @@ def _parse_iso(value: Any) -> Optional[datetime]:
     return datetime.fromisoformat(value) if isinstance(value, str) else value
 
 
+def _digit_lost(a: Any, b: Any) -> bool:
+    """Is one of these order IDs the other with a single digit left out? In a run of equal digits
+    ("3973322525") both readers can drop the same one, so the two readings agree and are wrong."""
+    short, long_ = sorted((str(a), str(b)), key=len)
+    if len(long_) - len(short) != 1 or len(short) < 5:
+        return False
+    return any(long_[:i] + long_[i + 1:] == short for i in range(len(long_)))
+
+
 def same_order(a: RowResult, b: RowResult) -> bool:
     """Check 4. Same order_id, or the same fill within 60 seconds, is ONE trade.
 
@@ -140,7 +150,7 @@ def same_order(a: RowResult, b: RowResult) -> bool:
     orders even when everything else is identical.
     """
     id_a, id_b = a.accepted("order_id"), b.accepted("order_id")
-    if id_a is not None and id_b is not None:
+    if id_a is not None and id_b is not None and not _digit_lost(id_a, id_b):
         return id_a == id_b
     if not same_instrument(a.accepted("symbol") or "", b.accepted("symbol") or ""):
         return False  # with or without its exchange: a phone and a computer print the symbol differently
@@ -163,7 +173,7 @@ def matches_saved(row: RowResult, saved: Any) -> bool:
     UnfilledOrder (anything with order_id, symbol, side, qty and closing_time).
     """
     row_id, saved_id = row.value("order_id"), getattr(saved, "order_id", None)
-    if row_id is not None and saved_id:
+    if row_id is not None and saved_id and not _digit_lost(row_id, saved_id):
         return str(row_id) == str(saved_id)
     if not same_instrument(row.value("symbol") or "", getattr(saved, "symbol", "") or ""):
         return False
@@ -175,6 +185,9 @@ def matches_saved(row: RowResult, saved: Any) -> bool:
     closing, kept_time = _parse_iso(row.value("closing_time")), getattr(saved, "closing_time", None)
     if closing is None or kept_time is None:
         return False
+    if TIME_UNKNOWN in (getattr(saved, "flags", None) or ()):
+        # Saved from the Balance history, at the time of its close: this is the order with its own time.
+        return closing <= kept_time + timedelta(seconds=DUPLICATE_WINDOW_SECONDS)
     return abs((closing - kept_time).total_seconds()) <= DUPLICATE_WINDOW_SECONDS
 
 
@@ -190,9 +203,13 @@ def _merge_field(name: str, a: FieldResult, b: FieldResult) -> FieldResult:
     if not a.flagged and not b.flagged:
         if name == "symbol" and same_instrument(a.value or "", b.value or ""):
             return FieldResult(max(a.value, b.value, key=len), a.status, None, candidates, confidence)
+        if name == "closing_time" and a.value and b.value and a.value.endswith(":00") and not b.value.endswith(":00"):
+            return FieldResult(b.value, b.status, None, candidates, confidence)  # the one printed with its seconds
         if a.value == b.value or name == "closing_time":
             # Times within the duplicate window are the same fill; keep the first.
             return FieldResult(a.value, a.status, None, candidates, confidence)
+        if name == "order_id" and a.value and b.value and _digit_lost(a.value, b.value):
+            return FieldResult(max(a.value, b.value, key=len), a.status, None, candidates, confidence)
         if name in OPTIONAL_COLUMNS and (a.value is None or b.value is None):
             # One capture shows the column (say, Stop Loss) and the other does not.
             kept = a if a.value is not None else b
@@ -219,7 +236,7 @@ def dedupe_rows(rows: list[RowResult]) -> tuple[list[RowResult], int]:
             if same_order(kept, row):
                 fields = {n: _merge_field(n, kept.fields[n], row.fields[n]) for n in kept.fields}
                 ids = kept.capture_ids + [c for c in row.capture_ids if c not in kept.capture_ids]
-                unique[index] = RowResult(fields, ids)
+                unique[index] = RowResult(fields, ids, kept.marks + [m for m in row.marks if m not in kept.marks])
                 merged += 1
                 break
         else:

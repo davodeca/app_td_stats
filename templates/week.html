@@ -115,7 +115,7 @@
           <td class="num" data-label="Entry">{{ fmt.price(t.entry_price) }}</td>
           <td class="num" data-label="Comm."><span{{ mark(src, 'commission', pw.player.name) }}>{{ fmt.money(t.commission) }}</span></td>
           <td data-label="Type"><span{{ mark(src, 'order_type', pw.player.name) }}>{{ fmt.word(t.order_type) }}</span></td>
-          <td data-label="Time"><span{{ mark(src, 'closing_time', pw.player.name) }}>{{ fmt.stamp(t.closing_time) }}</span></td>
+          <td data-label="Time"><span{{ mark(src, 'closing_time', pw.player.name) }}>{% if 'time_unknown' in (t.flags or []) %}<span class="dim" title="The pictures do not show when this position was opened.">not in the pictures</span>{% else %}{{ fmt.stamp(t.closing_time) }}{% endif %}</span></td>
           <td data-label="Source">{% if t.capture_id %}<a href="/capture/{{ t.capture_id }}" target="_blank" rel="noopener">capture {{ tv.capture_no or '' }}</a>{% else %}<span class="src-human" title="Row added by hand by {{ pw.player.name }}">by hand</span>{% endif %}</td>
         </tr>
         {% endfor %}

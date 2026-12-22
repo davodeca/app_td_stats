@@ -17,6 +17,10 @@ from .instruments import bare, point_value
 
 HUNDRED = Decimal(100)
 ZERO = Decimal(0)
+# Marks a fill can carry (Trade.flags). Its time is not printed anywhere, so it stands at the time of
+# its close; and it closed a position whose opening is not among the player's saved orders.
+TIME_UNKNOWN = "time_unknown"
+OPENED_EARLIER = "opened_earlier"
 PNL_STATS = ("win_rate", "avg_win", "avg_loss", "biggest_win", "biggest_loss")
 
 
@@ -162,6 +166,10 @@ class Closure:
     gross: Decimal  # sum over lots of (exit - entry) * qty * direction * point value
 
 
+def marked(fill: Any, mark: str) -> bool:
+    return mark in (getattr(fill, "flags", None) or ())
+
+
 def pair_fifo(fills: Sequence[Any]) -> dict[int, Closure]:
     """Pair fills per symbol, FIFO. Returns closures keyed by position in `fills`.
 
@@ -192,7 +200,7 @@ def pair_fifo(fills: Sequence[Any]) -> dict[int, Closure]:
                 book.popleft()
         if closed > 0:
             closures[index] = Closure(closed, cost / closed, direction, gross)
-        if remaining > 0:
+        if remaining > 0 and not marked(fill, OPENED_EARLIER):  # such a fill closed something unseen: it opens nothing
             book.append([sign, remaining, price])
     return closures
 
@@ -212,6 +220,8 @@ def open_positions(fills: Sequence[Any]) -> dict[str, Decimal]:
     net: dict[str, Decimal] = defaultdict(lambda: ZERO)
     shown: dict[str, str] = {}
     for fill in fills:
+        if marked(fill, OPENED_EARLIER):
+            continue
         key = bare(fill.symbol)
         shown.setdefault(key, fill.symbol)
         net[key] += Decimal(fill.qty) * (1 if fill.side == "buy" else -1)

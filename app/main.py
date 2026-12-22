@@ -1307,9 +1307,9 @@ def load_submission(db: Session, submission_id: int) -> Submission:
     return submission
 
 
-def load_draft(db: Session, submission_id: int):
+def load_draft(db: Session, submission_id: int, account: str = ""):
     submission = load_submission(db, submission_id)
-    return submission, services.build_draft(submission, submission.week)
+    return submission, services.build_draft(submission, submission.week, account)
 
 
 def reading_page(request: Request, base: dict, submission: Submission, progress: services.ReadingProgress):
@@ -1387,7 +1387,7 @@ def confirm_page(
 
 
 @app.get("/submit/{submission_id}/confirm", response_class=HTMLResponse)
-def confirm_get(request: Request, submission_id: int, db: Session = Depends(get_db)):
+def confirm_get(request: Request, submission_id: int, account: str = "", db: Session = Depends(get_db)):
     base = shell(db)
     if base is None:
         return not_seeded(request)
@@ -1398,7 +1398,7 @@ def confirm_get(request: Request, submission_id: int, db: Session = Depends(get_
     progress = services.reading_progress(submission, job_alive=jobs.is_running(submission.id))
     if not progress.finished:
         return reading_page(request, base, submission, progress)
-    draft = services.build_draft(submission, submission.week)
+    draft = services.build_draft(submission, submission.week, account)
     view = services.build_confirm_view(draft, submission)
     evaluation = None
     offer_start = services.needs_start_balance(db, submission)
@@ -1427,7 +1427,7 @@ def _confirm_post(request: Request, submission_id: int, form: dict, db: Session)
     base = shell(db)
     if base is None:
         return not_seeded(request)
-    submission, draft = load_draft(db, submission_id)
+    submission, draft = load_draft(db, submission_id, str(form.get("account", "")))
     if not submission.pending:
         return RedirectResponse(f"/week/{submission.week.week_start}", status_code=303)
     require_owner(request, submission.player_id)

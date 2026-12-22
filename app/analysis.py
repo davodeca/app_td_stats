@@ -95,6 +95,7 @@ class Trip:
     account_pct: Optional[Decimal] = None  # net P&L as % of the account
     tags: list[str] = field(default_factory=list)
     # Planned levels, when a capture shows them (see attach_levels):
+    open_unknown: bool = False  # no picture shows when it was opened, so how long it was held is not known
     stop: Optional[Decimal] = None  # the first stop on the losing side of the entry
     stop_source: Optional[str] = None  # a key of STOP_SOURCES
     target: Optional[Decimal] = None  # the first take-profit on the winning side
@@ -122,7 +123,7 @@ class Trip:
 
     @property
     def held(self) -> Optional[timedelta]:
-        return None if self.closed_at is None else self.closed_at - self.opened_at
+        return None if self.closed_at is None or self.open_unknown else self.closed_at - self.opened_at
 
     @property
     def move_pct(self) -> Optional[Decimal]:
@@ -180,10 +181,11 @@ def build_trips(fills: Sequence[Any]) -> tuple[list[Trip], list[Trip]]:
                 closed.append(trip)
                 del open_trips[key]
             trip = None
-        if qty > 0:
+        if qty > 0 and not scoring.marked(fill, scoring.OPENED_EARLIER):
             if trip is None:
                 trip = Trip(fill.symbol, sign, fill.closing_time)
                 open_trips[key] = trip
+            trip.open_unknown = trip.open_unknown or scoring.marked(fill, scoring.TIME_UNKNOWN)
             trip.fills.append(index)
             trip.entry_fills.append(index)
             trip.entries += 1
@@ -405,8 +407,10 @@ describe_hold = present.hold  # '45 s', '12 min', '3.5 h', '2.1 days': rounded f
 def _style(b: Breakdown) -> str:
     if not b.trips:
         return ""
-    hold = b.hold_median or timedelta(0)
-    if hold < timedelta(minutes=15):
+    hold = b.hold_median
+    if hold is None:
+        pace = "How long trips last is not in the pictures"
+    elif hold < timedelta(minutes=15):
         pace = "Scalping: most trips last minutes"
     elif hold < timedelta(days=1):
         pace = "Day trading: most trips close within the day"
@@ -515,9 +519,10 @@ def analyse(
         elif kind == "loss":
             b.loss_streak = max(b.loss_streak, run)
 
-    b.hold_median = _median([t.held for t in b.trips])
-    b.hold_win = _median([t.held for t in b.trips if t.net > 0])
-    b.hold_loss = _median([t.held for t in b.trips if t.net < 0])
+    timed = [t for t in b.trips if t.held is not None]
+    b.hold_median = _median([t.held for t in timed])
+    b.hold_win = _median([t.held for t in timed if t.net > 0])
+    b.hold_loss = _median([t.held for t in timed if t.net < 0])
     sizes = [t.size_pct for t in b.trips if t.size_pct is not None]
     b.size_median_pct = _median(sizes)
     b.size_max_pct = max(sizes) if sizes else None
@@ -572,7 +577,7 @@ def _tag(b: Breakdown) -> None:
     for trip in b.trips:
         # The trip that closed most recently before this one opened, any symbol.
         last = next((o for o in reversed(closed_order) if o.closed_at <= trip.opened_at and o is not trip), None)
-        if last is not None and last.net < 0 and trip.opened_at - last.closed_at <= AFTER_LOSS_WINDOW:
+        if last is not None and last.net < 0 and not trip.open_unknown and trip.opened_at - last.closed_at <= AFTER_LOSS_WINDOW:
             trip.tags.append("after_loss")
             if (
                 trip.size_pct is not None and last.size_pct

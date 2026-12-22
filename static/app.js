@@ -210,6 +210,14 @@
         refresh();
         return;
       }
+      var open = event.target.closest("[data-open-row]");
+      if (open) {  // a settled order is one line on a phone until its cells are asked for
+        var line = open.closest("tr");
+        line.classList.add("is-open");
+        line.setAttribute("tabindex", "-1");  // the card, not its first field: that would raise the keyboard
+        line.focus({ preventScroll: true });
+        return;
+      }
       if (event.target.closest("[data-add-row]")) {
         // Clone the server-rendered row template and give its fields a fresh key.
         var fragment = form.querySelector("[data-new-row]").content.cloneNode(true);

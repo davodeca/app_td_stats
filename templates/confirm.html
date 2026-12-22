@@ -23,6 +23,7 @@
     <label class="check"><input type="checkbox" name="{{ cell.name }}.ok" value="1" data-ok{% if cell.ok %} checked{% endif %}> confirmed</label>
   </div>
   {% endif %}
+  {% if cell.hint %}<p class="cell-hint">{{ cell.hint }}</p>{% endif %}
   {% if cell.error %}<p class="cell-error">{{ cell.error }}</p>{% endif %}
 </td>
 {% endmacro %}
@@ -96,9 +97,36 @@
 </div>
 {% endif %}
 
-{% for note in upload_notes + draft.notes %}
+{% if draft.accounts and not draft.account_fixed %}
+<div class="notice">
+  <p class="notice-title">Two accounts in these pictures</p>
+  <p>Your return is measured on one account. {{ draft.account }} is used here, and the pictures of the other were left out.</p>
+  {% for name in draft.accounts if name != draft.account %}
+  <a class="btn btn-small" href="/submit/{{ submission.id }}/confirm?account={{ name|urlencode }}">Use {{ name }} instead</a>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% for note in draft.asks %}
 <div class="notice"><p>{{ note }}</p></div>
 {% endfor %}
+
+{% if view.rows and view.flagged_total == 0 and not (draft.asks or outdated or has_errors or needs_ack or start_suggested) %}
+<div class="notice notice-ok">
+  <p class="notice-title">Nothing to check</p>
+  <p>{{ fmt.plural(view.rows|length, 'order') }}{% if view.equity.value %} and an equity of <span class="mono">{{ view.equity.value }}</span>{% endif %} were read the same way twice.
+    {%- if start_worked_out %} From a starting balance of <span class="mono">{{ start_value }}</span> they add up.{% elif evaluation and evaluation.reconciliation and evaluation.adds_up %} They add up.{% endif %}</p>
+  <button class="btn btn-primary" type="submit" form="confirm-form" data-busy="Saving…">{{ 'Save ' ~ day_name if day_name else 'Save the day' }}</button>
+</div>
+{% endif %}
+
+{% set about = upload_notes + draft.about %}
+{% if about %}
+<details class="more about-pictures">
+  <summary>About the pictures ({{ about|length }})</summary>
+  <ul>{% for note in about %}<li>{{ note }}</li>{% endfor %}</ul>
+</details>
+{% endif %}
 
 <div class="section review-grid">
   <aside class="capture-pane" aria-label="Uploaded captures">
@@ -114,6 +142,7 @@
   </aside>
 
   <form id="confirm-form" method="post" action="/submit/{{ submission.id }}/confirm" data-confirm-form data-next-new="{{ view.next_new_index }}">
+    {% if draft.accounts %}<input type="hidden" name="account" value="{{ draft.account }}">{% endif %}
     <div class="table-scroll">
       <table class="table confirm-table confirm-cards">
         <thead>
@@ -127,8 +156,13 @@
         <tbody data-rows>
           {% for row in view.rows %}
           {% set row_label = 'Row ' ~ loop.index %}
-          <tr{% if row.deleted %} class="is-deleted"{% endif %}>
-            <td class="rownum row-head"><span class="card-only">Order </span>{{ loop.index }}</td>
+          <tr class="{{ 'is-deleted' if row.deleted }}{{ ' is-settled' if row.settled }}">
+            <td class="rownum row-head"><span class="card-only">Order </span>{{ loop.index }}
+              {%- if row.settled %}
+              <span class="row-line"><span>{{ row.text('side')|capitalize }} {{ row.text('qty') }} {{ row.symbol }} at {{ row.text('fill_price') }}</span>
+                <span class="dim">{% if row.time_unknown %}opening time not in the picture{% else %}{{ row.text('closing_time') }}{% endif %}{% if row.text('pnl') %} &middot; P&amp;L {{ row.text('pnl') }}{% endif %}</span></span>
+              <button class="btn-link row-open" type="button" data-open-row aria-label="Edit order {{ loop.index }}">Edit</button>
+              {%- endif %}</td>
             {% for cell in row.cells %}{{ cell_td(cell, row_label) }}{% endfor %}
             <td class="rownum row-from">{% if row.capture_id %}<a href="#cap-{{ row.capture_id }}">capture {{ row.capture_no }}</a>{% else %}by hand{% endif %}</td>
             <td class="row-end"><label class="check row-tools"><input type="checkbox" name="{{ row.key }}.delete" value="1" data-delete{% if row.deleted %} checked{% endif %}> delete</label></td>

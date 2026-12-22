@@ -25,21 +25,30 @@ FIELDS = (
 NUMERIC_FIELDS = frozenset({
     "qty", "limit_price", "stop_price", "fill_price", "take_profit", "stop_loss", "commission", "pnl",
 })
-TIME_FIELDS = frozenset({"placing_time", "closing_time", "time"})
+TIME_FIELDS = frozenset({"placing_time", "closing_time", "time", "entry_time", "exit_time"})
 # Columns a capture may simply not show: an empty reading there is no evidence either way.
 OPTIONAL_COLUMNS = frozenset({"limit_price", "stop_price", "take_profit", "stop_loss", "placing_time"})
 REQUIRED_FIELDS = ("symbol", "side", "qty", "fill_price", "closing_time")
 ACCOUNT_FIELDS = ("balance", "equity")
+# The name of the paper account, printed beside its balance. A player can have several, and pictures
+# of two of them in one upload must not be added together.
+ACCOUNT_NAME = "name"
 # A Balance History entry: one change of the balance. A closed position's entry carries its realised
 # P&L (with the instrument's point value already applied) and an Action text naming the trade.
 BALANCE_FIELDS = ("time", "balance_before", "balance_after", "realized_pnl", "action")
+# A Trade History entry: one closed trade with its Entry and its Exit line. On a phone the table is
+# wider than the screen, so one picture has the times and prices and the next one the sizes and P&L.
+TRADE_FIELDS = (
+    "symbol", "side", "qty", "entry_time", "entry_price", "entry_order_id", "exit_time", "exit_price",
+    "exit_order_id", "net_pnl", "commission",
+)
 # A position drawn on a chart: its size and entry, and the stop-loss and take-profit lines with the
 # money each label shows. Read for the plan behind a trade (risk, reward), never for the score.
 CHART_FIELDS = ("qty", "entry_price", "open_pnl", "stop_price", "stop_pnl", "target_price", "target_pnl")
 CHART_HEAD_FIELDS = ("symbol", "timeframe")
 MONEY_FIELDS = frozenset({
     "balance_before", "balance_after", "realized_pnl", "entry_price", "open_pnl", "stop_pnl",
-    "target_price", "target_pnl",
+    "target_price", "target_pnl", "exit_price", "net_pnl",
 })
 CONFIDENCE_FLOOR = 0.9
 
@@ -72,8 +81,12 @@ RULES
 8. screen_type: "order_history" for the History / Order History list of orders,
    "account_summary" for the Account Summary (balance, equity) with no order list,
    "balance_history" for the Balance History tab (balance before and after each change),
+   "trade_history" for the Trade History tab (closed trades, each with an Entry and an Exit line),
    "chart" for a price chart (candles or lines against a price axis), otherwise "other"
    (the Positions tab and the tab of working orders are "other": they are not a history).
+   When a row of tabs is printed, the highlighted tab names the screen: Order history, Balance
+   history and Trade history are three different screens. A picture that is not from TradingView
+   (a message, a web page, a photo) is "other", with every list empty and every value null.
    When one screenshot shows a chart AND a list or a summary under or beside it (a computer's
    screen), name the list or summary, and fill in chart as well (rule 12).
 9. rows: one object per order in an order_history screen, top to bottom, including
@@ -90,7 +103,9 @@ RULES
    the cell is empty. Never put a fill price, limit price or closing time in them.
 10. account: on ANY screen that prints them, copy "balance" (the account balance; on the
    phone it is the amount next to the account name at the top) and "equity" (labelled Equity)
-   exactly as printed. Use null for a value that is not printed.
+   exactly as printed, and "name": the account's own name, printed just before that amount in the
+   same box (in "Main 50,000.00 USD" the name is Main), not the broker's name (Paper Trading).
+   Use null for a value that is not printed.
 11. balance_rows: for a balance_history screen, one object per entry, top to bottom: time,
    balance_before, balance_after, realized_pnl (with its sign, as printed) and action (the
    whole Action text, word for word, even when it wraps over several lines). Empty list for
@@ -121,6 +136,21 @@ RULES
    the coloured box of a long or short position tool), an alert or a pending order is not a
    position: leave it out. No position on the chart, or no chart: positions empty; no chart at
    all: symbol and timeframe null too.
+13. trade_rows: for a trade_history screen, one object per closed trade, top to bottom; rows stays
+   empty there. A trade is one block between two separating lines that run the full width: its
+   symbol and its side (LONG or SHORT) stand once, beside or above two lines, one of Type Exit and
+   one of Type Entry (the Exit line is usually the upper one). exit_time, exit_order_id and
+   exit_price are the date and time, the order ID and the price of the Exit line; entry_time,
+   entry_order_id and entry_price those of the Entry line. qty is the number under Size (or
+   Quantity), not the amount of money under it (43, not 2.34 M USD). net_pnl is Net PnL with its
+   sign, commission is Commission. Never copy Return, Cumulative PnL or a percentage.
+   The table is wider than a phone's screen: a picture often shows only some of these columns.
+   Fill in the ones printed and use null for the others: with no Size or Quantity column in the
+   picture, qty is null. The round logo beside a symbol can carry a number (100 on Nasdaq
+   futures, 500 on S&P futures): it belongs to the logo and is never a size. The block at the top or bottom edge is
+   often cut: give the lines that can be read, and null for whatever is off the screen, the
+   symbol and the side included. Never give a cut block the symbol of the block next to it.
+   Empty list for other screens.
 """
 
 SECOND_READER_NOTE = (
@@ -133,6 +163,9 @@ def _nullable(type_: str) -> dict:
     return {"type": type_, "nullable": True}
 
 
+SCREEN_TYPES = ["order_history", "account_summary", "balance_history", "trade_history", "chart", "other"]
+
+
 def response_schema() -> dict:
     """Gemini structured-output schema (OpenAPI subset). Numbers are strings on purpose."""
     row_props: dict[str, Any] = {name: _nullable("STRING") for name in FIELDS}
@@ -142,16 +175,17 @@ def response_schema() -> dict:
         "required": list(FIELDS),
     }
     account_props: dict[str, Any] = {name: _nullable("STRING") for name in ACCOUNT_FIELDS}
+    account_props[ACCOUNT_NAME] = _nullable("STRING")
     account_props["confidence"] = {
         "type": "OBJECT",
-        "properties": {name: {"type": "NUMBER"} for name in ACCOUNT_FIELDS},
-        "required": list(ACCOUNT_FIELDS),
+        "properties": {name: {"type": "NUMBER"} for name in (*ACCOUNT_FIELDS, ACCOUNT_NAME)},
+        "required": [*ACCOUNT_FIELDS, ACCOUNT_NAME],
     }
     return {
         "type": "OBJECT",
         "properties": {
             "screen_type": {
-                "type": "STRING", "enum": ["order_history", "account_summary", "balance_history", "chart", "other"],
+                "type": "STRING", "enum": SCREEN_TYPES,
             },
             "headers_seen": {"type": "ARRAY", "items": {"type": "STRING"}},
             "cut_off_top": {"type": "BOOLEAN"},
@@ -167,9 +201,10 @@ def response_schema() -> dict:
             "account": {
                 "type": "OBJECT",
                 "properties": account_props,
-                "required": list(ACCOUNT_FIELDS) + ["confidence"],
+                "required": [*ACCOUNT_FIELDS, ACCOUNT_NAME, "confidence"],
             },
             "balance_rows": {"type": "ARRAY", "items": _with_confidence(BALANCE_FIELDS)},
+            "trade_rows": {"type": "ARRAY", "items": _with_confidence(TRADE_FIELDS)},
             "chart": {
                 "type": "OBJECT",
                 "properties": {
@@ -181,7 +216,8 @@ def response_schema() -> dict:
             },
         },
         "required": [
-            "screen_type", "headers_seen", "cut_off_top", "cut_off_bottom", "rows", "account", "balance_rows", "chart",
+            "screen_type", "headers_seen", "cut_off_top", "cut_off_bottom", "rows", "account", "balance_rows",
+            "trade_rows", "chart",
         ],
     }
 
@@ -237,6 +273,9 @@ TIME_FORMATS = (
     "%d %b %Y %H:%M:%S", "%d %b %Y %H:%M", "%b %d, %Y %H:%M:%S", "%b %d, %Y %H:%M",
     "%d %b '%y %H:%M:%S", "%d %b '%y %H:%M",
     "%d.%m.%Y %H:%M:%S", "%d.%m.%Y %H:%M",  # with dots it is always day first
+    # The Trade history tab: "Dec 22, 2026, 16:03", or with am and pm where the phone is set to it.
+    "%b %d, %Y, %H:%M", "%b %d, %Y, %H:%M:%S", "%d %b %Y, %H:%M", "%d %b %Y, %H:%M:%S",
+    "%b %d, %Y, %I:%M %p", "%b %d, %Y, %I:%M:%S %p", "%b %d, %Y %I:%M %p", "%Y-%m-%d %I:%M:%S %p",
 )
 
 
@@ -321,7 +360,9 @@ def normalise(field_name: str, raw: Any) -> Any:
     text = " ".join(text.split())
     if field_name == "symbol":
         return text.upper()
-    if field_name in ("side", "order_type", "status"):
+    if field_name == "side":  # "\u2197 LONG": the arrow is a picture, not a letter
+        return re.sub(r"[^a-z ]", "", text.lower()).strip() or None
+    if field_name in ("order_type", "status"):
         return text.lower()
     return text  # order_id, action, timeframe
 
@@ -351,6 +392,7 @@ class FieldResult:
 class RowResult:
     fields: dict[str, FieldResult]
     capture_ids: list[int] = field(default_factory=list)
+    marks: list[str] = field(default_factory=list)  # what is known about the order, saved with it (scoring.TIME_UNKNOWN...)
 
     def value(self, name: str) -> Any:
         return self.fields[name].value
@@ -376,6 +418,8 @@ class ImageResult:
     notes: list[str] = field(default_factory=list)
     balance_rows: list[dict[str, FieldResult]] = field(default_factory=list)
     chart: Optional["ChartResult"] = None
+    trade_rows: list[dict[str, FieldResult]] = field(default_factory=list)
+    account_name: Optional[str] = None  # the paper account's name, when both readers agree on it
 
 
 @dataclass
@@ -436,19 +480,26 @@ def _empty_is_agreed(name: str, result: FieldResult, conf1: float, conf2: float)
 
 
 def compare_records(
-    names: tuple[str, ...], records1: list[dict], records2: list[dict], key: Optional[str] = None,
+    names: tuple[str, ...], records1: list[dict], records2: list[dict], key: str | tuple[str, ...] = (),
 ) -> tuple[list[dict[str, FieldResult]], Optional[str]]:
     """Compare lists of records that are not orders (Balance History entries, chart positions).
 
-    Pairs by `key` (a time) where both have it, else by position. A record only one reader saw is
-    kept with every value flagged, so nothing from it is used unconfirmed. Returns the records and
-    a note when the readers found a different number of them.
+    Pairs by `key` (a time, or the first of several names a record has) where both have it, else by
+    position. A record only one reader saw is kept with every value flagged, so nothing from it is
+    used unconfirmed. Returns the records and a note when one reader saw an entry the other did not
+    (an entry cut by the edge, with nothing to tell it by, is no such entry).
     """
+    keys = (key,) if isinstance(key, str) else key
+
     def keyed(record: dict) -> Any:
-        try:
-            return normalise(key, record.get(key)) if key else None
-        except Unparseable:
-            return None
+        for name in keys:
+            try:
+                value = normalise(name, record.get(name))
+            except Unparseable:
+                continue
+            if value is not None:
+                return name, value
+        return None
 
     pairs: list[tuple[Optional[dict], Optional[dict]]] = []
     left = list(records2)
@@ -481,7 +532,8 @@ def compare_records(
                 fields[name] = FieldResult(None, NEEDS_REVIEW, "unpaired_row", [] if value is None else [value], 0.0)
         out.append(fields)
     note = None
-    if len(records1) != len(records2):
+    if len(records1) != len(records2) and (not keys or any((one is None or two is None) and keyed(one or two or {})
+                                                           for one, two in pairs)):
         note = f"The two readings found a different number of entries ({len(records1)} and {len(records2)})."
     return out, note
 
@@ -581,6 +633,15 @@ HEADER_NAMES: dict[str, tuple[str, ...]] = {
 }
 
 
+# The Trade history columns a phone's screen often cuts away. A figure under none of these headers was
+# taken from somewhere else: the "100" in the Nasdaq futures' logo reads like a size.
+TRADE_HEADER_NAMES = {
+    "qty": ("size", "quantity", "qty", "position size", "contracts"),
+    "net_pnl": ("net pnl", "net p&l", "net p/l", "pnl", "p&l", "profit"),
+    "commission": ("commission", "commissions", "fee", "fees"),
+}
+
+
 def _header_key(text: str) -> str:
     return " ".join(re.sub(r"[.:]", "", str(text).lower()).split())
 
@@ -605,7 +666,7 @@ def _shaped(raw: Any) -> dict:
             value = [value]
         return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
 
-    for name in ("rows", "balance_rows"):
+    for name in ("rows", "balance_rows", "trade_rows"):
         raw[name] = records(raw.get(name))
     raw["account"] = raw["account"] if isinstance(raw.get("account"), dict) else {}
     chart = raw["chart"] if isinstance(raw.get("chart"), dict) else {}
@@ -676,12 +737,24 @@ def compare_passes(pass1: dict, pass2: dict) -> ImageResult:
         )
         if note:
             notes.append(note)
+    trade_rows: list[dict[str, FieldResult]] = []
+    if "trade_history" in (type1, type2) or (pass1["trade_rows"] and pass2["trade_rows"]):
+        trade_rows, note = compare_records(
+            TRADE_FIELDS, pass1["trade_rows"], pass2["trade_rows"], key=("exit_order_id", "entry_order_id", "net_pnl"),
+        )
+        if note:
+            notes.append(note)
+        printed = {_header_key(h) for h in [*pass1["headers_seen"], *pass2["headers_seen"]]}
+        for name, names in TRADE_HEADER_NAMES.items():
+            if printed and not printed.intersection(names):
+                for record in trade_rows:
+                    record[name] = FieldResult()
     # A computer's screenshot can show the chart above the order list, so the chart is read wherever
     # both readers saw a position on one, not only when the whole picture is a chart.
     drawn = pass1["chart"]["positions"] and pass2["chart"]["positions"]
     chart = compare_chart(pass1["chart"], pass2["chart"]) if drawn or "chart" in (type1, type2) else None
 
-    if screen_type == "unknown" and not rows and not balance_rows and not (chart and chart.positions):
+    if screen_type == "unknown" and not rows and not balance_rows and not trade_rows and not (chart and chart.positions):
         notes.insert(0, "The two readings disagree on what kind of screen this is.")
 
     account: dict[str, FieldResult] = {}
@@ -695,6 +768,10 @@ def compare_passes(pass1: dict, pass2: dict) -> ImageResult:
                 name, acct1.get(name), _confidence(acct1, name), acct2.get(name), _confidence(acct2, name)
             )
 
+    named = compare_field(
+        ACCOUNT_NAME, acct1.get(ACCOUNT_NAME), _confidence(acct1, ACCOUNT_NAME),
+        acct2.get(ACCOUNT_NAME), _confidence(acct2, ACCOUNT_NAME),
+    )
     return ImageResult(
         screen_type=screen_type,
         headers_seen=headers,
@@ -705,4 +782,6 @@ def compare_passes(pass1: dict, pass2: dict) -> ImageResult:
         notes=notes,
         balance_rows=balance_rows,
         chart=chart,
+        trade_rows=trade_rows,
+        account_name=named.value[:60] if named.value else None,  # a name read alike twice, however sure of it: it only groups pictures
     )

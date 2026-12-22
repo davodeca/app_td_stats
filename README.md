@@ -78,8 +78,17 @@ checked every 5 minutes by the server while it is awake, and only on Render
    an entry, an exit and a cancelled order: that is the data, not a misread.
    Optional: the **Balance History** tab (its "Close long position ... point
    value" lines give the exact P&L of each closed position, and a close missing
-   from the order pictures is added from it, its opening time marked for you
-   to check), and the **chart** with the position, stop and target lines.
+   from the order pictures is added from it; it does not print when the position
+   was opened, so the day saves without that and no holding time is shown), and
+   the **chart** with the position, stop and target lines.
+   The **Trade history** tab works too. It is wider than a phone, so take one
+   picture as it opens and one swiped to its end: order IDs join the pieces, and
+   a size joins its trade when (exit − entry) × size × point value less the
+   commission is the net P&L printed (`app/trades.py`). An order that two
+   pictures date differently is left out and said so.
+   Pictures of **two accounts** in one upload are not mixed: the account of your
+   saved days counts, else the one that traded this week, and the check page
+   lets you pick the other until a day is saved.
    The chart is read for the plan: a stop and target are kept only when they
    sit on the right sides of the entry and the amounts printed on the lines
    match level − entry × size × point value within 2%, so a misread line is
@@ -104,8 +113,11 @@ checked every 5 minutes by the server while it is awake, and only on Render
    **Days** (under History) shows every player's week day by day: sent,
    updated, no trades, being checked, missing (Monday to Friday only), and
    missed once the week has closed, with each day's notes and pictures.
-3. Check the day the app read against your screenshots. On a phone each
-   order is a card. Cells it is unsure about are marked and listed at the top
+3. Check the day the app read against your screenshots. With nothing in doubt
+   the page says so and one press saves. On a phone each order is a card, and
+   one with nothing to check is a single line with an Edit button. What was
+   left out or worked out is listed under "About the pictures". Cells it is
+   unsure about are marked and listed at the top
    with a link to each; Save is never greyed out, and pressing it with cells
    left takes you to the first one (the server refuses them anyway). The
    first time you save an equity, the page asks for your **starting balance**

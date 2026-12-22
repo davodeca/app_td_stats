@@ -189,7 +189,9 @@ def mangle(value, rng: random.Random):
 
 
 def test_no_answer_however_odd_breaks_the_draft_or_the_page():
-    screens = [orders_screen([card(1.0, **TARGET), card(0.0, **STOP)], cut_off_bottom=True), balance_screen(), chart_screen()]
+    from tests.test_trade_history import LEFT, RIGHT, prices, sizes, trade_screen
+    screens = [orders_screen([card(1.0, **TARGET), card(0.0, **STOP)], cut_off_bottom=True), balance_screen(), chart_screen(),
+               trade_screen(prices(), headers=LEFT), trade_screen(sizes(), headers=RIGHT, who="Other")]
     rng = random.Random(SEED)
     for _ in range(1500):
         submission = phone_upload(*((mangle(s, rng), mangle(s, rng)) for s in screens))

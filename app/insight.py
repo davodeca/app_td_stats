@@ -203,7 +203,7 @@ def player_payload(name: str, b: analysis.Breakdown, return_pct: Optional[Decima
                 "qty": _r(t.peak, "0.0001"),
                 "entry": _r(t.entry_price, "0.0001"),
                 "exit": _r(t.exit_price, "0.0001"),
-                "opened": _when(t.opened_at),
+                "opened": None if t.open_unknown else _when(t.opened_at),
                 "closed": _when(t.closed_at),
                 "held": analysis.describe_hold(t.held),
                 "net": _r(t.net),

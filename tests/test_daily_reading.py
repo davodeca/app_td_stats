@@ -153,10 +153,11 @@ def test_a_position_only_in_the_balance_history_becomes_its_two_orders_to_check(
     assert [(r.value("side"), r.value("fill_price")) for r in draft.rows] == [("buy", D("21500.000000")),
                                                                             ("sell", D("21530.25"))]
     opening = draft.rows[0]
-    assert opening.fields["closing_time"].flagged and opening.fields["closing_time"].reason == "opening_time"
+    assert not opening.fields["closing_time"].flagged and opening.fields["closing_time"].reason == "opening_time"
+    assert opening.marks == [scoring.TIME_UNKNOWN]
     assert draft.rows[1].value("pnl") == D("240.00")
     view = services.build_confirm_view(draft, submission)
-    assert [item["where"] for item in view.to_check] == ["Order 1, closing time"]
+    assert view.to_check == [] and [c.hint for c in view.rows[0].cells if c.hint] == [services.HINT_TEXT["opening_time"]]
 
 
 def test_balance_history_entries_the_readers_disagree_on_are_left_out():

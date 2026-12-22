@@ -7,8 +7,9 @@ from __future__ import annotations
 
 import hashlib
 import io
+import re
 import tempfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
@@ -21,7 +22,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, object_session
 
-from . import analysis, checks, extraction, insight, instruments, keys, quality, scoring, video
+from . import analysis, checks, extraction, insight, instruments, keys, quality, scoring, trades, video
 from .config import Settings, get_settings
 from .extraction import AGREED, FieldResult, RowResult
 from .gemini import GeminiClient, GeminiError
@@ -65,9 +66,10 @@ REASON_TEXT = {
     "unpaired_row": "Only one of the two readings saw this row",
     "duplicate_conflict": "Overlapping captures show different values",
     "out_of_bounds": "Fails a sanity check",
-    "opening_time": "The Balance History does not say when the position was opened: this is when it closed. "
-                    "Change it if you know",
+    "size_hidden": "Not in the picture: swipe the Trade history table sideways and add that picture, or type it",
 }
+# Said beside a cell that needs no answer.
+HINT_TEXT = {"opening_time": "Opening time not in the picture, so the time of the close stands here"}
 
 
 class SubmissionError(Exception):
@@ -1199,6 +1201,15 @@ class Draft:
     earlier_days: int = 0  # confirmed uploads of this week before this one
     plans: list["ChartPlan"] = field(default_factory=list)  # positions read from chart pictures
     closes_matched: int = 0  # closing orders whose P&L came from the Balance History
+    asks: list[str] = field(default_factory=list)  # the notes that want something from the player
+    account: Optional[str] = None  # the paper account the orders and the equity come from
+    accounts: list[str] = field(default_factory=list)  # every account seen, when there is more than one
+    account_fixed: bool = False  # a saved day already says which account plays
+
+    @property
+    def about(self) -> list[str]:
+        """The other notes: what was read from each picture and what was left out."""
+        return [note for note in self.notes if note not in self.asks]
 
     @property
     def fields(self) -> list[str]:
@@ -1210,21 +1221,142 @@ class Draft:
         return [name for name in CONFIRM_FIELDS if name not in hidden]
 
 
-def build_draft(submission: Submission, week: Week) -> Draft:
+@dataclass
+class Picture:
+    """One capture as both readers saw it."""
+    number: int  # as the page counts them
+    capture: Capture
+    result: extraction.ImageResult
+    once: bool = False  # only one reader could answer for it
+    account: Optional[str] = None  # key of the paper account it shows, see account_key()
+
+
+def account_key(name: Optional[str]) -> Optional[str]:
+    return "".join((name or "").casefold().split()) or None
+
+
+def known_account(submission: Submission, week: Week) -> Optional[str]:
+    """The paper account this player's saved days of the season came from. The return is measured on
+    one account: a second one with a better week cannot take its place."""
+    if submission.confirmed_at is not None and (submission.checks or {}).get("account"):
+        return submission.checks["account"]
+    db = object_session(submission)
+    if db is None:
+        return None
+    for saved in db.scalars(
+        select(Submission.checks).join(Week, Week.id == Submission.week_id).where(
+            Submission.player_id == submission.player_id, Submission.id != submission.id,
+            Submission.confirmed_at.is_not(None), Week.season_id == week.season_id,
+        ).order_by(Week.week_start.desc())
+    ):
+        if (saved or {}).get("account"):
+            return saved["account"]
+    return None
+
+
+def _in_week(when: Any, week: Week) -> bool:
+    when = datetime.fromisoformat(when) if isinstance(when, str) else when
+    return when is not None and week.week_start <= when.date() <= week.week_end
+
+
+def _pieces(pictures: Sequence[Picture]) -> list[trades.ClosedTrade]:
+    return [piece for p in pictures for piece in trades.pieces_of(p.number, p.capture.id, p.result.trade_rows)]
+
+
+def _order_rows(result: extraction.ImageResult) -> list[RowResult]:
+    """The orders of a History picture. A trade of the Trade history is not an order, wherever a
+    reader put it."""
+    if result.screen_type in ("balance_history", "chart", "trade_history"):
+        return []
+    if not result.trade_rows:
+        return result.rows
+    return [r for r in result.rows if r.value("side") not in ("long", "short")]
+
+
+def _dated_twice(pictures: Sequence[Picture]) -> dict[str, tuple[datetime, datetime]]:
+    """Orders the pictures date twice. An order is filled once, so one of the pictures is not what
+    the account shows, and nothing says which."""
+    dated = trades.leg_times(_pieces(pictures))
+    for picture in pictures:
+        for row in _order_rows(picture.result):
+            order_id, closing = row.accepted("order_id"), row.accepted("closing_time")
+            if order_id and closing:
+                dated.append((order_id, datetime.fromisoformat(closing)))
+    return trades.clashing_orders(dated)
+
+
+def _activity(pictures: Sequence[Picture], week: Week, clashes: Mapping[str, Any]) -> int:
+    """How many orders and closed positions of this week these pictures show."""
+    count = 0
+    for picture in pictures:
+        count += sum(
+            _in_week(row.accepted("closing_time"), week) and row.accepted("status") in (None, "filled")
+            and row.accepted("order_id") not in clashes
+            for row in _order_rows(picture.result)
+        )
+        count += sum(_in_week(c.closed_at, week) for c in closed_positions(picture.result.balance_rows)[0])
+    found, _ = trades.combine(_pieces(pictures))
+    return count + sum(_in_week(t.time("exit_time"), week) and not _clashes(t, clashes) for t in found)
+
+
+def _clashes(trade: trades.ClosedTrade, clashes: Mapping[str, Any]) -> bool:
+    return any(trade.value(f"{leg}_order_id") in clashes for leg in trades.LEGS)
+
+
+def choose_account(
+    pictures: Sequence[Picture], week: Week, clashes: Mapping[str, Any], known: Optional[str], asked: Optional[str],
+) -> tuple[Optional[str], dict[str, str]]:
+    """Which paper account counts, when the pictures show more than one: the one the saved days came
+    from, else the one the player picked, else the one that traded this week. Returns its key and
+    every account seen (key -> name as printed)."""
+    names: dict[str, str] = {}
+    equity_of: dict[Any, set[str]] = {}
+    for picture in pictures:
+        picture.account = account_key(picture.result.account_name)
+        if picture.account:
+            names.setdefault(picture.account, picture.result.account_name)
+            equity = picture.result.account.get("equity")
+            if equity is not None and not equity.flagged and equity.value is not None:
+                equity_of.setdefault(equity.value, set()).add(picture.account)
+    for picture in pictures:  # a picture without a readable name, but with the same equity
+        equity = picture.result.account.get("equity")
+        owners = equity_of.get(equity.value, set()) if equity is not None and not equity.flagged else set()
+        if picture.account is None and len(owners) == 1:
+            picture.account = next(iter(owners))
+    if len(names) < 2:
+        return next(iter(names), None), names
+    for wanted in (account_key(known), account_key(asked)):
+        if wanted in names:
+            return wanted, names
+    active = {key: _activity([p for p in pictures if p.account == key], week, clashes) for key in names}
+    return max(names, key=lambda key: active[key]), names  # the first one seen when none traded this week
+
+
+def build_draft(submission: Submission, week: Week, account: Optional[str] = None) -> Draft:
     """Deterministic: recomputed from the stored extractions on every request.
 
     Only the upload waiting to be confirmed is read here. Orders an earlier day
     of the week already confirmed are left out: a later History tab still lists
-    them, and they are saved already.
+    them, and they are saved already. `account` is the paper account the player
+    picked, when the pictures show several and no saved day settles it.
     """
     captures = [c for c in submission.pending_captures if c.is_extractable]
     rows: list[RowResult] = []
     notes: list[str] = []
-    histories: list[tuple[int, int, extraction.ImageResult]] = []
+    asks: list[str] = []
+    histories: list[tuple[int, int, extraction.ImageResult, list[RowResult]]] = []
     plans: list[ChartPlan] = []
     closes: list[tuple[int, int, instruments.ClosedPosition]] = []  # (capture number, capture id, position)
     equities: list[FieldResult] = []
+    balances: list[tuple[datetime, Decimal]] = []  # (when, the balance after it), from the Balance History
+    foreign: list[int] = []  # pictures with nothing of TradingView's on them
     unread = history_seen = balance_seen = 0
+
+    def ask(note: str) -> None:
+        notes.append(note)
+        asks.append(note)
+
+    pictures: list[Picture] = []
     for number, capture in enumerate(captures, 1):
         passes = {e.pass_no: e.raw_json if isinstance(e.raw_json, dict) else {} for e in capture.extractions}
         if 1 not in passes or 2 not in passes:
@@ -1232,7 +1364,7 @@ def build_draft(submission: Submission, week: Week) -> Draft:
             continue
         failed = [p for p in (1, 2) if extraction.FAILED_KEY in passes[p]]
         if len(failed) == 2:
-            notes.append(
+            ask(
                 f"Capture {number} could not be read, so nothing was taken from it. Add its orders by hand "
                 "below, or send a new screenshot of it."
             )
@@ -1240,27 +1372,70 @@ def build_draft(submission: Submission, week: Week) -> Draft:
         if failed:  # read once: nothing to compare with, so every value goes to the player
             whole = passes[3 - failed[0]]
             passes[failed[0]] = {"screen_type": whole.get("screen_type"), "headers_seen": whole.get("headers_seen")}
-            notes.append(f"Capture {number} could only be read once, so check every cell from it.")
+            ask(f"Capture {number} could only be read once, so check every cell from it.")
         result = extraction.compare_passes(passes[1], passes[2])
         if failed:
             result.notes.clear()
+        pictures.append(Picture(number, capture, result, bool(failed)))
+
+    clashes = _dated_twice(pictures)
+    known = known_account(submission, week)
+    used, names = choose_account(pictures, week, clashes, known, account)
+    fixed = bool(known) and account_key(known) in names
+    if known and names and not fixed:
+        ask(
+            f"Your saved days come from the account {known}, and these pictures show {' and '.join(names.values())}. "
+            "Your return is measured on one account: check that these are the right pictures."
+        )
+    if len(names) > 1:
+        pictures = [p for p in pictures if p.account in (None, used)]
+        if fixed:
+            left = [name for key, name in names.items() if key != used]
+            notes.append(f"The pictures of {' and '.join(left)} were left out: your saved days come from {names[used]}.")
+        clashes = _dated_twice(pictures)
+    if clashes:
+        order_id, (one, two) = next(iter(clashes.items()))
+        more = f", and {fmt_count(len(clashes) - 1, 'other order')} the same way" if len(clashes) > 1 else ""
+        ask(
+            f"Order {order_id} is dated {one:%d %b %H:%M} in one place and {two:%d %b %H:%M} in another{more}. An order "
+            f"is filled once, so one of these pictures is not what the account shows. "
+            f"{'It was' if len(clashes) == 1 else 'They were'} left out: send the original screenshots."
+        )
+
+    saved_trades = list(submission.trades)
+    read_closes = {p.number: closed_positions(p.result.balance_rows) for p in pictures}
+    whole = [position for found, _ in read_closes.values() for position in found]
+    fees = [fee for p in pictures for fee in commission_fees(p.result.balance_rows)]
+    for picture in pictures:
+        number, capture, result = picture.number, picture.capture, picture.result
         notes.extend(f"Capture {number}: {note}" for note in result.notes)
         # Equity is read wherever it is printed: the phone shows it above every tab of the panel.
         reading = result.account.get("equity")
         if reading is not None and (reading.value is not None or reading.candidates):
             equities.append(reading)
         if result.balance_rows or result.screen_type == "balance_history":
-            found, doubtful = closed_positions(result.balance_rows)
+            found, unsure = read_closes[number]
+            open_ends = [entry for entry in unsure if _still_missing(entry, whole, saved_trades, week)]
+            cut_off = sum(_cut_close(entry) for entry in open_ends)
+            doubtful = len(open_ends) - cut_off
+            balances.extend(balances_after(result.balance_rows))
             balance_seen += 1
             here = [p for p in found if week.week_start <= p.closed_at.date() <= week.week_end]
-            closes.extend((number, capture.id, position) for position in here)
+            for position in here:
+                fee = next((f for f in fees if f.is_for_close(position)), None)
+                closes.append((number, capture.id, replace(position, commission=fee.amount) if fee else position))
+            if cut_off:
+                ask(
+                    f"Capture {number} (Balance History) cuts a closed position off at the edge. Add a picture that "
+                    "shows the whole of it."
+                )
             if doubtful:
-                notes.append(
+                ask(
                     f"Capture {number} (Balance History): {fmt_count(doubtful, 'closed position')} could not be "
                     f"read the same way twice and {'was' if doubtful == 1 else 'were'} left out. Add the History "
                     "tab for those orders."
                 )
-            elif not here:
+            if not here and not unsure:
                 notes.append(
                     f"Capture {number} is the Balance History tab, but no closed position "
                     f"{'of this week ' if found else ''}shows in it."
@@ -1276,32 +1451,39 @@ def build_draft(submission: Submission, week: Week) -> Draft:
                 )
             elif not found and result.screen_type == "chart":
                 notes.append(f"Capture {number} is a chart with no open position on it. It is kept with the day.")
-        if result.screen_type == "other" and not result.rows:
-            notes.append(
-                f"Capture {number} does not look like the History tab, the Account Summary, the Balance "
-                "History or a chart. "
-                + ("Only your equity was taken from it." if reading is not None and reading.value is not None
-                   else "Nothing was read from it.")
-            )
-        if result.rows and result.screen_type not in ("balance_history", "chart"):
+        orders = _order_rows(result)
+        if result.screen_type == "other" and not orders and not result.trade_rows:
+            if reading is not None and reading.value is not None:
+                notes.append(f"Only your equity was taken from capture {number}: it shows none of the history tabs.")
+            else:
+                foreign.append(number)
+        if result.trade_rows or result.screen_type == "trade_history":
+            history_seen += 1
+        if orders:
             history_seen += 1
             commission_printed = "commission" in extraction.fields_backed_by_headers(result.headers_seen)
-            for row in result.rows:
+            for row in orders:
                 row.capture_ids = [capture.id]
                 commission = row.fields["commission"]
                 if commission_printed and not commission.flagged and commission.value is None:
                     # An empty cell under a printed Commission header means none was charged.
                     row.fields["commission"] = FieldResult(ZERO, AGREED, None, [], commission.confidence)
-            rows.extend(result.rows)
-            histories.append((number, capture.id, result))
+            rows.extend(orders)
+            histories.append((number, capture.id, result, orders))
+    if foreign:
+        notes.append(
+            f"Nothing was read from capture{'' if len(foreign) == 1 else 's'} {_and(foreign)}: "
+            f"{'it does' if len(foreign) == 1 else 'they do'} not look like TradingView's history tabs, its "
+            "Account Summary or a chart."
+        )
 
     # A table cut off at an edge only matters when no other capture continues it:
     # overlapping scroll screenshots are cut off by design.
-    for number, capture_id, result in histories:
+    for number, capture_id, result, orders in histories:
         others = [row for row in rows if row.capture_ids != [capture_id]]
         uncovered = [
             edge for edge, is_cut, row in (
-                ("top", result.cut_off_top, result.rows[0]), ("bottom", result.cut_off_bottom, result.rows[-1]),
+                ("top", result.cut_off_top, orders[0]), ("bottom", result.cut_off_bottom, orders[-1]),
             ) if is_cut and not any(checks.same_order(row, other) for other in others)
         ]
         if uncovered:
@@ -1312,13 +1494,53 @@ def build_draft(submission: Submission, week: Week) -> Draft:
                 "past it. If the list goes on there with orders from this day, add a screenshot that overlaps."
             )
 
-    rows, merged = checks.dedupe_rows(rows)
+    rows, merged = checks.dedupe_rows([row for row in rows if row.accepted("order_id") not in clashes])
+    earlier = _earlier_trades(submission, week) if closes or history_seen else []
+
+    # The Trade history: every closed trade is an opening and a closing order. What another picture
+    # already gave as an order is that order; the rest is added.
+    found, sizes = trades.combine(_pieces(pictures))
+    trades_elsewhere = 0
+    cut: list[trades.ClosedTrade] = []
+    orders_of_trades: list[RowResult] = []
+    for trade in found:
+        if _clashes(trade, clashes):
+            continue
+        closed = trade.readings("exit_time")
+        if closed and not any(_in_week(when, week) for when in closed):
+            trades_elsewhere += 1
+            continue
+        for _, _, position in closes:
+            if trades.fill_from_close(trade, position):
+                break
+        if not closed or not trade.readings("entry_price") or not trade.readings("exit_price") or not trade.readings("symbol"):
+            cut.append(trade)
+            continue
+        for row in rows_from_trade(trade, week, [*earlier, *saved_trades], [*rows, *orders_of_trades]):
+            _add_up(orders_of_trades, row)
+    merged += _absorb(rows, orders_of_trades)
+    seen_ids = {row.value("order_id") for row in rows} | {t.order_id for t in saved_trades}
+    cut = [t for t in cut if not {t.value("entry_order_id"), t.value("exit_order_id")} & (seen_ids - {None})]
+    if cut:
+        numbers = sorted({n for t in cut for n in t.numbers})
+        say = ask if any(_in_week(when, week) for t in cut for when in t.readings("exit_time")) else notes.append
+        say(
+            f"Capture{'' if len(numbers) == 1 else 's'} {_and(numbers)} (Trade history) "
+            f"{'cuts' if len(numbers) == 1 else 'cut'} a trade off at the edge. If it closed this week, add a picture "
+            "with the whole of it."
+        )
+    lost = sorted({n for size in sizes if size.readings("net_pnl") for n in size.numbers}) if not found else []
+    if lost:
+        ask(
+            f"Capture{'' if len(lost) == 1 else 's'} {_and(lost)} (Trade history) "
+            f"{'shows' if len(lost) == 1 else 'show'} sizes and P&L without the times and prices. Add the picture "
+            "of the same trades from before you swiped the table sideways."
+        )
     # The History tab lists every order the account ever had. Those of other weeks cannot be saved
     # here, so they are left out instead of being put to the player to delete one by one.
     this_week = [row for row in rows if not _closed_elsewhere(row, week)]
     elsewhere = len(rows) - len(this_week)
     rows = this_week
-    saved_trades = list(submission.trades)
     # A chart's stop and target are kept as orders too, but no order in the History tab is them.
     saved_orders = [o for o in submission.unfilled_orders if o.status != "chart"]
     fresh = [row for row in rows if not any(checks.matches_saved(row, t) for t in saved_trades)]
@@ -1335,7 +1557,7 @@ def build_draft(submission: Submission, week: Week) -> Draft:
     # The Balance History: each closed position's realised P&L goes onto its closing order, and a
     # position whose orders are not in these pictures becomes its two orders, to be checked.
     closes_matched = 0
-    earlier = _earlier_trades(submission, week) if closes else []
+    added: list[instruments.ClosedPosition] = []
     taken: dict[int, list[instruments.ClosedPosition]] = {}  # id(row) -> the entries that are this order's
     saved_taken: dict[int, Decimal] = {}  # the same for trades already saved, by quantity
     seen: set[tuple] = set()
@@ -1344,6 +1566,10 @@ def build_draft(submission: Submission, week: Week) -> Draft:
         if any((other, *entry[1:]) in seen for other in range(1, number)):
             continue  # two pictures of the Balance History that overlap
         seen.add(entry)
+
+        for row in included:
+            if row.flagged and closes_position(row, position, loose=True):
+                settle_from_close(row, position)  # the same order in another picture, read alike twice there
 
         def room(row: RowResult, position: instruments.ClosedPosition = position) -> bool:
             size = row.accepted("qty")
@@ -1366,20 +1592,32 @@ def build_draft(submission: Submission, week: Week) -> Draft:
         fresh_rows = rows_from_close(capture_id, position, max(ZERO, position.qty - known))
         for row in fresh_rows:
             taken[id(row)] = [position]
+        if len(fresh_rows) == 2:
+            fee = next((f for f in fees if f.is_for_entry(position, fresh_rows[0].value("qty")) and _in_week(f.at, week)), None)
+            if fee is not None:  # charged when the position was opened, so that is when it was
+                fresh_rows[0].fields["commission"] = FieldResult(fee.amount, AGREED, None, [], 1.0)
+                fresh_rows[0].fields["closing_time"] = FieldResult(fee.at.isoformat(timespec="seconds"), AGREED, None, [], 1.0)
+                fresh_rows[0].marks.remove(scoring.TIME_UNKNOWN)
         included.extend(fresh_rows)
+        added.append(position)
+    if added:
+        what = ", ".join(f"{format_value(p.qty)} {instruments.bare(p.symbol)} at {format_value(p.exit_price)}" for p in added)
         notes.append(
-            f"Capture {number} (Balance History) shows a closed position whose orders are not in these pictures "
-            f"({position.symbol}, {format_value(position.qty)} at {format_value(position.exit_price)}). "
-            + ("Its two orders were added from it: check when the position was opened." if len(fresh_rows) == 2
-               else "Its closing order was added from it.")
+            f"The orders of {fmt_count(len(added), 'closed position')} ({what}) were worked out from the Balance History, "
+            "because no picture shows the orders themselves. It does not say when a position was opened, and the day "
+            "saves without that."
         )
     for row in included:
-        entries = taken.get(id(row))
+        if scoring.TIME_UNKNOWN in row.marks:
+            continue  # the order that opened the position: the P&L belongs to the one that closed it
+        entries = [p for p in taken.get(id(row), []) if p.closing_side == row.accepted("side")]
         pnl, commission = row.fields["pnl"], row.fields["commission"]
         if not entries or pnl.value is not None or pnl.flagged or commission.flagged:
             continue
         if sum((p.qty for p in entries), ZERO) == row.accepted("qty"):  # every part of the order is accounted for
             realized = sum((p.realized for p in entries), ZERO)
+            if commission.value is None and all(p.commission is not None for p in entries):
+                commission = row.fields["commission"] = FieldResult(sum((p.commission for p in entries), ZERO))
             row.fields["pnl"] = FieldResult(realized - (commission.value or ZERO), AGREED, None, [], 1.0)
             closes_matched += 1
 
@@ -1402,12 +1640,12 @@ def build_draft(submission: Submission, week: Week) -> Draft:
                 row.fields[name].flag("out_of_bounds")
 
     if unread:
-        notes.append(
+        ask(
             f"{unread} capture(s) have not been read yet. Upload the same files again to finish; "
             "captures already read are cached."
         )
     elif captures and not history_seen and not balance_seen:
-        notes.append(
+        ask(
             "None of the pictures shows the History tab, so there are no orders to check. Traded this day? Add "
             "a screenshot of the History tab, or the orders by hand. A day with no trades can be saved like this."
         )
@@ -1416,6 +1654,13 @@ def build_draft(submission: Submission, week: Week) -> Draft:
             f"{fmt_count(elsewhere, 'order')} from other weeks {'was' if elsewhere == 1 else 'were'} left out: only "
             f"orders from {week.week_start:%d %b} to {week.week_end:%d %b} count here."
         )
+    if trades_elsewhere:
+        notes.append(
+            f"{fmt_count(trades_elsewhere, 'trade')} closed in other weeks {'was' if trades_elsewhere == 1 else 'were'} "
+            f"left out: only trades closed from {week.week_start:%d %b} to {week.week_end:%d %b} count here."
+        )
+    if (elsewhere or trades_elsewhere) and not included and not already_saved and not unread:
+        ask("No trade of this week is in these pictures. A day with no trades can be saved like this.")
     if already_saved:
         notes.append(
             f"{fmt_count(already_saved, 'order')} in these captures {'was' if already_saved == 1 else 'were'} "
@@ -1426,7 +1671,7 @@ def build_draft(submission: Submission, week: Week) -> Draft:
         rows=included,
         excluded=excluded,
         duplicates_merged=merged,
-        equity=_one_equity(equities),
+        equity=_one_equity(equities, max(balances)[1] if balances else None),
         notes=notes,
         captures=captures,
         unread=unread,
@@ -1440,43 +1685,254 @@ def build_draft(submission: Submission, week: Week) -> Draft:
         earlier_days=submission.confirmed_batch if submission.confirmed_at is not None else 0,
         plans=plans,
         closes_matched=closes_matched,
+        asks=asks,
+        account=names.get(used) if used else None,
+        accounts=list(names.values()) if len(names) > 1 else [],
+        account_fixed=fixed,
     )
+
+
+def _and(numbers: Sequence[int]) -> str:
+    """[2, 3, 5] -> '2, 3 and 5'."""
+    texts = [str(n) for n in numbers]
+    return texts[0] if len(texts) == 1 else f"{', '.join(texts[:-1])} and {texts[-1]}"
+
+
+# ---------------------------------------------------------------------------
+# The Trade history
+# ---------------------------------------------------------------------------
+
+_SIDES = {"long": ("buy", "sell"), "buy": ("buy", "sell"), "short": ("sell", "buy"), "sell": ("sell", "buy")}
+
+
+def rows_from_trade(
+    trade: trades.ClosedTrade, week: Week, saved: Sequence[Any], rows: Sequence[RowResult],
+) -> list[RowResult]:
+    """The opening and the closing order of a closed trade. A cell the readers disagree on, or a size
+    no picture shows, is put to the player; an opening time no picture shows is not."""
+    def given(name: str, missing: str = "missing") -> FieldResult:
+        cell = trade.cells[name]
+        if cell.value is None and not cell.candidates:
+            return FieldResult(None, extraction.NEEDS_REVIEW, missing, [], 0.0)
+        return FieldResult(cell.value, cell.status, cell.reason, list(cell.candidates), cell.confidence)
+
+    def side(leg: int) -> FieldResult:
+        cell = given("side")
+        swap = lambda value: _SIDES[value][leg] if value in _SIDES else None  # noqa: E731
+        cell.value, cell.candidates = swap(cell.value), [c for c in map(swap, cell.candidates) if c]
+        if cell.value is None:
+            cell.flag("missing")
+        return cell
+
+    def row(leg: int, **cells: FieldResult) -> RowResult:
+        fields = {name: FieldResult() for name in extraction.FIELDS}
+        fields.update(symbol=given("symbol"), side=side(leg), qty=given("qty", "size_hidden"),
+                      status=FieldResult("filled"), **cells)
+        return RowResult(fields, list(trade.capture_ids))
+
+    fee, net = trade.cells["commission"], trade.cells["net_pnl"]
+    known = lambda cell: cell if cell.flagged or cell.value is not None else FieldResult()  # noqa: E731
+    commission = known(fee)
+    if not commission.flagged and commission.value is not None:
+        commission = FieldResult(abs(commission.value), AGREED, None, [], commission.confidence)
+    opened, closed = trade.time("entry_time"), trade.time("exit_time")
+    opening = row(0, fill_price=given("entry_price"), closing_time=given("entry_time"), order_id=known(trade.cells["entry_order_id"]))
+    # The tab prints one commission for the whole trade, and a net P&L that is after it: both go with
+    # the close, so the opening order is known to have none of its own to take off again.
+    closing = row(1, fill_price=given("exit_price"), closing_time=given("exit_time"), order_id=known(trade.cells["exit_order_id"]),
+                  commission=commission, pnl=known(net))
+    if not commission.flagged and commission.value is not None:
+        opening.fields["commission"] = FieldResult(ZERO)
+    if not trade.readings("entry_time") and closed is not None:
+        opening.fields["closing_time"] = FieldResult(closed.isoformat(timespec="seconds"), AGREED, "opening_time")
+        opening.marks.append(scoring.TIME_UNKNOWN)
+    this_week = opened is None or _in_week(opened, week)
+    if this_week and not any(checks.matches_saved(opening, order) for order in saved):
+        return [opening, closing]
+    # Its opening order is saved already, or is from an earlier week and may never have been captured.
+    # With less of the position known to be open than this trade closed, the close opens nothing new.
+    symbol, qty = trade.value("symbol"), trade.value("qty")
+    known_open = ZERO
+    if symbol and qty and closed and trade.direction:
+        known_open = _open_quantity(saved, rows, instruments.ClosedPosition(
+            symbol, trade.direction, qty, ZERO, None, None, ZERO, closed))
+    if not qty or known_open < qty:
+        closing.marks.append(scoring.OPENED_EARLIER)
+    return [opening, closing] if this_week else [closing]
+
+
+def _add_up(rows: list[RowResult], new: RowResult) -> None:
+    """The tab lists a position closed in two parts as two trades with the same opening order, and one
+    order that closes two entries the other way round: such parts are one order, so they are added."""
+    order_id, side = new.accepted("order_id"), new.accepted("side")
+    home = next((r for r in rows if order_id and r.accepted("order_id") == order_id and r.accepted("side") == side), None)
+    if home is None:
+        rows.append(new)
+        return
+    for name in ("qty", "pnl", "commission"):
+        a, b = home.fields[name], new.fields[name]
+        if a.flagged or b.flagged:
+            home.fields[name] = FieldResult(None, extraction.NEEDS_REVIEW, "size_hidden" if name == "qty" else "missing", [], 0.0)
+        elif a.value is not None and b.value is not None:
+            home.fields[name] = FieldResult(a.value + b.value, AGREED, None, [], min(a.confidence, b.confidence))
+        elif name == "pnl":
+            home.fields[name] = b if a.value is None else a
+    home.capture_ids += [c for c in new.capture_ids if c not in home.capture_ids]
+    home.marks += [m for m in new.marks if m not in home.marks]
+
+
+def _absorb(rows: list[RowResult], extra: Sequence[RowResult]) -> int:
+    """Add orders read from the Trade history. One that a History picture already gave stays that row
+    and only gets what is missing there; its own commission is kept, and its P&L worked out from it."""
+    merged = 0
+    for new in extra:
+        home = next((row for row in rows if checks.same_order(row, new)), None)
+        if home is None:
+            rows.append(new)
+            continue
+        merged += 1
+        home.capture_ids += [c for c in new.capture_ids if c not in home.capture_ids]
+        for name, cell in new.fields.items():
+            old = home.fields[name]
+            if name in ("pnl", "commission") or cell.flagged or cell.value is None:
+                continue
+            if (old.flagged and (not old.candidates or cell.value in old.candidates)) or (not old.flagged and old.value is None):
+                home.fields[name] = cell
+    return merged
 
 
 # ---------------------------------------------------------------------------
 # The Balance History and charts
 # ---------------------------------------------------------------------------
 
-def closed_positions(entries: Sequence[dict[str, FieldResult]]) -> tuple[list[instruments.ClosedPosition], int]:
-    """Closed positions in Balance History entries both readers agree on; and how many were doubtful.
+def closed_positions(
+    entries: Sequence[dict[str, FieldResult]],
+) -> tuple[list[instruments.ClosedPosition], list[dict[str, FieldResult]]]:
+    """Closed positions in Balance History entries both readers agree on; and the entries in doubt.
 
     The Action text is long, so the two readers may wrap or punctuate it differently: what has to
     agree is what Python reads out of each (symbol, side, size, prices), plus the time and the P&L.
-    Entries that are not a closed position (a commission, a deposit) are skipped.
+    Where they differ, the entry's own arithmetic decides, if exactly one reading of it fits: price
+    move x size x point value is the P&L, and the P&L is the change of the balance. Entries that are
+    not a closed position (a commission, a deposit) are skipped.
     """
     found: list[instruments.ClosedPosition] = []
-    doubtful = 0
+    doubtful: list[dict[str, FieldResult]] = []
     for entry in entries:
-        action = entry["action"]
-        texts = [action.value] if not action.flagged else list(action.candidates)
-        texts = [text for text in texts if text]
+        texts = [text for text in _said(entry["action"]) if text]
         if not texts or all(instruments.closed_position(text, ZERO, datetime.min) is None for text in texts):
-            continue  # not a closed position
-        when, realized = entry["time"], entry["realized_pnl"]
-        if when.flagged or realized.flagged or when.value is None or realized.value is None:
-            doubtful += 1
+            if _cut_close(entry):
+                doubtful.append(entry)
+            continue  # not a closed position, or one cut by the edge of the screen
+        when = entry["time"]
+        if when.value is None or not _said(entry["realized_pnl"]):
+            doubtful.append(entry)
             continue
         closed_at = datetime.fromisoformat(when.value)
-        positions = [instruments.closed_position(text, realized.value, closed_at) for text in texts]
-        shapes = {
-            None if p is None else (p.symbol, p.direction, p.qty, p.exit_price, p.entry_price, p.point_value)
-            for p in positions
-        }
-        if len(shapes) != 1 or None in shapes:
-            doubtful += 1
+        readings: list[instruments.ClosedPosition] = []
+        for text in texts:
+            for realized in _said(entry["realized_pnl"]):
+                position = instruments.closed_position(text, realized, closed_at)
+                if position is not None and position not in readings:
+                    readings.append(position)
+        sure = not entry["realized_pnl"].flagged and all(
+            instruments.closed_position(text, ZERO, datetime.min) is not None for text in texts)
+        if len(readings) != 1 or not sure:
+            readings = [p for p in readings if _entry_adds_up(p, entry)]
+        if len(readings) != 1:
+            doubtful.append(entry)
             continue
-        found.append(positions[0])
+        found.append(readings[0])
     return found, doubtful
+
+
+def commission_fees(entries: Sequence[dict[str, FieldResult]]) -> list[instruments.Fee]:
+    """What the Balance History says was charged for each order, on values both readers agree on."""
+    fees = []
+    for entry in entries:
+        when, amount, action = entry["time"], entry["realized_pnl"], entry["action"]
+        if when.flagged or amount.flagged or not when.value or amount.value is None:
+            continue
+        seen = {instruments.commission_fee(text, amount.value, datetime.fromisoformat(when.value)) for text in _said(action)}
+        if len(seen) == 1:
+            fees.extend(fee for fee in seen if fee is not None)
+    return fees
+
+
+def _cut_close(entry: Mapping[str, FieldResult]) -> bool:
+    """A closed position whose text the edge of the screen cuts off: "Close short position for sym"."""
+    texts = [text for text in _said(entry["action"]) if text]
+    return bool(texts) and all(
+        re.match(r"close (long|short)\b", text.strip().lower())
+        and instruments.closed_position(text, ZERO, datetime.min) is None for text in texts
+    )
+
+
+def _still_missing(
+    entry: Mapping[str, FieldResult], whole: Sequence[instruments.ClosedPosition], saved: Sequence[Any], week: Week,
+) -> bool:
+    """Is a doubtful entry one the day really lacks? Not when another picture has it in full, when its
+    close is saved already, or when it belongs to another week."""
+    times = [datetime.fromisoformat(when) for when in _said(entry["time"])]
+    amounts = _said(entry["realized_pnl"])
+    if times and not any(_in_week(when, week) for when in times):
+        return False
+    if any(p.closed_at in times and (not amounts or p.realized in amounts) for p in whole):
+        return False
+    return not any(_near(when, trade.closing_time) for when in times for trade in saved)
+
+
+def _said(cell: FieldResult) -> list[Any]:
+    """What the readers say is in a cell: its value, or each reading of a doubtful one."""
+    if not cell.flagged:
+        return [] if cell.value is None else [cell.value]
+    return list(cell.candidates)
+
+
+def _entry_adds_up(position: instruments.ClosedPosition, entry: Mapping[str, FieldResult]) -> bool:
+    if position.entry_price is None:
+        return False
+    worth = position.point_value or instruments.point_value(position.symbol)
+    move = (position.exit_price - position.entry_price) * position.qty * position.direction * worth
+    if abs(move - position.realized) > Decimal("0.05"):
+        return False
+    before, after = entry["balance_before"], entry["balance_after"]
+    if before.flagged or after.flagged or before.value is None or after.value is None:
+        return True
+    return abs(after.value - before.value - position.realized) <= Decimal("0.02")
+
+
+def balances_after(entries: Sequence[dict[str, FieldResult]]) -> list[tuple[datetime, Decimal]]:
+    """The balance after each entry, on values both readers agree on."""
+    return [
+        (datetime.fromisoformat(entry["time"].value), entry["balance_after"].value) for entry in entries
+        if not entry["time"].flagged and entry["time"].value
+        and not entry["balance_after"].flagged and entry["balance_after"].value is not None
+    ]
+
+
+def settle_from_close(row: RowResult, position: instruments.ClosedPosition) -> None:
+    """A doubtful cell of an order whose close another picture prints in full: the reading the two
+    pictures share is the right one. A size smaller than the other reading may be a part of the
+    order, so that one is left to the player."""
+    def settle(name: str, value: Any) -> None:
+        row.fields[name] = FieldResult(value, AGREED, None, [value], 1.0)
+
+    cells = row.fields
+    if cells["symbol"].flagged:
+        for reading in cells["symbol"].candidates:
+            if instruments.same_instrument(reading, position.symbol):
+                settle("symbol", reading)
+                break
+    for name, value in (("side", position.closing_side), ("fill_price", position.exit_price)):
+        if cells[name].flagged and value in cells[name].candidates:
+            settle(name, value)
+    if cells["qty"].flagged and cells["qty"].candidates and position.qty == max(cells["qty"].candidates):
+        settle("qty", position.qty)
+    if cells["closing_time"].flagged:
+        near = [c for c in cells["closing_time"].candidates if _near(datetime.fromisoformat(c), position.closed_at)]
+        if len(near) == 1:
+            settle("closing_time", near[0])
 
 
 def _closed_elsewhere(row: RowResult, week: Week) -> bool:
@@ -1485,9 +1941,9 @@ def _closed_elsewhere(row: RowResult, week: Week) -> bool:
     return bool(closing) and not (week.week_start <= datetime.fromisoformat(closing).date() <= week.week_end)
 
 
-def _one_equity(readings: Sequence[FieldResult]) -> Optional[FieldResult]:
+def _one_equity(readings: Sequence[FieldResult], last_balance: Optional[Decimal] = None) -> Optional[FieldResult]:
     """The equity the pictures show. Each prints the figure of its own moment, and with a position open
-    they differ: which is the latest is not in the pictures, so the player picks."""
+    they differ: the one the Balance History ends at is the latest, otherwise the player picks."""
     clean = [r for r in readings if not r.flagged]
     if not clean:
         return readings[0] if readings else None
@@ -1497,6 +1953,9 @@ def _one_equity(readings: Sequence[FieldResult]) -> Optional[FieldResult]:
             values.append(reading.value)
     if len(values) == 1:
         return clean[0]
+    latest = next((r for r in clean if r.value == last_balance), None)
+    if latest is not None:
+        return latest
     return FieldResult(None, extraction.NEEDS_REVIEW, "several", values, min(r.confidence for r in clean))
 
 
@@ -1580,7 +2039,8 @@ def rows_from_close(
     """The opening and closing orders of a position the Balance History shows and no History picture does.
 
     The close is printed in full. The opening price is the position's average; when it opened is not
-    printed, so the close's time is proposed and flagged for the player to check. `opened` is the size
+    printed, so it stands at the time of the close and is marked so: no holding time is worked out
+    from it, and the player may type it but is not asked. `opened` is the size
     whose opening order is not known yet: 0 when the position was opened by orders already here or
     saved on an earlier day, so that it is not opened twice.
     """
@@ -1599,11 +2059,13 @@ def rows_from_close(
     common = {"symbol": position.symbol, "qty": position.qty, "status": "filled"}
     opening = row(
         {**common, "qty": opened, "side": position.opening_side, "fill_price": position.entry_price, "closing_time": closed_at},
-        {"closing_time": "opening_time", **({"fill_price": "missing"} if position.entry_price is None else {})},
+        {"fill_price": "missing"} if position.entry_price is None else {},
     )
+    opening.fields["closing_time"].reason = "opening_time"
+    opening.marks.append(scoring.TIME_UNKNOWN)
     closing = row(
         {**common, "side": position.closing_side, "fill_price": position.exit_price, "closing_time": closed_at,
-         "pnl": position.realized},
+         "commission": position.commission, "pnl": position.realized - (position.commission or ZERO)},
         {},
     )
     return [opening, closing] if opened > 0 else [closing]
@@ -2002,6 +2464,7 @@ class Cell:
     reason: str = ""
     candidates: list[str] = field(default_factory=list)
     error: str = ""
+    hint: str = ""  # said beside the cell; nothing to answer
 
     @property
     def numeric(self) -> bool:
@@ -2016,6 +2479,22 @@ class ConfirmRow:
     capture_id: Optional[int] = None
     deleted: bool = False
     is_new: bool = False
+
+    @property
+    def settled(self) -> bool:
+        """Nothing in it asks for the player, so a phone shows it as one line."""
+        return not self.is_new and not any(cell.flagged or cell.error for cell in self.cells)
+
+    def text(self, name: str) -> str:
+        return next((cell.value for cell in self.cells if cell.field == name), "")
+
+    @property
+    def symbol(self) -> str:
+        return self.text("symbol").rpartition(":")[2]
+
+    @property
+    def time_unknown(self) -> bool:
+        return any(cell.field == "closing_time" and cell.hint for cell in self.cells)
 
 
 @dataclass
@@ -2093,6 +2572,7 @@ def build_confirm_view(
                 candidates=[cell_text(name, c) for c in result.candidates]
                 if result.flagged and (result.value is None or len(result.candidates) > 1) else [],
                 error=errors.get(cell_name, ""),
+                hint="" if result.flagged else HINT_TEXT.get(result.reason or "", ""),
             ))
             flagged_total += result.flagged
         first = row.capture_ids[0] if row.capture_ids else None
@@ -2143,6 +2623,7 @@ class FinalRow:
     sources: dict[str, str]  # field -> "model" | "confirmed" | "human"
     capture_id: Optional[int]
     confidence: Optional[float]
+    marks: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -2183,7 +2664,10 @@ def parse_confirmation(draft: Draft, form: Mapping[str, str], week: Week) -> Par
             errors[cell] = f"Enter {kind}."
             return None
 
-    def finish(key: str, values: dict, sources: dict, capture_id: Optional[int], confidence: Optional[float]) -> None:
+    def finish(
+        key: str, values: dict, sources: dict, capture_id: Optional[int], confidence: Optional[float],
+        marks: Sequence[str] = (),
+    ) -> None:
         for name in extraction.REQUIRED_FIELDS:
             if values.get(name) is None:
                 errors.setdefault(f"{key}.{name}", "Required.")
@@ -2199,7 +2683,8 @@ def parse_confirmation(draft: Draft, form: Mapping[str, str], week: Week) -> Par
         values["closing_time"] = closing
         placed = values.get("placing_time")
         values["placing_time"] = datetime.fromisoformat(placed) if isinstance(placed, str) else None
-        rows.append(FinalRow(key, values, sources, capture_id, confidence))
+        kept = [m for m in marks if not (m == scoring.TIME_UNKNOWN and sources["closing_time"] == "human")]
+        rows.append(FinalRow(key, values, sources, capture_id, confidence, kept))
 
     for index, row in enumerate(draft.rows):
         key = f"r{index}"
@@ -2233,7 +2718,7 @@ def parse_confirmation(draft: Draft, form: Mapping[str, str], week: Week) -> Par
                 sources[name] = "model" if value == result.value else "human"
         model_conf = [row.fields[n].confidence for n in stored if sources[n] != "human"]
         finish(key, values, sources, row.capture_ids[0] if row.capture_ids else None,
-               min(model_conf) if model_conf else None)
+               min(model_conf) if model_conf else None, row.marks)
 
     for key in _new_row_keys(form):
         if form.get(f"{key}.delete"):
@@ -2368,7 +2853,7 @@ def evaluate(
     offset = len(fills)
     for row in rows:
         v = row.values
-        fills.append(Fill(v["symbol"], v["side"], v["qty"], v["fill_price"], v["commission"], v["pnl"], v["closing_time"]))
+        fills.append(Fill(v["symbol"], v["side"], v["qty"], v["fill_price"], v["commission"], v["pnl"], v["closing_time"], list(row.marks)))
 
     closures_by_position = scoring.pair_fifo(fills)
     closures: dict[str, scoring.Closure] = {}
@@ -2439,7 +2924,8 @@ def confirm_submission(
     for row in parsed.rows:
         v = row.values
         closure = evaluation.closures.get(row.key)
-        flags = ["pnl_mismatch"] if row.key in evaluation.mismatches else []
+        mismatch = row.key in evaluation.mismatches
+        flags = [*row.marks, *(["pnl_mismatch"] if mismatch else [])]
         submission.trades.append(Trade(
             player_id=submission.player_id, week_id=submission.week_id, capture_id=row.capture_id,
             symbol=v["symbol"], side=v["side"], order_type=v["order_type"], qty=v["qty"],
@@ -2449,7 +2935,7 @@ def confirm_submission(
             closing_time=v["closing_time"], order_id=v["order_id"],
             stop_price=v.get("stop_price"), take_profit=v.get("take_profit"), stop_loss=v.get("stop_loss"),
             placing_time=v.get("placing_time"),
-            confidence=row.confidence, needs_review=bool(flags),
+            confidence=row.confidence, needs_review=mismatch,
             human_edited=any(source == "human" for source in row.sources.values()),
             field_sources=row.sources, flags=flags,
         ))
@@ -2500,6 +2986,7 @@ def confirm_submission(
         "notes": draft.notes,
         "upload_warnings": (submission.checks or {}).get("upload_warnings", []),
         "days": days,
+        "account": previous.get("account") or draft.account,
     }
     if rec is not None:
         checks_now["reconciliation"] = rec.as_dict()

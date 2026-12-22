@@ -69,12 +69,19 @@ def same_instrument(a: str, b: str) -> bool:
 # Balance History entries
 # ---------------------------------------------------------------------------
 
+# Anchored: "Commission for: Close long position for ..." repeats the whole text, and is not a close.
 _CLOSE = re.compile(
-    r"close\s+(?P<direction>long|short)\s+position\s+for\s+symbol\s+(?P<symbol>\S+)\s+at\s+price\s+"
+    r"^\W*close\s+(?P<direction>long|short)\s+position\s+for\s+symbol\s+(?P<symbol>\S+)\s+at\s+price\s+"
     r"(?P<price>[\d.,]+)\s+for\s+(?P<qty>[\d.,]+)\s+units?"
     r"(?:.*?avg\s+price\s+was\s+(?P<avg>[\d.,]+))?"
     r"(?:.*?point\s+value:?\s+(?P<point>[\d.,]+))?",
     re.IGNORECASE | re.DOTALL,
+)
+_COMMISSION = re.compile(r"^\W*commission\s+for\W+", re.IGNORECASE)
+# The entry's commission. No picture has shown this wording yet, so anything before "position" goes.
+_ENTRY = re.compile(
+    r"^(?!close\b).{0,40}?position\s+for\s+symbol\s+(?P<symbol>\S+)\s+at\s+price\s+(?P<price>[\d.,]+)\s+"
+    r"for\s+(?P<qty>[\d.,]+)\s+units?", re.IGNORECASE,
 )
 
 
@@ -89,6 +96,7 @@ class ClosedPosition:
     point_value: Optional[Decimal]
     realized: Decimal  # before commission: TradingView books commission as entries of its own
     closed_at: datetime
+    commission: Optional[Decimal] = None  # of the closing order, from its own entry
 
     @property
     def closing_side(self) -> str:
@@ -108,11 +116,19 @@ def _number(text: Optional[str]) -> Optional[Decimal]:
         return None
 
 
+def _tidy(price: Optional[Decimal]) -> Optional[Decimal]:
+    """An average price is printed with six decimals: 27747.500000 is 27747.50."""
+    if price is None or price.as_tuple().exponent >= -2:
+        return price
+    short = price.normalize()
+    return short if short.as_tuple().exponent < -2 else short.quantize(Decimal("0.01"))
+
+
 def closed_position(action: str, realized: Decimal, closed_at: datetime) -> Optional[ClosedPosition]:
     """Read an Action text like 'Close long position for symbol CME_MINI:MNQH2027 at price 28154.75
     for 8 units. Position AVG Price was 28027.750000, ... point value: 2.000000'. None for any
     other entry (a commission, a deposit)."""
-    match = _CLOSE.search(" ".join((action or "").split()))
+    match = _CLOSE.match(" ".join((action or "").split()))
     if match is None:
         return None
     price, qty = _number(match.group("price")), _number(match.group("qty"))
@@ -121,6 +137,43 @@ def closed_position(action: str, realized: Decimal, closed_at: datetime) -> Opti
     return ClosedPosition(
         symbol=match.group("symbol").rstrip(".,").upper(),
         direction=1 if match.group("direction").lower() == "long" else -1,
-        qty=qty, exit_price=price, entry_price=_number(match.group("avg")),
+        qty=qty, exit_price=price, entry_price=_tidy(_number(match.group("avg"))),
         point_value=_number(match.group("point")), realized=realized, closed_at=closed_at,
     )
+
+
+@dataclass(frozen=True)
+class Fee:
+    """A commission entry of the Balance History: what was charged, when, and for which order."""
+    amount: Decimal
+    at: datetime
+    close: Optional[ClosedPosition] = None  # the closing order it belongs to
+    symbol: str = ""  # else the opening order: its symbol, size and price
+    qty: Decimal = Decimal(0)
+    price: Decimal = Decimal(0)
+
+    def is_for_close(self, position: ClosedPosition) -> bool:
+        mine = self.close
+        return mine is not None and (mine.symbol, mine.direction, mine.qty, mine.exit_price, mine.closed_at) == (
+            position.symbol, position.direction, position.qty, position.exit_price, position.closed_at)
+
+    def is_for_entry(self, position: ClosedPosition, qty: Decimal) -> bool:
+        return self.close is None and self.at <= position.closed_at and self.qty == qty and (
+            self.price == position.entry_price) and same_instrument(self.symbol, position.symbol)
+
+
+def commission_fee(action: str, amount: Decimal, at: datetime) -> Optional[Fee]:
+    """'Commission for: Close long position for symbol ...' -> the fee and its order. None for other entries."""
+    text = " ".join((action or "").split())
+    start = _COMMISSION.match(text)
+    if start is None:
+        return None
+    rest = text[start.end():]
+    close = closed_position(rest, Decimal(0), at)
+    if close is not None:
+        return Fee(abs(amount), at, close=close)
+    entry = _ENTRY.match(rest)
+    price, qty = (_number(entry.group("price")), _number(entry.group("qty"))) if entry else (None, None)
+    if price is None or qty is None:
+        return None
+    return Fee(abs(amount), at, symbol=entry.group("symbol").rstrip(".,").upper(), qty=qty, price=price)

@@ -1039,6 +1039,24 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
   .confirm-cards .cell-input, .confirm-cards .cell-input.wide { min-width: 0; }
   .table-scroll:has(> .confirm-cards) { overflow: visible; }
 }
+/* An order with nothing to check is one line on a phone; Edit opens its cells. Without scripts
+   (or in a browser that cannot say) every cell shows, as before. */
+.row-line, .row-open { display: none; }
+@media (max-width: 640px) and (scripting: enabled) {
+  .confirm-cards tr.is-settled:not(.is-open) { padding: 10px 12px; }
+  .confirm-cards tr.is-settled:not(.is-open) > td:not(.row-head) { display: none; }
+  .confirm-cards tr.is-settled:not(.is-open) > .row-head {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 10px; font-size: 0;
+  }
+  .confirm-cards tr.is-settled:not(.is-open) .card-only { display: none; }
+  .confirm-cards tr.is-settled:not(.is-open) .row-line { display: grid; font-size: 0.9375rem; font-weight: 500; overflow-wrap: anywhere; white-space: normal; }
+  .confirm-cards tr.is-settled:not(.is-open) .row-line .dim { font-size: 0.8125rem; font-weight: 400; }
+  .confirm-cards tr.is-settled:not(.is-open) .row-open { display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; font-size: 0.875rem; }
+  .confirm-cards tr.is-settled.is-deleted .row-line { text-decoration: line-through; }
+}
+.about-pictures { margin-top: 10px; }
+.about-pictures ul { display: grid; gap: 6px; max-width: 78ch; padding: 4px 0 6px 18px; color: var(--text-dim); font-size: 0.875rem; }
+.notice > .btn { margin-top: 10px; }
 .check { display: inline-flex; align-items: center; gap: 6px; color: var(--text-dim); font-size: 0.75rem; cursor: pointer; }
 .choices { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: 8px; }
 .choice { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: var(--radius-sm);
@@ -1839,6 +1857,7 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
 .cell.has-error .cell-input { border-color: var(--neg); }
 .cell-review { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 4px 0 2px; }
 .cell-reason { color: var(--text-dim); font-family: var(--sans); font-size: 0.75rem; white-space: normal; min-width: 14ch; }
+.cell-hint { color: var(--text-dim); font-family: var(--sans); font-size: 0.75rem; white-space: normal; padding: 2px 0 0 6px; max-width: 24ch; }
 .cell-error { color: var(--neg); font-family: var(--sans); font-size: 0.75rem; white-space: normal; }
 .pick {
   background: var(--bg);
