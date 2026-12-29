@@ -1,4 +1,4 @@
-{% set device_look = appearance(request) %}<!doctype html>
+{% set device_look = appearance(request) %}{% set desk = desk_of(request, shell) if me else none %}<!doctype html>
 <html lang="en" data-theme="{{ device_look.theme }}" data-accent="{{ device_look.accent }}" data-text="{{ device_look.text }}" data-motion="{{ device_look.motion }}" data-style="{{ device_look.style }}" data-glass="{{ device_look.glass }}" data-density="{{ device_look.density }}" data-start="{{ device_look.start }}" data-icon="{{ device_look.icon }}">
 <head>
 <meta charset="utf-8">
@@ -46,7 +46,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/static/icons/{{ icon_file(device_look.icon) }}">
 <link rel="stylesheet" href="/static/app.css?v={{ asset_version }}">
 <script src="/static/app.js?v={{ asset_version }}" defer></script>
-{% block head %}{% endblock %}
+{% if desk %}<script src="/static/desk.js?v={{ asset_version }}" defer></script>
+{% endif %}{% block head %}{% endblock %}
 </head>
 <body{% block body_attrs %}{% endblock %}>
 <header class="topbar">
@@ -92,6 +93,7 @@
     {% endif %}
   </div>
 </header>
+{% if desk %}{% from "_desk.html" import strip, cli, module with context %}{{ strip(desk, desk_page) }}{% endif %}
 <div class="wrap">
   {% if me %}
   <nav class="subnav" aria-label="Pages">
@@ -102,8 +104,10 @@
       ('breakdown', '/breakdown', 'Breakdown', 'M4 20h16M7 16v-4M12 16V7M17 16v-7'),
     ] %}
     {% set tabs = tabs + [('settings', '/settings', 'You', 'M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4.5 20a7.5 7.5 0 0 1 15 0')] %}
+    {# The desk is a tab only in LARP, and only where the tabs have the room; a phone opens it from the strip. #}
+    {% if desk %}{% set tabs = [('desk', '/desk', 'Desk', 'M4 5h16v11H4zM8 20h8M12 16v4M7.5 8.5l2 2-2 2M12 12.5h3.5')] + tabs %}{% endif %}
     {% for key, href, label, icon in tabs if not (key == 'submit' and me.view_only) %}
-    <a href="{{ href }}"{% if nav == key %} aria-current="page"{% endif %}>
+    <a href="{{ href }}"{% if key == 'desk' %} class="tab-desk"{% endif %}{% if nav == key %} aria-current="page"{% endif %}>
       <span class="tab-ink" aria-hidden="true"></span>
       <svg class="tab-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="{{ icon }}"/></svg>
       <span class="tab-label">{{ label }}</span>
@@ -115,7 +119,9 @@
   {# A page under a tab leads back to it, the way a phone's own settings do. #}
   {% if back and me %}<a class="back-link" href="{{ back[0] }}"><svg class="back-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M15 5l-7 7 7 7"/></svg>{{ back[1] }}</a>{% endif %}
   {% block content %}{% endblock %}
+  {% if desk and not desk_page and not no_module %}{{ module(desk, nav) }}{% endif %}
   </main>
 </div>
+{% if desk and not desk_page %}{{ cli(desk, request.url.path) }}{% endif %}
 </body>
 </html>

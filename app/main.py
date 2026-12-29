@@ -110,7 +110,7 @@ def _asset_version() -> str:
     digest = hashlib.sha256()
     # The icons too: the service worker caches them under this version, so a new icon
     # must make a new version or phones keep the old one.
-    for name in ("app.css", "app.js", "sw.js", *sorted(f"icons/{p.name}" for p in (STATIC_DIR / "icons").iterdir())):
+    for name in ("app.css", "app.js", "desk.js", "sw.js", *sorted(f"icons/{p.name}" for p in (STATIC_DIR / "icons").iterdir())):
         digest.update((STATIC_DIR / name).read_bytes())
     return digest.hexdigest()[:12]
 
@@ -204,6 +204,7 @@ def shell(db: Session) -> Optional[dict]:
     close = services.week_close(ctx.current)
     playing = ctx.roster(ctx.current)
     return {
+        "db": db,  # the desk (LARP) reads what its panes ask for while the page is drawn (app/desk_pages.py)
         "ctx": ctx,
         "data": data,
         "playing": playing,  # who this week is between
@@ -994,15 +995,15 @@ TEXT_NAMES = {"standard": "Standard", "large": "Large", "larger": "Larger"}
 MOTIONS = ("system", "reduced")           # system follows the phone's "reduce motion"
 STYLES = ("clean", "larp", "glass")       # LARP: a trading terminal; Glass: translucent layers (app.css, 9)
 STYLE_NAMES = {"clean": "Clean", "larp": "LARP", "glass": "Glass"}
-STYLE_ABOUT = {"clean": "Calm grouped cards, as on a phone", "larp": "A dense trading terminal",
+STYLE_ABOUT = {"clean": "Calm grouped cards, as on a phone", "larp": "A working trading desk with a command line",
                "glass": "Translucent layers over soft light"}
 BARS = ("solid", "glass")                 # glass: frosted top bar and floating tab bar
 BAR_NAMES = {"solid": "Solid", "glass": "Frosted"}
 DENSITIES = ("comfortable", "compact")
 DENSITY_NAMES = {"comfortable": "Comfortable", "compact": "Compact"}
-STARTS = ("week", "submit", "challenge", "breakdown", "history")   # the tab the app opens on
-START_NAMES = {"week": "This week", "submit": "Submit", "challenge": "Challenge", "breakdown": "Breakdown", "history": "History"}
-START_PATHS = {"week": "/", "submit": "/submit", "challenge": "/challenges", "breakdown": "/breakdown", "history": "/history"}
+STARTS = ("week", "submit", "challenge", "breakdown", "history", "desk")   # the page the app opens on
+START_NAMES = {"week": "This week", "submit": "Submit", "challenge": "Challenge", "breakdown": "Breakdown", "history": "History", "desk": "Desk"}
+START_PATHS = {"week": "/", "submit": "/submit", "challenge": "/challenges", "breakdown": "/breakdown", "history": "/history", "desk": "/desk"}
 ICONS = ("graphite", "glass", "light", "mono")   # the Home Screen icon (scripts/make_icons.py)
 ICON_NAMES = {"graphite": "Graphite", "glass": "Glass", "light": "Light", "mono": "Mono"}
 APPEARANCE = {"theme": ("tb-theme", THEMES), "accent": ("tb-accent", ACCENTS),
@@ -2101,7 +2102,8 @@ def http_error(request: Request, exc: StarletteHTTPException):
 
 
 # The Challenge pages use the helpers above, so they come in once everything here exists.
-from . import challenge_pages, picture_pages  # noqa: E402
+from . import challenge_pages, desk_pages, picture_pages  # noqa: E402
 
 app.include_router(challenge_pages.router)
 app.include_router(picture_pages.router)
+app.include_router(desk_pages.router)

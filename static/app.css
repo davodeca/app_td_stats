@@ -2779,6 +2779,213 @@ html[data-style="larp"], :root[data-style="larp"] body {
   :root[data-style="larp"] { --page: 1600px; }
 }
 
+/* ---- LARP: the desk (templates/_desk.html). A strip of live facts under the top bar, a command
+   line at the foot of every page (on a phone it opens from the strip, under the top bar, where the
+   keyboard cannot cover it), and panes. Only LARP pages carry this markup. ---- */
+.desk-strip {
+  display: flex;
+  align-items: center;
+  max-width: var(--page);
+  min-height: 34px;
+  margin: 0 auto;
+  padding: 0 max(var(--gutter), env(safe-area-inset-right)) 0 max(var(--gutter), env(safe-area-inset-left));
+  font: 500 0.6875rem/1.2 var(--mono);
+  font-variant-numeric: tabular-nums slashed-zero;
+  color: var(--text-dim);
+}
+.ds-line { display: flex; flex: 1; align-items: center; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.ds-line::-webkit-scrollbar { display: none; }
+.ds-item { display: inline-flex; flex: none; align-items: center; gap: 5px; min-height: 34px; padding: 0 12px; border-left: 1px solid var(--border); color: var(--text); text-decoration: none; white-space: nowrap; }
+.ds-key { color: var(--text-dim); }
+.ds-words { color: var(--text-dim); }
+.ds-warn { color: var(--warn); }
+.ds-lamp { flex: none; width: 6px; height: 6px; background: var(--border-strong); }
+.ds-lamp.is-on, .ds-lamp.is-ok { background: var(--pos); }
+.ds-lamp.is-warn { background: var(--warn); }
+.ds-lamp.is-bad { background: var(--neg); }
+.ds-desk, .ds-open { position: relative; display: inline-flex; flex: none; align-items: center; min-height: 34px; padding: 0 12px 0 0; color: var(--accent-text); font-weight: 600; text-decoration: none; }
+.ds-open { padding: 0 0 0 12px; border-left: 1px solid var(--border); font-size: 0.8125rem; }
+.ds-desk::after, .ds-open::after { content: ""; position: absolute; inset: -5px -4px; }
+
+.cli {
+  position: fixed;
+  z-index: 9;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: var(--surface);
+  border-top: 1px solid var(--border-strong);
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums slashed-zero;
+}
+.cli-form { display: flex; align-items: center; gap: 8px; height: 40px; max-width: var(--page); margin: 0 auto; padding: 0 max(var(--gutter), env(safe-area-inset-right)) 0 max(var(--gutter), env(safe-area-inset-left)); }
+.cli-mark { flex: none; max-width: 45%; overflow: hidden; color: var(--text-dim); font-size: 0.8125rem; text-overflow: ellipsis; white-space: nowrap; }
+.cli-who { color: var(--pos); }
+.cli-in { flex: 1; min-width: 0; height: 100%; padding: 0; background: none; border: 0; color: var(--text); font: 400 max(16px, 1rem)/1.2 var(--mono); }
+.cli-in::placeholder { color: var(--text-dim); opacity: 1; }
+.cli:focus-within { border-top-color: var(--accent-text); }
+.cli-out {
+  max-width: var(--page);
+  max-height: min(42vh, 26rem);
+  margin: 0 auto;
+  padding: 10px max(var(--gutter), env(safe-area-inset-right)) 6px max(var(--gutter), env(safe-area-inset-left));
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+.cli-line { min-height: 1.5em; font-size: 0.78125rem; line-height: 1.5; white-space: pre; }
+.cli-line a { color: inherit; text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
+.cli-line.is-cmd { margin-top: 6px; color: var(--text); font-weight: 600; }
+.cli-line.is-cmd::before { content: "$ "; color: var(--pos); }
+.cli-line.is-head { color: var(--info); }
+.cli-line.is-dim { color: var(--text-dim); white-space: pre-wrap; }
+.cli-line.is-warn { color: var(--warn); white-space: pre-wrap; }
+.cli-line.is-pos { color: var(--pos); }
+.cli-line.is-neg { color: var(--neg); }
+.cli.is-pane { position: static; margin-top: 14px; border: 1px solid var(--border-strong); border-radius: var(--radius); }
+.cli.is-pane .cli-form { max-width: none; padding: 0 var(--pad-x); border-top: 1px solid var(--border); }
+.cli.is-pane .cli-out { max-width: none; height: 13.5rem; max-height: none; padding: 10px var(--pad-x); }
+@media (min-width: 761px) {
+  :root[data-style="larp"] { --tabbar-h: 41px; }
+  :root[data-style="larp"] .wrap { padding-bottom: calc(var(--tabbar-h) + 40px); }
+  :root[data-style="larp"] body:has(.cli.is-pane) { --tabbar-h: 0px; }
+  .ds-desk, .ds-open { display: none; }
+  .ds-item:first-child { padding-left: 0; border-left: 0; }
+}
+@media (max-width: 760px) {
+  .cli:not(.is-pane) { display: none; top: calc(var(--bar-h) + env(safe-area-inset-top)); bottom: auto; border-top: 0; border-bottom: 1px solid var(--border-strong); }
+  .cli.is-open:not(.is-pane) { display: flex; flex-direction: column-reverse; }
+  .cli-form { width: 100%; height: 48px; }
+  .cli:not(.is-pane) .cli-out { width: 100%; max-height: 44vh; max-height: 44svh; border-top: 1px solid var(--border); }
+  .cli-line { font-size: 0.6875rem; }
+  .cli-path { display: none; }
+  .cli.is-pane .cli-out { height: 12rem; }
+  :root[data-style="larp"] .subnav .tab-desk { display: none; }
+}
+
+/* Panes: three columns on a desk, two on a tablet, one on a phone. The wide ones take two. */
+.desk-grid, .desk-module { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); margin-top: var(--gap); }
+.desk-pane { min-width: 0; margin-top: 0; }
+@media (min-width: 761px) {
+  .desk-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: dense; }
+  .desk-grid > .is-wide { grid-column: span 2; }
+  .desk-module:has(> :nth-child(2)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 1200px) {
+  .desk-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.pane-flat { font: 500 1.5rem/1.3 var(--mono); }
+.chip-sim { background: var(--warn-soft); color: var(--warn); font-family: var(--mono); }
+.tape-side { font-family: var(--mono); }
+.tape-side.is-buy { color: var(--pos); }
+.tape-side.is-sell { color: var(--neg); }
+.pane-tape .table-scroll, .pane-battle .table-scroll { max-height: 24rem; overflow: auto; }
+
+.limit-list { display: grid; gap: 16px; }
+.limit-name { display: inline-flex; align-items: center; min-height: 32px; color: var(--accent-text); font-weight: 600; text-decoration: none; }
+.limits { display: grid; gap: 10px; }
+.limits > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; }
+.limits dt { color: var(--text-dim); font-size: 0.8125rem; }
+.limits dd { font-size: 0.8125rem; text-align: right; }
+.limits .gauge { grid-column: 1 / -1; height: 4px; margin-top: 5px; border-radius: 0; }
+
+.clock-list { display: grid; gap: 10px; }
+.clock { display: grid; grid-template-columns: 3.25rem minmax(0, 1fr) auto auto; align-items: baseline; gap: 3px 10px; font-size: 0.8125rem; }
+.clock-key { color: var(--text); font-family: var(--mono); font-weight: 600; }
+.clock-name { overflow: hidden; color: var(--text-dim); text-overflow: ellipsis; white-space: nowrap; }
+.clock-time { font-family: var(--mono); font-variant-numeric: tabular-nums slashed-zero; }
+.clock-state { min-width: 2.6rem; color: var(--text-dim); font-family: var(--mono); text-align: right; }
+.clock.is-open .clock-state { color: var(--pos); }
+.clock-day { grid-column: 1 / 3; align-self: center; display: block; width: 100%; height: 6px; }
+.clock-track { fill: var(--surface-3); }
+.clock-hours { fill: var(--border-strong); }
+.clock.is-open .clock-hours { fill: var(--pos); fill-opacity: 0.45; }
+.clock-now { fill: var(--text); }
+.clock-left { grid-column: 3 / -1; color: var(--text-dim); font-size: 0.75rem; text-align: right; font-variant-numeric: tabular-nums; }
+
+.stat-list { display: grid; }
+.stat-list > div { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 6px 0; border-top: 1px solid var(--border); }
+.stat-list > div:first-child { border-top: 0; }
+.stat-list dt { display: inline-flex; align-items: center; gap: 8px; color: var(--text-dim); font-size: 0.8125rem; }
+.stat-list dd { font-size: 0.8125rem; text-align: right; font-variant-numeric: tabular-nums slashed-zero; }
+
+.hour-chart { display: block; width: 100%; height: 110px; }
+.hour-zero { fill: var(--border-strong); }
+.hour-pos { fill: var(--pos); }
+.hour-neg { fill: var(--neg); }
+.hour-axis { display: flex; justify-content: space-between; margin-top: 4px; color: var(--text-dim); font: 400 0.6875rem/1.3 var(--mono); }
+
+.exec-log { display: grid; max-height: 24rem; overflow: auto; font: 400 0.75rem/1.5 var(--mono); }
+.exec-log li { display: grid; grid-template-columns: auto 3.6rem minmax(0, 1fr); gap: 0 10px; padding: 3px 0; }
+.log-time { color: var(--text-dim); white-space: nowrap; }
+.log-source { color: var(--info); }
+.log-text { overflow-wrap: anywhere; color: var(--text); text-decoration: none; }
+.log-text.is-pos { color: var(--pos); }
+.log-text.is-neg { color: var(--neg); }
+.log-text.is-warn { color: var(--warn); }
+@media (max-width: 760px) {
+  .exec-log li { grid-template-columns: 3.6rem minmax(0, 1fr); padding: 6px 0; border-top: 1px solid var(--border); }
+  .exec-log li:first-child { border-top: 0; }
+  .log-time { grid-column: 1 / -1; }
+  .tape .tape-time { min-width: 8ch; white-space: normal; }
+}
+.cal-list { display: grid; }
+.cal-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; padding: 7px 0; border-top: 1px solid var(--border); font-size: 0.8125rem; }
+.cal-list li:first-child { border-top: 0; }
+.cal-when { grid-column: 1; color: var(--text-dim); font-size: 0.75rem; }
+.cal-left { grid-column: 2; grid-row: 1; font-family: var(--mono); }
+
+/* The simulated market: a line, a book of seven prices a side, and the prints. */
+.feed-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.feed-last { font: 500 1.25rem/1.2 var(--mono); font-variant-numeric: tabular-nums slashed-zero; }
+.feed-move { flex: 1; color: var(--text-dim); font: 400 0.8125rem/1.2 var(--mono); font-variant-numeric: tabular-nums; }
+.feed-move.pos, .feed-pos.pos { color: var(--pos); }
+.feed-move.neg, .feed-pos.neg { color: var(--neg); }
+.feed-body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; font: 400 0.75rem/1 var(--mono); font-variant-numeric: tabular-nums slashed-zero; }
+.feed-chart { display: block; grid-column: 1 / -1; width: 100%; height: 130px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.feed-line { fill: none; stroke: var(--info); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.feed-book { min-height: 266px; }
+.book-row { position: relative; display: flex; align-items: center; justify-content: space-between; height: 19px; padding: 0 6px; }
+.book-row.is-bid:nth-child(8) { border-top: 1px solid var(--border-strong); }
+.book-bar { position: absolute; inset: 1px 0; opacity: 0.16; transform-origin: right; }
+.is-ask .book-bar { background: var(--neg); }
+.is-bid .book-bar { background: var(--pos); }
+.is-ask .book-price { color: var(--neg); }
+.is-bid .book-price { color: var(--pos); }
+.book-price, .book-size { position: relative; }
+.feed-prints { min-height: 266px; }
+.print { display: grid; grid-template-columns: auto minmax(0, 1fr) 2rem; align-items: center; gap: 8px; height: 22px; }
+.print-time { color: var(--text-dim); }
+.print-size { text-align: right; }
+.print.is-buy .print-price { color: var(--pos); }
+.print.is-sell .print-price { color: var(--neg); }
+.feed-ticket { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+.feed-ticket[hidden] { display: none; }
+.feed-pos { margin-left: auto; color: var(--text-dim); font: 400 0.8125rem/1.3 var(--mono); font-variant-numeric: tabular-nums; }
+@media (min-width: 1000px) {
+  .is-wide .feed-body { grid-template-columns: minmax(0, 1fr) 11rem 12.5rem; }
+  .is-wide .feed-chart { grid-column: auto; height: 266px; }
+}
+@media (max-width: 420px) {
+  .print-time { display: none; }
+  .print { grid-template-columns: minmax(0, 1fr) 2rem; }
+}
+
+.arrange-list { display: grid; }
+.arrange-list li { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--border); }
+.arrange-list li:first-child { border-top: 0; }
+.arrange-pick { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-height: 48px; font-size: 0.875rem; }
+.arrange-name { font-weight: 600; }
+
+/* The newer cards take the same outline as the panels above. */
+:root[data-style="larp"] :is(.chal-card, .firm-list, .verdict, .mode-card, .award, .sheet, .fit-item, .chal-strip, .shot-frame, .empty, main > .meters) {
+  border-radius: var(--radius);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+:root[data-style="larp"] :is(.chal-strip-figs, .chal-name, .firm-name, .fit-name, .verdict-title, .shot-name, .stat-list dd, .limits dd) { font-family: var(--mono); font-variant-numeric: tabular-nums slashed-zero; }
+:root[data-style="larp"] .gauge { border-radius: 0; }
+
 /* ---- Glass: translucent layers over a soft, still light. The light is one fixed layer behind
    the page, drawn once; the cards are see-through without blurring what is behind them (the
    light is soft already), so a scroll costs nothing. Only the bars the page scrolls under are

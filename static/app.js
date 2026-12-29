@@ -520,6 +520,10 @@
       });
     }
     var CHOICES = ["theme", "accent", "text", "motion", "style", "glass", "density", "start", "icon"];
+    // LARP is more than colours: its command line, strip and panes come with the page (and
+    // static/desk.js with its head), so going to it or from it loads the page once more.
+    var drawnFor = document.documentElement.getAttribute("data-style");
+    function sameKind(style) { return (style === "larp") === (drawnFor === "larp"); }
     function choose(name, value) {
       document.documentElement.setAttribute("data-" + name, value);
       setCookie("tb-" + name, value);
@@ -544,6 +548,10 @@
       themeMetas();
       markPreset();
       if (status) status.textContent = "Saved on this device.";
+      if (!sameKind(document.documentElement.getAttribute("data-style"))) {
+        saveScroll();
+        window.location.reload();
+      }
     }
     form.addEventListener("change", function (event) {
       var input = event.target;
@@ -1273,6 +1281,7 @@
     compareBar();
     autoForms();
     if (soft.on) warmTabs();
+    if (window.tbDesk) window.tbDesk();  // static/desk.js, in LARP
   }
 
   document.addEventListener("DOMContentLoaded", function () {

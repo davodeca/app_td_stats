@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import scoreboard %}
-{% set nav = 'settings' %}{% set back = ('/settings', 'You') %}
+{% set nav = 'settings' %}{% set back = ('/settings', 'You') %}{% set no_module = true %}
 {# The choices about the person or how the app opens, folded away until wanted: opened at once
    when one of them is not the default, so a choice made there is never hidden. #}
 {% set advanced = ('glass', 'density', 'text', 'motion', 'start', 'icon') %}
@@ -62,7 +62,7 @@
         </label>
         {% endfor %}
       </div>
-      <p class="list-foot">Every style has a light and a dark mode, and keeps gains green, losses red and each player's own colour.</p>
+      <p class="list-foot">Every style has a light and a dark mode, and keeps gains green, losses red and each player's own colour. LARP also adds the <a class="link" href="/desk">Desk</a>, where you choose its panes.</p>
     </fieldset>
 
     <fieldset class="setting">

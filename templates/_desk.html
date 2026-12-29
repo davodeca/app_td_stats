@@ -1,0 +1,227 @@
+{# The desk (LARP): the strip under the top bar, the command line, and every pane. All of it is
+   drawn from app/desk.py; the market feed alone is simulated, by static/desk.js, and says so. #}
+{% from "_challenge.html" import gauge with context %}
+
+{% macro strip(desk, on_desk) %}
+<div class="desk-strip" role="group" aria-label="Desk status">
+  <a class="ds-desk" href="/desk"{% if on_desk %} aria-current="page"{% endif %}>Desk</a>
+  <div class="ds-line">
+    {% for c in desk.clocks if c.exchange.key in ('NYSE', 'CME', 'LSE', 'TSE') %}
+    <span class="ds-item"><span class="ds-lamp{% if c.open %} is-on{% endif %}" aria-hidden="true"></span><span class="ds-key">{{ c.exchange.key }}</span> <span class="ds-words">{{ 'closes' if c.open else 'opens' }}</span> <span data-until="{{ c.until.isoformat() }}">{{ c.left }}</span></span>
+    {% endfor %}
+    {% if desk.week_pnl is not none %}<span class="ds-item"><span class="ds-key">Week</span> <span class="{{ fmt.sign_class(desk.week_pnl) }}">{{ fmt.money(desk.week_pnl) }}</span></span>{% endif %}
+    {% if desk.open_legs %}<span class="ds-item"><span class="ds-key">Open</span> {{ desk.open_legs|length }}</span>{% endif %}
+    {% set tight = desk.tightest %}
+    {% if tight %}<a class="ds-item" href="/challenges/{{ tight.row.id }}"><span class="ds-key">Room</span> <span{% if tight.report.room_full and tight.report.room * 4 < tight.report.room_full %} class="ds-warn"{% endif %}>{{ usd(tight.report.room) }}</span></a>{% endif %}
+    <span class="ds-item" data-link hidden><span class="ds-key">Link</span> <span data-link-ms></span></span>
+  </div>
+  {% if not on_desk %}<a class="ds-open" href="/desk" data-cli-open aria-controls="cli" aria-expanded="false"><span aria-hidden="true">&gt;_</span><span class="sr">Command line</span></a>{% endif %}
+</div>
+{% endmacro %}
+
+{% macro lines(answer) %}{% for line in answer.lines %}<p class="cli-line{% if line.tone %} is-{{ line.tone }}{% endif %}">{% if line.href %}<a href="{{ line.href }}">{{ line.text }}</a>{% else %}{{ line.text }}{% endif %}</p>
+{% endfor %}{% endmacro %}
+
+{% macro cli(desk, path, on_desk=false, typed='', answer=none) %}
+<section class="cli{% if on_desk %} is-pane{% endif %}" id="cli" aria-label="Command line" data-cli data-words="{{ command_words|join(' ') }}">
+  <div class="cli-out" role="log" aria-live="polite" tabindex="0" aria-label="Answers" data-cli-out{% if not on_desk %} hidden{% endif %}>
+    {%- if on_desk %}<p class="cli-line is-dim" data-cli-greeting>{{ fmt.plural(desk.rec.fills|length, 'order') }} on file. {% for c in desk.clocks if c.exchange.key == 'CME' %}Globex {{ 'is open' if c.open else 'is shut' }}. {% endfor %}Type help for what this answers.</p>
+    {% if answer %}<p class="cli-line is-cmd">{{ typed }}</p>{{ lines(answer) }}{% endif %}{% endif -%}
+  </div>
+  <form class="cli-form" method="get" action="/desk">
+    <label class="cli-mark" for="cli-in"><span class="cli-who">{{ me.name|lower|replace(' ', '') }}@desk</span><span class="cli-path">:~{{ path }}</span><span aria-hidden="true">$</span><span class="sr"> command</span></label>
+    <input class="cli-in" id="cli-in" name="q" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="200" placeholder="{{ 'help' if on_desk else 'help, or press / to type' }}">
+    <button class="btn btn-small" type="submit">Run</button>
+  </form>
+</section>
+{% endmacro %}
+
+{% macro head(key, title, about, chip='') %}
+  <div class="section-head">
+    <h2 class="label" id="pane-{{ key }}">{{ title }}</h2>
+    {% if chip %}<span class="chip chip-sim">{{ chip }}</span>{% endif %}
+    {% if about %}<span class="page-meta">{{ about }}</span>{% endif %}
+  </div>
+{% endmacro %}
+
+{% macro pane(desk, key, wide=false) %}
+<section class="section desk-pane pane-{{ key }}{% if wide %} is-wide{% endif %}" aria-labelledby="pane-{{ key }}">
+{% if key == 'tape' %}{{ tape(desk) }}
+{% elif key == 'positions' %}{{ positions(desk) }}
+{% elif key == 'risk' %}{{ risk(desk) }}
+{% elif key == 'feed' %}{{ feed(desk) }}
+{% elif key == 'sessions' %}{{ sessions(desk) }}
+{% elif key == 'stats' %}{{ stats(desk) }}
+{% elif key == 'hours' %}{{ hours(desk) }}
+{% elif key == 'log' %}{{ log(desk, 24) }}
+{% elif key == 'calendar' %}{{ calendar(desk) }}
+{% elif key == 'system' %}{{ system(desk) }}
+{% elif key == 'battle' %}{{ battle(desk) }}
+{% elif key == 'ingest' %}{{ log(desk, 12, ('INGEST', 'READER', 'BOOK'), 'Ingest log', 'Received, read and booked') }}
+{% endif %}
+</section>
+{% endmacro %}
+
+{# What a tab's own pages get at their end: the pane that belongs to what the page is about. #}
+{% macro module(desk, nav) %}
+{% set keys = {'week': ['battle', 'sessions'], 'submit': ['ingest'], 'challenge': ['risk', 'calendar'], 'breakdown': ['stats', 'hours'], 'settings': ['system', 'log']}.get(nav, []) %}
+{% if keys %}
+<div class="desk-module">
+  {% for key in keys %}{{ pane(desk, key) }}{% endfor %}
+</div>
+{% endif %}
+{% endmacro %}
+
+{% macro fills(prints, whose=false) %}
+<div class="table-scroll" tabindex="0" role="region" aria-label="Fills">
+  <table class="table tape">
+    <thead><tr><th scope="col">Time</th>{% if whose %}<th scope="col">Player</th>{% endif %}<th scope="col">Side</th><th scope="col" class="num">Qty</th><th scope="col">Symbol</th><th scope="col" class="num">Price</th><th scope="col" class="num">Realised</th></tr></thead>
+    <tbody>
+      {% for p in prints %}
+      <tr>
+        <td class="num tape-time">{{ fmt.short_stamp(p.fill.closing_time) }}</td>
+        {% if whose %}<td class="who pc-{{ fmt.player_token(p.player.accent_color) }}"><span class="who-name">{{ p.player.name }}</span></td>{% endif %}
+        <td><span class="tape-side is-{{ p.fill.side }}">{{ p.fill.side|capitalize }}</span></td>
+        <td class="num">{{ fmt.number(p.fill.qty) }}</td>
+        <td>{% if whose %}{{ p.symbol }}{% else %}<a class="link" href="/orders/{{ p.fill.id }}">{{ p.symbol }}</a>{% endif %}</td>
+        <td class="num">{{ fmt.price(p.fill.fill_price) }}</td>
+        <td class="num">{% if p.money is not none %}<span class="{{ fmt.sign_class(p.money) }}">{{ fmt.money(p.money) }}</span>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endmacro %}
+
+{% macro tape(desk) %}
+{{ head('tape', 'Blotter', fmt.plural(desk.prints|length, 'fill') ~ ' on file') }}
+{% if desk.prints %}{{ fills(desk.prints[:24]) }}{% else %}<p class="dim">No fills yet. <a class="link" href="/submit">Submit a day</a> and they print here.</p>{% endif %}
+{% endmacro %}
+
+{% macro battle(desk) %}
+{{ head('battle', 'Battle tape', 'Everyone\'s saved fills this week, newest first') }}
+{% if desk.battle_tape %}{{ fills(desk.battle_tape[:14], true) }}
+{% if desk.battle_tape|length > 14 %}<p class="field-hint">{{ desk.battle_tape|length - 14 }} earlier. The week's page lists them all.</p>{% endif %}
+{% else %}<p class="dim">Nobody has saved a fill this week yet.</p>{% endif %}
+{% endmacro %}
+
+{% macro positions(desk) %}
+{{ head('positions', 'Positions', '') }}
+{% if desk.open_legs %}
+<div class="table-scroll">
+  <table class="table">
+    <thead><tr><th scope="col">Symbol</th><th scope="col">Side</th><th scope="col" class="num">Qty</th><th scope="col" class="num">Average</th></tr></thead>
+    <tbody>{% for leg in desk.open_legs %}<tr><td>{{ leg.trip.symbol.split(':')[-1] }}</td><td><span class="tape-side is-{{ 'buy' if leg.trip.side == 'long' else 'sell' }}">{{ leg.trip.side|capitalize }}</span></td><td class="num">{{ fmt.number(leg.trip.size) }}</td><td class="num">{{ fmt.price(leg.trip.entry_price) }}</td></tr>{% endfor %}</tbody>
+  </table>
+</div>
+<p class="field-hint">Open since the last picture you sent. A close you have not submitted is not known here.</p>
+{% else %}<p class="pane-flat">Flat</p><p class="dim">Every saved order is closed.</p>{% endif %}
+{% endmacro %}
+
+{% macro risk(desk) %}
+{{ head('risk', 'Risk limits', '') }}
+{% if desk.followed %}
+<ul class="limit-list">
+  {% for v in desk.followed %}{% set r = v.report %}{% set goal = r.needed or r.target %}
+  <li>
+    <a class="limit-name" href="/challenges/{{ v.row.id }}">{{ v.title }}</a>
+    <dl class="limits">
+      {% if goal %}<div><dt>Target</dt><dd><span class="{{ fmt.sign_class(r.pnl) }}">{{ fmt.money(r.pnl) }}</span> of {{ usd(goal) }}</dd>{{ gauge(r.progress, 'good') }}</div>{% endif %}
+      {% if r.room is not none %}<div><dt>Room to the limit</dt><dd>{{ usd(r.room) }}{% if r.room_full %} of {{ usd(r.room_full) }}{% endif %}</dd>{% if r.room_full %}{{ gauge(r.room / r.room_full * 100, 'close' if r.room * 4 < r.room_full else '') }}{% endif %}</div>{% endif %}
+      {% if r.day_room is not none %}<div><dt>May be lost today</dt><dd>{{ usd(r.day_room) }}</dd></div>{% endif %}
+      {% if r.asks %}<div><dt>Waiting for you</dt><dd>{{ fmt.plural(r.asks|length, 'question') }}</dd></div>{% endif %}
+    </dl>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}<p class="dim">No limits to watch. <a class="link" href="/challenges">Follow a challenge</a> and its room shows here.</p>{% endif %}
+{% endmacro %}
+
+{% macro sessions(desk) %}
+{{ head('sessions', 'Sessions', 'On your charts\' clock') }}
+<ul class="clock-list">
+  {% for c in desk.clocks %}
+  <li class="clock{% if c.open %} is-open{% endif %}">
+    <span class="clock-key">{{ c.exchange.key }}</span>
+    <span class="clock-name">{{ c.exchange.name }}</span>
+    <span class="clock-time">{{ c.local.strftime('%H:%M') }}</span>
+    <span class="clock-state">{{ 'Open' if c.open else 'Shut' }}</span>
+    <svg class="clock-day" viewBox="0 0 1440 6" preserveAspectRatio="none" aria-hidden="true"><rect class="clock-track" width="1440" height="6"/>{% for x, w in c.spans %}<rect class="clock-hours" x="{{ x }}" width="{{ w }}" height="6"/>{% endfor %}<rect class="clock-now" x="{{ [desk.minute, 1434]|min }}" width="6" height="6"/></svg>
+    <span class="clock-left">{{ 'closes in' if c.open else 'opens in' }} <span data-until="{{ c.until.isoformat() }}">{{ c.left }}</span></span>
+  </li>
+  {% endfor %}
+</ul>
+<p class="field-hint">Regular hours. Exchange holidays are not in them.</p>
+{% endmacro %}
+
+{% macro stats(desk) %}
+{{ head('stats', 'Desk statistics', 'All your saved trades') }}
+{% if desk.figures %}
+<dl class="stat-list">{% for name, value in stat_rows(desk.figures) %}<div><dt>{{ name }}</dt><dd>{{ value }}</dd></div>{% endfor %}</dl>
+{% else %}<p class="dim">The figures start with your first closed trade.</p>{% endif %}
+{% endmacro %}
+
+{% macro hours(desk) %}
+{{ head('hours', 'P&L by hour', 'The hour a trade was opened') }}
+{% if desk.hour_bars %}
+<svg class="hour-chart" viewBox="0 0 240 72" preserveAspectRatio="none" role="img" aria-label="Closed P&amp;L by the hour each trade was opened">
+  <rect class="hour-zero" y="35.75" width="240" height="0.5"/>
+  {% for b in desk.hour_bars %}<rect class="hour-{{ b.tone }}" x="{{ b.x }}" y="{{ b.y }}" width="8" height="{{ b.h }}"><title>{{ b.label }}</title></rect>{% endfor %}
+</svg>
+<div class="hour-axis" aria-hidden="true"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+{% set best = desk.hours|max(attribute=1) %}{% set worst = desk.hours|min(attribute=1) %}
+<p class="field-hint">Best {{ '%02d:00'|format(best[0]) }} with {{ fmt.money(best[1]) }} from {{ fmt.plural(best[2], 'trade') }}{% if worst[0] != best[0] %}, worst {{ '%02d:00'|format(worst[0]) }} with {{ fmt.money(worst[1]) }} from {{ fmt.plural(worst[2], 'trade') }}{% endif %}.</p>
+{% else %}<p class="dim">The hours fill in with your first closed trade.</p>{% endif %}
+{% endmacro %}
+
+{% macro log(desk, most, only=none, title='Execution log', about='What the app did, as it happened') %}
+{{ head('ingest' if only else 'log', title, about) }}
+{% set found = desk.events(60)|selectattr('source', 'in', only)|list if only else desk.events(most) %}
+{% if found %}
+<ol class="exec-log">
+  {% for e in found[:most] %}
+  <li><span class="log-time">{{ fmt.iso_stamp(e.at.isoformat(), zone()) }}</span> <span class="log-source">{{ e.source }}</span> {% if e.href %}<a class="log-text{% if e.tone %} is-{{ e.tone }}{% endif %}" href="{{ e.href }}">{{ e.text }}</a>{% else %}<span class="log-text{% if e.tone %} is-{{ e.tone }}{% endif %}">{{ e.text }}</span>{% endif %}</li>
+  {% endfor %}
+</ol>
+{% else %}<p class="dim">Nothing yet. The log starts with your first upload.</p>{% endif %}
+{% endmacro %}
+
+{% macro calendar(desk) %}
+{{ head('calendar', 'Calendar', 'Large US releases') }}
+{% set coming = desk.releases() %}
+{% if coming %}
+<ul class="cal-list">{% for at, name, left in coming %}<li><span>{{ name }}</span><span class="cal-when">{{ fmt.short_stamp(at) }}</span><span class="cal-left">{{ left }}</span></li>{% endfor %}</ul>
+<p class="field-hint">Dates from the BLS and the Federal Reserve, on your charts' clock.</p>
+{% else %}<p class="dim">The calendar on file has no more dates. It needs reading again.</p>{% endif %}
+{% endmacro %}
+
+{% macro system(desk) %}
+{{ head('system', 'System', 'Measured as this page was made') }}
+<dl class="stat-list">{% for r in desk.system %}<div><dt><span class="ds-lamp is-{{ r.state }}" aria-hidden="true"></span>{{ r.name }}</dt><dd>{{ r.value }}</dd></div>{% endfor %}</dl>
+{% endmacro %}
+
+{% macro feed(desk) %}
+{{ head('feed', 'Market feed', 'Simulated on this device', 'SIM') }}
+{% if desk.instruments %}{% set first = desk.instruments[0] %}
+<div data-feed="{{ 'on' if feed_on(request) else 'off' }}">
+  <div class="feed-head">
+    <span class="select"><select aria-label="Instrument" data-feed-pick>{% for i in desk.instruments %}<option value="{{ i.symbol }}" data-price="{{ i.price }}" data-tick="{{ i.tick }}" data-point="{{ i.point }}" data-places="{{ i.places }}">{{ i.symbol }}</option>{% endfor %}</select></span>
+    <span class="feed-last" data-feed-last>{{ fmt.price(first.price) }}</span>
+    <span class="feed-move" data-feed-move></span>
+    <button class="btn btn-small" type="button" data-feed-switch hidden>Pause</button>
+  </div>
+  <div class="feed-body">
+    <svg class="feed-chart" viewBox="0 0 300 120" preserveAspectRatio="none" role="img" aria-label="Simulated price"><path class="feed-line" data-feed-line d=""/></svg>
+    <div class="feed-book" data-feed-book aria-hidden="true"></div>
+    <ol class="feed-prints" data-feed-prints aria-hidden="true"></ol>
+  </div>
+  <div class="feed-ticket" data-feed-ticket hidden>
+    <button class="btn btn-small is-sell" type="button" data-feed-order="-1">Sell 1</button>
+    <button class="btn btn-small is-buy" type="button" data-feed-order="1">Buy 1</button>
+    <button class="btn btn-small" type="button" data-feed-order="0">Flatten</button>
+    <span class="feed-pos" role="status" data-feed-pos>Practice: flat</span>
+  </div>
+</div>
+<p class="field-hint">It starts from your last real fill in each symbol and moves by chance. It is not the market, and practice orders are never saved.</p>
+{% else %}<p class="dim">The feed starts from your last fill, so it needs one saved order first.</p>{% endif %}
+{% endmacro %}

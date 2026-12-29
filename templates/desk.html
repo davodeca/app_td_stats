@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% from "_desk.html" import pane, cli with context %}
+{% set nav = 'desk' %}
+{% block content %}
+<div class="page-head">
+  <h1 class="page-title">Desk</h1>
+  <span class="page-meta">{{ me.name }} &middot; week {{ shell.current_number }}</span>
+</div>
+{% set desk = desk_of(request, shell) %}
+{% if not desk %}
+<div class="empty">
+  <p class="empty-title">The desk is part of the LARP style</p>
+  <p class="dim">It turns the whole app into a trading desk: a command line on every page, session clocks, limits, an execution log and a simulated market. Everything else works the same, and you can leave it at any time.</p>
+  <form method="post" action="/appearance"><input type="hidden" name="style" value="larp"><button class="btn btn-primary" type="submit">Turn on LARP</button></form>
+</div>
+{% else %}
+{{ cli(desk, '/desk', true, typed, answer) }}
+{% if panes %}
+<div class="desk-grid">
+  {% for key in panes %}{{ pane(desk, key, key in wide) }}{% endfor %}
+</div>
+{% endif %}
+<details class="more" id="arrange"{% if not panes %} open{% endif %}>
+  <summary>Arrange the desk</summary>
+  <form method="post" action="/desk/arrange">
+    <ul class="arrange-list">
+      {% for key in panes + hidden %}{% set title, about = all_panes[key] %}
+      <li>
+        <label class="arrange-pick"><input type="checkbox" name="show" value="{{ key }}"{% if key in panes %} checked{% endif %}> <span class="arrange-name">{{ title }}</span> <span class="dim">{{ about }}</span></label>
+        {% if key in panes %}
+        <button class="btn btn-small" type="submit" name="up" value="{{ key }}" aria-label="Move {{ title }} up"{% if loop.first %} disabled{% endif %}>Up</button>
+        <button class="btn btn-small" type="submit" name="down" value="{{ key }}" aria-label="Move {{ title }} down"{% if key == panes[-1] %} disabled{% endif %}>Down</button>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    <label class="arrange-pick"><input type="checkbox" name="feed" value="on"{% if feed_on(request) %} checked{% endif %}> <span class="arrange-name">Run the simulated market</span></label>
+    <p class="setting-save"><button class="btn btn-primary" type="submit">Save</button> <button class="btn" type="submit" name="reset" value="1">Reset</button></p>
+    <p class="field-hint">Kept on this device. Colours, contrast and spacing are on the <a class="link" href="/appearance">Appearance</a> page.</p>
+  </form>
+</details>
+{% endif %}
+{% endblock %}

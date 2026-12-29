@@ -613,6 +613,25 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     snap("profile", "/profile/1", expect=["Milestones", "Records", "Every challenge"])
     snap("profile_theirs", f"/profile/{second.id}", expect=["Milestones", "{p2}"])
 
+    # 5a'. LARP is a working desk: its own page, and a strip, a command line and a pane on every other
+    snap("desk_off", "/desk", expect=["The desk is part of the LARP style", "Turn on LARP"])
+    client.post("/appearance", data={"style": "larp"})
+    snap("desk", "/desk", expect=["Blotter", "Positions", "Risk limits", "Market feed", "SIM", "Sessions", "Desk statistics",
+                                  "P&L by hour", "Execution log", "Calendar", "System", "Arrange the desk"])
+    for typed in ("help", "pos", "fills 40", "trips", "pnl", "stats", "risk", "board", "firm topstep", "find a", "clock", "cal",
+                  "log 40", "sys", "nonsense"):
+        snap(f"desk_{typed.split()[0]}", f"/desk?q={typed.replace(' ', '+')}", expect=[typed, "Arrange the desk"])
+    for state, path, words in (("home", "/", "Battle tape"), ("submit", "/submit", "Ingest log"), ("challenges", "/challenges", "Risk limits"),
+                               ("history", "/history", "Battle tape"), ("settings", "/settings", "System"),
+                               ("pictures", "/pictures", "Execution log"), ("appearance", "/appearance", "Preview"),
+                               ("firm", "/challenges/firms/topstep", "Calendar"), ("profile", "/profile/1", "Milestones")):
+        snap(f"larp_{state}", path, expect=[words, "Command line"])
+    client.post("/desk/arrange", data={"show": ["log"], "up": ""})
+    snap("desk_arranged", "/desk", expect=["Execution log"])
+    client.post("/desk/arrange", data={"reset": "1"})
+    snap("desk_empty", "/desk", by=rival, expect=["The desk is part of the LARP style"])
+    client.post("/appearance", data={"style": "clean"})
+
     # 5b. The trade breakdown and its deep read
     bd = f"/week/{monday}/breakdown"
     services.now = lambda: friday_close - timedelta(days=2, hours=3)
