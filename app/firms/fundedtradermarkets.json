@@ -1,0 +1,31 @@
+{
+ "id": "fundedtradermarkets",
+ "name": "Funded Trader Markets",
+ "site": "https://www.fundedtradermarkets.com/",
+ "status": "open",
+ "markets": ["forex", "indices", "metals", "crypto"],
+ "clock": {"tz": "Europe/Athens", "start": "00:00", "unclear": "The reset time is not in the part of the page read."},
+ "about": "Many plans; only the 2-Step Plus is recorded so far.",
+ "sources": {
+  "12171080": {"url": "https://intercom.help/fundedtradermarkets/en/articles/12171080-what-is-the-profit-target-for-2-step-plus", "title": "What Is The Profit Target For 2-Step Plus?", "read": "2026-12-29", "seen": ["100,000", "8", "5"]},
+  "12171067": {"url": "https://intercom.help/fundedtradermarkets/en/articles/12171067-how-does-the-overall-drawdown-limit-for-the-2-step-plus-account-work", "title": "How Does the Overall Drawdown Limit for the 2-Step Plus Account Work?", "read": "2026-12-29", "seen": ["10"]},
+  "12171066": {"url": "https://intercom.help/fundedtradermarkets/en/articles/12171066-how-does-the-maximum-daily-drawdown-limit-for-the-2-step-plus-account-work", "title": "How Does the Maximum Daily Drawdown Limit for the 2-Step Plus Account Work?", "read": "2026-12-29", "seen": ["4"]}
+ },
+ "programs": [
+  {"id": "two-plus", "name": "2-Step Plus", "src": "12171080",
+   "sizes": [
+    {"size": 100000}],
+   "stages": [
+    {"id": "one", "name": "Phase 1", "rules": [
+     {"k": "target", "pct": 8},
+     {"k": "max_loss", "mode": "static", "pct": 10, "src": "12171067"},
+     {"k": "daily_loss", "pct": 4, "effect": "fail", "base": "initial", "src": "12171066"}]},
+    {"id": "two", "name": "Phase 2", "rules": [
+     {"k": "target", "pct": 5},
+     {"k": "max_loss", "mode": "static", "pct": 10, "src": "12171067"},
+     {"k": "daily_loss", "pct": 4, "effect": "fail", "base": "initial", "src": "12171066"}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 10, "src": "12171067"},
+     {"k": "daily_loss", "pct": 4, "effect": "fail", "base": "initial", "src": "12171066"}]}]}
+ ]
+}

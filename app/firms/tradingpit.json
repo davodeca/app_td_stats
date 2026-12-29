@@ -1,0 +1,80 @@
+{
+ "id": "tradingpit",
+ "name": "The Trading Pit",
+ "site": "https://www.thetradingpit.com/",
+ "status": "open",
+ "markets": ["futures", "forex", "stocks", "indices"],
+ "clock": {"tz": "America/Chicago", "start": "17:00", "flat_by": "14:55"},
+ "about": "One firm with futures, CFD and stock accounts. Exact dollar amounts sit in its client area; the percentages below are printed in its help centre.",
+ "sources": {
+  "836071": {"url": "https://support.thetradingpit.com/en/articles/836071-futures-prime-rules", "title": "Futures Prime Rules", "read": "2026-12-29", "seen": ["50K", "6", "3", "40", "21"]},
+  "836375": {"url": "https://support.thetradingpit.com/en/articles/836375-stocks-rules", "title": "Stocks Rules", "read": "2026-12-29", "seen": ["6", "5", "2", "3", "40", "14"]},
+  "882551": {"url": "https://support.thetradingpit.com/en/articles/882551-cfd-intraday-rules", "title": "CFD Intraday Rules", "read": "2026-12-29", "seen": ["100,000", "200,000", "10", "3", "50", "2"]},
+  "835380": {"url": "https://support.thetradingpit.com/en/articles/835380-cfd-instant-rules", "title": "CFD Instant Rules", "read": "2026-12-29", "seen": ["100,000", "6"]}
+ },
+ "programs": [
+  {"id": "futures-prime", "name": "Futures Prime", "src": "836071",
+   "sizes": [
+    {"size": 50000}],
+   "stages": [
+    {"id": "test", "name": "Challenge", "rules": [
+     {"k": "target", "pct": 6},
+     {"k": "max_loss", "mode": "eod", "unclear": "The amount per size is in another table that was not read."},
+     {"k": "daily_loss", "effect": "pause", "unclear": "The amount per size is in another table that was not read."},
+     {"k": "min_days", "n": 3},
+     {"k": "consistency", "pct": 40, "of": "target", "effect": "more"},
+     {"k": "overnight", "ok": false},
+     {"k": "weekend", "ok": false},
+     {"k": "inactivity", "n": 21},
+     {"k": "conduct", "say": "No gap trading, grids, martingale, high-frequency trading or account rolling."}]},
+    {"id": "funded", "name": "Earning phase", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "eod", "unclear": "The amount per size is in another table that was not read."},
+     {"k": "overnight", "ok": false},
+     {"k": "inactivity", "n": 21}]}]},
+  {"id": "stocks", "name": "Stocks", "src": "836375", "clock": {"tz": "America/New_York", "start": "09:30", "flat_by": "15:50"},
+   "sizes": [
+    {"size": 100000}],
+   "stages": [
+    {"id": "test", "name": "Challenge", "rules": [
+     {"k": "target", "pct": 6},
+     {"k": "max_loss", "mode": "eod", "pct": 5, "unclear": "The page does not say where the floor stops."},
+     {"k": "daily_loss", "pct": 2, "effect": "pause"},
+     {"k": "min_days", "n": 3},
+     {"k": "consistency", "pct": 40, "of": "target", "effect": "more"},
+     {"k": "overnight", "ok": false},
+     {"k": "inactivity", "n": 14},
+     {"k": "hold_time", "n": 60},
+     {"k": "conduct", "say": "A trade must earn at least $0.10 a share, in a stock that trades 200,000 shares a day or more, to count."}]},
+    {"id": "funded", "name": "Earning phase", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "eod", "pct": 5, "unclear": "The page does not say where the floor stops."},
+     {"k": "overnight", "ok": false},
+     {"k": "inactivity", "n": 14}]}]},
+  {"id": "cfd-intraday", "name": "CFD Intraday, one phase", "src": "882551", "clock": {"tz": "Europe/Athens", "start": "00:00", "unclear": "The daily reset is not on the page read."},
+   "sizes": [
+    {"size": 100000},
+    {"size": 200000}],
+   "stages": [
+    {"id": "test", "name": "Challenge", "rules": [
+     {"k": "target", "pct": 10},
+     {"k": "max_loss", "unclear": "The page calls it static or trailing, depending on the account."},
+     {"k": "daily_loss", "pct": 3, "effect": "fail"},
+     {"k": "win_days", "n": 3},
+     {"k": "consistency", "pct": 50, "of": "profit", "effect": "more"},
+     {"k": "overnight", "ok": false},
+     {"k": "weekend", "ok": false},
+     {"k": "news", "ok": true}]},
+    {"id": "funded", "name": "Earning phase", "funded": true, "rules": [
+     {"k": "max_loss", "unclear": "The page calls it static or trailing, depending on the account."},
+     {"k": "daily_loss", "pct": 3, "effect": "fail"},
+     {"k": "overnight", "ok": false},
+     {"k": "news", "ok": false, "minutes": 2, "unclear": "The page says trading is blocked around news; the minutes are not in the part read."}]}]},
+  {"id": "cfd-instant", "name": "CFD Instant", "src": "835380", "about": "No challenge: the account is in its earning phase from the first day.", "clock": {"tz": "Europe/Athens", "start": "00:00", "unclear": "The daily reset is not on the page read."},
+   "sizes": [
+    {"size": 100000}],
+   "stages": [
+    {"id": "funded", "name": "Earning phase", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "closed", "pct": 6, "lock": 0},
+     {"k": "news", "ok": true},
+     {"k": "weekend", "ok": true, "note": "Not for commodities, energies, metals and crypto."}]}]}
+ ]
+}

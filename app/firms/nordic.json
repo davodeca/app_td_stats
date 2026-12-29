@@ -1,0 +1,112 @@
+{
+ "id": "nordic",
+ "name": "Nordic Funder",
+ "site": "https://nordicfunder.com/",
+ "status": "open",
+ "markets": ["forex", "indices", "metals", "crypto", "stocks"],
+ "clock": {"tz": "Etc/UTC", "start": "00:00", "unclear": "The page says the day follows the session's close; the hour is not in the table."},
+ "about": "A small firm with one, two and three step tracks for CFDs, crypto and stocks. The CFD tracks are recorded.",
+ "sources": {
+  "nordic-home": {"url": "https://nordicfunder.com/", "title": "Nordic Funder — Funded Trading Accounts up to $500K", "read": "2026-12-29", "seen": ["5K", "500,000", "10", "6", "5", "30", "80", "8", "4", "2,500", "100K", "2.5", "3", "14"]}
+ },
+ "programs": [
+  {"id": "one-step", "name": "One-Step", "src": "nordic-home",
+   "sizes": [
+    {"size": 5000},
+    {"size": 500000}],
+   "stages": [
+    {"id": "test", "name": "Assessment", "rules": [
+     {"k": "target", "pct": 10},
+     {"k": "max_loss", "mode": "live", "pct": 6, "unclear": "The page says trailing; whether it follows open profit is not said."},
+     {"k": "daily_loss", "pct": 5, "effect": "fail", "base": "higher"},
+     {"k": "inactivity", "n": 30},
+     {"k": "leverage", "say": "20:1 on currencies and metals, 10:1 on indices, 2:1 on crypto."}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "live", "pct": 6, "unclear": "The page says trailing; whether it follows open profit is not said."},
+     {"k": "daily_loss", "pct": 5, "effect": "fail", "base": "higher"},
+     {"k": "inactivity", "n": 30},
+     {"k": "payout", "split": 80, "say": "On demand first, then every 14 days."}]}]},
+  {"id": "two-step", "name": "Two-Step", "src": "nordic-home",
+   "sizes": [
+    {"size": 5000},
+    {"size": 500000}],
+   "stages": [
+    {"id": "one", "name": "Phase 1", "rules": [
+     {"k": "target", "pct": 10},
+     {"k": "max_loss", "mode": "static", "pct": 8},
+     {"k": "daily_loss", "pct": 4, "effect": "fail", "base": "higher"},
+     {"k": "inactivity", "n": 30},
+     {"k": "leverage", "say": "20:1 on currencies and metals, 10:1 on indices, 2:1 on crypto."}]},
+    {"id": "two", "name": "Phase 2", "rules": [
+     {"k": "target", "pct": 5},
+     {"k": "max_loss", "mode": "static", "pct": 8},
+     {"k": "daily_loss", "pct": 4, "effect": "fail", "base": "higher"},
+     {"k": "inactivity", "n": 30}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 8},
+     {"k": "daily_loss", "pct": 4, "effect": "fail", "base": "higher"},
+     {"k": "inactivity", "n": 30},
+     {"k": "payout", "split": 80, "say": "On demand first, then every 14 days."}]}]},
+  {"id": "three-step", "name": "Three-Step", "src": "nordic-home",
+   "sizes": [
+    {"size": 5000},
+    {"size": 500000}],
+   "stages": [
+    {"id": "one", "name": "Phase 1", "rules": [
+     {"k": "target", "pct": 5},
+     {"k": "max_loss", "mode": "static", "pct": 5},
+     {"k": "inactivity", "n": 30}]},
+    {"id": "two", "name": "Phase 2", "rules": [
+     {"k": "target", "pct": 5},
+     {"k": "max_loss", "mode": "static", "pct": 5},
+     {"k": "inactivity", "n": 30}]},
+    {"id": "three", "name": "Phase 3", "rules": [
+     {"k": "target", "pct": 5},
+     {"k": "max_loss", "mode": "static", "pct": 5},
+     {"k": "inactivity", "n": 30}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 5},
+     {"k": "inactivity", "n": 30},
+     {"k": "payout", "split": 80, "say": "On demand first, then every 14 days."}]}]},
+  {"id": "one-lite", "name": "One-Step Lite", "src": "nordic-home",
+   "sizes": [
+    {"size": 2500},
+    {"size": 100000}],
+   "stages": [
+    {"id": "test", "name": "Assessment", "rules": [
+     {"k": "target", "pct": 10},
+     {"k": "max_loss", "mode": "static", "pct": 5},
+     {"k": "daily_loss", "pct": 2.5, "effect": "fail"},
+     {"k": "win_days", "n": 3, "min_pct": 1},
+     {"k": "inactivity", "n": 14}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 5},
+     {"k": "daily_loss", "pct": 2.5, "effect": "fail"},
+     {"k": "consistency", "pct": 50, "of": "profit", "effect": "payout"},
+     {"k": "inactivity", "n": 14},
+     {"k": "payout", "split": 80, "say": "On demand first, then every 14 days."}]}]},
+  {"id": "two-lite", "name": "Two-Step Lite", "src": "nordic-home",
+   "sizes": [
+    {"size": 2500},
+    {"size": 100000}],
+   "stages": [
+    {"id": "one", "name": "Phase 1", "rules": [
+     {"k": "target", "pct": 12},
+     {"k": "max_loss", "mode": "static", "pct": 6},
+     {"k": "daily_loss", "pct": 3, "effect": "fail"},
+     {"k": "win_days", "n": 3, "min_pct": 1},
+     {"k": "inactivity", "n": 14}]},
+    {"id": "two", "name": "Phase 2", "rules": [
+     {"k": "target", "pct": 6},
+     {"k": "max_loss", "mode": "static", "pct": 6},
+     {"k": "daily_loss", "pct": 3, "effect": "fail"},
+     {"k": "win_days", "n": 3, "min_pct": 1},
+     {"k": "inactivity", "n": 14}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 6},
+     {"k": "daily_loss", "pct": 3, "effect": "fail"},
+     {"k": "consistency", "pct": 50, "of": "profit", "effect": "payout"},
+     {"k": "inactivity", "n": 14},
+     {"k": "payout", "split": 80, "say": "On demand first, then every 14 days."}]}]}
+ ]
+}

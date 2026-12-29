@@ -1,0 +1,156 @@
+{
+ "id": "topone",
+ "name": "Top One Futures",
+ "site": "https://toponefutures.com/",
+ "status": "open",
+ "markets": ["futures"],
+ "clock": {"tz": "America/New_York", "start": "18:00", "flat_by": "16:10"},
+ "about": "A wide menu: tests that can be passed in a day, and several kinds of account that are funded at once.",
+ "sources": {
+  "11020730": {"url": "https://help.toponefutures.com/en/articles/11020730-overview-of-the-elite-evaluation", "title": "Overview of the Elite Evaluation", "read": "2026-12-29", "seen": ["25,000", "1,500", "50,000", "3,000", "100,000", "6,000", "150,000", "9,000", "6", "2.5", "1", "25"]},
+  "10907134": {"url": "https://help.toponefutures.com/en/articles/10907134-understanding-the-drawdown-in-elite-accounts", "title": "Understanding the Drawdown in Elite Accounts", "read": "2026-12-29", "seen": []},
+  "10907901": {"url": "https://help.toponefutures.com/en/articles/10907901-can-i-hold-trades-overnight", "title": "Can I Hold Trades Overnight?", "read": "2026-12-29", "seen": []},
+  "10907989": {"url": "https://help.toponefutures.com/en/articles/10907989-inactivity-rule-explained", "title": "Inactivity Rule Explained", "read": "2026-12-29", "seen": []},
+  "11021584": {"url": "https://help.toponefutures.com/en/articles/11021584-prohibited-trading-practices", "title": "Prohibited Trading Practices", "read": "2026-12-29", "seen": []},
+  "10907150": {"url": "https://help.toponefutures.com/en/articles/10907150-understanding-the-drawdown-lock", "title": "Understanding the Drawdown Lock", "read": "2026-12-29", "seen": []},
+  "12717928": {"url": "https://help.toponefutures.com/en/articles/12717928-elite-sim-funded-account-payout-requirements", "title": "🏆 Elite Sim Funded Account: Payout Requirements", "read": "2026-12-29", "seen": []},
+  "14595016": {"url": "https://help.toponefutures.com/en/articles/14595016-elite-access-accounts-overview", "title": "Elite ACCESS Accounts – Overview", "read": "2026-12-29", "seen": ["25,000", "1,500", "1,000", "1", "39", "50,000", "3,000", "2,000", "3", "100,000", "6,000", "5", "150,000", "9,000"]},
+  "14595145": {"url": "https://help.toponefutures.com/en/articles/14595145-elite-access-maximum-loss-limit-mll-eod", "title": "Elite ACCESS – Maximum Loss Limit (MLL) (EOD)", "read": "2026-12-29", "seen": []},
+  "17059267": {"url": "https://help.toponefutures.com/en/articles/17059267-elite-access-intraday-accounts-overview", "title": "Elite ACCESS Intraday Accounts - Overview", "read": "2026-12-29", "seen": ["25,000", "1,500", "1,000", "1", "39", "50,000", "3,000", "2,000", "3", "100,000", "6,000", "5", "150,000", "9,000"]},
+  "17059654": {"url": "https://help.toponefutures.com/en/articles/17059654-elite-access-intraday-maximum-loss-limit-evaluation-phase-eod", "title": "Elite ACCESS Intraday - Maximum Loss Limit - Evaluation Phase (EOD)", "read": "2026-12-29", "seen": []},
+  "17059688": {"url": "https://help.toponefutures.com/en/articles/17059688-elite-access-intraday-maximum-loss-limit-funded-phase-intraday", "title": "Elite ACCESS Intraday - Maximum Loss Limit - Funded Phase (Intraday)", "read": "2026-12-29", "seen": []},
+  "15056075": {"url": "https://help.toponefutures.com/en/articles/15056075-elite-daily-v2-overview", "title": "Elite DAILY V2 - Overview", "read": "2026-12-29", "seen": ["25,000", "1,500", "1,000", "500", "1", "50,000", "3,000", "2,000", "3", "100,000", "6,000", "1,250", "5", "150,000"]},
+  "15056388": {"url": "https://help.toponefutures.com/en/articles/15056388-elite-daily-v2-daily-loss-limit-dll-evaluation-phase", "title": "Elite Daily V2 – Daily Loss Limit (DLL) - Evaluation Phase", "read": "2026-12-29", "seen": []},
+  "13904706": {"url": "https://help.toponefutures.com/en/articles/13904706-elite-daily-v2-daily-loss-limit-dll-funded-phase", "title": "Elite Daily V2 – Daily Loss Limit (DLL) - Funded Phase", "read": "2026-12-29", "seen": []},
+  "11020805": {"url": "https://help.toponefutures.com/en/articles/11020805-overview-of-the-instant-sim-funded-program", "title": "Overview of the Instant Sim Funded Program", "read": "2026-12-29", "seen": ["25,000", "1,000", "625", "50,000", "2,000", "1,250", "100,000", "4,000", "2,500", "150,000", "5,250", "3,000", "20"]},
+  "13449146": {"url": "https://help.toponefutures.com/en/articles/13449146-top-one-futures-account-comparison-elite-vs-instant-vs-ignite-accounts", "title": "Top One Futures Account Comparison: Elite vs. Instant vs. Ignite accounts", "read": "2026-12-29", "seen": ["90"]},
+  "12671168": {"url": "https://help.toponefutures.com/en/articles/12671168-ignite-accounts-overview", "title": "🔥 Ignite Accounts Overview", "read": "2026-12-29", "seen": ["25,000", "1,000", "500", "1", "50,000", "2,000", "3", "100,000", "4,000", "5", "150,000", "6,000", "3,000", "7"]},
+  "19013319": {"url": "https://help.toponefutures.com/en/articles/19013319-launchpad-x-zero-overview", "title": "Launchpad X-ZERO Overview", "read": "2026-12-29", "seen": ["25,000", "1,250", "750", "1", "50,000", "2,500", "1,500", "2", "7", "125", "250", "90"]}
+ },
+ "programs": [
+  {"id": "elite", "name": "Elite", "src": "11020730",
+   "sizes": [
+    {"size": 25000, "target": 1500, "daily_loss": 625},
+    {"size": 50000, "target": 3000, "daily_loss": 1250},
+    {"size": 100000, "target": 6000, "daily_loss": 2500},
+    {"size": 150000, "target": 9000, "daily_loss": 3750}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target", "pct": 6},
+     {"k": "max_loss", "mode": "eod", "lock": 100, "unclear": "The amount per size is on the pricing page, which could not be read. The example uses $2,000 on 50K.", "src": "10907134"},
+     {"k": "daily_loss", "pct": 2.5, "effect": "pause"},
+     {"k": "min_days", "n": 1},
+     {"k": "overnight", "ok": false, "src": "10907901"},
+     {"k": "inactivity", "n": 30, "src": "10907989"},
+     {"k": "conduct", "say": "No bots, no trades shorter than 10 seconds, no group or reverse copying.", "src": "11021584"}]},
+    {"id": "funded", "name": "Sim Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 100, "unclear": "The amount per size is on the pricing page, which could not be read.", "src": "10907150"},
+     {"k": "daily_loss", "pct": 2.5, "effect": "pause"},
+     {"k": "consistency", "pct": 25, "of": "profit", "effect": "payout"},
+     {"k": "overnight", "ok": false, "src": "10907901"},
+     {"k": "payout", "split": 90, "say": "The best-day rule starts afresh after each payout.", "src": "12717928"}]}]},
+  {"id": "access", "name": "Elite ACCESS", "src": "14595016",
+   "sizes": [
+    {"size": 25000, "target": 1500, "max_loss": 1000, "lots": 1, "fee": 39},
+    {"size": 50000, "target": 3000, "max_loss": 2000, "lots": 3, "fee": 39},
+    {"size": 100000, "target": 6000, "max_loss": 3000, "lots": 5, "fee": 39},
+    {"size": 150000, "target": 9000, "max_loss": 4000, "lots": 7, "fee": 39}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "lock": 100, "src": "14595145"},
+     {"k": "min_days", "n": 1},
+     {"k": "time_limit", "n": 30},
+     {"k": "lots", "micro": 10},
+     {"k": "overnight", "ok": false, "src": "10907901"}]},
+    {"id": "funded", "name": "Sim Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 100, "by": [1000, 2000, 3000, 3500], "src": "14595145"},
+     {"k": "daily_loss", "by": [500, 1000, 1250, 1750], "effect": "pause"},
+     {"k": "consistency", "pct": 40, "of": "profit", "effect": "payout"},
+     {"k": "news", "ok": false, "minutes": 2},
+     {"k": "lots", "micro": 10},
+     {"k": "payout", "split": 90, "say": "Needs a buffer ($1,500 to $4,500) and profitable days of $200 to $350; at least half the profit must be new since the last payout."}]}]},
+  {"id": "access-intraday", "name": "Elite ACCESS Intraday", "src": "17059267",
+   "sizes": [
+    {"size": 25000, "target": 1500, "max_loss": 1000, "lots": 1, "fee": 39},
+    {"size": 50000, "target": 3000, "max_loss": 2000, "lots": 3, "fee": 39},
+    {"size": 100000, "target": 6000, "max_loss": 3000, "lots": 5, "fee": 39},
+    {"size": 150000, "target": 9000, "max_loss": 4000, "lots": 7, "fee": 39}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "lock": 100, "src": "17059654"},
+     {"k": "min_days", "n": 1},
+     {"k": "time_limit", "n": 30},
+     {"k": "lots", "micro": 10},
+     {"k": "overnight", "ok": false, "src": "10907901"}]},
+    {"id": "funded", "name": "Sim Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "live", "lock": 100, "by": [1000, 2000, 3000, 3500], "src": "17059688"},
+     {"k": "daily_loss", "by": [500, 1000, 1250, 1750], "effect": "pause"},
+     {"k": "consistency", "pct": 40, "of": "profit", "effect": "payout"},
+     {"k": "news", "ok": false, "minutes": 2},
+     {"k": "lots", "micro": 10},
+     {"k": "payout", "split": 90, "say": "Same as Elite ACCESS, with a lower activation fee."}]}]},
+  {"id": "daily", "name": "Elite DAILY V2", "src": "15056075",
+   "sizes": [
+    {"size": 25000, "target": 1500, "max_loss": 1000, "daily_loss": 500, "lots": 1},
+    {"size": 50000, "target": 3000, "max_loss": 2000, "daily_loss": 1000, "lots": 3},
+    {"size": 100000, "target": 6000, "max_loss": 3000, "daily_loss": 1250, "lots": 5},
+    {"size": 150000, "target": 9000, "max_loss": 4500, "daily_loss": 1750, "lots": 7}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "lock": 100},
+     {"k": "daily_loss", "effect": "pause", "src": "15056388"},
+     {"k": "consistency", "pct": 40, "of": "profit", "effect": "more"},
+     {"k": "lots", "micro": 10},
+     {"k": "overnight", "ok": false, "src": "10907901"}]},
+    {"id": "funded", "name": "Sim Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 100, "by": [1000, 2000, 2500, 3500]},
+     {"k": "daily_loss", "effect": "pause", "src": "13904706"},
+     {"k": "news", "ok": false, "minutes": 2},
+     {"k": "lots", "micro": 10},
+     {"k": "payout", "split": 90, "say": "Daily, above a buffer of $1,500 to $4,500; half of each payout must be new profit."}]}]},
+  {"id": "instant", "name": "Instant Sim Funded 2.0", "src": "11020805", "about": "No test: the account is funded from the first day.",
+   "sizes": [
+    {"size": 25000, "max_loss": 1000, "daily_loss": 625},
+    {"size": 50000, "max_loss": 2000, "daily_loss": 1250},
+    {"size": 100000, "max_loss": 4000, "daily_loss": 2500},
+    {"size": 150000, "max_loss": 5250, "daily_loss": 3000}],
+   "stages": [
+    {"id": "funded", "name": "Funded from day one", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 100},
+     {"k": "daily_loss", "effect": "pause"},
+     {"k": "consistency", "pct": 20, "of": "profit", "effect": "payout"},
+     {"k": "overnight", "ok": false, "src": "10907901"},
+     {"k": "payout", "split": 90, "say": "A profit goal of 6%, then 5%, then 4% per cycle.", "src": "13449146"}]}]},
+  {"id": "ignite", "name": "Ignite", "src": "12671168", "about": "No test: the account is funded from the first day.",
+   "sizes": [
+    {"size": 25000, "max_loss": 1000, "daily_loss": 500, "lots": 1},
+    {"size": 50000, "max_loss": 2000, "daily_loss": 1000, "lots": 3},
+    {"size": 100000, "max_loss": 4000, "daily_loss": 2000, "lots": 5},
+    {"size": 150000, "max_loss": 6000, "daily_loss": 3000, "lots": 7}],
+   "stages": [
+    {"id": "funded", "name": "Funded from day one", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 100},
+     {"k": "daily_loss", "effect": "pause"},
+     {"k": "consistency", "pct": 15, "of": "profit", "effect": "payout"},
+     {"k": "lots", "micro": 10},
+     {"k": "overnight", "ok": false},
+     {"k": "hold_time", "n": 10},
+     {"k": "payout", "split": 90, "say": "Each payout needs 5% profit. Capped at $500 to $2,000 by size."}]}]},
+  {"id": "x-zero", "name": "Launchpad X-ZERO", "src": "19013319", "about": "No test. A limited release.",
+   "sizes": [
+    {"size": 25000, "max_loss": 1250, "daily_loss": 750, "lots": 1},
+    {"size": 50000, "max_loss": 2500, "daily_loss": 1500, "lots": 2}],
+   "stages": [
+    {"id": "funded", "name": "Funded from day one", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 100, "note": "A cheaper version follows the highest live equity instead."},
+     {"k": "daily_loss", "effect": "fail"},
+     {"k": "win_days", "n": 7, "min_profit": [125, 250]},
+     {"k": "lots", "micro": 10},
+     {"k": "news", "ok": true},
+     {"k": "overnight", "ok": false},
+     {"k": "payout", "split": 90, "say": "After seven winning days and a buffer. Capped by size and payout number."}]}]}
+ ]
+}

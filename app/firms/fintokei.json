@@ -1,0 +1,34 @@
+{
+ "id": "fintokei",
+ "name": "Fintokei",
+ "site": "https://www.fintokei.com/",
+ "status": "open",
+ "markets": ["forex", "indices", "metals", "crypto"],
+ "clock": {"tz": "Europe/Prague", "start": "00:00", "unclear": "The reset time is not in the part of the help centre read."},
+ "about": "Popular in Japan and Central Europe. Besides the loss limits it caps the risk of open trades; going over that is a warning first.",
+ "sources": {
+  "6538822": {"url": "https://support.fintokei.com/en/articles/6538822-how-does-the-protrader-challenge-work-what-are-the-rules", "title": "How does the ProTrader challenge work? What are the rules?", "read": "2026-12-29", "seen": ["8", "10", "5", "3", "30", "6"]}
+ },
+ "programs": [
+  {"id": "protrader", "name": "ProTrader", "src": "6538822",
+   "sizes": [
+    {"size": 100000}],
+   "stages": [
+    {"id": "one", "name": "Phase 1", "rules": [
+     {"k": "target", "pct": 8},
+     {"k": "max_loss", "mode": "static", "pct": 10, "unclear": "The page calls it a maximum loss and does not say here whether it moves."},
+     {"k": "daily_loss", "pct": 5, "effect": "fail"},
+     {"k": "min_days", "n": 3},
+     {"k": "inactivity", "n": 30}]},
+    {"id": "two", "name": "Phase 2", "rules": [
+     {"k": "target", "pct": 6},
+     {"k": "max_loss", "mode": "static", "pct": 10, "unclear": "The page calls it a maximum loss and does not say here whether it moves."},
+     {"k": "daily_loss", "pct": 5, "effect": "fail"},
+     {"k": "min_days", "n": 3},
+     {"k": "inactivity", "n": 30}]},
+    {"id": "funded", "name": "ProTrader account", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 10, "unclear": "The page calls it a maximum loss and does not say here whether it moves."},
+     {"k": "daily_loss", "pct": 5, "effect": "fail"},
+     {"k": "inactivity", "n": 30}]}]}
+ ]
+}

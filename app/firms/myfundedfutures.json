@@ -1,0 +1,103 @@
+{
+ "id": "myfundedfutures", "name": "My Funded Futures", "site": "https://myfundedfutures.com/", "status": "open", "markets": ["futures"],
+ "clock": {"tz": "America/New_York", "start": "18:00", "flat_by": "16:10", "unclear": "The plan pages do not print the session times; this is the usual CME day."},
+ "about": "Four families of one-step plans. They differ in how the loss floor moves and in how payouts work.",
+ "sources": {
+  "rapid50": {"url": "https://help.myfundedfutures.com/en/articles/13134709-rapid-plan-50k-a-comprehensive-look", "title": "Rapid plan 50K", "read": "2026-12-29", "seen": ["$2,000 from your equity high-water mark", "50% (Eval Only)", "4 mini"]},
+  "rapid100": {"url": "https://help.myfundedfutures.com/en/articles/13286542-rapid-plan-100k-a-comprehensive-look", "title": "Rapid plan 100K", "read": "2026-12-29", "seen": ["$6,000", "$1,750"]},
+  "rapid150": {"url": "https://help.myfundedfutures.com/en/articles/13286582-rapid-plan-150k-a-comprehensive-look", "title": "Rapid plan 150K", "read": "2026-12-29", "seen": ["$9,000", "$2,500"]},
+  "rapid25": {"url": "https://help.myfundedfutures.com/en/articles/14116402-rapid-plan-25k-a-comprehensive-look", "title": "Rapid plan 25K", "read": "2026-12-29", "seen": ["$1,500", "7 calendar"]},
+  "builder50": {"url": "https://help.myfundedfutures.com/en/articles/14290805-builder-plan-50k-a-comprehensive-guide", "title": "Builder plan 50K", "read": "2026-12-29", "seen": ["soft pause", "EOD Trailing"]},
+  "builder100": {"url": "https://help.myfundedfutures.com/en/articles/17005296-builder-plan-100k-comprehensive-guide", "title": "Builder plan 100K", "read": "2026-12-29", "seen": ["$1,750"]},
+  "builder150": {"url": "https://help.myfundedfutures.com/en/articles/17035331-builder-plan-150k-comprehensive-guide", "title": "Builder plan 150K", "read": "2026-12-29", "seen": ["$2,500"]},
+  "builder25": {"url": "https://help.myfundedfutures.com/en/articles/17036130-builder-plan-25k-a-comprehensive-look", "title": "Builder plan 25K", "read": "2026-12-29", "seen": ["$600"]},
+  "pro": {"url": "https://help.myfundedfutures.com/en/articles/17573707-comprehensive-look-into-redesigned-pro-plan", "title": "Pro plan", "read": "2026-12-29", "seen": ["14 calendar days", "$100,000"]},
+  "signature": {"url": "https://help.myfundedfutures.com/en/articles/18543937-signature-plans-a-comprehensive-guide", "title": "Signature plans", "read": "2026-12-29", "seen": ["never moves"]},
+  "consistency": {"url": "https://help.myfundedfutures.com/en/articles/11994562-consistency-rule-at-my-fundedfutures", "title": "Consistency rule", "read": "2026-12-29", "seen": ["50%"]},
+  "news": {"url": "https://help.myfundedfutures.com/en/articles/8230009-news-trading-policy", "title": "News trading policy", "read": "2026-12-29", "seen": ["2 minutes before and after"]},
+  "idle": {"url": "https://help.myfundedfutures.com/en/articles/16596524-inactivity-rule-one-time-payment-model", "title": "Inactivity rule", "read": "2026-12-29", "seen": ["7 consecutive calendar days"]},
+  "fair": {"url": "https://help.myfundedfutures.com/en/articles/8444599-fair-play-and-prohibited-trading-practices", "title": "Fair play and prohibited practices", "read": "2026-12-29", "seen": ["High-frequency Trading is not allowed"]},
+  "payout": {"url": "https://help.myfundedfutures.com/en/articles/13745661-payout-policy-overview-best-and-fastest-prop-firm-payouts", "title": "Payout policy", "read": "2026-12-29", "seen": ["Required Buffer"]}
+ },
+ "programs": [
+  {"id": "rapid", "name": "Rapid", "src": "rapid50",
+   "sizes": [
+    {"size": 25000, "target": 1500, "max_loss": 1000, "daily_loss": 500, "lots": 3, "src": "rapid25"},
+    {"size": 50000, "target": 3000, "max_loss": 2000, "daily_loss": 1000, "lots": 4, "src": "rapid50"},
+    {"size": 100000, "target": 6000, "max_loss": 3000, "daily_loss": 1750, "lots": 8, "src": "rapid100"},
+    {"size": 150000, "target": 9000, "max_loss": 4500, "daily_loss": 2500, "lots": 10, "src": "rapid150"}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "lock": 100},
+     {"k": "consistency", "pct": 50, "of": "profit", "effect": "more", "src": "consistency"},
+     {"k": "min_days", "n": 2},
+     {"k": "daily_loss", "optional": true, "effect": "pause", "note": "Only on the version sold with a daily limit."},
+     {"k": "lots", "micro": 10, "note": "50K accounts bought before 8 December 2026 may hold 5."},
+     {"k": "news", "ok": true, "unclear": "The plan table does not print its value for the evaluation in readable text.", "src": "news"},
+     {"k": "inactivity", "n": 7, "src": "idle"},
+     {"k": "conduct", "say": "No high-frequency trading, no trading fills that only exist in simulation, no trading in concert with others.", "src": "fair"}]},
+    {"id": "funded", "name": "Sim Funded", "funded": true, "zero": true, "rules": [
+     {"k": "max_loss", "mode": "live", "lock": 100, "note": "Follows the highest balance including open profit, then stops at $100."},
+     {"k": "lots", "micro": 10},
+     {"k": "news", "ok": false, "minutes": 2, "src": "news"},
+     {"k": "inactivity", "n": 7, "src": "idle"},
+     {"k": "payout", "split": 90, "say": "Daily, once profit passes a buffer of the maximum loss plus $100. Minimum $500.", "src": "payout"}]}]},
+  {"id": "builder", "name": "Builder", "src": "builder50",
+   "sizes": [
+    {"size": 25000, "target": 1500, "max_loss": 1000, "daily_loss": 600, "lots": 2, "src": "builder25"},
+    {"size": 50000, "target": 3000, "max_loss": 2000, "daily_loss": 1000, "lots": 4, "fee": 153, "src": "builder50"},
+    {"size": 100000, "target": 6000, "max_loss": 3000, "daily_loss": 1750, "lots": 6, "src": "builder100"},
+    {"size": 150000, "target": 9000, "max_loss": 4500, "daily_loss": 2500, "lots": 9, "src": "builder150"}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "lock": 100, "note": "The 50K size is also sold with a $1,500 limit."},
+     {"k": "daily_loss", "effect": "pause"},
+     {"k": "min_days", "n": 1},
+     {"k": "lots", "micro": 10},
+     {"k": "news", "ok": true},
+     {"k": "inactivity", "n": 7, "src": "idle"}]},
+    {"id": "funded", "name": "Sim Funded", "funded": true, "zero": true, "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 100},
+     {"k": "daily_loss", "effect": "pause"},
+     {"k": "consistency", "pct": 50, "of": "profit", "effect": "payout"},
+     {"k": "lots", "micro": 10},
+     {"k": "news", "ok": true},
+     {"k": "inactivity", "n": 7},
+     {"k": "payout", "split": 80, "say": "Up to five payouts, each capped (25K: $1,000, 50K: $2,000, 100K: $3,000, 150K: $4,500), after a buffer of the maximum loss plus $100.", "src": "payout"}]}]},
+  {"id": "pro", "name": "Pro", "src": "pro",
+   "sizes": [
+    {"size": 50000, "target": 3000, "max_loss": 2000, "lots": 3},
+    {"size": 100000, "target": 6000, "max_loss": 3000, "lots": 6},
+    {"size": 150000, "target": 9000, "max_loss": 4500, "lots": 9}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target", "note": "A one-day version of the 50K asks for $4,000 and has no best-day rule."},
+     {"k": "max_loss", "mode": "eod", "lock": 100, "unclear": "The page's table does not print in readable text whether the evaluation floor moves at the close or live."},
+     {"k": "consistency", "pct": 50, "of": "profit", "effect": "more"},
+     {"k": "min_days", "n": 2},
+     {"k": "lots", "micro": 10},
+     {"k": "inactivity", "n": 7, "src": "idle"}]},
+    {"id": "funded", "name": "Sim Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 100, "note": "After the first payout it moves to the starting balance plus $100 and stays."},
+     {"k": "lots", "micro": 10},
+     {"k": "news", "ok": false, "minutes": 2},
+     {"k": "payout", "split": 80, "say": "Every 14 days from the first trade, after a buffer of the maximum loss plus $100. Minimum $1,000."}]}]},
+  {"id": "signature", "name": "Signature", "src": "signature",
+   "sizes": [
+    {"size": 5000, "target": 500, "max_loss": 250, "lots": 0.5, "fee": 75},
+    {"size": 10000, "target": 1000, "max_loss": 500, "lots": 1, "fee": 140},
+    {"size": 20000, "target": 2000, "max_loss": 1000, "lots": 2, "fee": 280}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "static"},
+     {"k": "lots", "micro": 10, "note": "Micros only."},
+     {"k": "inactivity", "n": 7, "src": "idle"}]},
+    {"id": "funded", "name": "Sim Funded", "funded": true, "zero": true, "rules": [
+     {"k": "max_loss", "mode": "static"},
+     {"k": "lots", "micro": 10, "note": "Micros only."},
+     {"k": "payout", "split": 80, "say": "Any time, from $100 on the 5K and $250 on the others."}]}]}
+ ]
+}

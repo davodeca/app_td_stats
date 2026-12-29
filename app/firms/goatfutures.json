@@ -1,0 +1,69 @@
+{
+ "id": "goatfutures",
+ "name": "Goat Funded Futures",
+ "site": "https://www.goatfundedfutures.com/",
+ "status": "open",
+ "markets": ["futures"],
+ "clock": {"tz": "America/New_York", "start": "18:00", "flat_by": "16:10", "unclear": "The exact closing time is not on the pages read."},
+ "about": "Several choices are made at checkout: the best-day rule, the daily loss limit and the kind of funded floor.",
+ "sources": {
+  "goatf-eod": {"url": "https://help.goatfundedfutures.com/eod-challenge.html", "title": "EOD Challenge", "read": "2026-12-29", "seen": ["50K", "3,000", "2,000", "5", "100K", "6,000", "9", "150K", "9,000", "4,500", "12", "50", "2.5", "30"]},
+  "goatf-flex": {"url": "https://help.goatfundedfutures.com/flex-challenge.html", "title": "Flex Challenge", "read": "2026-12-29", "seen": ["50,000", "3,000", "2,000", "3", "100,000", "6,000", "5", "150,000", "9,000", "4,500", "8", "50", "250", "400"]},
+  "goatf-dp": {"url": "https://help.goatfundedfutures.com/daily-payouts.html", "title": "GOAT Daily", "read": "2026-12-29", "seen": ["25K", "1,500", "1,000", "50K", "3,000", "2,000", "100K", "6,000", "150K", "9,000", "4,500", "50", "80"]}
+ },
+ "programs": [
+  {"id": "eod", "name": "EOD Challenge", "src": "goatf-eod",
+   "sizes": [
+    {"size": 50000, "target": 3000, "max_loss": 2000, "lots": 5},
+    {"size": 100000, "target": 6000, "max_loss": 3000, "lots": 9},
+    {"size": 150000, "target": 9000, "max_loss": 4500, "lots": 12}],
+   "stages": [
+    {"id": "test", "name": "Challenge", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "lock": 0},
+     {"k": "consistency", "pct": 50, "of": "profit", "effect": "more", "note": "Also sold with 35%, or with no such rule for more money."},
+     {"k": "time_limit", "n": null},
+     {"k": "lots", "micro": 10},
+     {"k": "overnight", "ok": false}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 0},
+     {"k": "daily_loss", "pct": 2.5, "effect": "pause"},
+     {"k": "consistency", "pct": 30, "of": "profit", "effect": "payout"},
+     {"k": "lots", "micro": 10},
+     {"k": "overnight", "ok": false},
+     {"k": "payout", "split": 80, "say": "90% with an add-on."}]}]},
+  {"id": "flex", "name": "Flex Challenge", "src": "goatf-flex",
+   "sizes": [
+    {"size": 50000, "target": 3000, "max_loss": 2000, "lots": 3},
+    {"size": 100000, "target": 6000, "max_loss": 3000, "lots": 5},
+    {"size": 150000, "target": 9000, "max_loss": 4500, "lots": 8}],
+   "stages": [
+    {"id": "test", "name": "Challenge", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "lock": 0},
+     {"k": "daily_loss", "optional": true, "by": [1000, 1500, 2500], "effect": "fail"},
+     {"k": "consistency", "pct": 50, "of": "profit", "effect": "more", "note": "Also sold with 40%."},
+     {"k": "time_limit", "n": null},
+     {"k": "lots", "micro": 10}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 0},
+     {"k": "win_days", "n": 5, "min_profit": [250, 400, 450]},
+     {"k": "scaling", "say": "The contract limit starts at 2, 3 or 4 minis and grows with profit."},
+     {"k": "payout", "split": 80, "say": "Twice a month, half the profit, from $500."}]}]},
+  {"id": "daily", "name": "GOAT Daily", "src": "goatf-dp",
+   "sizes": [
+    {"size": 25000, "target": 1500, "max_loss": 1000},
+    {"size": 50000, "target": 3000, "max_loss": 2000},
+    {"size": 100000, "target": 6000, "max_loss": 3000},
+    {"size": 150000, "target": 9000, "max_loss": 4500}],
+   "stages": [
+    {"id": "test", "name": "Challenge", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "lock": 100},
+     {"k": "consistency", "pct": 50, "of": "profit", "effect": "more", "note": "Also sold with 40%."},
+     {"k": "time_limit", "n": null}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "live", "lock": 100, "note": "End of day instead costs more at checkout."},
+     {"k": "payout", "split": 80, "say": "90% with an add-on. No best-day rule once funded."}]}]}
+ ]
+}

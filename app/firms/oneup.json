@@ -1,0 +1,37 @@
+{
+ "id": "oneup",
+ "name": "OneUp Trader",
+ "site": "https://www.oneuptrader.com/",
+ "status": "open",
+ "markets": ["futures"],
+ "clock": {"tz": "America/Chicago", "start": "17:00", "flat_by": "15:15"},
+ "about": "A monthly evaluation that asks for ten trading days and an even spread of good days.",
+ "sources": {
+  "oneup-eval": {"url": "https://www.oneuptrader.com/", "title": "OneUp Trader", "read": "2026-12-29", "seen": ["25,000", "1,500", "3", "65", "50,000", "3,000", "2,500", "6", "75", "100,000", "6,000", "3,500", "12", "150"]},
+  "385": {"url": "https://help.oneuptrader.com/article/385-evaluation-rules-parameters", "title": "Evaluation Rules & Parameters - OneUp Trader", "read": "2026-12-29", "seen": ["10", "80"]},
+  "372": {"url": "https://help.oneuptrader.com/article/372-funded-trader-rules", "title": "Funded Trader Rules - OneUp Trader", "read": "2026-12-29", "seen": ["10"]},
+  "388": {"url": "https://help.oneuptrader.com/article/388-funded-trader-trailing-drawdown", "title": "Funded Trader Trailing Drawdown - OneUp Trader", "read": "2026-12-29", "seen": []}
+ },
+ "programs": [
+  {"id": "evaluation", "name": "Evaluation", "src": "oneup-eval",
+   "sizes": [
+    {"size": 25000, "target": 1500, "max_loss": 1500, "lots": 3, "fee": 65},
+    {"size": 50000, "target": 3000, "max_loss": 2500, "lots": 6, "fee": 75},
+    {"size": 100000, "target": 6000, "max_loss": 3500, "lots": 12, "fee": 150},
+    {"size": 150000, "target": 9000, "max_loss": 5000, "lots": 15, "fee": 175},
+    {"size": 250000, "target": 15000, "max_loss": 5500, "lots": 25, "fee": 325}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "live", "unclear": "The page says the floor follows the account; it does not say whether open profit counts, or where it stops."},
+     {"k": "min_days", "n": 10, "src": "385"},
+     {"k": "spread", "pct": 80, "days": 3, "note": "The next three best days together must reach 80% of the best day.", "src": "385"},
+     {"k": "overnight", "ok": false, "src": "385"}]},
+    {"id": "funded", "name": "Funded with a partner firm", "funded": true, "src": "372", "rules": [
+     {"k": "max_loss", "mode": "live", "lock": 0, "src": "388"},
+     {"k": "news", "ok": false, "unclear": "The page says positions must be closed before and during major releases, without a number of minutes."},
+     {"k": "hold_time", "n": 10},
+     {"k": "conduct", "say": "Keep trading at half your evaluation pace or more, and stay above the starting balance at each 15-day check in the first 90 days."},
+     {"k": "payout", "split": 90, "say": "The first $10,000 is yours in full.", "src": "oneup-eval"}]}]}
+ ]
+}

@@ -1,0 +1,57 @@
+{
+ "id": "blusky",
+ "name": "BluSky Trading",
+ "site": "https://blusky.pro/",
+ "status": "open",
+ "markets": ["futures"],
+ "clock": {"tz": "America/New_York", "start": "18:00", "flat_by": "16:45"},
+ "about": "Three phases: the test, a buffer zone, then funded. Too many contracts gets you limited, not failed.",
+ "note": "Only the first phase is recorded; the buffer zone and Orbit plans have their own pages.",
+ "sources": {
+  "16300846": {"url": "https://help.blusky.pro/en/articles/16300846-launch-plans-phases-rules-and-costs", "title": "Launch Plans: Phases, Rules and Costs", "read": "2026-12-29", "seen": ["50K", "3,000", "2,000", "5", "100K", "6,000", "2,500", "10", "55"]},
+  "12434059": {"url": "https://help.blusky.pro/en/articles/12434059-evaluation-rules", "title": "Evaluation Rules", "read": "2026-12-29", "seen": []},
+  "16300862": {"url": "https://help.blusky.pro/en/articles/16300862-propel-plans-phases-rules-and-costs", "title": "Propel Plans: Phases, Rules and Costs", "read": "2026-12-29", "seen": ["25K", "1,500", "1,200", "2", "50K", "3,000", "2,000", "5", "100K", "6,000", "2,500", "10", "55", "150K"]}
+ },
+ "programs": [
+  {"id": "launch", "name": "Launch", "src": "16300846",
+   "sizes": [
+    {"size": 50000, "target": 3000, "max_loss": 2000, "lots": 5},
+    {"size": 100000, "target": 6000, "max_loss": 2500, "lots": 10}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "unclear": "The page does not say where the floor stops."},
+     {"k": "consistency", "pct": 55, "of": "profit", "effect": "more"},
+     {"k": "lots", "micro": 10},
+     {"k": "news", "ok": true, "src": "12434059"},
+     {"k": "overnight", "ok": false, "src": "12434059"},
+     {"k": "fee", "say": "A subscription while you are tested, and a launch fee of $99 or $149 once you pass."}]}]},
+  {"id": "propel", "name": "Propel", "src": "16300862",
+   "sizes": [
+    {"size": 25000, "target": 1500, "max_loss": 1200, "lots": 2},
+    {"size": 50000, "target": 3000, "max_loss": 2000, "lots": 5},
+    {"size": 100000, "target": 6000, "max_loss": 2500, "lots": 10}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "unclear": "The page does not say where the floor stops."},
+     {"k": "consistency", "pct": 55, "of": "profit", "effect": "more"},
+     {"k": "lots", "micro": 10},
+     {"k": "news", "ok": true, "src": "12434059"},
+     {"k": "overnight", "ok": false, "src": "12434059"},
+     {"k": "fee", "say": "A higher subscription and no launch fee."}]}]},
+  {"id": "static", "name": "Static Growth", "src": "16300862",
+   "sizes": [
+    {"size": 150000, "target": 3000, "max_loss": 1000, "lots": 1},
+    {"size": 200000, "target": 6000, "max_loss": 2000, "lots": 2},
+    {"size": 300000, "target": 20000, "max_loss": 5000, "lots": 5}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "static"},
+     {"k": "consistency", "pct": 55, "of": "profit", "effect": "more"},
+     {"k": "lots", "micro": 10},
+     {"k": "news", "ok": true, "src": "12434059"},
+     {"k": "overnight", "ok": false, "src": "12434059"}]}]}
+ ]
+}

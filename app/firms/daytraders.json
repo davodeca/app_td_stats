@@ -1,0 +1,109 @@
+{
+ "id": "daytraders",
+ "name": "DayTraders.com",
+ "site": "https://daytraders.com/",
+ "status": "open",
+ "markets": ["futures"],
+ "clock": {"tz": "America/New_York", "start": "18:00", "flat_by": "16:59"},
+ "about": "Five plans side by side, with a choice of a floor that trails, stands still or moves once a day.",
+ "sources": {
+  "18688208": {"url": "https://intercom.help/daytraders/en/articles/18688208-evaluation-rules-for-all-accounts", "title": "Evaluation Rules for All Accounts", "read": "2026-12-29", "seen": ["25K", "1,500", "6", "50K", "3,000", "2,500", "10", "150K", "8,500", "4,500", "24", "300K", "15,000", "7,000"]},
+  "17704089": {"url": "https://intercom.help/daytraders/en/articles/17704089-trading-hours-holidays-and-overnight-positions", "title": "Trading Hours, Holidays and Overnight Positions", "read": "2026-12-29", "seen": []},
+  "17704072": {"url": "https://intercom.help/daytraders/en/articles/17704072-minimum-activity-policy", "title": "Minimum Activity Policy", "read": "2026-12-29", "seen": ["30"]},
+  "18688166": {"url": "https://intercom.help/daytraders/en/articles/18688166-pro-account-and-s2f-rules-simulated-funded", "title": "Pro Account and S2F Rules (Simulated Funded)", "read": "2026-12-29", "seen": ["30", "8", "100", "200", "300", "25,000", "1,000", "50,000", "2,500", "1,250", "150,000", "6,000", "3,750", "20"]}
+ },
+ "programs": [
+  {"id": "trail", "name": "Trail", "src": "18688208",
+   "sizes": [
+    {"size": 25000, "target": 1500, "max_loss": 1500, "lots": 6},
+    {"size": 50000, "target": 3000, "max_loss": 2500, "lots": 10},
+    {"size": 150000, "target": 8500, "max_loss": 4500, "lots": 24},
+    {"size": 300000, "target": 15000, "max_loss": 7000, "lots": 40}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "live", "lock": "target", "note": "Stops once it reaches the balance of the profit target."},
+     {"k": "consistency", "pct": 50, "of": "profit", "effect": "more"},
+     {"k": "win_days", "n": 2, "min_profit": [100, 200, 300, 400]},
+     {"k": "lots", "micro": 10},
+     {"k": "time_limit", "n": null},
+     {"k": "overnight", "ok": true, "src": "17704089"},
+     {"k": "news", "ok": true, "src": "17704089"},
+     {"k": "activity", "n": 30, "note": "At least one day a month that meets the minimum daily profit; four on a one-time plan.", "src": "17704072"}]},
+    {"id": "funded", "name": "Pro Account", "funded": true, "src": "18688166", "rules": [
+     {"k": "max_loss", "mode": "live", "lock": 0},
+     {"k": "consistency", "pct": 30, "of": "profit", "effect": "payout"},
+     {"k": "win_days", "n": 8, "min_profit": [100, 200, 300, 400]},
+     {"k": "payout", "split": 100, "say": "Eight qualifying days between payouts."}]}]},
+  {"id": "static", "name": "Static", "src": "18688208",
+   "sizes": [
+    {"size": 25000, "target": 2500, "max_loss": 750, "lots": 4},
+    {"size": 50000, "target": 3750, "max_loss": 1000, "lots": 6},
+    {"size": 100000, "target": 5750, "max_loss": 1500, "lots": 8},
+    {"size": 150000, "target": 6750, "max_loss": 1750, "lots": 8}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "static"},
+     {"k": "consistency", "pct": 50, "of": "profit", "effect": "more"},
+     {"k": "win_days", "n": 2, "min_profit": [100, 200, 300, 300]},
+     {"k": "lots", "micro": 10},
+     {"k": "time_limit", "n": null},
+     {"k": "overnight", "ok": true, "src": "17704089"},
+     {"k": "news", "ok": true, "src": "17704089"}]},
+    {"id": "funded", "name": "Pro Account", "funded": true, "src": "18688166", "rules": [
+     {"k": "max_loss", "mode": "static"},
+     {"k": "consistency", "pct": 30, "of": "profit", "effect": "payout"},
+     {"k": "win_days", "n": 8, "min_profit": [100, 200, 300, 300]},
+     {"k": "payout", "split": 100, "say": "Eight qualifying days between payouts."}]}]},
+  {"id": "eod", "name": "EOD", "src": "18688208",
+   "sizes": [
+    {"size": 25000, "target": 1500, "max_loss": 1000, "daily_loss": 800, "lots": 6},
+    {"size": 50000, "target": 3000, "max_loss": 2000, "daily_loss": 1250, "lots": 10},
+    {"size": 150000, "target": 8500, "max_loss": 4000, "daily_loss": 2000, "lots": 24},
+    {"size": 300000, "target": 15000, "max_loss": 6500, "daily_loss": 3250, "lots": 40}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "note": "Does not stop at the starting balance during the evaluation."},
+     {"k": "daily_loss", "effect": "pause"},
+     {"k": "consistency", "pct": 50, "of": "profit", "effect": "more"},
+     {"k": "win_days", "n": 2, "min_profit": [100, 200, 300, 400]},
+     {"k": "lots", "micro": 10},
+     {"k": "time_limit", "n": null},
+     {"k": "overnight", "ok": true, "src": "17704089"},
+     {"k": "news", "ok": true, "src": "17704089"}]},
+    {"id": "funded", "name": "Pro Account", "funded": true, "src": "18688166", "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 0},
+     {"k": "daily_loss", "effect": "pause"},
+     {"k": "consistency", "pct": 30, "of": "profit", "effect": "payout"},
+     {"k": "win_days", "n": 8, "min_profit": [100, 200, 300, 400]},
+     {"k": "payout", "split": 100, "say": "Eight qualifying days between payouts."}]}]},
+  {"id": "s2f", "name": "Straight to Funded", "src": "18688166", "about": "No test: the account is funded from the first day.",
+   "sizes": [
+    {"size": 25000, "max_loss": 1000},
+    {"size": 50000, "max_loss": 2500, "daily_loss": 1250},
+    {"size": 150000, "max_loss": 6000, "daily_loss": 3750}],
+   "stages": [
+    {"id": "funded", "name": "Funded from day one", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 0},
+     {"k": "daily_loss", "effect": "pause"},
+     {"k": "consistency", "pct": 20, "of": "profit", "effect": "payout"},
+     {"k": "win_days", "n": 10, "min_profit": [100, 200, 300]},
+     {"k": "payout", "split": 100, "say": "Ten qualifying days between payouts."}]}]},
+  {"id": "s2l", "name": "Straight to Live", "src": "18688208", "about": "The test leads to a live account.",
+   "sizes": [
+    {"size": 50000, "target": 3000, "max_loss": 2000, "daily_loss": 1000, "lots": 2},
+    {"size": 150000, "target": 8500, "max_loss": 4500, "daily_loss": 1750, "lots": 3},
+    {"size": 300000, "target": 15000, "max_loss": 7000, "daily_loss": 3250, "lots": 4}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "live", "lock": "target"},
+     {"k": "daily_loss", "effect": "pause"},
+     {"k": "consistency", "pct": 25, "of": "profit", "effect": "more"},
+     {"k": "win_days", "n": 8, "min_profit": [200, 300, 400]},
+     {"k": "lots", "micro": 10},
+     {"k": "time_limit", "n": null}]}]}
+ ]
+}

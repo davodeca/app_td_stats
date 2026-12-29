@@ -1,0 +1,41 @@
+{
+ "id": "topstep", "name": "Topstep", "site": "https://www.topstep.com/", "status": "open", "markets": ["futures"],
+ "clock": {"tz": "America/Chicago", "start": "17:00", "flat_by": "15:10"},
+ "about": "Futures only, day trading only. One rule to break (the maximum loss), two goals to reach.",
+ "sources": {
+  "combine": {"url": "https://help.topstep.com/en/articles/8284197-trading-combine-parameters", "title": "Trading Combine parameters", "read": "2026-12-29", "seen": ["55% of Profit Target", "$2,000", "3:10 PM CT"]},
+  "mll": {"url": "https://help.topstep.com/en/articles/8284204-what-is-the-maximum-loss-limit", "title": "What is the Maximum Loss Limit?", "read": "2026-12-29", "seen": ["Locks permanently once it reaches your starting balance"]},
+  "consistency": {"url": "https://help.topstep.com/en/articles/8284208-consistency-at-topstep", "title": "Consistency at Topstep", "read": "2026-12-29", "seen": ["55%"]},
+  "xfa": {"url": "https://help.topstep.com/en/articles/8284215-express-funded-account-parameters", "title": "Express Funded Account parameters", "read": "2026-12-29", "seen": ["5 winning days of $150+", "40%"]},
+  "payout": {"url": "https://help.topstep.com/en/articles/8284233-topstep-payout-policy", "title": "Topstep payout policy", "read": "2026-12-29", "seen": ["90/10"]},
+  "scaling": {"url": "https://help.topstep.com/en/articles/8284223-what-is-the-scaling-plan", "title": "What is the Scaling Plan?", "read": "2026-12-29", "seen": ["Scaling Plan"]},
+  "conduct": {"url": "https://help.topstep.com/en/articles/10296582-prohibited-conduct", "title": "Prohibited conduct", "read": "2026-12-29", "seen": ["Cross-account hedging"]}
+ },
+ "programs": [
+  {"id": "combine", "name": "Trading Combine", "src": "combine",
+   "sizes": [
+    {"size": 50000, "target": 3000, "max_loss": 2000, "daily_loss": 1000, "lots": 5},
+    {"size": 100000, "target": 6000, "max_loss": 3000, "daily_loss": 2000, "lots": 10},
+    {"size": 150000, "target": 9000, "max_loss": 4500, "daily_loss": 3000, "lots": 15}],
+   "stages": [
+    {"id": "test", "name": "Trading Combine", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "lock": 0, "src": "mll", "note": "Touching it counts, open trades included."},
+     {"k": "consistency", "pct": 55, "of": "target", "effect": "more", "src": "consistency", "note": "A bigger best day raises the target to that day divided by 0.55. It never fails the account."},
+     {"k": "min_days", "n": 2},
+     {"k": "daily_loss", "effect": "pause", "optional": true, "note": "Chosen at checkout. It ends the day, not the account."},
+     {"k": "lots", "micro": 10},
+     {"k": "overnight", "ok": false, "note": "Everything flat by 3:10 PM Chicago time."},
+     {"k": "time_limit", "n": null},
+     {"k": "news", "ok": true, "note": "Position limits can be cut around the biggest releases."},
+     {"k": "conduct", "say": "No hedging across accounts, no trading in concert with others, no holding within 2% of a price limit, no VPN.", "src": "conduct"}]},
+    {"id": "funded", "name": "Express Funded Account", "funded": true, "zero": true, "src": "xfa", "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 0, "src": "mll"},
+     {"k": "daily_loss", "effect": "pause", "optional": true},
+     {"k": "win_days", "n": 5, "min_profit": 150, "note": "Standard path. The Consistency path asks for 3 traded days and a best day of at most 40% of profit instead."},
+     {"k": "overnight", "ok": false, "src": "combine"},
+     {"k": "inactivity", "n": 30},
+     {"k": "scaling", "say": "The contract limit starts lower and grows with the balance.", "src": "scaling"},
+     {"k": "payout", "split": 90, "say": "Up to half the balance per request, capped by account size (Standard: $2,000 on 50K, $3,000 on 100K, $5,000 on 150K). Minimum $125.", "src": "payout"}]}]}
+ ]
+}

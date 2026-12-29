@@ -1,0 +1,86 @@
+{
+ "id": "fundednext",
+ "name": "FundedNext",
+ "site": "https://fundednext.com/",
+ "status": "open",
+ "markets": ["forex", "indices", "crypto", "metals"],
+ "clock": {"tz": "Europe/Athens", "start": "00:00"},
+ "about": "CFD challenges in one or two steps, or an instant account. Futures are a separate firm entry.",
+ "sources": {
+  "17252927": {"url": "https://help.fundednext.com/en/articles/17252927-stellar-1-step-account", "title": "Stellar 1-Step Account", "read": "2026-12-29", "seen": ["6,000", "65.99", "15,000", "129.99", "25,000", "219.99", "50,000", "329.99", "100,000", "569.99", "200,000", "1099.99", "10", "6"]},
+  "11982358": {"url": "https://help.fundednext.com/en/articles/11982358-does-fundednext-allow-holding-trades-over-the-night-weekend", "title": "Does FundedNext Allow Holding Trades Over the night & weekend?", "read": "2026-12-29", "seen": []},
+  "10701447": {"url": "https://help.fundednext.com/en/articles/10701447-is-news-trading-allowed-at-fundednext", "title": "Is News Trading Allowed at FundedNext?", "read": "2026-12-29", "seen": ["5"]},
+  "8019664": {"url": "https://help.fundednext.com/en/articles/8019664-is-there-an-inactivity-period-for-my-accounts-in-fundednext-cfd", "title": "Is there an inactivity period for my accounts in FundedNext CFD?", "read": "2026-12-29", "seen": ["30"]},
+  "17255124": {"url": "https://help.fundednext.com/en/articles/17255124-stellar-2-step-challenge", "title": "Stellar 2-Step Challenge", "read": "2026-12-29", "seen": ["6,000", "59.99", "15,000", "119.99", "25,000", "199.99", "50,000", "299.99", "100,000", "549.99", "200,000", "999.99", "8", "10"]},
+  "17253243": {"url": "https://help.fundednext.com/en/articles/17253243-stellar-instant-account", "title": "Stellar Instant Account", "read": "2026-12-29", "seen": ["2,000", "59.99", "5,000", "149.99", "10,000", "299.99", "20,000", "599.99", "6"]}
+ },
+ "programs": [
+  {"id": "one-step", "name": "Stellar 1-Step", "src": "17252927",
+   "sizes": [
+    {"size": 6000, "fee": 65.99},
+    {"size": 15000, "fee": 129.99},
+    {"size": 25000, "fee": 219.99},
+    {"size": 50000, "fee": 329.99},
+    {"size": 100000, "fee": 569.99},
+    {"size": 200000, "fee": 1099.99}],
+   "stages": [
+    {"id": "test", "name": "Challenge", "rules": [
+     {"k": "target", "pct": 10},
+     {"k": "max_loss", "mode": "static", "pct": 6},
+     {"k": "daily_loss", "pct": 3, "effect": "fail"},
+     {"k": "min_days", "n": 2},
+     {"k": "time_limit", "n": null},
+     {"k": "overnight", "ok": true, "src": "11982358"},
+     {"k": "weekend", "ok": true, "src": "11982358"},
+     {"k": "news", "ok": true, "src": "10701447"},
+     {"k": "inactivity", "n": 30, "src": "8019664"}]},
+    {"id": "funded", "name": "FundedNext Account", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 6},
+     {"k": "daily_loss", "pct": 3, "effect": "fail"},
+     {"k": "news_share", "minutes": 5, "say": "Only 40% of profit made within five minutes of listed news counts.", "src": "10701447"},
+     {"k": "weekend", "ok": true, "src": "11982358"},
+     {"k": "payout", "split": 80, "say": "Every five business days."}]}]},
+  {"id": "two-step", "name": "Stellar 2-Step", "src": "17255124",
+   "sizes": [
+    {"size": 6000, "fee": 59.99},
+    {"size": 15000, "fee": 119.99},
+    {"size": 25000, "fee": 199.99},
+    {"size": 50000, "fee": 299.99},
+    {"size": 100000, "fee": 549.99},
+    {"size": 200000, "fee": 999.99}],
+   "stages": [
+    {"id": "one", "name": "Phase 1", "rules": [
+     {"k": "target", "pct": 8},
+     {"k": "max_loss", "mode": "static", "pct": 10},
+     {"k": "daily_loss", "pct": 5, "effect": "fail"},
+     {"k": "min_days", "n": 5},
+     {"k": "time_limit", "n": null},
+     {"k": "overnight", "ok": true, "src": "11982358"},
+     {"k": "weekend", "ok": true, "src": "11982358"},
+     {"k": "inactivity", "n": 30, "src": "8019664"}]},
+    {"id": "two", "name": "Phase 2", "rules": [
+     {"k": "target", "pct": 5},
+     {"k": "max_loss", "mode": "static", "pct": 10},
+     {"k": "daily_loss", "pct": 5, "effect": "fail"},
+     {"k": "min_days", "n": 5},
+     {"k": "time_limit", "n": null},
+     {"k": "inactivity", "n": 30, "src": "8019664"}]},
+    {"id": "funded", "name": "FundedNext Account", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 10},
+     {"k": "daily_loss", "pct": 5, "effect": "fail"},
+     {"k": "news_share", "minutes": 5, "say": "Only 40% of profit made within five minutes of listed news counts.", "src": "10701447"},
+     {"k": "payout", "split": 80, "say": "Two schedules to choose from at checkout."}]}]},
+  {"id": "instant", "name": "Stellar Instant", "src": "17253243", "about": "No challenge: the account is funded from the first day.",
+   "sizes": [
+    {"size": 2000, "fee": 59.99},
+    {"size": 5000, "fee": 149.99},
+    {"size": 10000, "fee": 299.99},
+    {"size": 20000, "fee": 599.99}],
+   "stages": [
+    {"id": "funded", "name": "Funded from day one", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "closed", "pct": 6, "lock": 0, "note": "Moves up only when profit is made and never passes the starting balance."},
+     {"k": "overnight", "ok": true},
+     {"k": "weekend", "ok": true},
+     {"k": "inactivity", "n": 30, "src": "8019664"}]}]}
+ ]
+}

@@ -1,0 +1,31 @@
+{
+ "id": "instant",
+ "name": "Instant Funding",
+ "site": "https://instantfunding.com/",
+ "status": "open",
+ "markets": ["forex", "indices", "metals", "crypto"],
+ "clock": {"tz": "Etc/UTC", "start": "00:00", "unclear": "The reset time is not on the page read."},
+ "about": "Known for accounts without a test. Its cheapest route asks for a 2% target first and the rest of the fee once passed.",
+ "note": "The programme choices on its page change with buttons; only the plan whose figures were printed is recorded. Its help centre did not answer.",
+ "sources": {
+  "instant-home": {"url": "https://instantfunding.com/", "title": "Instant Funding: The No-Evaluation Prop Firm", "read": "2026-12-29", "seen": ["10,000", "2", "6", "3", "20", "80"]}
+ },
+ "programs": [
+  {"id": "start", "name": "Low entry plan", "src": "instant-home",
+   "sizes": [
+    {"size": 10000}],
+   "stages": [
+    {"id": "test", "name": "Challenge", "rules": [
+     {"k": "target", "pct": 2},
+     {"k": "max_loss", "mode": "static", "pct": 6},
+     {"k": "time_limit", "n": null},
+     {"k": "weekend", "ok": true},
+     {"k": "leverage", "say": "1:30."}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "live", "pct": 6},
+     {"k": "daily_loss", "pct": 3, "effect": "fail", "base": "balance"},
+     {"k": "consistency", "pct": 20, "of": "profit", "effect": "payout"},
+     {"k": "news", "ok": false, "unclear": "The page says no news trading once funded; the minutes are not given."},
+     {"k": "payout", "split": 80, "say": "Every 7 days."}]}]}
+ ]
+}

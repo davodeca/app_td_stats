@@ -1,0 +1,97 @@
+{
+ "id": "thinkcapital",
+ "name": "ThinkCapital",
+ "site": "https://www.thinkcapital.com/",
+ "status": "open",
+ "markets": ["forex", "indices", "metals", "crypto"],
+ "clock": {"tz": "Etc/UTC", "start": "00:00", "unclear": "The reset time is not on the page read."},
+ "about": "Part of the ThinkMarkets broker group; open to traders in the USA, with some limits.",
+ "sources": {
+  "thinkcap-home": {"url": "https://www.thinkcapital.com/", "title": "ThinkCapital: Prop Firm Funded Trading Challenges from $39", "read": "2026-12-29", "seen": ["5K", "59", "10K", "25,000", "50K", "100,000", "10", "6", "3", "90", "9", "7", "4", "5"]}
+ },
+ "programs": [
+  {"id": "lightning", "name": "Lightning, one step", "src": "thinkcap-home",
+   "sizes": [
+    {"size": 5000, "fee": 59},
+    {"size": 10000},
+    {"size": 25000},
+    {"size": 50000},
+    {"size": 100000}],
+   "stages": [
+    {"id": "test", "name": "Phase 1", "rules": [
+     {"k": "target", "pct": 10},
+     {"k": "max_loss", "pct": 6, "unclear": "The page does not say whether the floor moves."},
+     {"k": "daily_loss", "pct": 3, "effect": "fail"},
+     {"k": "min_days", "n": 3},
+     {"k": "leverage", "say": "1:30."}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "pct": 6, "unclear": "The page does not say whether the floor moves."},
+     {"k": "daily_loss", "pct": 3, "effect": "fail"},
+     {"k": "payout", "split": 90, "say": "Up to 90%, every 14 days."}]}]},
+  {"id": "dual", "name": "Dual Step (intraday)", "src": "thinkcap-home",
+   "sizes": [
+    {"size": 5000, "fee": 59},
+    {"size": 10000},
+    {"size": 25000},
+    {"size": 50000},
+    {"size": 100000}],
+   "stages": [
+    {"id": "one", "name": "Phase 1", "rules": [
+     {"k": "target", "pct": 9},
+     {"k": "max_loss", "pct": 7, "unclear": "The page does not say whether the floor moves."},
+     {"k": "daily_loss", "pct": 4, "effect": "fail"},
+     {"k": "min_days", "n": 3},
+     {"k": "leverage", "say": "Up to 1:100."}]},
+    {"id": "two", "name": "Phase 2", "rules": [
+     {"k": "target", "pct": 5},
+     {"k": "max_loss", "pct": 7, "unclear": "The page does not say whether the floor moves."},
+     {"k": "daily_loss", "pct": 4, "effect": "fail"},
+     {"k": "min_days", "n": 3}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "pct": 8, "unclear": "The page does not say whether the floor moves."},
+     {"k": "daily_loss", "pct": 4, "effect": "fail"},
+     {"k": "payout", "split": 90, "say": "Up to 90%, every 14 days."}]}]},
+  {"id": "nexus", "name": "Nexus, three step", "src": "thinkcap-home",
+   "sizes": [
+    {"size": 5000, "fee": 39},
+    {"size": 10000},
+    {"size": 25000},
+    {"size": 50000},
+    {"size": 100000}],
+   "stages": [
+    {"id": "one", "name": "Phase 1", "rules": [
+     {"k": "target", "pct": 7},
+     {"k": "max_loss", "pct": 8, "unclear": "The page does not say whether the floor moves."},
+     {"k": "daily_loss", "pct": 4, "effect": "fail"},
+     {"k": "min_days", "n": 3},
+     {"k": "leverage", "say": "1:100."}]},
+    {"id": "two", "name": "Phase 2", "rules": [
+     {"k": "target", "pct": 6},
+     {"k": "max_loss", "pct": 8, "unclear": "The page does not say whether the floor moves."},
+     {"k": "daily_loss", "pct": 4, "effect": "fail"},
+     {"k": "min_days", "n": 3}]},
+    {"id": "three", "name": "Phase 3", "rules": [
+     {"k": "target", "pct": 5},
+     {"k": "max_loss", "pct": 8, "unclear": "The page does not say whether the floor moves."},
+     {"k": "daily_loss", "pct": 4, "effect": "fail"},
+     {"k": "min_days", "n": 3}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "pct": 8, "unclear": "The page does not say whether the floor moves."},
+     {"k": "daily_loss", "pct": 4, "effect": "fail"},
+     {"k": "payout", "split": 90, "say": "Up to 90%, every 14 days."}]}]},
+  {"id": "bolt", "name": "Bolt, instant", "src": "thinkcap-home", "about": "No test: funded when you buy.",
+   "sizes": [
+    {"size": 2500, "fee": 39},
+    {"size": 5000},
+    {"size": 10000},
+    {"size": 25000},
+    {"size": 50000},
+    {"size": 100000}],
+   "stages": [
+    {"id": "funded", "name": "Funded from day one", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "live", "pct": 6},
+     {"k": "daily_loss", "pct": 3, "effect": "fail"},
+     {"k": "weekend", "ok": false, "note": "Allowed with a paid add-on."},
+     {"k": "payout", "split": 90, "say": "Up to 90%, every 14 days."}]}]}
+ ]
+}

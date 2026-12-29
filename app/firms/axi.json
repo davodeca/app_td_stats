@@ -1,0 +1,26 @@
+{
+ "id": "axi",
+ "name": "Axi Select",
+ "site": "https://www.axi.com/int/funded-trader-program",
+ "status": "open",
+ "markets": ["forex", "indices", "metals"],
+ "clock": {"tz": "Europe/Athens", "start": "00:00", "unclear": "The page does not give a daily reset; there is no daily limit in the table."},
+ "about": "Different from the rest: no fee and no challenge. You trade your own broker account, and Axi adds capital as an \"edge score\" and equity grow.",
+ "note": "The score is Axi's own formula, so this app cannot work it out. The figures are the first two stages.",
+ "sources": {
+  "axi-select": {"url": "https://www.axi.com/int/funded-trader-program", "title": "Free Funded Account – Forex, No Challenge Fee, Up to $1M", "read": "2026-12-29", "seen": ["5,000", "20,000", "7", "20", "40", "30", "60"]}
+ },
+ "programs": [
+  {"id": "select", "name": "Seed to Incubation", "src": "axi-select",
+   "sizes": [
+    {"size": 5000},
+    {"size": 20000}],
+   "stages": [
+    {"id": "test", "name": "Stage", "rules": [
+     {"k": "target", "pct": 7},
+     {"k": "max_loss", "pct": 7, "unclear": "The page does not say whether the floor moves."},
+     {"k": "min_trades", "n": [20, 40]},
+     {"k": "score", "say": "An Axi edge score of 50 (Seed) or 60 (Incubation), worked out by Axi."},
+     {"k": "time_min", "n": [30, 60]}]}]}
+ ]
+}

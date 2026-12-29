@@ -1,0 +1,62 @@
+{
+ "id": "tradeday",
+ "name": "TradeDay",
+ "site": "https://www.tradeday.com/",
+ "status": "open",
+ "markets": ["futures"],
+ "clock": {"tz": "America/Chicago", "start": "17:00", "flat_by": "15:50"},
+ "about": "Two programs with the same figures. Quick Pay is quicker to a payout; Fast Pass is lighter on the best-day rule. The firm says 36% of evaluations passed in the first nine months of 2026.",
+ "sources": {
+  "tradeday-rules": {"url": "https://www.tradeday.com/rules-and-fees", "title": "TradeDay Rules and Fees", "read": "2026-12-29", "seen": ["25k", "1,500", "1,000", "2", "49", "50k", "3,000", "2,000", "5", "69", "100k", "6,000", "10", "119"]}
+ },
+ "programs": [
+  {"id": "quick", "name": "Quick Pay", "src": "tradeday-rules",
+   "sizes": [
+    {"size": 25000, "target": 1500, "max_loss": 1000, "lots": 2, "fee": 49},
+    {"size": 50000, "target": 3000, "max_loss": 2000, "lots": 5, "fee": 69},
+    {"size": 100000, "target": 6000, "max_loss": 3000, "lots": 10, "fee": 119},
+    {"size": 150000, "target": 9000, "max_loss": 4500, "lots": 15, "fee": 176}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "lock": 0, "note": "Also sold with a floor that follows the live balance, for less."},
+     {"k": "consistency", "pct": 30, "of": "profit", "effect": "more"},
+     {"k": "min_days", "n": 5},
+     {"k": "time_limit", "n": null},
+     {"k": "lots", "micro": 10, "micro_max": 50},
+     {"k": "news", "ok": false, "minutes": 2, "note": "Fed decisions, US CPI and payrolls for everything; oil stocks and crop reports for their markets."},
+     {"k": "overnight", "ok": false, "note": "Closed 10 minutes before the market closes."},
+     {"k": "inactivity", "n": 30}]},
+    {"id": "funded", "name": "Funded Sim", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "live", "lock": 0},
+     {"k": "news", "ok": false, "minutes": 2},
+     {"k": "overnight", "ok": false},
+     {"k": "lots", "micro": 10, "micro_max": 50},
+     {"k": "payout", "split": 50, "say": "Half up to $4,000 of net profit, then 80%. From day one, minimum $250."}]}]},
+  {"id": "fast", "name": "Fast Pass", "src": "tradeday-rules",
+   "sizes": [
+    {"size": 25000, "target": 1500, "max_loss": 1000, "lots": 1, "fee": 69},
+    {"size": 50000, "target": 3000, "max_loss": 2000, "lots": 2, "fee": 99},
+    {"size": 100000, "target": 6000, "max_loss": 3000, "lots": 3, "fee": 199},
+    {"size": 150000, "target": 9000, "max_loss": 4500, "lots": 4, "fee": 290}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "lock": 0},
+     {"k": "consistency", "pct": 45, "of": "profit", "effect": "more"},
+     {"k": "min_days", "n": 3},
+     {"k": "time_limit", "n": null},
+     {"k": "lots", "micro": 10, "micro_max": 50},
+     {"k": "news", "ok": false, "minutes": 2},
+     {"k": "overnight", "ok": false},
+     {"k": "inactivity", "n": 30}]},
+    {"id": "funded", "name": "Funded Sim", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 0},
+     {"k": "consistency", "pct": 45, "of": "profit", "effect": "payout"},
+     {"k": "win_days", "n": 5, "min_profit": 100, "note": "From $100 on 25K to $250 on 150K."},
+     {"k": "news", "ok": false, "minutes": 2},
+     {"k": "overnight", "ok": false},
+     {"k": "scaling", "say": "One more contract for every $2,000 of profit at the close."},
+     {"k": "payout", "split": 80, "say": "After five profitable days. Minimum $250, no maximum."}]}]}
+ ]
+}

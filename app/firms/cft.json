@@ -1,0 +1,97 @@
+{
+ "id": "cft",
+ "name": "Crypto Fund Trader",
+ "site": "https://cryptofundtrader.com/",
+ "status": "open",
+ "markets": ["crypto", "forex", "indices"],
+ "clock": {"tz": "UTC", "start": "00:00", "unclear": "The daily reset is not on the page read."},
+ "about": "Crypto and other markets at up to 1:100, in one or two phases.",
+ "sources": {
+  "cft-home": {"url": "https://cryptofundtrader.com/", "title": "Crypto Fund Trader - ﻿ Best Trading Prop Firm", "read": "2026-12-29", "seen": ["5,000", "10,000", "25,000", "50,000", "100,000", "200,000", "10", "6", "3", "0", "80", "12", "5", "9"]}
+ },
+ "programs": [
+  {"id": "classic", "name": "1 Phase Classic", "src": "cft-home",
+   "sizes": [
+    {"size": 5000},
+    {"size": 10000},
+    {"size": 25000},
+    {"size": 50000},
+    {"size": 100000},
+    {"size": 200000}],
+   "stages": [
+    {"id": "test", "name": "Phase 1", "rules": [
+     {"k": "target", "pct": 10},
+     {"k": "max_loss", "pct": 6, "unclear": "The page does not say whether the floor moves."},
+     {"k": "daily_loss", "pct": 3, "effect": "fail"},
+     {"k": "min_days", "n": 0},
+     {"k": "time_limit", "n": null},
+     {"k": "news", "ok": true},
+     {"k": "leverage", "say": "Up to 1:100."}]},
+    {"id": "funded", "name": "Live stage", "funded": true, "rules": [
+     {"k": "max_loss", "pct": 6, "unclear": "The page does not say whether the floor moves."},
+     {"k": "daily_loss", "pct": 3, "effect": "fail"},
+     {"k": "payout", "split": 80, "say": "On demand."}]}]},
+  {"id": "pro", "name": "1 Phase Pro", "src": "cft-home",
+   "sizes": [
+    {"size": 5000},
+    {"size": 10000},
+    {"size": 25000},
+    {"size": 50000},
+    {"size": 100000},
+    {"size": 200000}],
+   "stages": [
+    {"id": "test", "name": "Phase 1", "rules": [
+     {"k": "target", "pct": 12},
+     {"k": "max_loss", "pct": 5, "unclear": "The page does not say whether the floor moves."},
+     {"k": "daily_loss", "pct": 3, "effect": "fail"},
+     {"k": "min_days", "n": 0},
+     {"k": "time_limit", "n": null},
+     {"k": "news", "ok": true},
+     {"k": "leverage", "say": "Up to 1:100."}]}]},
+  {"id": "turbo", "name": "1 Phase Turbo", "src": "cft-home",
+   "sizes": [
+    {"size": 5000},
+    {"size": 10000},
+    {"size": 25000},
+    {"size": 50000},
+    {"size": 100000},
+    {"size": 200000}],
+   "stages": [
+    {"id": "test", "name": "Phase 1", "rules": [
+     {"k": "target", "pct": 9},
+     {"k": "max_loss", "pct": 3, "unclear": "The page does not say whether the floor moves."},
+     {"k": "daily_loss", "pct": 3, "effect": "fail"},
+     {"k": "min_days", "n": 0},
+     {"k": "time_limit", "n": null},
+     {"k": "news", "ok": true},
+     {"k": "leverage", "say": "Up to 1:100."}]}]},
+  {"id": "two", "name": "2 Phases", "src": "cft-home",
+   "sizes": [
+    {"size": 5000},
+    {"size": 10000},
+    {"size": 25000},
+    {"size": 50000},
+    {"size": 100000},
+    {"size": 200000}],
+   "stages": [
+    {"id": "one", "name": "Phase 1", "rules": [
+     {"k": "target", "pct": 8},
+     {"k": "max_loss", "pct": 10, "unclear": "The page does not say whether the floor moves."},
+     {"k": "daily_loss", "pct": 5, "effect": "fail"},
+     {"k": "min_days", "n": 0},
+     {"k": "time_limit", "n": null},
+     {"k": "news", "ok": true},
+     {"k": "leverage", "say": "Up to 1:100."}]},
+    {"id": "two", "name": "Phase 2", "rules": [
+     {"k": "target", "pct": 5},
+     {"k": "max_loss", "pct": 10, "unclear": "The page does not say whether the floor moves."},
+     {"k": "daily_loss", "pct": 5, "effect": "fail"},
+     {"k": "min_days", "n": 0},
+     {"k": "time_limit", "n": null},
+     {"k": "news", "ok": true}]},
+    {"id": "funded", "name": "Live stage", "funded": true, "rules": [
+     {"k": "max_loss", "pct": 10, "unclear": "The page does not say whether the floor moves."},
+     {"k": "daily_loss", "pct": 5, "effect": "fail"},
+     {"k": "payout", "split": 80, "say": "On demand."}]}]}
+ ]
+}

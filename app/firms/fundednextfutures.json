@@ -1,0 +1,93 @@
+{
+ "id": "fundednextfutures",
+ "name": "FundedNext Futures",
+ "site": "https://fundednext.com/futures",
+ "status": "open",
+ "markets": ["futures"],
+ "clock": {"tz": "America/Chicago", "start": "17:00", "flat_by": "15:10"},
+ "about": "End-of-day loss floors, no time limits, and an account that ends after five rewards.",
+ "sources": {
+  "18568699": {"url": "https://helpfutures.fundednext.com/en/articles/18568699-fundednext-futures-rapid-pro", "title": "FundedNext Futures Rapid Pro", "read": "2026-12-29", "seen": ["25,000", "1,500", "1,000", "125.99", "50,000", "3,000", "2,000", "299.99", "100,000", "5,000", "2,500", "483.99", "40", "90"]},
+  "17230292": {"url": "https://helpfutures.fundednext.com/en/articles/17230292-daily-loss-limit-and-maximum-loss-limit-at-fundednext-futures", "title": "Daily Loss Limit and Maximum Loss Limit at FundedNext Futures", "read": "2026-12-29", "seen": []},
+  "17229741": {"url": "https://helpfutures.fundednext.com/en/articles/17229741-how-does-the-daily-loss-limit-add-on-works-on-the-rapid-pro-challenge-and-fundednext-account", "title": "How does the Daily Loss Limit Add-On works on the Rapid Pro Challenge And FundedNext Accou", "read": "2026-12-29", "seen": []},
+  "17225754": {"url": "https://helpfutures.fundednext.com/en/articles/17225754-what-are-the-trading-hours-in-fundednext-futures", "title": "What Are the Trading Hours in FundedNext Futures?", "read": "2026-12-29", "seen": []},
+  "17228935": {"url": "https://helpfutures.fundednext.com/en/articles/17228935-is-there-any-inactivity-period-in-fundednext-futures", "title": "Is there any inactivity period in FundedNext Futures?", "read": "2026-12-29", "seen": ["30", "7"]},
+  "14298337": {"url": "https://helpfutures.fundednext.com/en/articles/14298337-what-are-the-prohibited-trading-strategies-of-fundednext-futures", "title": "What are the prohibited trading strategies of FundedNext Futures?", "read": "2026-12-29", "seen": []},
+  "18568768": {"url": "https://helpfutures.fundednext.com/en/articles/18568768-fundednext-futures-rapid-daily", "title": "FundedNext Futures Rapid Daily", "read": "2026-12-29", "seen": ["25,000", "1,500", "1,000", "500", "125.99", "50,000", "3,000", "2,000", "299.99", "100,000", "5,000", "2,500", "1,250", "483.99"]},
+  "18732222": {"url": "https://helpfutures.fundednext.com/en/articles/18732222-fundednext-futures-flex", "title": "FundedNext Futures Flex", "read": "2026-12-29", "seen": ["50,000", "2,500", "1,500", "141.99", "100,000", "5,000", "273.99", "150,000", "8,000", "4,000", "490.99", "40"]},
+  "17230209": {"url": "https://helpfutures.fundednext.com/en/articles/17230209-what-are-benchmark-days-at-fundednext-futures", "title": "What are Benchmark Days at FundedNext Futures?", "read": "2026-12-29", "seen": ["5"]},
+  "17242096": {"url": "https://helpfutures.fundednext.com/en/articles/17242096-what-will-be-my-reward-share-from-the-futures-fundednext-account", "title": "What will be my Reward Share from the Futures FundedNext Account?", "read": "2026-12-29", "seen": ["95"]},
+  "17430065": {"url": "https://helpfutures.fundednext.com/en/articles/17430065-fundednext-futures-direct-account-all-rules", "title": "FundedNext Futures Direct Account: All Rules", "read": "2026-12-29", "seen": ["50,000", "2,000", "1,000", "249.99", "100,000", "3,500", "516.99", "150,000", "5,000", "3,000", "666.99", "20", "90"]}
+ },
+ "programs": [
+  {"id": "rapid-pro", "name": "Rapid Pro", "src": "18568699",
+   "sizes": [
+    {"size": 25000, "target": 1500, "max_loss": 1000, "fee": 125.99},
+    {"size": 50000, "target": 3000, "max_loss": 2000, "fee": 299.99},
+    {"size": 100000, "target": 5000, "max_loss": 2500, "fee": 483.99}],
+   "stages": [
+    {"id": "test", "name": "Challenge", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "lock": 100, "src": "17230292"},
+     {"k": "daily_loss", "optional": true, "by": [500, 1000, 1250], "effect": "pause", "src": "17229741"},
+     {"k": "time_limit", "n": null},
+     {"k": "overnight", "ok": false, "src": "17225754"},
+     {"k": "inactivity", "n": 30, "src": "17228935"},
+     {"k": "conduct", "say": "No high-frequency trading, no micro-scalping, no trading in concert with others.", "src": "14298337"}]},
+    {"id": "funded", "name": "FundedNext Account", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 100, "src": "17230292"},
+     {"k": "consistency", "pct": 40, "of": "profit", "effect": "payout"},
+     {"k": "overnight", "ok": false, "src": "17225754"},
+     {"k": "inactivity", "n": 30, "src": "17228935"},
+     {"k": "payout", "split": 90, "say": "Every three days with at least $500 profit in the cycle. The account ends after five rewards."}]}]},
+  {"id": "rapid-daily", "name": "Rapid Daily", "src": "18568768",
+   "sizes": [
+    {"size": 25000, "target": 1500, "max_loss": 1000, "daily_loss": 500, "fee": 125.99},
+    {"size": 50000, "target": 3000, "max_loss": 2000, "daily_loss": 1000, "fee": 299.99},
+    {"size": 100000, "target": 5000, "max_loss": 2500, "daily_loss": 1250, "fee": 483.99}],
+   "stages": [
+    {"id": "test", "name": "Challenge", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "lock": 100, "src": "17230292"},
+     {"k": "daily_loss", "effect": "pause", "src": "17230292"},
+     {"k": "time_limit", "n": null},
+     {"k": "overnight", "ok": false, "src": "17225754"},
+     {"k": "inactivity", "n": 30, "src": "17228935"}]},
+    {"id": "funded", "name": "FundedNext Account", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 100, "src": "17230292"},
+     {"k": "daily_loss", "effect": "pause", "src": "17230292"},
+     {"k": "overnight", "ok": false, "src": "17225754"},
+     {"k": "payout", "split": 90, "say": "Daily, from profit above a buffer of the maximum loss plus $100, with at least $500 in the cycle."}]}]},
+  {"id": "flex", "name": "Flex", "src": "18732222",
+   "sizes": [
+    {"size": 50000, "target": 2500, "max_loss": 1500, "fee": 141.99},
+    {"size": 100000, "target": 5000, "max_loss": 2500, "fee": 273.99},
+    {"size": 150000, "target": 8000, "max_loss": 4000, "fee": 490.99}],
+   "stages": [
+    {"id": "test", "name": "Challenge", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "lock": 100},
+     {"k": "consistency", "pct": 40, "of": "target", "effect": "more"},
+     {"k": "time_limit", "n": null},
+     {"k": "overnight", "ok": false, "src": "17225754"},
+     {"k": "inactivity", "n": 30, "src": "17228935"}]},
+    {"id": "funded", "name": "FundedNext Account", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 100},
+     {"k": "win_days", "n": 5, "unclear": "The minimum profit per winning day differs by size and was not read.", "src": "17230209"},
+     {"k": "overnight", "ok": false, "src": "17225754"},
+     {"k": "payout", "split": 95, "say": "After five winning days, from $250.", "src": "17242096"}]}]},
+  {"id": "direct", "name": "Direct", "src": "17430065", "about": "No challenge: the account is funded from the first day.",
+   "sizes": [
+    {"size": 50000, "max_loss": 2000, "daily_loss": 1000, "fee": 249.99},
+    {"size": 100000, "max_loss": 3500, "daily_loss": 2000, "fee": 516.99},
+    {"size": 150000, "max_loss": 5000, "daily_loss": 3000, "fee": 666.99}],
+   "stages": [
+    {"id": "funded", "name": "Funded from day one", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 100},
+     {"k": "daily_loss", "effect": "pause"},
+     {"k": "consistency", "pct": 20, "of": "profit", "effect": "payout"},
+     {"k": "inactivity", "n": 7, "src": "17228935"},
+     {"k": "overnight", "ok": false, "src": "17225754"},
+     {"k": "payout", "split": 90, "say": "Five withdrawals, then the account ends."}]}]}
+ ]
+}

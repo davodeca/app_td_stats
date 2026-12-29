@@ -1,0 +1,30 @@
+{
+ "id": "cti",
+ "name": "City Traders Imperium",
+ "site": "https://citytradersimperium.com/",
+ "status": "open",
+ "markets": ["forex", "indices", "metals", "crypto"],
+ "clock": {"tz": "Europe/London", "start": "00:00", "unclear": "The daily reset is not on the page read."},
+ "about": "One-step accounts without a daily limit, plus two-step and instant accounts.",
+ "note": "Only the one-step plan is recorded; the other plans are on the same page behind choices that were not read.",
+ "sources": {
+  "cti-home": {"url": "https://citytradersimperium.com/", "title": "Leading Prop Firm", "read": "2026-12-29", "seen": ["2,500", "200", "125", "29", "5,000", "400", "250", "49", "10,000", "800", "500", "79", "25,000", "2,000"]}
+ },
+ "programs": [
+  {"id": "one-step", "name": "1-Step", "src": "cti-home",
+   "sizes": [
+    {"size": 2500, "target": 200, "max_loss": 125, "fee": 29},
+    {"size": 5000, "target": 400, "max_loss": 250, "fee": 49},
+    {"size": 10000, "target": 800, "max_loss": 500, "fee": 79},
+    {"size": 25000, "target": 2000, "max_loss": 1250, "fee": 159},
+    {"size": 50000, "target": 4000, "max_loss": 2500, "fee": 299},
+    {"size": 100000, "target": 8000, "max_loss": 5000, "fee": 449}],
+   "stages": [
+    {"id": "test", "name": "Challenge", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "unclear": "The page does not say whether the floor moves."},
+     {"k": "win_days", "n": 3},
+     {"k": "news", "ok": true},
+     {"k": "payout", "say": "Up to 100% of the profit once funded, first after seven days."}]}]}
+ ]
+}

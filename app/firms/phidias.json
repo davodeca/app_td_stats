@@ -1,0 +1,44 @@
+{
+ "id": "phidias",
+ "name": "Phidias Propfirm",
+ "site": "https://phidiaspropfirm.com/",
+ "status": "open",
+ "markets": ["futures"],
+ "clock": {"tz": "America/New_York", "start": "18:00", "flat_by": "16:00", "unclear": "The page gives the close as 10 PM at UTC+2, which is 4 PM in New York for most of the year."},
+ "about": "One of the few futures firms with plans that may hold overnight (Premium).",
+ "sources": {
+  "phidias-help": {"url": "https://phidiaspropfirm.com/rules", "title": "All Our Rules", "read": "2026-12-29", "seen": ["25,000", "1,500", "500", "50,000", "2,500", "650", "100,000", "3,500", "800", "150,000", "4,500", "1,000", "0", "4,000"]}
+ },
+ "programs": [
+  {"id": "e2l", "name": "Express to Live", "src": "phidias-help",
+   "sizes": [
+    {"size": 25000, "target": 1500, "max_loss": 500},
+    {"size": 50000, "target": 2500, "max_loss": 650},
+    {"size": 100000, "target": 3500, "max_loss": 800},
+    {"size": 150000, "target": 4500, "max_loss": 1000}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "static"},
+     {"k": "min_days", "n": 0},
+     {"k": "overnight", "ok": false},
+     {"k": "payout", "say": "The first payout turns the account into a live one."}]}]},
+  {"id": "fundamental", "name": "Fundamental", "src": "phidias-help",
+   "sizes": [
+    {"size": 50000, "target": 4000, "max_loss": 2500, "lots": 10},
+    {"size": 100000, "target": 6000, "max_loss": 3000},
+    {"size": 150000, "target": 9000, "max_loss": 4500}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "note": "Keeps moving up until the evaluation ends."},
+     {"k": "min_days", "n": 3},
+     {"k": "lots", "micro": 10},
+     {"k": "overnight", "ok": false}]},
+    {"id": "funded", "name": "CASH account", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 100},
+     {"k": "min_days", "n": 10},
+     {"k": "overnight", "ok": false},
+     {"k": "payout", "split": 80, "say": "Has a minimum profit per counted day ($150 on 50K) and a cap per cycle."}]}]}
+ ]
+}

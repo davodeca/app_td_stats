@@ -1,0 +1,48 @@
+{
+ "id": "fff",
+ "name": "Funded Family One",
+ "site": "https://fundedfuturesfamily.com/",
+ "status": "open",
+ "markets": ["futures"],
+ "clock": {"tz": "America/New_York", "start": "18:00", "unclear": "The closing time is not on the pages read."},
+ "about": "Formerly Funded Futures Family. Many plans; the two recorded here are the newest test and the direct route.",
+ "note": "Prime, Premier+, Velocity, Prestige, RAW and Base plans exist and are not recorded yet.",
+ "sources": {
+  "17728477": {"url": "https://intercom.help/funded-futures-family/en/articles/17728477-choice-plan-evaluation", "title": "Choice Plan Evaluation", "read": "2026-12-29", "seen": ["25K", "1,500", "1,000", "2", "50K", "3,000", "2,000", "4", "100K", "6,000", "8", "150K", "9,000", "4,500"]},
+  "15880602": {"url": "https://intercom.help/funded-futures-family/en/articles/15880602-drawdown-and-daily-loss-limits", "title": "Drawdown and Daily Loss Limits", "read": "2026-12-29", "seen": ["25,000", "1,000", "1", "50,000", "2,000", "1,250", "5", "100,000", "4,000", "2,500", "150,000", "5,500", "3,000", "25"]},
+  "15879855": {"url": "https://intercom.help/funded-futures-family/en/articles/15879855-account-overview", "title": "Account Overview", "read": "2026-12-29", "seen": []},
+  "15892353": {"url": "https://intercom.help/funded-futures-family/en/articles/15892353-news-trading-policy", "title": "News Trading Policy", "read": "2026-12-29", "seen": []}
+ },
+ "programs": [
+  {"id": "choice", "name": "Choice", "src": "17728477",
+   "sizes": [
+    {"size": 25000, "target": 1500, "max_loss": 1000, "lots": 2},
+    {"size": 50000, "target": 3000, "max_loss": 2000, "lots": 4},
+    {"size": 100000, "target": 6000, "max_loss": 3000, "lots": 8},
+    {"size": 150000, "target": 9000, "max_loss": 4500, "lots": 12}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "unclear": "Where the floor stops is on the plan's drawdown page, which was not read."},
+     {"k": "consistency", "pct": 40, "of": "profit", "effect": "more", "note": "50% with a paid add-on."},
+     {"k": "lots", "micro": 10},
+     {"k": "news", "ok": true},
+     {"k": "fee", "say": "Monthly subscription, no activation fee."}]}]},
+  {"id": "s2f", "name": "Straight to Funded", "src": "15880602", "about": "No test: the account is funded from the first day.",
+   "sizes": [
+    {"size": 25000, "max_loss": 1000, "lots": 1, "fee": 329},
+    {"size": 50000, "max_loss": 2000, "daily_loss": 1250, "lots": 5, "fee": 489},
+    {"size": 100000, "max_loss": 4000, "daily_loss": 2500, "lots": 10, "fee": 629},
+    {"size": 150000, "max_loss": 5500, "daily_loss": 3000, "lots": 15, "fee": 749}],
+   "stages": [
+    {"id": "funded", "name": "Funded from day one", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "eod", "unclear": "The page does not say where the floor stops.", "src": "15880602"},
+     {"k": "daily_loss", "effect": "pause", "src": "15880602"},
+     {"k": "consistency", "pct": 25, "of": "profit", "effect": "payout"},
+     {"k": "min_days", "n": 7, "src": "15879855"},
+     {"k": "lots", "micro": 10},
+     {"k": "news", "ok": true, "src": "15892353"},
+     {"k": "scaling", "say": "The contract limit starts lower and grows."},
+     {"k": "payout", "say": "Minimum $1,000 after seven trading days."}]}]}
+ ]
+}

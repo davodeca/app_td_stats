@@ -1,0 +1,57 @@
+{
+ "id": "takeprofittrader",
+ "name": "Take Profit Trader",
+ "site": "https://takeprofittrader.com/",
+ "status": "open",
+ "markets": ["futures"],
+ "clock": {"tz": "America/New_York", "start": "18:00", "flat_by": "16:55"},
+ "about": "Three plans that differ only in how the loss floor moves.",
+ "note": "The main site could not be read without a browser, so prices and the funded (PRO) rules are not recorded here.",
+ "sources": {
+  "tpt-rule3": {"url": "https://takeprofittraderhelp.zendesk.com/hc/en-us/articles/15170265979165-Rule-3-Stay-Within-Your-Drawdown-and-Daily-Loss-Limit", "title": "Rule 3: Stay Within Your Drawdown and Daily Loss Limit – TakeProfitTrader", "read": "2026-12-29", "seen": ["25K", "1,500", "1,000", "3", "50,000", "3,000", "2,000", "6", "150K", "9,000", "4,500", "12"]},
+  "tptzen1": {"url": "https://takeprofittraderhelp.zendesk.com/hc/en-us/articles/15170316538013-Rule-5-Be-Consistent", "title": "Rule 5: Be Consistent – TakeProfitTrader", "read": "2026-12-29", "seen": ["50", "3"]},
+  "tpt-rule2": {"url": "https://takeprofittraderhelp.zendesk.com/hc/en-us/articles/15169066911133-Rule-2-Do-Not-Exceed-Maximum-Position-Size", "title": "Rule 2: Do Not Exceed Maximum Position Size – TakeProfitTrader", "read": "2026-12-29", "seen": []},
+  "tpt-rule4": {"url": "https://takeprofittraderhelp.zendesk.com/hc/en-us/articles/15170347090461-Rule-4-Trade-Approved-Products-During-Approved-Hours", "title": "Rule 4: Trade Approved Products, During Approved Hours – TakeProfitTrader", "read": "2026-12-29", "seen": []}
+ },
+ "programs": [
+  {"id": "intraday", "name": "Intraday", "src": "tpt-rule3",
+   "sizes": [
+    {"size": 25000, "target": 1500, "max_loss": 1000, "lots": 3},
+    {"size": 50000, "target": 3000, "max_loss": 2000, "lots": 6},
+    {"size": 150000, "target": 9000, "max_loss": 4500, "lots": 12}],
+   "stages": [
+    {"id": "test", "name": "Test", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "live", "lock": 0},
+     {"k": "consistency", "pct": 50, "of": "profit", "effect": "more", "src": "tptzen1"},
+     {"k": "min_days", "n": 3, "src": "tptzen1"},
+     {"k": "lots", "micro": 10, "src": "tpt-rule2"},
+     {"k": "overnight", "ok": false, "src": "tpt-rule4"}]}]},
+  {"id": "classic", "name": "Classic", "src": "tpt-rule3",
+   "sizes": [
+    {"size": 25000, "target": 1500, "max_loss": 1000, "lots": 3},
+    {"size": 50000, "target": 3000, "max_loss": 2000, "lots": 6},
+    {"size": 150000, "target": 9000, "max_loss": 4500, "lots": 12}],
+   "stages": [
+    {"id": "test", "name": "Test", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "lock": 0},
+     {"k": "consistency", "pct": 50, "of": "profit", "effect": "more", "src": "tptzen1"},
+     {"k": "min_days", "n": 3, "src": "tptzen1"},
+     {"k": "lots", "micro": 10, "src": "tpt-rule2"},
+     {"k": "overnight", "ok": false, "src": "tpt-rule4"}]}]},
+  {"id": "eod", "name": "EOD", "src": "tpt-rule3", "about": "Adds a daily loss limit, which only fails the account below the starting balance. The amount per size was not in the part that could be read.",
+   "sizes": [
+    {"size": 25000, "target": 1500, "max_loss": 1000, "lots": 3},
+    {"size": 50000, "target": 3000, "max_loss": 2000, "lots": 6},
+    {"size": 150000, "target": 9000, "max_loss": 4500, "lots": 12}],
+   "stages": [
+    {"id": "test", "name": "Test", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "lock": 0},
+     {"k": "consistency", "pct": 50, "of": "profit", "effect": "more", "src": "tptzen1"},
+     {"k": "min_days", "n": 3, "src": "tptzen1"},
+     {"k": "lots", "micro": 10, "src": "tpt-rule2"},
+     {"k": "overnight", "ok": false, "src": "tpt-rule4"}]}]}
+ ]
+}

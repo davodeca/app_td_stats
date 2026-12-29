@@ -1,0 +1,112 @@
+{
+ "id": "the5ers",
+ "name": "The5ers",
+ "site": "https://the5ers.com/",
+ "status": "open",
+ "markets": ["forex", "futures", "indices", "metals", "crypto"],
+ "clock": {"tz": "Europe/Athens", "start": "00:00", "unclear": "The reset time is midnight on the platform; its time zone is not on the pages read."},
+ "about": "Several CFD programmes with very different loss limits, and a day-trading futures plan.",
+ "sources": {
+  "the5ers-hs": {"url": "https://the5ers.com/high-stakes/", "title": "2 Step Program: Unlock High-Stakes Growth Plan - The5ers", "read": "2026-12-29", "seen": ["2,500", "19", "5,000", "10,000", "25,000", "50,000", "100,000", "10", "5", "3", "2", "30", "80"]},
+  "the5ers-hg": {"url": "https://the5ers.com/hyper-growth/", "title": "Pass the One Step Program Challenge and Get Instant Account", "read": "2026-12-29", "seen": ["5,000", "52", "10,000", "20,000", "10", "6", "3", "30"]},
+  "the5ers-bc": {"url": "https://the5ers.com/bootcamp/", "title": "The Bootcamp program - $95", "read": "2026-12-29", "seen": ["5,000", "22", "6", "5", "30", "4", "3"]},
+  "the5ers-fut": {"url": "https://the5ers.com/futures/", "title": "Futures - The5ers", "read": "2026-12-29", "seen": ["25K", "1,500", "1,000", "57", "50K", "3,000", "2,000", "97", "5", "100", "150", "40"]}
+ },
+ "programs": [
+  {"id": "high-stakes", "name": "High Stakes", "src": "the5ers-hs",
+   "sizes": [
+    {"size": 2500, "fee": 19},
+    {"size": 5000},
+    {"size": 10000},
+    {"size": 25000},
+    {"size": 50000},
+    {"size": 100000}],
+   "stages": [
+    {"id": "one", "name": "Step 1", "rules": [
+     {"k": "target", "pct": 10},
+     {"k": "max_loss", "mode": "static", "pct": 10, "unclear": "The page does not say whether it moves."},
+     {"k": "daily_loss", "pct": 5, "effect": "fail"},
+     {"k": "win_days", "n": 3, "min_pct": 0.5},
+     {"k": "time_limit", "n": null},
+     {"k": "overnight", "ok": true},
+     {"k": "weekend", "ok": true},
+     {"k": "news", "ok": false, "minutes": 2},
+     {"k": "inactivity", "n": 30},
+     {"k": "leverage", "say": "Up to 1:100."}]},
+    {"id": "two", "name": "Step 2", "rules": [
+     {"k": "target", "pct": 5},
+     {"k": "max_loss", "mode": "static", "pct": 10, "unclear": "The page does not say whether it moves."},
+     {"k": "daily_loss", "pct": 5, "effect": "fail"},
+     {"k": "win_days", "n": 3, "min_pct": 0.5},
+     {"k": "time_limit", "n": null},
+     {"k": "news", "ok": false, "minutes": 2},
+     {"k": "inactivity", "n": 30}]},
+    {"id": "funded", "name": "Pro Trader", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 10, "unclear": "The page does not say whether it moves."},
+     {"k": "daily_loss", "pct": 5, "effect": "fail"},
+     {"k": "news", "ok": false, "minutes": 2},
+     {"k": "payout", "split": 80, "say": "80% to 100%, growing with each 10% target."}]}]},
+  {"id": "hyper", "name": "Hyper Growth", "src": "the5ers-hg",
+   "sizes": [
+    {"size": 5000, "fee": 52},
+    {"size": 10000},
+    {"size": 20000}],
+   "stages": [
+    {"id": "test", "name": "Step 1", "rules": [
+     {"k": "target", "pct": 10},
+     {"k": "max_loss", "mode": "static", "pct": 6, "unclear": "The page calls it a stop-out level and does not say whether it moves."},
+     {"k": "daily_loss", "pct": 3, "effect": "pause"},
+     {"k": "win_days", "n": 3},
+     {"k": "time_limit", "n": null},
+     {"k": "weekend", "ok": true},
+     {"k": "news", "ok": true},
+     {"k": "inactivity", "n": 30},
+     {"k": "leverage", "say": "Up to 1:30."}]},
+    {"id": "funded", "name": "Pro Trader", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 6, "unclear": "The page calls it a stop-out level and does not say whether it moves."},
+     {"k": "daily_loss", "pct": 3, "effect": "pause"},
+     {"k": "scaling", "say": "The account doubles at every 10% target."},
+     {"k": "payout", "say": "Up to 100% of the profit."}]}]},
+  {"id": "bootcamp", "name": "Bootcamp 20K", "src": "the5ers-bc", "about": "Three steps on growing balances: $5,000, $10,000 and $15,000, then a $20,000 account.",
+   "sizes": [
+    {"size": 5000, "fee": 22}],
+   "stages": [
+    {"id": "one", "name": "Step 1", "rules": [
+     {"k": "target", "pct": 6},
+     {"k": "max_loss", "mode": "static", "pct": 5, "unclear": "The page does not say whether it moves."},
+     {"k": "time_limit", "n": null},
+     {"k": "overnight", "ok": true},
+     {"k": "inactivity", "n": 30},
+     {"k": "leverage", "say": "Up to 1:30."}]},
+    {"id": "two", "name": "Step 2", "rules": [
+     {"k": "target", "pct": 6},
+     {"k": "max_loss", "mode": "static", "pct": 5, "unclear": "The page does not say whether it moves."},
+     {"k": "time_limit", "n": null},
+     {"k": "inactivity", "n": 30}]},
+    {"id": "three", "name": "Step 3", "rules": [
+     {"k": "target", "pct": 6},
+     {"k": "max_loss", "mode": "static", "pct": 5, "unclear": "The page does not say whether it moves."},
+     {"k": "time_limit", "n": null},
+     {"k": "inactivity", "n": 30}]},
+    {"id": "funded", "name": "Pro Trader", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 4, "unclear": "The page does not say whether it moves."},
+     {"k": "daily_loss", "pct": 3, "effect": "pause"},
+     {"k": "payout", "say": "Up to 100% of the profit. A further $50 fee is due here."}]}]},
+  {"id": "futures", "name": "Futures DayTrade", "src": "the5ers-fut", "clock": {"tz": "America/New_York", "start": "18:00", "flat_by": "17:00", "unclear": "The closing time is not on the page."},
+   "sizes": [
+    {"size": 25000, "target": 1500, "max_loss": 1000, "fee": 57},
+    {"size": 50000, "target": 3000, "max_loss": 2000, "fee": 97}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "unclear": "The page does not say where the floor stops."},
+     {"k": "win_days", "n": 5, "min_profit": [100, 150]}]},
+    {"id": "funded", "name": "Pro Stage", "funded": true, "rules": [
+     {"k": "target", "by": [1000, 2000]},
+     {"k": "max_loss", "mode": "eod", "unclear": "The page does not say where the floor stops."},
+     {"k": "daily_loss", "by": [600, 1250], "effect": "pause"},
+     {"k": "consistency", "pct": 40, "of": "profit", "effect": "payout"},
+     {"k": "win_days", "n": 5, "min_profit": [100, 150]},
+     {"k": "payout", "say": "Five payouts at most. The fee comes back with the third."}]}]}
+ ]
+}

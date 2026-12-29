@@ -1,0 +1,40 @@
+{
+ "id": "bulenox",
+ "name": "Bulenox",
+ "site": "https://bulenox.com/",
+ "status": "open",
+ "markets": ["futures"],
+ "clock": {"tz": "America/Chicago", "start": "17:00", "flat_by": "15:59", "unclear": "The closing time is not on the pages that could be read."},
+ "about": "You choose the loss model before you buy, and it cannot be changed later.",
+ "note": "The rule pages behind the help centre refuse automated reading. Funded rules are not recorded.",
+ "sources": {
+  "bulenox-plans": {"url": "https://bulenox.com/accounts-pricing", "title": "Accounts & Pricing — Bulenox", "read": "2026-12-29", "seen": ["25,000", "1,500", "3", "145", "50,000", "3,000", "2,500", "7", "175", "100,000", "6,000", "12", "215", "150,000"]}
+ },
+ "programs": [
+  {"id": "trailing", "name": "Qualification, trailing", "src": "bulenox-plans",
+   "sizes": [
+    {"size": 25000, "target": 1500, "max_loss": 1500, "lots": 3, "fee": 145},
+    {"size": 50000, "target": 3000, "max_loss": 2500, "lots": 7, "fee": 175},
+    {"size": 100000, "target": 6000, "max_loss": 3000, "lots": 12, "fee": 215},
+    {"size": 150000, "target": 9000, "max_loss": 4500, "lots": 15, "fee": 325}],
+   "stages": [
+    {"id": "test", "name": "Qualification", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "live", "unclear": "Whether and where the floor stops is not on the pages that could be read."},
+     {"k": "lots", "micro": 10},
+     {"k": "time_limit", "n": 30},
+     {"k": "news", "ok": true}]}]},
+  {"id": "eod", "name": "Qualification, end of day", "src": "bulenox-plans", "about": "Has a scaling plan and a daily loss limit that pauses the day. The amounts are not on the readable pages.",
+   "sizes": [
+    {"size": 25000, "target": 1500, "max_loss": 1500, "fee": 145},
+    {"size": 50000, "target": 3000, "max_loss": 2500, "fee": 175},
+    {"size": 100000, "target": 6000, "max_loss": 3000, "fee": 215},
+    {"size": 150000, "target": 9000, "max_loss": 4500, "fee": 325}],
+   "stages": [
+    {"id": "test", "name": "Qualification", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "unclear": "Whether and where the floor stops is not on the pages that could be read."},
+     {"k": "time_limit", "n": 30},
+     {"k": "news", "ok": true}]}]}
+ ]
+}

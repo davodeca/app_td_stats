@@ -1,0 +1,37 @@
+{
+ "id": "tradethepool",
+ "name": "Trade The Pool",
+ "site": "https://tradethepool.com/",
+ "status": "open",
+ "markets": ["stocks"],
+ "clock": {"tz": "America/New_York", "start": "09:30", "flat_by": "16:00", "unclear": "The closing time is not in the part of the page read."},
+ "about": "Stocks only, owned by the same group as The5ers. A trade must last at least 30 seconds and move at least ten cents.",
+ "note": "Two plans stand side by side on the page (Flex and Edge). Flex is recorded; Edge has fixed dollar limits on 50K and 100K.",
+ "sources": {
+  "tpool-day": {"url": "https://tradethepool.com/the-program/", "title": "Funded Trader Program", "read": "2026-12-29", "seen": ["25,000", "120", "50,000", "285", "100,000", "545", "6", "4", "2", "50", "30", "10", "3", "70"]}
+ },
+ "programs": [
+  {"id": "flex", "name": "Flex", "src": "tpool-day",
+   "sizes": [
+    {"size": 25000, "fee": 120},
+    {"size": 50000, "fee": 285},
+    {"size": 100000, "fee": 545}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target", "pct": 6},
+     {"k": "max_loss", "pct": 4, "unclear": "The page does not say whether the floor moves."},
+     {"k": "daily_loss", "pct": 2, "effect": "pause"},
+     {"k": "consistency", "pct": 50, "of": "profit", "effect": "more"},
+     {"k": "time_limit", "n": null},
+     {"k": "hold_time", "n": 30},
+     {"k": "min_trades", "n": 10},
+     {"k": "conduct", "say": "A trade must gain at least ten cents a share to count."}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "pct": 4, "unclear": "The page does not say whether the floor moves."},
+     {"k": "daily_loss", "pct": 2, "effect": "pause"},
+     {"k": "consistency", "pct": 50, "of": "profit", "effect": "payout"},
+     {"k": "win_days", "n": 3, "min_pct": 0.5},
+     {"k": "hold_time", "n": 30},
+     {"k": "payout", "split": 70, "say": "Every 14 days."}]}]}
+ ]
+}

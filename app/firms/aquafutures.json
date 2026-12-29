@@ -1,0 +1,75 @@
+{
+ "id": "aquafutures",
+ "name": "AquaFunded Futures",
+ "site": "https://www.aquafunded.com/",
+ "status": "open",
+ "markets": ["futures"],
+ "clock": {"tz": "America/New_York", "start": "18:00", "flat_by": "16:10"},
+ "about": "Rewritten plans from September 2026. Watch the daily limit: here it closes the account.",
+ "sources": {
+  "18597515": {"url": "https://intercom.help/aquafutures-help-center/en/articles/18597515-flex-no-daily-loss", "title": "Flex No Daily Loss", "read": "2026-12-29", "seen": ["25,000", "1,500", "750", "2", "50,000", "3,000", "4", "100,000", "6,000", "2,500", "8", "150,000", "9,000", "3,500"]},
+  "16759305": {"url": "https://intercom.help/aquafutures-help-center/en/articles/16759305-inactivity-rule", "title": "Inactivity Rule", "read": "2026-12-29", "seen": ["7"]},
+  "15692209": {"url": "https://intercom.help/aquafutures-help-center/en/articles/15692209-trading-hours", "title": "Trading Hours", "read": "2026-12-29", "seen": []},
+  "18597529": {"url": "https://intercom.help/aquafutures-help-center/en/articles/18597529-flex-daily-loss", "title": "Flex Daily Loss", "read": "2026-12-29", "seen": ["25,000", "1,500", "1,000", "600", "2", "50,000", "3,000", "2,000", "1,200", "4", "100,000", "6,000", "1,700", "8"]},
+  "18597930": {"url": "https://intercom.help/aquafutures-help-center/en/articles/18597930-instant", "title": "Instant", "read": "2026-12-29", "seen": ["25,000", "1,000", "500", "2", "50,000", "2,000", "4", "100,000", "4,000", "8", "150,000", "6,000", "3,000", "12"]}
+ },
+ "programs": [
+  {"id": "flex", "name": "Flex No Daily Loss", "src": "18597515",
+   "sizes": [
+    {"size": 25000, "target": 1500, "max_loss": 750, "lots": 2},
+    {"size": 50000, "target": 3000, "max_loss": 1500, "lots": 4},
+    {"size": 100000, "target": 6000, "max_loss": 2500, "lots": 8},
+    {"size": 150000, "target": 9000, "max_loss": 3500, "lots": 12}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "live", "unclear": "The page read does not say where the floor stops during the evaluation."},
+     {"k": "consistency", "pct": 50, "of": "profit", "effect": "more", "note": "A cheaper version uses 40%."},
+     {"k": "time_limit", "n": null},
+     {"k": "lots", "micro": 10},
+     {"k": "inactivity", "n": 7, "src": "16759305"},
+     {"k": "overnight", "ok": false, "note": "Closed for you at the bell, which is not a breach.", "src": "15692209"}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "live", "lock": 100, "note": "Locks after the first reward."},
+     {"k": "win_days", "n": 7, "min_profit": [125, 250, 500, 750]},
+     {"k": "inactivity", "n": 7, "src": "16759305"},
+     {"k": "payout", "split": 90, "say": "From $500, up to $1,000, $2,000, $2,500 or $3,000 by size."}]}]},
+  {"id": "flex-daily", "name": "Flex Daily Loss", "src": "18597529",
+   "sizes": [
+    {"size": 25000, "target": 1500, "max_loss": 1000, "daily_loss": 600, "lots": 2},
+    {"size": 50000, "target": 3000, "max_loss": 2000, "daily_loss": 1200, "lots": 4},
+    {"size": 100000, "target": 6000, "max_loss": 3000, "daily_loss": 1700, "lots": 8},
+    {"size": 150000, "target": 9000, "max_loss": 4500, "daily_loss": 3000, "lots": 12}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "unclear": "The page read does not say where the floor stops during the evaluation."},
+     {"k": "daily_loss", "effect": "fail"},
+     {"k": "consistency", "pct": 50, "of": "profit", "effect": "more", "note": "A cheaper version uses 40%."},
+     {"k": "time_limit", "n": null},
+     {"k": "lots", "micro": 10},
+     {"k": "inactivity", "n": 7, "src": "16759305"},
+     {"k": "overnight", "ok": false, "src": "15692209"}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 100, "note": "Locks after the first reward."},
+     {"k": "daily_loss", "effect": "fail"},
+     {"k": "win_days", "n": 5, "min_profit": [125, 250, 500, 750]},
+     {"k": "inactivity", "n": 7, "src": "16759305"},
+     {"k": "payout", "split": 90, "say": "From $500, up to $1,000, $2,000, $2,500 or $3,000 by size."}]}]},
+  {"id": "instant", "name": "Instant", "src": "18597930", "about": "No test: the account is funded from the first day.",
+   "sizes": [
+    {"size": 25000, "max_loss": 1000, "daily_loss": 500, "lots": 2},
+    {"size": 50000, "max_loss": 2000, "daily_loss": 1000, "lots": 4},
+    {"size": 100000, "max_loss": 4000, "daily_loss": 2000, "lots": 8},
+    {"size": 150000, "max_loss": 6000, "daily_loss": 3000, "lots": 12}],
+   "stages": [
+    {"id": "funded", "name": "Funded from day one", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "live", "note": "Never stops moving up."},
+     {"k": "daily_loss", "effect": "fail"},
+     {"k": "open_loss", "pct": 1},
+     {"k": "win_days", "n": 7, "min_profit": [125, 250, 500, 750]},
+     {"k": "lots", "micro": 10},
+     {"k": "inactivity", "n": 7, "src": "16759305"},
+     {"k": "payout", "split": 90, "say": "Only profit above 3% of the starting balance."}]}]}
+ ]
+}

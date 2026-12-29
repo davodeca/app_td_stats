@@ -1,0 +1,113 @@
+{
+ "id": "lucid",
+ "name": "Lucid Trading",
+ "site": "https://lucidtrading.com/",
+ "status": "open",
+ "markets": ["futures"],
+ "clock": {"tz": "America/New_York", "start": "18:00", "flat_by": "16:45"},
+ "about": "One-time fees, end-of-day loss floors that stop moving at the start plus $100, and four plans that differ in best-day and daily limits.",
+ "sources": {
+  "12890029": {"url": "https://support.lucidtrading.com/en/articles/12890029-lucidpro-evaluation-account", "title": "LucidPro Evaluation Account", "read": "2026-12-29", "seen": ["25,000", "1,250", "1,000", "2", "50,000", "3,000", "2,000", "1,200", "4", "100,000", "6000", "1,800", "6", "150,000"]},
+  "12890136": {"url": "https://support.lucidtrading.com/en/articles/12890136-lucidpro-drawdown", "title": "LucidPro Drawdown", "read": "2026-12-29", "seen": []},
+  "12890122": {"url": "https://support.lucidtrading.com/en/articles/12890122-lucidpro-daily-loss-limit", "title": "LucidPro Daily Loss Limit", "read": "2026-12-29", "seen": []},
+  "11404729": {"url": "https://support.lucidtrading.com/en/articles/11404729-allowed-trading-times", "title": "Allowed Trading Times", "read": "2026-12-29", "seen": []},
+  "11404632": {"url": "https://support.lucidtrading.com/en/articles/11404632-inactivity-policy", "title": "Inactivity Policy", "read": "2026-12-29", "seen": ["30"]},
+  "11404742": {"url": "https://support.lucidtrading.com/en/articles/11404742-prohibited-microscalping", "title": "Prohibited: Microscalping", "read": "2026-12-29", "seen": []},
+  "12890069": {"url": "https://support.lucidtrading.com/en/articles/12890069-lucidpro-funded-account", "title": "LucidPro Funded Account", "read": "2026-12-29", "seen": []},
+  "12890109": {"url": "https://support.lucidtrading.com/en/articles/12890109-lucidpro-consistency-percentage", "title": "LucidPro Consistency Percentage", "read": "2026-12-29", "seen": ["40"]},
+  "12890092": {"url": "https://support.lucidtrading.com/en/articles/12890092-lucidpro-payouts", "title": "LucidPro Payouts", "read": "2026-12-29", "seen": ["90"]},
+  "12945790": {"url": "https://support.lucidtrading.com/en/articles/12945790-lucidflex-evaluation-account", "title": "LucidFlex Evaluation Account", "read": "2026-12-29", "seen": ["25,000", "1,250", "1,000", "2", "50,000", "3,000", "2,000", "4", "100,000", "6,000", "6", "150,000", "9,000", "4,500"]},
+  "12945815": {"url": "https://support.lucidtrading.com/en/articles/12945815-lucidflex-drawdown", "title": "LucidFlex Drawdown", "read": "2026-12-29", "seen": []},
+  "12945805": {"url": "https://support.lucidtrading.com/en/articles/12945805-lucidflex-consistency-percentage", "title": "LucidFlex Consistency Percentage", "read": "2026-12-29", "seen": ["40"]},
+  "12945795": {"url": "https://support.lucidtrading.com/en/articles/12945795-lucidflex-funded-account", "title": "LucidFlex Funded Account", "read": "2026-12-29", "seen": []},
+  "12945796": {"url": "https://support.lucidtrading.com/en/articles/12945796-lucidflex-payouts", "title": "LucidFlex Payouts", "read": "2026-12-29", "seen": ["5", "100", "150", "200", "250", "90"]},
+  "12945808": {"url": "https://support.lucidtrading.com/en/articles/12945808-lucidflex-scaling-plan", "title": "LucidFlex Scaling Plan", "read": "2026-12-29", "seen": []},
+  "15996664": {"url": "https://support.lucidtrading.com/en/articles/15996664-luciddaily-evaluation", "title": "LucidDaily Evaluation", "read": "2026-12-29", "seen": ["25,000", "1,250", "1,000", "2", "50,000", "3,000", "2,000", "4", "100,000", "6,000", "6", "150,000", "9,000", "4,500"]},
+  "15998425": {"url": "https://support.lucidtrading.com/en/articles/15998425-luciddaily-drawdown", "title": "LucidDaily Drawdown", "read": "2026-12-29", "seen": []},
+  "15998336": {"url": "https://support.lucidtrading.com/en/articles/15998336-luciddaily-consistency", "title": "LucidDaily Consistency", "read": "2026-12-29", "seen": ["50"]},
+  "16085900": {"url": "https://support.lucidtrading.com/en/articles/16085900-luciddaily-daily-loss-limit", "title": "LucidDaily Daily Loss Limit", "read": "2026-12-29", "seen": []},
+  "15997244": {"url": "https://support.lucidtrading.com/en/articles/15997244-luciddaily-funded-account", "title": "LucidDaily Funded Account", "read": "2026-12-29", "seen": []},
+  "15997266": {"url": "https://support.lucidtrading.com/en/articles/15997266-luciddaily-payouts", "title": "LucidDaily Payouts", "read": "2026-12-29", "seen": ["90"]},
+  "12890148": {"url": "https://support.lucidtrading.com/en/articles/12890148-luciddirect-funded-account", "title": "LucidDirect Funded Account", "read": "2026-12-29", "seen": ["25,000", "1,000", "50,000", "2,000", "1,200", "100,000", "3,500", "2,100", "150,000", "5,000", "3,000"]},
+  "12890192": {"url": "https://support.lucidtrading.com/en/articles/12890192-luciddirect-drawdown", "title": "LucidDirect Drawdown", "read": "2026-12-29", "seen": []},
+  "12890185": {"url": "https://support.lucidtrading.com/en/articles/12890185-luciddirect-daily-loss-limit", "title": "LucidDirect Daily Loss Limit", "read": "2026-12-29", "seen": []},
+  "12890178": {"url": "https://support.lucidtrading.com/en/articles/12890178-luciddirect-consistency-percentage", "title": "LucidDirect Consistency Percentage", "read": "2026-12-29", "seen": ["20"]},
+  "12890164": {"url": "https://support.lucidtrading.com/en/articles/12890164-luciddirect-payout-objectives", "title": "LucidDirect Payout Objectives", "read": "2026-12-29", "seen": ["90"]}
+ },
+ "programs": [
+  {"id": "pro", "name": "LucidPro", "src": "12890029",
+   "sizes": [
+    {"size": 25000, "target": 1250, "max_loss": 1000, "lots": 2},
+    {"size": 50000, "target": 3000, "max_loss": 2000, "daily_loss": 1200, "lots": 4},
+    {"size": 100000, "target": 6000, "max_loss": 3000, "daily_loss": 1800, "lots": 6},
+    {"size": 150000, "target": 9000, "max_loss": 4500, "daily_loss": 2700, "lots": 10}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "lock": 100, "src": "12890136"},
+     {"k": "daily_loss", "effect": "pause", "src": "12890122"},
+     {"k": "lots", "micro": 10},
+     {"k": "overnight", "ok": false, "src": "11404729"},
+     {"k": "inactivity", "n": 30, "note": "A day counts only if it made or lost at least $1.", "src": "11404632"},
+     {"k": "conduct", "say": "No hedging across accounts, no high-frequency trading. More than half the profit from trades held 5 seconds or less is flagged.", "src": "11404742"}]},
+    {"id": "funded", "name": "Funded", "funded": true, "src": "12890069", "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 100, "src": "12890136"},
+     {"k": "daily_loss", "effect": "pause", "note": "Once the account closes above the trail balance the limit becomes 60% of the best closing profit.", "src": "12890122"},
+     {"k": "consistency", "pct": 40, "of": "profit", "effect": "payout", "src": "12890109"},
+     {"k": "payout", "split": 90, "say": "A minimum profit per cycle and the 40% best-day rule, both counted afresh after each payout.", "src": "12890092"}]}]},
+  {"id": "flex", "name": "LucidFlex", "src": "12945790",
+   "sizes": [
+    {"size": 25000, "target": 1250, "max_loss": 1000, "lots": 2},
+    {"size": 50000, "target": 3000, "max_loss": 2000, "lots": 4},
+    {"size": 100000, "target": 6000, "max_loss": 3000, "lots": 6},
+    {"size": 150000, "target": 9000, "max_loss": 4500, "lots": 10}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "lock": 100, "src": "12945815"},
+     {"k": "consistency", "pct": 40, "of": "profit", "effect": "more", "note": "50% with a paid add-on.", "src": "12945805"},
+     {"k": "min_days", "n": 3, "note": "Follows from the 40% rule. Two days with the 50% add-on."},
+     {"k": "daily_loss", "optional": true, "effect": "pause", "by": [null, 1200, 1800, 2700], "unclear": "The page says it can be switched on at checkout but does not print the amounts for this plan; LucidPro's are shown.", "src": "12890122"},
+     {"k": "lots", "micro": 10},
+     {"k": "overnight", "ok": false, "src": "11404729"},
+     {"k": "inactivity", "n": 30, "src": "11404632"}]},
+    {"id": "funded", "name": "Funded", "funded": true, "src": "12945795", "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 100, "note": "The first payout moves the floor to the start plus $100 at once.", "src": "12945815"},
+     {"k": "win_days", "n": 5, "min_profit": [100, 150, 200, 250], "src": "12945796"},
+     {"k": "scaling", "say": "The contract limit starts lower and grows with profit.", "src": "12945808"},
+     {"k": "payout", "split": 90, "say": "After five profitable days of the minimum size and a positive cycle. No buffer.", "src": "12945796"}]}]},
+  {"id": "daily", "name": "LucidDaily", "src": "15996664",
+   "sizes": [
+    {"size": 25000, "target": 1250, "max_loss": 1000, "daily_loss": 600, "lots": 2},
+    {"size": 50000, "target": 3000, "max_loss": 2000, "daily_loss": 1200, "lots": 4},
+    {"size": 100000, "target": 6000, "max_loss": 3000, "daily_loss": 1800, "lots": 6},
+    {"size": 150000, "target": 9000, "max_loss": 4500, "daily_loss": 2700, "lots": 10}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "lock": 100, "src": "15998425"},
+     {"k": "consistency", "pct": 50, "of": "profit", "effect": "more", "note": "A small cushion lets two days be enough.", "src": "15998336"},
+     {"k": "daily_loss", "optional": true, "effect": "pause", "src": "16085900"},
+     {"k": "lots", "micro": 10},
+     {"k": "overnight", "ok": false, "src": "11404729"},
+     {"k": "inactivity", "n": 30, "src": "11404632"}]},
+    {"id": "funded", "name": "Funded", "funded": true, "src": "15997244", "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 100, "src": "15998425"},
+     {"k": "daily_loss", "optional": true, "effect": "pause", "src": "16085900"},
+     {"k": "payout", "split": 90, "say": "Any day, from $500, once the balance is above the buffer and the cycle is positive.", "src": "15997266"}]}]},
+  {"id": "direct", "name": "LucidDirect", "src": "12890148", "about": "No test: the account is funded from the first day.",
+   "sizes": [
+    {"size": 25000, "max_loss": 1000},
+    {"size": 50000, "max_loss": 2000, "daily_loss": 1200},
+    {"size": 100000, "max_loss": 3500, "daily_loss": 2100},
+    {"size": 150000, "max_loss": 5000, "daily_loss": 3000}],
+   "stages": [
+    {"id": "funded", "name": "Funded from day one", "funded": true, "src": "12890192", "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 100},
+     {"k": "daily_loss", "effect": "pause", "src": "12890185"},
+     {"k": "consistency", "pct": 20, "of": "profit", "effect": "payout", "src": "12890178"},
+     {"k": "overnight", "ok": false, "src": "11404729"},
+     {"k": "inactivity", "n": 30, "src": "11404632"},
+     {"k": "payout", "split": 90, "say": "A profit goal per cycle (first: $1,500, $3,000, $6,000 or $9,000 by size) and a best day of at most 20%.", "src": "12890164"}]}]}
+ ]
+}

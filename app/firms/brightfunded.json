@@ -1,0 +1,85 @@
+{
+ "id": "brightfunded",
+ "name": "BrightFunded",
+ "site": "https://brightfunded.com/",
+ "status": "open",
+ "markets": ["forex", "indices", "crypto", "metals"],
+ "clock": {"tz": "Europe/Berlin", "start": "00:00"},
+ "about": "New plans since 16 November 2026. The daily limit is taken from the higher of balance and equity.",
+ "sources": {
+  "18450319": {"url": "https://help.brightfunded.com/en/articles/18450319-1-step-daily-evaluation-rules", "title": "1-Step Daily: evaluation rules", "read": "2026-12-29", "seen": ["5K", "10K", "25K", "50K", "100,000", "200K", "10", "6", "3"]},
+  "18457249": {"url": "https://help.brightfunded.com/en/articles/18457249-is-it-allowed-to-hold-positions-over-the-weekend", "title": "Is it allowed to hold positions over the weekend?", "read": "2026-12-29", "seen": []},
+  "11774572": {"url": "https://help.brightfunded.com/en/articles/11774572-inactivity-rule-policy", "title": "Inactivity Rule Policy", "read": "2026-12-29", "seen": ["30"]},
+  "9241694": {"url": "https://help.brightfunded.com/en/articles/9241694-can-i-trade-news", "title": "Can I trade news?", "read": "2026-12-29", "seen": ["5"]},
+  "18450320": {"url": "https://help.brightfunded.com/en/articles/18450320-2-step-bright-evaluation-rules", "title": "2-Step Bright: evaluation rules", "read": "2026-12-29", "seen": ["5K", "10K", "25K", "50K", "100,000", "200K", "8", "4", "3", "5"]},
+  "18450321": {"url": "https://help.brightfunded.com/en/articles/18450321-instant-account-rules", "title": "Instant: account rules", "read": "2026-12-29", "seen": ["5K", "10K", "25K", "50K", "100,000", "200K", "5", "3", "1", "15", "90"]}
+ },
+ "programs": [
+  {"id": "daily", "name": "1-Step Daily", "src": "18450319",
+   "sizes": [
+    {"size": 5000},
+    {"size": 10000},
+    {"size": 25000},
+    {"size": 50000},
+    {"size": 100000},
+    {"size": 200000}],
+   "stages": [
+    {"id": "test", "name": "Challenge", "rules": [
+     {"k": "target", "pct": 10},
+     {"k": "max_loss", "mode": "live", "pct": 6, "lock": 0},
+     {"k": "daily_loss", "pct": 3, "effect": "fail", "base": "higher"},
+     {"k": "time_limit", "n": null},
+     {"k": "weekend", "ok": true, "src": "18457249"},
+     {"k": "inactivity", "n": 30, "src": "11774572"}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "live", "pct": 6, "lock": 0},
+     {"k": "daily_loss", "pct": 3, "effect": "fail", "base": "higher"},
+     {"k": "news", "ok": false, "minutes": 5, "note": "Profit made in the window is taken off.", "src": "9241694"},
+     {"k": "inactivity", "n": 30, "src": "11774572"}]}]},
+  {"id": "bright", "name": "2-Step Bright", "src": "18450320",
+   "sizes": [
+    {"size": 5000},
+    {"size": 10000},
+    {"size": 25000},
+    {"size": 50000},
+    {"size": 100000},
+    {"size": 200000}],
+   "stages": [
+    {"id": "one", "name": "Phase 1", "rules": [
+     {"k": "target", "pct": 8},
+     {"k": "max_loss", "mode": "static", "pct": 8},
+     {"k": "daily_loss", "pct": 4, "effect": "fail", "base": "higher"},
+     {"k": "win_days", "n": 3, "min_pct": 0.5},
+     {"k": "weekend", "ok": true, "src": "18457249"},
+     {"k": "inactivity", "n": 30, "src": "11774572"}]},
+    {"id": "two", "name": "Phase 2", "rules": [
+     {"k": "target", "pct": 5},
+     {"k": "max_loss", "mode": "static", "pct": 8},
+     {"k": "daily_loss", "pct": 4, "effect": "fail", "base": "higher"},
+     {"k": "win_days", "n": 3, "min_pct": 0.5},
+     {"k": "weekend", "ok": true, "src": "18457249"},
+     {"k": "inactivity", "n": 30, "src": "11774572"}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 8},
+     {"k": "daily_loss", "pct": 4, "effect": "fail", "base": "higher"},
+     {"k": "news", "ok": false, "minutes": 5, "note": "Profit made in the window is taken off.", "src": "9241694"},
+     {"k": "inactivity", "n": 30, "src": "11774572"}]}]},
+  {"id": "instant", "name": "Instant", "src": "18450321", "about": "No evaluation: funded when you buy.",
+   "sizes": [
+    {"size": 5000},
+    {"size": 10000},
+    {"size": 25000},
+    {"size": 50000},
+    {"size": 100000},
+    {"size": 200000}],
+   "stages": [
+    {"id": "funded", "name": "Funded from day one", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "closed", "pct": 5, "lock": 0},
+     {"k": "daily_loss", "pct": 3, "effect": "fail"},
+     {"k": "open_loss", "pct": 1},
+     {"k": "weekend", "ok": false},
+     {"k": "consistency", "pct": 15, "of": "profit", "effect": "payout"},
+     {"k": "inactivity", "n": 30, "src": "11774572"},
+     {"k": "payout", "split": 90, "say": "Above a 3% buffer."}]}]}
+ ]
+}

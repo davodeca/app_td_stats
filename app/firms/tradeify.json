@@ -1,0 +1,85 @@
+{
+ "id": "tradeify",
+ "name": "Tradeify",
+ "site": "https://tradeify.co/",
+ "status": "open",
+ "markets": ["futures"],
+ "clock": {"tz": "America/New_York", "start": "18:00", "flat_by": "16:45"},
+ "about": "End-of-day loss floors that are enforced live. Select tests steadiness over days; the Growth Gauntlet can be passed in one.",
+ "closed_to": {"countries": ["Albania", "Algeria", "Angola", "Bulgaria", "Belarus", "Bosnia & Herzegovina", "Iceland", "Indonesia", "Israel", "Kazakhstan", "Montenegro", "Morocco", "Pakistan", "Russia", "Tunisia", "Turkey", "Ukraine", "Venezuela", "Vietnam"], "src": "10495888"},
+ "sources": {
+  "10495888": {"url": "https://help.tradeify.co/en/articles/10495888-rules-restricted-countries", "title": "Rules: Restricted Countries", "read": "2026-12-29", "seen": []},
+  "12853921": {"url": "https://help.tradeify.co/en/articles/12853921-select-evaluation-accounts", "title": "Select Evaluation Accounts", "read": "2026-12-29", "seen": ["25,000", "1,500", "1,000", "1", "50,000", "3,000", "2,000", "4", "100,000", "6,000", "8", "150,000", "9,000", "4,500"]},
+  "10495897": {"url": "https://help.tradeify.co/en/articles/10495897-rules-trailing-max-drawdowns", "title": "Rules: Trailing Max Drawdowns", "read": "2026-12-29", "seen": []},
+  "19080820": {"url": "https://help.tradeify.co/en/articles/19080820-growth-gauntlet-faq", "title": "Growth Gauntlet — FAQ", "read": "2026-12-29", "seen": ["10,000", "1,000", "600", "300", "46", "25K", "1,500", "1", "89", "50K", "3,000", "2,000", "1,250", "4"]},
+  "10468318": {"url": "https://help.tradeify.co/en/articles/10468318-guidelines-for-traders", "title": "Guidelines for Traders", "read": "2026-12-29", "seen": []},
+  "10495868": {"url": "https://help.tradeify.co/en/articles/10495868-rules-hedging-correlated-products", "title": "Rules: Hedging & Correlated Products", "read": "2026-12-29", "seen": []},
+  "12853966": {"url": "https://help.tradeify.co/en/articles/12853966-select-flex-and-select-daily-payout-policies", "title": "Select Flex and Select Daily Payout Policies", "read": "2026-12-29", "seen": ["5", "100", "150", "200", "250", "90"]},
+  "10495938": {"url": "https://help.tradeify.co/en/articles/10495938-lightning-funded-accounts", "title": "Lightning Funded Accounts", "read": "2026-12-29", "seen": ["25k", "1,000", "1", "50k", "2,000", "1,250", "4", "100k", "3,500", "2,250", "8", "150k", "5,250", "3,000"]},
+  "10468320": {"url": "https://help.tradeify.co/en/articles/10468320-rules-consistency-rule", "title": "Rules: Consistency Rule", "read": "2026-12-29", "seen": ["20"]},
+  "10495932": {"url": "https://help.tradeify.co/en/articles/10495932-lightning-funded-account-payout-policy", "title": "Lightning Funded: Account Payout Policy", "read": "2026-12-29", "seen": ["90"]}
+ },
+ "programs": [
+  {"id": "select", "name": "Select", "src": "12853921",
+   "sizes": [
+    {"size": 25000, "target": 1500, "max_loss": 1000, "lots": 1},
+    {"size": 50000, "target": 3000, "max_loss": 2000, "lots": 4},
+    {"size": 100000, "target": 6000, "max_loss": 3000, "lots": 8},
+    {"size": 150000, "target": 9000, "max_loss": 4500, "lots": 12}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "src": "10495897"},
+     {"k": "consistency", "pct": 40, "of": "profit", "effect": "more", "note": "Sold with 30%, 40% or (add-on) 50%."},
+     {"k": "min_days", "n": 3, "note": "Four with the 30% version."},
+     {"k": "lots", "micro": 10},
+     {"k": "news", "ok": true},
+     {"k": "overnight", "ok": false, "src": "19080820"},
+     {"k": "inactivity", "n": 7, "note": "At least one trade a week, Monday to Friday.", "src": "10468318"},
+     {"k": "conduct", "say": "No hedging, also not between related products or across accounts. No high-frequency bots.", "src": "10495868"}]},
+    {"id": "funded", "name": "Select Flex", "funded": true, "src": "12853966", "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 100},
+     {"k": "lots", "by": [1, 2, 3, 3], "micro": 10, "note": "Grows to 2, 4, 8 and 12 with profit."},
+     {"k": "win_days", "n": 5, "min_profit": [100, 150, 200, 250]},
+     {"k": "inactivity", "n": 7, "note": "At least one trade a week, Monday to Friday.", "src": "10468318"},
+     {"k": "payout", "split": 90, "say": "Every five winning days, up to half the profit and a cap by size. Select Daily pays more often with a buffer and a daily limit."}]}]},
+  {"id": "gauntlet", "name": "Growth Gauntlet", "src": "19080820",
+   "sizes": [
+    {"size": 10000, "target": 1000, "max_loss": 600, "daily_loss": 300, "lots": 0.5, "fee": 46},
+    {"size": 25000, "target": 1500, "max_loss": 1000, "daily_loss": 600, "lots": 1, "fee": 89},
+    {"size": 50000, "target": 3000, "max_loss": 2000, "daily_loss": 1250, "lots": 4, "fee": 136},
+    {"size": 100000, "target": 6000, "max_loss": 3500, "daily_loss": 2500, "lots": 8, "fee": 243},
+    {"size": 150000, "target": 9000, "max_loss": 5000, "daily_loss": 3750, "lots": 12, "fee": 384}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "note": "In the evaluation the floor never stops moving up."},
+     {"k": "daily_loss", "effect": "pause"},
+     {"k": "min_days", "n": 0},
+     {"k": "time_limit", "n": null},
+     {"k": "lots", "micro": 10},
+     {"k": "news", "ok": true},
+     {"k": "overnight", "ok": false, "note": "Flat by 4:45 PM New York time."},
+     {"k": "inactivity", "n": 7},
+     {"k": "conduct", "say": "No hedging, also not between related products or across accounts. No high-frequency bots.", "src": "10495868"}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 100, "unclear": "The page prints a locked floor per size; $100 above the start is read from the pattern of the other plans."},
+     {"k": "daily_loss", "effect": "pause", "note": "Doubles once profit reaches 6%."},
+     {"k": "consistency", "pct": 40, "of": "profit", "effect": "payout"},
+     {"k": "payout", "split": 90, "say": "Every three days, a flat cap per size, at most five payouts, then the account closes. No path to a live account."}]}]},
+  {"id": "lightning", "name": "Lightning Funded", "src": "10495938", "about": "No test: the account is funded from the first day.",
+   "sizes": [
+    {"size": 25000, "max_loss": 1000, "lots": 1},
+    {"size": 50000, "max_loss": 2000, "daily_loss": 1250, "lots": 4},
+    {"size": 100000, "max_loss": 3500, "daily_loss": 2250, "lots": 8},
+    {"size": 150000, "max_loss": 5250, "daily_loss": 3000, "lots": 12}],
+   "stages": [
+    {"id": "funded", "name": "Funded from day one", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "eod", "src": "10495897"},
+     {"k": "daily_loss", "effect": "pause"},
+     {"k": "consistency", "pct": 20, "of": "profit", "effect": "payout", "note": "25% for the second payout, 30% from the third.", "src": "10468320"},
+     {"k": "lots", "micro": 10},
+     {"k": "inactivity", "n": 7, "note": "At least one trade a week, Monday to Friday.", "src": "10468318"},
+     {"k": "payout", "split": 90, "say": "A profit goal unlocks each payout, and each is capped by size.", "src": "10495932"}]}]}
+ ]
+}

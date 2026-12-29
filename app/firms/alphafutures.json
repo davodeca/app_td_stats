@@ -1,0 +1,111 @@
+{
+ "id": "alphafutures",
+ "name": "Alpha Futures",
+ "site": "https://alpha-futures.com/",
+ "status": "open",
+ "markets": ["futures"],
+ "clock": {"tz": "America/New_York", "start": "18:00", "flat_by": "16:20"},
+ "about": "Every plan uses an end-of-day loss floor that stops at the starting balance. The plans differ in target, best-day rule and news rule.",
+ "sources": {
+  "11632512": {"url": "https://help.alpha-futures.com/en/articles/11632512-standard-account-overview", "title": "Standard Account Overview", "read": "2026-12-29", "seen": ["50K", "3,000", "2,000", "5", "149", "1,000", "100K", "6,000", "10", "249", "150K", "9,000", "4,500", "15"]},
+  "9491999": {"url": "https://help.alpha-futures.com/en/articles/9491999-maximum-loss-limit-mll", "title": "Maximum Loss Limit (MLL)", "read": "2026-12-29", "seen": []},
+  "9492063": {"url": "https://help.alpha-futures.com/en/articles/9492063-news-trading-policy", "title": "News Trading Policy", "read": "2026-12-29", "seen": ["2"]},
+  "12757982": {"url": "https://help.alpha-futures.com/en/articles/12757982-inactivity-rule", "title": "Inactivity Rule", "read": "2026-12-29", "seen": []},
+  "11023753": {"url": "https://help.alpha-futures.com/en/articles/11023753-live-account-rules-and-parameters", "title": "LIVE Account Rules and Parameters", "read": "2026-12-29", "seen": []},
+  "9508585": {"url": "https://help.alpha-futures.com/en/articles/9508585-prohibited-trading-practices", "title": "Prohibited Trading Practices", "read": "2026-12-29", "seen": []},
+  "9492048": {"url": "https://help.alpha-futures.com/en/articles/9492048-consistency-rule", "title": "Consistency Rule", "read": "2026-12-29", "seen": ["40"]},
+  "9492025": {"url": "https://help.alpha-futures.com/en/articles/9492025-scaling-plan", "title": "Scaling Plan", "read": "2026-12-29", "seen": []},
+  "11634907": {"url": "https://help.alpha-futures.com/en/articles/11634907-advanced-account-overview", "title": "Advanced Account Overview", "read": "2026-12-29", "seen": ["50K", "4,000", "1,750", "5", "209", "100K", "8,000", "3,500", "10", "349", "150K", "12,000", "5,250", "15"]},
+  "11771813": {"url": "https://help.alpha-futures.com/en/articles/11771813-zero-account-overview", "title": "Zero Account Overview", "read": "2026-12-29", "seen": ["25k", "1,500", "1,000", "500", "1", "89", "50k", "3,000", "2,000", "3", "169", "100k", "6,000", "6"]},
+  "9492014": {"url": "https://help.alpha-futures.com/en/articles/9492014-daily-loss-guard", "title": "Daily Loss Guard", "read": "2026-12-29", "seen": []},
+  "15838742": {"url": "https://help.alpha-futures.com/en/articles/15838742-direct-account-overview", "title": "Direct Account Overview", "read": "2026-12-29", "seen": ["25K", "1,000", "500", "2", "349", "50K", "2,000", "4", "519", "100K", "3,000", "8", "689", "150K"]}
+ },
+ "programs": [
+  {"id": "standard", "name": "Standard", "src": "11632512",
+   "sizes": [
+    {"size": 50000, "target": 3000, "max_loss": 2000, "lots": 5, "fee": 149, "funded_daily": 1000},
+    {"size": 100000, "target": 6000, "max_loss": 3000, "lots": 10, "fee": 249, "funded_daily": 2000},
+    {"size": 150000, "target": 9000, "max_loss": 4500, "lots": 15, "fee": 349, "funded_daily": 3000}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "lock": 0, "src": "9491999"},
+     {"k": "consistency", "pct": 50, "of": "profit", "effect": "more"},
+     {"k": "lots", "micro": 10},
+     {"k": "news", "ok": true, "src": "9492063"},
+     {"k": "inactivity", "n": 14, "note": "The rule is one trade every 10 trading days, about two weeks.", "src": "12757982"},
+     {"k": "overnight", "ok": false, "note": "Closed by 4:20 PM New York time.", "src": "11023753"},
+     {"k": "conduct", "say": "No fully automated trading, no AI bots, no more than about 100 trades a day, no all-or-nothing sizing.", "src": "9508585"},
+     {"k": "fee", "say": "Monthly subscription until you pass."}]},
+    {"id": "funded", "name": "Qualified", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 0, "src": "9491999"},
+     {"k": "daily_loss", "by": [1000, 2000, 3000], "effect": "pause"},
+     {"k": "consistency", "pct": 40, "of": "profit", "effect": "payout", "src": "9492048"},
+     {"k": "win_days", "n": 5, "min_profit": 200},
+     {"k": "news", "ok": false, "minutes": 2, "src": "9492063"},
+     {"k": "inactivity", "n": 14, "src": "12757982"},
+     {"k": "scaling", "say": "The contract limit starts lower and grows with profit.", "src": "9492025"},
+     {"k": "payout", "split": 90, "say": "Up to four a month, half the profit each time, from $500 to $3,000, $4,000 or $5,000 by size."}]}]},
+  {"id": "advanced", "name": "Advanced", "src": "11634907",
+   "sizes": [
+    {"size": 50000, "target": 4000, "max_loss": 1750, "lots": 5, "fee": 209},
+    {"size": 100000, "target": 8000, "max_loss": 3500, "lots": 10, "fee": 349},
+    {"size": 150000, "target": 12000, "max_loss": 5250, "lots": 15, "fee": 489}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "lock": 0, "src": "9491999"},
+     {"k": "consistency", "pct": 40, "of": "profit", "effect": "more"},
+     {"k": "lots", "micro": 10},
+     {"k": "news", "ok": true},
+     {"k": "inactivity", "n": 14, "src": "12757982"},
+     {"k": "overnight", "ok": false, "src": "11023753"},
+     {"k": "conduct", "say": "No fully automated trading, no AI bots, no more than about 100 trades a day, no all-or-nothing sizing.", "src": "9508585"},
+     {"k": "fee", "say": "Monthly subscription until you pass."}]},
+    {"id": "funded", "name": "Qualified", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 0, "src": "9491999"},
+     {"k": "win_days", "n": 5, "min_profit": 200},
+     {"k": "news", "ok": true},
+     {"k": "lots", "micro": 10},
+     {"k": "inactivity", "n": 14, "src": "12757982"},
+     {"k": "payout", "split": 90, "say": "Up to four a month, half the profit each time, from $1,000 to $15,000."}]}]},
+  {"id": "zero", "name": "Zero", "src": "11771813",
+   "sizes": [
+    {"size": 25000, "target": 1500, "max_loss": 1000, "daily_loss": 500, "lots": 1, "fee": 89},
+    {"size": 50000, "target": 3000, "max_loss": 2000, "daily_loss": 1000, "lots": 3, "fee": 169},
+    {"size": 100000, "target": 6000, "max_loss": 3000, "daily_loss": 2000, "lots": 6, "fee": 279}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "lock": 0, "src": "9491999"},
+     {"k": "daily_loss", "effect": "pause", "src": "9492014"},
+     {"k": "min_days", "n": 1},
+     {"k": "lots", "micro": 10},
+     {"k": "news", "ok": true},
+     {"k": "inactivity", "n": 14, "src": "12757982"},
+     {"k": "overnight", "ok": false, "src": "11023753"},
+     {"k": "fee", "say": "Monthly subscription until you pass."}]},
+    {"id": "funded", "name": "Qualified", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 0, "src": "9491999"},
+     {"k": "daily_loss", "effect": "pause", "src": "9492014"},
+     {"k": "consistency", "pct": 40, "of": "profit", "effect": "payout"},
+     {"k": "win_days", "n": 5, "min_profit": 200},
+     {"k": "news", "ok": false, "minutes": 2, "src": "9492063"},
+     {"k": "payout", "split": 90, "say": "Half the profit each time, from $200 to $1,000, $1,500 or $2,500 by size."}]}]},
+  {"id": "direct", "name": "Direct", "src": "15838742", "about": "No test: the account is funded from the first day.",
+   "sizes": [
+    {"size": 25000, "max_loss": 1000, "daily_loss": 500, "lots": 2, "fee": 349},
+    {"size": 50000, "max_loss": 2000, "daily_loss": 1000, "lots": 4, "fee": 519},
+    {"size": 100000, "max_loss": 3000, "daily_loss": 2000, "lots": 8, "fee": 689},
+    {"size": 150000, "max_loss": 4500, "daily_loss": 3000, "lots": 10, "fee": 859}],
+   "stages": [
+    {"id": "funded", "name": "Qualified from day one", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 0, "src": "9491999"},
+     {"k": "daily_loss", "effect": "pause"},
+     {"k": "consistency", "pct": 20, "of": "profit", "effect": "payout"},
+     {"k": "lots", "micro": 10},
+     {"k": "news", "ok": false, "minutes": 2, "src": "9492063"},
+     {"k": "overnight", "ok": false, "src": "11023753"},
+     {"k": "payout", "split": 90, "say": "A profit goal per withdrawal (first: $1,500, $3,000, $6,000 or $9,000) and a cap by size."}]}]}
+ ]
+}

@@ -1,0 +1,75 @@
+{
+ "id": "breakout",
+ "name": "Breakout",
+ "site": "https://www.breakoutprop.com/",
+ "status": "open",
+ "markets": ["crypto"],
+ "clock": {"tz": "UTC", "start": "00:30"},
+ "about": "A Kraken company. Crypto first, with some index, metal, energy and stock contracts. The two-step plan is no longer sold.",
+ "sources": {
+  "11644076": {"url": "https://intercom.help/breakoutprop/en/articles/11644076-what-is-the-maximum-drawdown-limit-in-a-1-step-classic-breakout-evaluation", "title": "What is the maximum drawdown limit in a 1-Step Classic Breakout Evaluation?", "read": "2026-12-29", "seen": ["5,000", "500", "300", "10,000", "1,000", "600", "25,000", "2,500", "1,500", "50,000", "3,000", "100,000", "6,000"]},
+  "11644066": {"url": "https://intercom.help/breakoutprop/en/articles/11644066-what-is-the-maximum-daily-loss-limit-in-the-breakout-evaluation", "title": "What is the maximum daily loss limit in the Breakout Evaluation?", "read": "2026-12-29", "seen": ["3"]},
+  "11644093": {"url": "https://intercom.help/breakoutprop/en/articles/11644093-can-i-hold-positions-over-the-weekend-during-the-breakout-evaluation", "title": "Can I hold positions over the weekend during the Breakout Evaluation?", "read": "2026-12-29", "seen": []},
+  "11644117": {"url": "https://intercom.help/breakoutprop/en/articles/11644117-can-i-trade-during-news-events-on-a-breakout-evaluation", "title": "Can I trade during news events on a Breakout Evaluation?", "read": "2026-12-29", "seen": []},
+  "11644138": {"url": "https://intercom.help/breakoutprop/en/articles/11644138-what-is-the-available-leverage", "title": "What is the available leverage?", "read": "2026-12-29", "seen": []},
+  "11647194": {"url": "https://intercom.help/breakoutprop/en/articles/11647194-how-is-the-maximum-drawdown-limit-calculated-for-1-step-classic-funded-accounts", "title": "How is the maximum drawdown limit calculated for 1-Step Classic funded accounts?", "read": "2026-12-29", "seen": []},
+  "11647189": {"url": "https://intercom.help/breakoutprop/en/articles/11647189-what-is-the-maximum-daily-loss-in-a-funded-account", "title": "What is the maximum daily loss in a funded account?", "read": "2026-12-29", "seen": ["3"]},
+  "11647205": {"url": "https://intercom.help/breakoutprop/en/articles/11647205-can-i-hold-positions-over-the-weekend-in-my-funded-account", "title": "Can I hold positions over the weekend in my funded account?", "read": "2026-12-29", "seen": []},
+  "12587813": {"url": "https://intercom.help/breakoutprop/en/articles/12587813-what-is-the-maximum-drawdown-limit-in-a-1-step-pro-breakout-evaluation", "title": "What is the maximum drawdown limit in a 1-Step Pro Breakout Evaluation?", "read": "2026-12-29", "seen": ["5,000", "600", "250", "10,000", "1,200", "500", "25,000", "3,000", "1,250", "50,000", "6,000", "2,500", "100,000", "12,000"]},
+  "12587824": {"url": "https://intercom.help/breakoutprop/en/articles/12587824-what-is-the-maximum-drawdown-limit-in-a-1-step-turbo-breakout-evaluation", "title": "What is the maximum drawdown limit in a 1-Step Turbo Breakout Evaluation?", "read": "2026-12-29", "seen": ["5,000", "450", "150", "10,000", "900", "300", "25,000", "2,250", "750", "50,000", "4,500", "1,500", "100,000", "9,000"]}
+ },
+ "programs": [
+  {"id": "classic", "name": "1-Step Classic", "src": "11644076",
+   "sizes": [
+    {"size": 5000, "target": 500, "max_loss": 300},
+    {"size": 10000, "target": 1000, "max_loss": 600},
+    {"size": 25000, "target": 2500, "max_loss": 1500},
+    {"size": 50000, "target": 5000, "max_loss": 3000},
+    {"size": 100000, "target": 10000, "max_loss": 6000}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "static"},
+     {"k": "daily_loss", "pct": 3, "effect": "fail", "base": "balance", "src": "11644066"},
+     {"k": "overnight", "ok": true, "src": "11644093"},
+     {"k": "weekend", "ok": true, "src": "11644093"},
+     {"k": "news", "ok": true, "src": "11644117"},
+     {"k": "leverage", "say": "Up to 10x on bitcoin, 5x on large coins, less on small ones.", "src": "11644138"}]},
+    {"id": "funded", "name": "Funded", "funded": true, "src": "11647194", "rules": [
+     {"k": "max_loss", "mode": "static", "unclear": "The funded page exists; its figure was not compared here."},
+     {"k": "daily_loss", "pct": 3, "effect": "fail", "unclear": "Taken from the evaluation page; the funded page was not compared.", "src": "11647189"},
+     {"k": "weekend", "ok": true, "src": "11647205"}]}]},
+  {"id": "pro", "name": "1-Step Pro", "src": "12587813",
+   "sizes": [
+    {"size": 5000, "target": 600, "max_loss": 250},
+    {"size": 10000, "target": 1200, "max_loss": 500},
+    {"size": 25000, "target": 3000, "max_loss": 1250},
+    {"size": 50000, "target": 6000, "max_loss": 2500},
+    {"size": 100000, "target": 12000, "max_loss": 5000},
+    {"size": 200000, "target": 24000, "max_loss": 10000}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "static"},
+     {"k": "daily_loss", "pct": 3, "effect": "fail", "base": "balance", "src": "11644066"},
+     {"k": "weekend", "ok": true, "src": "11644093"},
+     {"k": "news", "ok": true, "src": "11644117"},
+     {"k": "leverage", "say": "Up to 10x on bitcoin, 5x on large coins, less on small ones.", "src": "11644138"}]}]},
+  {"id": "turbo", "name": "1-Step Turbo", "src": "12587824",
+   "sizes": [
+    {"size": 5000, "target": 450, "max_loss": 150},
+    {"size": 10000, "target": 900, "max_loss": 300},
+    {"size": 25000, "target": 2250, "max_loss": 750},
+    {"size": 50000, "target": 4500, "max_loss": 1500},
+    {"size": 100000, "target": 9000, "max_loss": 3000},
+    {"size": 200000, "target": 18000, "max_loss": 6000}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "static"},
+     {"k": "daily_loss", "pct": 3, "effect": "fail", "base": "balance", "src": "11644066"},
+     {"k": "weekend", "ok": true, "src": "11644093"},
+     {"k": "news", "ok": true, "src": "11644117"},
+     {"k": "leverage", "say": "Up to 10x on bitcoin, 5x on large coins, less on small ones.", "src": "11644138"}]}]}
+ ]
+}

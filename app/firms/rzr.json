@@ -1,0 +1,47 @@
+{
+ "id": "rzr",
+ "name": "RZR Funded",
+ "site": "https://rzrfunded.com/",
+ "status": "open",
+ "markets": ["forex", "indices", "metals", "crypto"],
+ "clock": {"tz": "Europe/Athens", "start": "00:00"},
+ "about": "Formerly Hantec Trader. Classic one and two step plans; the daily limit is taken from the higher of balance and equity.",
+ "sources": {
+  "158000470340": {"url": "https://help.rzrfunded.com/ko/support/solutions/articles/158000470340-%EC%9D%B5%EC%8A%A4%ED%94%84%EB%A0%88%EC%8A%A4-1%EB%8B%A8%EA%B3%84-", "title": "익스프레스 ( 1단계 )", "read": "2026-12-29", "seen": ["10,000", "100,000", "10", "6", "5"]},
+  "158000470342": {"url": "https://help.rzrfunded.com/ko/support/solutions/articles/158000470342-%ED%96%A5%EC%83%81%EB%90%A8-2%EB%8B%A8%EA%B3%84-", "title": "향상됨 (2단계)", "read": "2026-12-29", "seen": ["100,000", "10", "5"]}
+ },
+ "programs": [
+  {"id": "express", "name": "Express, 1 step", "src": "158000470340",
+   "sizes": [
+    {"size": 10000},
+    {"size": 100000}],
+   "stages": [
+    {"id": "test", "name": "Challenge", "rules": [
+     {"k": "target", "pct": 10},
+     {"k": "max_loss", "mode": "closed", "pct": 6, "lock": 0},
+     {"k": "daily_loss", "pct": 5, "effect": "fail", "base": "higher"},
+     {"k": "weekend", "ok": true}]},
+    {"id": "funded", "name": "Funded trader", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "closed", "pct": 6, "lock": 0},
+     {"k": "daily_loss", "pct": 5, "effect": "fail", "base": "higher"},
+     {"k": "weekend", "ok": true}]}]},
+  {"id": "enhanced", "name": "Enhanced, 2 step", "src": "158000470342",
+   "sizes": [
+    {"size": 100000}],
+   "stages": [
+    {"id": "one", "name": "Stage 1", "rules": [
+     {"k": "target", "pct": 10},
+     {"k": "max_loss", "mode": "static", "pct": 10},
+     {"k": "daily_loss", "pct": 5, "effect": "fail", "base": "higher"},
+     {"k": "weekend", "ok": true}]},
+    {"id": "two", "name": "Stage 2", "rules": [
+     {"k": "target", "pct": 5},
+     {"k": "max_loss", "mode": "static", "pct": 10},
+     {"k": "daily_loss", "pct": 5, "effect": "fail", "base": "higher"},
+     {"k": "weekend", "ok": true}]},
+    {"id": "funded", "name": "Funded trader", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 10},
+     {"k": "daily_loss", "pct": 5, "effect": "fail", "base": "higher"},
+     {"k": "weekend", "ok": true}]}]}
+ ]
+}

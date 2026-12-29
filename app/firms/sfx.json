@@ -1,0 +1,27 @@
+{
+ "id": "sfx",
+ "name": "SFX Funded",
+ "site": "https://sfxfunded.com/",
+ "status": "open",
+ "markets": ["forex", "indices", "metals", "crypto"],
+ "clock": {"tz": "Etc/UTC", "start": "00:00", "unclear": "The reset time is not on the page read; the plan has no daily limit."},
+ "about": "A one-step plan with no daily limit, whose floor follows the highest value of the account.",
+ "sources": {
+  "15940159": {"url": "https://intercom.help/sfx-15a6836318fd/en/articles/15940159-1-step-pro-challenge-how-it-works", "title": "1-Step Pro Challenge — How It Works", "read": "2026-12-29", "seen": ["100,000", "9", "6", "4", "7"]}
+ },
+ "programs": [
+  {"id": "one-pro", "name": "1-Step Pro", "src": "15940159",
+   "sizes": [
+    {"size": 100000}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target", "pct": 9},
+     {"k": "max_loss", "mode": "live", "pct": 6, "note": "Six percent below the highest account value, at every level."},
+     {"k": "win_days", "n": 4, "min_pct": 0.5},
+     {"k": "time_limit", "n": null}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "live", "pct": 6, "note": "Six percent below the highest account value, at every level."},
+     {"k": "win_days", "n": 7, "min_pct": 0.5},
+     {"k": "payout", "say": "On demand, once seven winning days are in."}]}]}
+ ]
+}

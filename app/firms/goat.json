@@ -1,0 +1,32 @@
+{
+ "id": "goat",
+ "name": "Goat Funded Trader",
+ "site": "https://www.goatfundedtrader.com/",
+ "status": "open",
+ "markets": ["forex", "indices", "metals", "crypto"],
+ "clock": {"tz": "Etc/GMT-3", "start": "00:00", "unclear": "The daily reset time is not on the pages read."},
+ "about": "Many models. Funded accounts carry \"Goat Guard\": open losses over 1% cut your share, and the fourth time closes the account.",
+ "note": "Account sizes and prices are on the sales page, which was not read; the percentages apply to every size.",
+ "sources": {
+  "goat-1s": {"url": "https://help.goatfundedtrader.com/1-step.html", "title": "1 Step", "read": "2026-12-29", "seen": ["10,000", "100,000", "10", "6", "3", "4", "1"]}
+ },
+ "programs": [
+  {"id": "one-step", "name": "1 Step", "src": "goat-1s",
+   "sizes": [
+    {"size": 10000},
+    {"size": 50000},
+    {"size": 100000}],
+   "stages": [
+    {"id": "test", "name": "Step 1", "rules": [
+     {"k": "target", "pct": 10},
+     {"k": "max_loss", "mode": "static", "pct": 6},
+     {"k": "daily_loss", "pct": 3, "effect": "fail"},
+     {"k": "win_days", "n": 3, "min_pct": 0.5}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 6},
+     {"k": "daily_loss", "pct": 3, "effect": "fail"},
+     {"k": "win_days", "n": 4, "min_pct": 0.5},
+     {"k": "open_loss", "pct": 1, "effect": "warn"},
+     {"k": "conduct", "say": "Profit above $4,000 in a day is not kept."}]}]}
+ ]
+}

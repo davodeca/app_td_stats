@@ -1,0 +1,77 @@
+{
+ "id": "earn2trade",
+ "name": "Earn2Trade",
+ "site": "https://www.earn2trade.com/",
+ "status": "open",
+ "markets": ["futures"],
+ "clock": {"tz": "America/Chicago", "start": "17:00", "flat_by": "15:50"},
+ "about": "One payment for 60 days. The funded account comes from a partner trading firm.",
+ "sources": {
+  "e2t-tcp": {"url": "https://www.earn2trade.com/trader-career-path", "title": "Build Your Career as a Trader With a Growth Plan - The Trader Career Path®", "read": "2026-12-29", "seen": ["25,000", "1,750", "1,500", "550", "2", "150", "80"]},
+  "5941958": {"url": "https://help.earn2trade.com/en/articles/5941958-what-are-the-evaluation-rules", "title": "What Are the Evaluation Rules?", "read": "2026-12-29", "seen": ["30"]},
+  "17779875": {"url": "https://help.earn2trade.com/en/articles/17779875-how-many-contracts-can-i-trade-on-my-evaluation-or-livesim-live-account", "title": "How Many Contracts Can I Trade on my Evaluation or LiveSim/Live Account?", "read": "2026-12-29", "seen": []},
+  "5374680": {"url": "https://help.earn2trade.com/en/articles/5374680-differences-between-trader-career-path-gauntlet-mini-earn2trade-access-and-livesim-live-accounts", "title": "Differences Between Trader Career Path®, Gauntlet Mini™, Earn2Trade Access, and LiveSim®/L", "read": "2026-12-29", "seen": ["60", "5", "100"]},
+  "3224526": {"url": "https://help.earn2trade.com/en/articles/3224526-are-there-any-restrictions-on-when-i-can-trade-in-my-evaluation-account", "title": "Are there any Restrictions on when I can Trade in my Evaluation Account?", "read": "2026-12-29", "seen": []},
+  "e2t-gm": {"url": "https://www.earn2trade.com/gauntlet-mini", "title": "Become a Funded Trader in only 4 Days - The Gauntlet Mini™", "read": "2026-12-29", "seen": ["50,000", "3,000", "2,000", "1,100", "4", "170", "5", "150", "80"]},
+  "e2t-acc": {"url": "https://www.earn2trade.com/access", "title": "Access: One-Time Payment Futures Prop Firm Evaluation", "read": "2026-12-29", "seen": ["25,000", "1,500", "1,000", "2", "109", "40", "60", "7", "5", "100", "90"]}
+ },
+ "programs": [
+  {"id": "tcp", "name": "Trader Career Path", "src": "e2t-tcp", "about": "Starts small and grows up to $400K as you withdraw.",
+   "sizes": [
+    {"size": 25000, "target": 1750, "max_loss": 1500, "daily_loss": 550, "lots": 2, "fee": 150}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "lock": 0},
+     {"k": "daily_loss", "effect": "fail", "src": "5941958"},
+     {"k": "consistency", "pct": 30, "of": "profit", "effect": "more", "src": "5941958"},
+     {"k": "lots", "micro": 10, "src": "17779875"},
+     {"k": "time_limit", "n": 60, "src": "5374680"},
+     {"k": "news", "ok": true, "src": "3224526"},
+     {"k": "overnight", "ok": false, "src": "3224526"}]},
+    {"id": "funded", "name": "LiveSim", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 0},
+     {"k": "daily_loss", "effect": "fail"},
+     {"k": "win_days", "n": 5, "min_profit": 100, "src": "5374680"},
+     {"k": "overnight", "ok": false, "src": "3224526"},
+     {"k": "payout", "split": 80, "say": "Every Wednesday after five winning days. A lower share applies to small withdrawals."}]}]},
+  {"id": "gauntlet", "name": "Gauntlet Mini", "src": "e2t-gm",
+   "sizes": [
+    {"size": 50000, "target": 3000, "max_loss": 2000, "daily_loss": 1100, "lots": 4, "fee": 170}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "lock": 0},
+     {"k": "daily_loss", "effect": "fail", "src": "5941958"},
+     {"k": "consistency", "pct": 30, "of": "profit", "effect": "more", "src": "5941958"},
+     {"k": "lots", "micro": 10, "src": "17779875"},
+     {"k": "time_limit", "n": 60, "src": "5374680"},
+     {"k": "news", "ok": true, "src": "3224526"},
+     {"k": "overnight", "ok": false, "src": "3224526"}]},
+    {"id": "funded", "name": "LiveSim", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 0},
+     {"k": "daily_loss", "effect": "fail"},
+     {"k": "win_days", "n": 5, "min_profit": 150},
+     {"k": "overnight", "ok": false, "src": "3224526"},
+     {"k": "payout", "split": 80, "say": "50% below $2,250, 80% from there."}]}]},
+  {"id": "access", "name": "Access", "src": "e2t-acc",
+   "sizes": [
+    {"size": 25000, "target": 1500, "max_loss": 1000, "lots": 2, "fee": 109}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "lock": 0},
+     {"k": "consistency", "pct": 40, "of": "profit", "effect": "more"},
+     {"k": "lots", "micro": 10, "src": "17779875"},
+     {"k": "time_limit", "n": 60},
+     {"k": "inactivity", "n": 7},
+     {"k": "news", "ok": true},
+     {"k": "overnight", "ok": false, "src": "3224526"}]},
+    {"id": "funded", "name": "LiveSim", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 100},
+     {"k": "win_days", "n": 5, "min_profit": 100},
+     {"k": "inactivity", "n": 7},
+     {"k": "overnight", "ok": false, "src": "3224526"},
+     {"k": "payout", "split": 90, "say": "Half of the approved request each week, minimum $250."}]}]}
+ ]
+}

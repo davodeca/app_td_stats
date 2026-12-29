@@ -1,0 +1,93 @@
+{
+ "id": "fundedsquad",
+ "name": "FundedSquad",
+ "site": "https://fundedsquad.com/",
+ "status": "open",
+ "markets": ["forex", "indices", "metals", "crypto"],
+ "clock": {"tz": "Etc/UTC", "start": "00:00", "unclear": "The reset time is not in the part of the page read."},
+ "about": "One and two step plans in a Lite and a Flex version. Funded accounts may not float more than 1.5% in the red.",
+ "sources": {
+  "17013649": {"url": "https://intercom.help/fundedsquad/en/articles/17013649-one-step-lite-challenge-model", "title": "One-Step Lite Challenge Model", "read": "2026-12-29", "seen": ["100,000", "8", "7", "3", "1.5", "80"]},
+  "17013904": {"url": "https://intercom.help/fundedsquad/en/articles/17013904-2-step-lite-evaluation-account-overview", "title": "2-Step Lite Evaluation Account Overview", "read": "2026-12-29", "seen": ["100,000", "6", "8", "4", "5", "1.5", "80"]},
+  "17673656": {"url": "https://intercom.help/fundedsquad/en/articles/17673656-one-step-flex-challenge-model", "title": "One-Step Flex Challenge Model", "read": "2026-12-29", "seen": ["100,000", "9", "10", "3", "1.5", "80"]},
+  "17673280": {"url": "https://intercom.help/fundedsquad/en/articles/17673280-2-step-flex-evaluation-account-overview", "title": "2-Step Flex Evaluation Account Overview", "read": "2026-12-29", "seen": ["100,000", "8", "12", "4", "3", "6", "1.5", "80"]}
+ },
+ "programs": [
+  {"id": "one-lite", "name": "One-Step Lite", "src": "17013649",
+   "sizes": [
+    {"size": 100000}],
+   "stages": [
+    {"id": "test", "name": "Phase 1", "rules": [
+     {"k": "target", "pct": 8},
+     {"k": "max_loss", "mode": "static", "pct": 7},
+     {"k": "daily_loss", "pct": 3, "effect": "fail"},
+     {"k": "win_days", "n": 3, "min_pct": 0.5},
+     {"k": "time_limit", "n": null}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 7},
+     {"k": "daily_loss", "pct": 3, "effect": "fail"},
+     {"k": "win_days", "n": 3, "min_pct": 0.5},
+     {"k": "open_loss", "pct": 1.5},
+     {"k": "payout", "split": 80, "say": "Every two weeks."}]}]},
+  {"id": "two-lite", "name": "2-Step Lite", "src": "17013904",
+   "sizes": [
+    {"size": 100000}],
+   "stages": [
+    {"id": "one", "name": "Phase 1", "rules": [
+     {"k": "target", "pct": 6},
+     {"k": "max_loss", "mode": "static", "pct": 8},
+     {"k": "daily_loss", "pct": 4, "effect": "fail"},
+     {"k": "win_days", "n": 5, "min_pct": 0.5},
+     {"k": "time_limit", "n": null}]},
+    {"id": "two", "name": "Phase 2", "rules": [
+     {"k": "target", "pct": 6},
+     {"k": "max_loss", "mode": "static", "pct": 8},
+     {"k": "daily_loss", "pct": 4, "effect": "fail"},
+     {"k": "win_days", "n": 5, "min_pct": 0.5},
+     {"k": "time_limit", "n": null}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 8},
+     {"k": "daily_loss", "pct": 4, "effect": "fail"},
+     {"k": "win_days", "n": 5, "min_pct": 0.5},
+     {"k": "open_loss", "pct": 1.5},
+     {"k": "payout", "split": 80, "say": "Every two weeks."}]}]},
+  {"id": "one-flex", "name": "One-Step Flex", "src": "17673656",
+   "sizes": [
+    {"size": 100000}],
+   "stages": [
+    {"id": "test", "name": "Phase 1", "rules": [
+     {"k": "target", "pct": 9},
+     {"k": "max_loss", "mode": "static", "pct": 10},
+     {"k": "daily_loss", "pct": 3, "effect": "fail"},
+     {"k": "win_days", "n": 3, "min_pct": 0.5},
+     {"k": "time_limit", "n": null}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 10},
+     {"k": "daily_loss", "pct": 3, "effect": "fail"},
+     {"k": "win_days", "n": 3, "min_pct": 0.5},
+     {"k": "open_loss", "pct": 1.5},
+     {"k": "payout", "split": 80, "say": "Every two weeks."}]}]},
+  {"id": "two-flex", "name": "2-Step Flex", "src": "17673280",
+   "sizes": [
+    {"size": 100000}],
+   "stages": [
+    {"id": "one", "name": "Phase 1", "rules": [
+     {"k": "target", "pct": 8},
+     {"k": "max_loss", "mode": "static", "pct": 12},
+     {"k": "daily_loss", "pct": 4, "effect": "fail"},
+     {"k": "win_days", "n": 3, "min_pct": 0.5},
+     {"k": "time_limit", "n": null}]},
+    {"id": "two", "name": "Phase 2", "rules": [
+     {"k": "target", "pct": 6},
+     {"k": "max_loss", "mode": "static", "pct": 12},
+     {"k": "daily_loss", "pct": 4, "effect": "fail"},
+     {"k": "win_days", "n": 3, "min_pct": 0.5},
+     {"k": "time_limit", "n": null}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 12},
+     {"k": "daily_loss", "pct": 4, "effect": "fail"},
+     {"k": "win_days", "n": 3, "min_pct": 0.5},
+     {"k": "open_loss", "pct": 1.5},
+     {"k": "payout", "split": 80, "say": "Every two weeks."}]}]}
+ ]
+}
