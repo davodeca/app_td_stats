@@ -15,7 +15,7 @@
     <option value="">Any market</option>{% for key, name in markets.items() %}<option value="{{ key }}"{% if market == key %} selected{% endif %}>{{ name }}</option>{% endfor %}
   </select></span>
   <label class="sr" for="type">Steps</label><span class="select"><select id="type" name="type">
-    <option value="">Any number of steps</option>{% for name in shapes %}<option{% if type == name %} selected{% endif %}>{{ name }}</option>{% endfor %}
+    <option value="">Any steps</option>{% for name in shapes %}<option{% if type == name %} selected{% endif %}>{{ name }}</option>{% endfor %}
   </select></span>
   <label class="sr" for="sort">Sort by</label><span class="select"><select id="sort" name="sort">
     {% for key, name in sorts.items() %}<option value="{{ key }}"{% if sort == key %} selected{% endif %}>Sort: {{ name|lower }}</option>{% endfor %}

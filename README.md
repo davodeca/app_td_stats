@@ -5,7 +5,9 @@ TradingView's paper account. Each week they upload screenshots (or a screen
 recording) of their order history and account summary; the app reads the
 numbers, checks them against each other, scores the week, keeps a season table,
 breaks every trade down into round trips with risk figures, and can have a
-model describe each player's strategy, risks and individual trades.
+model describe each player's strategy, risks and individual trades. The same saved
+trades are checked against the published rules of 41 prop firms: see
+[Prop firm challenges](#prop-firm-challenges).
 
 TradingView has no API, so the numbers arrive as pictures. The app is built to
 catch its own misreadings rather than to look confident: an uncertain number is
@@ -110,6 +112,12 @@ checked every 5 minutes by the server while it is awake, and only on Render
    equity so far, and the scoreboard shows the return so far; a day saved
    without one keeps the last day's. The upload returns straight away and a
    progress page shows the pictures being read; that takes a minute or two.
+   Pictures can be pasted or dropped as well as chosen. One you sent before is
+   recognised before it uploads. If the day was left as offered and the orders
+   on the pictures are from another open day, the upload moves there. With
+   **Save by itself when nothing needs checking** ticked, a day whose readings
+   agree on every figure and whose trades explain the equity needs no second
+   press; it can still be corrected.
    **Days** (under History) shows every player's week day by day: sent,
    updated, no trades, being checked, missing (Monday to Friday only), and
    missed once the week has closed, with each day's notes and pictures.
@@ -124,7 +132,10 @@ checked every 5 minutes by the server while it is awake, and only on Render
    once, filled with equity − closed P&L when that adds up, so a 50,000
    account is scored from 50,000, not from the default 100,000. A plan read
    from the chart is shown with its risk as a share of the account and its
-   reward / risk; these are notes, never rules.
+   reward / risk; these are notes, never rules. After saving, every order has
+   its own page: while its week is open it can be edited, removed or undone, and
+   each change is kept with the values from before ([Pictures and
+   corrections](#pictures-and-corrections)).
 4. While the week is open the scoreboard says who leads; the week is won,
    and counts towards weeks won and streaks, only once it has closed with
    everyone's equity in. **Generate review** on the week page writes the AI
@@ -150,6 +161,87 @@ checked every 5 minutes by the server while it is awake, and only on Render
    model sees is computed by `app/analysis.py`; it computes nothing itself, is
    told to give no investment advice, and anything it says about a player or
    trip that does not exist is dropped.
+
+## Prop firm challenges
+
+The **Challenge** tab follows a challenge with the trades that are saved
+anyway. Nothing is bought, and no firm is contacted.
+
+- **Casual** (`/challenges/casual`): two ready sets (Easy, Steady), or your own
+  target, drawdown and days. Made up here, and it says so.
+- **Professional**: one plan, size and stage of a real firm, with that firm's
+  published rules. A plan's daily limit, drawdown (fixed, end of day, or
+  trailing the highest open profit), days, consistency, size, holding, news and
+  conduct rules are each shown as held, broken, on the way, or only you know.
+
+`app/challenge.py` walks the same fills the scoreboard reads, so a trade counts
+once and everywhere. What the pictures cannot show decides what it may say:
+
+| What a rule needs | What the app has | What it says |
+|---|---|---|
+| Closed profit and loss, days, size, holding time | The saved orders | Measured. A limit broken by closed trades alone is certain: which rule, which day, which trade, by how much |
+| How far a trade went against you while open | Only its stop, when a picture shows one | With a stop: bounded by it. Without: how far price had to go to break the rule, and the question to you |
+| News times | The official US calendars for 2026 and 2027 (`app/firms/_calendar.json`) | Measured for those releases only; the page says so |
+| Conduct (hedging elsewhere, copying, VPN) | Nothing | Asked. A yes counts as your word and is shown as that |
+| A rule the firm's page leaves open | Its `unclear` note | Never called held or broken unless both readings agree |
+
+A challenge is **passed** only when nothing is left open. When saved trades
+already meet a plan, a sheet says so once, with the firm, plan, size, figures
+and the rules met, and offers the profile, a plain record, or the next stage.
+**Suits you** compares a player's habits (worst days, deepest fall, holding,
+size, best-day share, frequency) with every plan and says why it fits or not,
+from 10 closed trades on. A chance of passing appears only from 30 trades over
+10 days and is always called an estimate.
+
+The **profile** keeps finished challenges, records and milestones. A pass worked
+out here is **Simulated**. It becomes a **real result** only when its player adds
+a picture from the firm and another player has looked at it.
+
+### Keeping the firms' rules current
+
+One file per firm in `app/firms/`: plans, sizes, stages and rules, each with the
+page it was read on, the day, and whether that page was clear. A figure a page
+does not give stays missing. `_listed.json` names the firms known but not
+recorded, each with the reason.
+
+```
+venv\Scripts\python.exe scripts\firms.py list               what is on file and how old
+venv\Scripts\python.exe scripts\firms.py check [firm ...]   read the pages again, report what changed
+venv\Scripts\python.exe scripts\firms.py check --stamp      and date the pages that still agree
+```
+
+When a page has changed: correct the rule, and add a line to the firm's
+`changes` with the date, the old rule and the new one. A challenge someone
+already follows keeps the rules of the day it began, and its page says when the
+firm's have changed since. Pages that refuse an automatic reader are reported
+and left alone: read those by hand.
+
+## Pictures and corrections
+
+**Pictures** (under You) keeps every file a player ever sent, once, with what is
+on it: screen, instruments, order IDs, days, sessions, the orders it backs up
+and what happened to it. Search by any of those or by your own note. Dropping an
+upload or starting a week over sets its pictures **aside** with their readings,
+so using one again costs no upload and no reading. A picture that backs up a
+saved day cannot be deleted; one that was set aside can, by its owner. Nobody
+else sees a picture until its day is saved.
+
+The same file is recognised by its bytes; the same screenshot re-saved by a chat
+app is recognised by its look (`app/memory.py`), and the check page says so; no
+order is dropped for it. **Changes** on a week lists every edit, addition and removal with the
+values from before; **Undo** puts them back. After any of them the week is
+checked again from its orders.
+
+## The trading desk (LARP)
+
+Picking LARP on Appearance adds a **Desk** tab, a status strip under the top bar,
+panes on the other tabs and a command line on every page (`help` lists the
+commands; `/` or Ctrl+K opens it). Everything on it is the player's saved data,
+the exchanges' published hours, or measured on the server as the page is made.
+The one simulation is the market feed: it runs in the browser
+(`static/desk.js`), starts from your last fill, is labelled SIM, and neither
+asks nor saves anything. Turn it off with `feed off`, or choose and order the
+panes under **Arrange the desk**.
 
 ## How wrong numbers get caught
 
@@ -248,6 +340,9 @@ deliberately wrong.
 app/            config, db, models, storage, quality, video, gemini,
                 extraction, checks, scoring, analysis, review, insight, services, jobs,
                 auth, doctor, present, widget, push, awake, activity, main
+                rulebook, challenge, advice, challenges, challenge_pages (prop firms)
+                memory, changes, edits, picture_pages (pictures, corrections)
+                desk, desk_pages (LARP)    firms/  the firms' rules, one JSON each
 templates/      Jinja2 pages          static/     app.css, app.js, sw.js, manifest, icons
 android/        the Android app and its home-screen widget (Kotlin, Glance)
 migrations/     Alembic               scripts/    dev database, icons, e2e run, page check, start.sh
@@ -255,8 +350,8 @@ tests/          pytest + fixtures     Dockerfile, render.yaml, DEPLOY.md, ROADMA
 .github/        CI: tests on Linux, Docker build, boot, end-to-end run, page check
 ```
 
-`extraction`, `checks`, `scoring`, `analysis`, `review` and `insight` are plain
-functions with no web or database imports. The scorer reads only fill rows (`symbol, side, qty,
+`extraction`, `checks`, `scoring`, `analysis`, `review`, `insight`, `challenge`
+and `advice` are plain functions with no web or database imports. The scorer reads only fill rows (`symbol, side, qty,
 fill_price, commission, pnl, closing_time`), so another data source can insert
 into `trades` without touching it.
 
@@ -419,6 +514,22 @@ parts pulled in different directions, this is what was done and why.
   Layout follows the width (360 to 1920) through media and container queries,
   with trade tables turning into cards on a phone. Checked by rendering every
   page state in WebKit at eight widths in six looks: nothing scrolls sideways.
+- **Glass is the look now** (2026-12-29, asked for: "integration liquid glass …
+  not ai slop"). It replaces the Glass style above and is the default; a style
+  someone picked before is kept. One material: every surface is mixed from the
+  same tokens in `static/app.css` section 9, so cards, charts, menus, dialogs and
+  controls change together. The light behind the page is the two rivals' own
+  colours. Only what floats over the page is blurred (the bars, a tip, the
+  compare bar, a sheet), because a blur costs every frame of a scroll.
+  It steps down by itself: without `color-mix` or `backdrop-filter`, or when a
+  person asks for less transparency or more contrast, surfaces are solid; on a
+  phone with 2 GB of memory or with data saver on, only the bars are. Text is
+  measured on what the layers come to on screen, over the strongest light, in
+  every theme and accent (`test_text_stays_readable_on_the_glass_itself`).
+  Apple's bending of the picture behind the glass is left out: only Chrome can
+  draw it on a web page, and it is slow there.
+- **The tabs are Week, Submit, Challenge, Breakdown and You.** History sits under
+  Week; You holds the profile, pictures and everything Settings did.
 - **Pages change in place** (asked for: smoother, less like a website): a tap on
   a link inside the app fetches the next page as the finger goes down and swaps
   it into the open page, so the bars never blink and nothing is loaded twice.
@@ -470,6 +581,14 @@ a player, and whether a week with missed days can still win.
   end to end against a local server. No real iPhone has been used: alerts on
   an iPhone, the Home Screen icon styles and the Scriptable designs are
   checked against stand-ins only.
+- **The firms' rules are as good as their pages.** 41 firms are recorded and 61 more are
+  only named. Some pages leave a rule open (marked), some list only some sizes, and
+  firms change rules often: the day each page was read is on every rule. Read the
+  firm's own terms before paying for anything.
+- **No live prices, no broker.** The app never sees open profit, so an intraday
+  trailing drawdown is bounded by stops or asked about, never measured.
+- **The glass was checked in Chrome** on a hidden Android 15 phone at phone, tablet
+  and desktop widths, not in Safari, Samsung Internet or on a real Samsung phone.
 - **Resubmitting an earlier week** does not re-run the reconciliation of later
   weeks that started from its equity.
 - **Open positions at week end** move equity without a closed trade, so they
