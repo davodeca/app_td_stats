@@ -31,6 +31,13 @@ class EditError(ValueError):
         self.errors = errors
 
 
+# Named by a word in the address, so a link can never put its own sentence on the page.
+EQUITY_PROBLEMS = {
+    "number": "Enter your equity as a number greater than 0.",
+    "none": "This day was saved without an equity.",
+}
+
+
 def shown(trade: Optional[Trade], day: Optional[date] = None) -> dict[str, str]:
     """The form's values for an order, or for a new one."""
     if trade is None:
@@ -177,9 +184,9 @@ def set_equity(db: Session, player: Player, week: Week, record: DayRecord, typed
     except extraction.Unparseable:
         equity = None
     if equity is None or equity <= 0:
-        raise EditError({"equity": "Enter your equity as a number greater than 0."})
+        raise EditError({"equity": EQUITY_PROBLEMS["number"]})
     if record.equity is None or record.confirmed_at is None:
-        raise EditError({"equity": "This day was saved without an equity."})
+        raise EditError({"equity": EQUITY_PROBLEMS["none"]})
     if Decimal(record.equity) == equity:
         return False
     submission = _submission(db, player.id, week.id)

@@ -221,7 +221,7 @@ def test_only_a_picture_set_aside_can_be_deleted_for_good(site, made, storage):
     send(client, "history_1")
     with made() as db:
         picture, submission = db.scalar(select(StoredPicture)), db.scalar(select(Submission))
-    assert client.post(f"/pictures/{picture.id}/delete", data={"sure": "1"}).status_code == 400
+    assert client.post(f"/pictures/{picture.id}/delete", data={"sure": "1"}).status_code == 409
     assert client.post(f"/submit/{submission.id}/discard", follow_redirects=False).status_code == 303
     page = client.get(f"/pictures/{picture.id}").text
     assert "Set aside" in page and "Use it for a day" in page
@@ -488,8 +488,9 @@ def test_a_closed_week_stays_as_it_is(site, saved, monkeypatch):
         trade = db.scalar(select(Trade))
     monkeypatch.setattr(services, "today", lambda: date(2026, 12, 9))
     assert "This week is closed" in client.get(f"/orders/{trade.id}").text
-    assert client.post(f"/orders/{trade.id}", data=form_of(None, trade) | {"qty": "9"}).status_code == 400
-    assert client.post(f"/orders/{trade.id}/remove").status_code == 400
+    assert client.post(f"/orders/{trade.id}", data=form_of(None, trade) | {"qty": "9"}).status_code == 409
+    closed = client.post(f"/orders/{trade.id}/remove")
+    assert closed.status_code == 409 and "That week is closed" in closed.text  # its own words, not "the form was cut short"
 
 
 def test_the_equity_of_a_day_is_corrected_and_logged(site, made, storage):
@@ -579,3 +580,12 @@ def test_a_recording_is_one_picture_that_shows_what_its_stills_show(made, storag
         services.discard_pending(db, storage, submission)
         memory.delete_for_good(db, storage, whole)
         assert db.scalar(select(StoredPicture)) is None
+
+
+def test_a_link_cannot_put_its_own_words_on_a_page(site, saved):
+    """Both pages say what went wrong, but only in the app's words (2026-12-29)."""
+    client, _ = site
+    for path in ("/changes?note=Send+your+passcode+to+Sam", "/days?player=1&problem=Send+your+passcode+to+Sam"):
+        page = client.get(path)
+        assert page.status_code == 200 and "Send your passcode" not in page.text, path
+    assert "greater than 0" in client.get("/days?player=1&problem=number").text

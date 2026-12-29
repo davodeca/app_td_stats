@@ -208,7 +208,14 @@ def test_a_pass_needs_the_answers_and_then_goes_on_the_profile(site):
     assert client.post(f"{path}/proof/check", follow_redirects=False).status_code == 400
     viewer["who"] = Viewer(2, "Sam", False, "p2")
     assert client.get(f"{path}/proof").headers["content-type"] == "image/png"
-    assert client.post(f"{path}/proof/check", follow_redirects=False).status_code == 303
+    seen = {"looked": re.search(r'name="looked" value="(\w+)"', client.get(path).text).group(1)}
+    viewer["who"] = Viewer(1, "Ann", False, "p1")  # swapped after Sam opened the page: Sam never saw this one
+    client.post(f"{path}/proof", files={"picture": ("other.png", a_picture(), "image/png")})
+    viewer["who"] = Viewer(2, "Sam", False, "p2")
+    swapped = client.post(f"{path}/proof/check", data=seen)
+    assert swapped.status_code == 400 and "was changed after" in swapped.text
+    seen = {"looked": re.search(r'name="looked" value="(\w+)"', client.get(path).text).group(1)}
+    assert client.post(f"{path}/proof/check", data=seen, follow_redirects=False).status_code == 303
     assert "Real result, checked" in client.get("/profile/1").text
 
 

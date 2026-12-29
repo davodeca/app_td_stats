@@ -104,9 +104,9 @@ def test_no_trades_marks_the_day_and_the_days_page_says_so(site):
 def test_a_player_cannot_mark_another_players_day_or_a_day_ahead(site):
     client, _, _ = site
     assert client.post("/days/no-trades", data={"player_id": "1", "day": "2026-11-10"}).status_code == 403
-    assert client.post("/days/no-trades", data={"player_id": "2", "day": "2026-11-12"}).status_code == 400
-    assert client.post("/days/no-trades", data={"player_id": "2", "day": "2026-10-27"}).status_code == 400  # closed week
-    assert client.post("/days/no-trades", data={"player_id": "2", "day": "nonsense"}).status_code == 400
+    for day, why in (("2026-11-12", "today or an earlier day"), ("2026-10-27", "week is closed"), ("nonsense", "today or an earlier day")):
+        refused = client.post("/days/no-trades", data={"player_id": "2", "day": day})
+        assert refused.status_code == 409 and why in refused.text, day  # the reason, not "the form was cut short"
 
 
 def test_the_admin_can_mark_a_day_for_anyone(site):

@@ -204,7 +204,7 @@ def delete_picture(request: Request, picture_id: int, sure: str = Form(""), db: 
                    storage: Storage = Depends(web.storage_dependency)):
     item = picture_for(request, db, picture_id, change=True)
     if item.state != "aside" or item.picture.parent_id:
-        raise HTTPException(400, "This picture belongs to a day, so it stays. Only pictures that were set aside can be deleted.")
+        raise HTTPException(409, "This picture belongs to a day, so it stays. Only pictures that were set aside can be deleted.")
     if not sure:
         return RedirectResponse(f"/pictures/{picture_id}", status_code=303)
     memory.delete_for_good(db, storage, item.picture)
@@ -236,7 +236,7 @@ def _order(db: Session, order_id: int) -> tuple[Trade, Player, Week]:
 def _changer(request: Request, db: Session, player: Player, week: Week) -> Player:
     viewer = _writes(request, player.id)
     if not _week_open(db, player, week):
-        raise HTTPException(400, "That week is closed, so its orders stay as they are.")
+        raise HTTPException(409, "That week is closed, so its orders stay as they are.")
     return db.get(Player, viewer.id)
 
 
@@ -323,8 +323,15 @@ def order_add(request: Request, tasks: BackgroundTasks, form: dict = Depends(_po
     return RedirectResponse(f"/orders/{trade.id}?note=added", status_code=303)
 
 
+CHANGE_NOTES = {"undone": "Undone. The order is as it was before.", "gone": "The added order is taken out again."}
+
+
 @router.get("/changes")
 def change_log(request: Request, player: str = "", week: str = "", removed: int = 0, note: str = "", db: Session = Depends(get_db)):
+    return changes_page(request, db, player, week, removed, CHANGE_NOTES.get(note, ""))
+
+
+def changes_page(request: Request, db: Session, player: str, week: str, removed: int = 0, note: str = "", status_code: int = 200):
     base = web.shell(db)
     if base is None:
         return web.not_seeded(request)
@@ -337,9 +344,8 @@ def change_log(request: Request, player: str = "", week: str = "", removed: int 
         "log": changes.of_week(db, person.id, shown.id), "kinds": changes.KINDS, "differences": changes.differences,
         "labels": edits.LABELS, "names": {p.id: p.name for p in db.scalars(select(Player))}, "zone": services.app_tz(),
         "removed": removed, "may": _owner(request, person.id) and not web.viewer_of(request).view_only and _week_open(db, person, shown),
-        "note": {"undone": "Undone. The order is as it was before.", "gone": "The added order is taken out again."}.get(note, note[:200]),
-        "title": "Changes",
-    })
+        "note": note, "title": "Changes",
+    }, status_code=status_code)
 
 
 @router.post("/changes/{change_id:int}/undo")
@@ -354,7 +360,7 @@ def change_undo(request: Request, change_id: int, tasks: BackgroundTasks, db: Se
         edits.undo(db, line, by)
     except edits.EditError as exc:
         db.rollback()
-        return RedirectResponse(f"{here}&{urlencode({'note': str(exc)})}", status_code=303)
+        return changes_page(request, db, str(player.id), f"{week.week_start}", note=str(exc), status_code=409)
     tasks.add_task(challenge_pages.study_work(db, player.id))
     return RedirectResponse(f"{here}&note={'gone' if line.kind == 'added' else 'undone'}", status_code=303)
 
@@ -379,7 +385,8 @@ def day_correct(request: Request, tasks: BackgroundTasks, record: int = Form(0),
             edits.set_equity(db, player, week, line, equity, by)
     except edits.EditError as exc:
         db.rollback()
-        return RedirectResponse(f"{here}&{urlencode({'problem': str(exc)})}#d-{line.day}", status_code=303)
+        code = next((code for code, words in edits.EQUITY_PROBLEMS.items() if words == str(exc)), "number")
+        return RedirectResponse(f"{here}&problem={code}#d-{line.day}", status_code=303)
     line.note = notes.strip()[:500]
     db.commit()
     tasks.add_task(challenge_pages.study_work(db, player.id))

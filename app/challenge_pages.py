@@ -34,7 +34,7 @@ MOST_SHOWN = 60  # plans on the "What suits you" page
 
 web.templates.env.globals.update(
     usd=rulebook.usd, dec=Decimal, iso=date.fromisoformat, words=lambda proof: challenges.PROOF.get(proof, ""),
-    challenge_states=STATES,
+    challenge_states=STATES, proof_mark=challenges.proof_mark,
 )
 
 
@@ -377,10 +377,10 @@ def proof(request: Request, challenge_id: int, picture: UploadFile = File(...), 
 
 
 @router.post("/challenges/{challenge_id:int}/proof/check")
-def proof_check(request: Request, challenge_id: int, db: Session = Depends(web.get_db)):
+def proof_check(request: Request, challenge_id: int, looked: str = Form(""), db: Session = Depends(web.get_db)):
     row = of(request, db, challenge_id)
     try:
-        challenges.check_proof(db, playing(request, db), row)
+        challenges.check_proof(db, playing(request, db), row, looked)
     except ChallengeError as exc:
         return problem(request, db, str(exc), (f"/challenges/{row.id}", "Back"))
     return to(row, "checked", "#real")

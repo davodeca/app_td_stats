@@ -19,12 +19,12 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select, text
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import DataError, DBAPIError
 from sqlalchemy.orm import Session, object_session as sa_object_session
 from starlette.background import BackgroundTask
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import (activity, admin, auth, awake, changes, doctor, extraction, feedback, insight, jobs, keys, memory, present, push,
+from . import (activity, admin, auth, awake, changes, edits, doctor, extraction, feedback, insight, jobs, keys, memory, present, push,
                services, shared, widget)
 from .config import BASE_DIR, ConfigError, get_settings
 from .db import get_db, new_session
@@ -1639,7 +1639,7 @@ def days_page(
         "earlier": ctx.weeks[index - 1] if index > 0 else None,
         "later": ctx.weeks[index + 1] if index + 1 < len(ctx.weeks) else None,
         "boards": boards, "focus": focus, "saved_day": picked_day(saved), "note_saved": note == "1",
-        "corrected": picked_day(corrected), "problem": problem[:200], "changes": len(changes.of_week(db, focus["player"].id, shown.id)) if focus else 0,
+        "corrected": picked_day(corrected), "problem": edits.EQUITY_PROBLEMS.get(problem, ""), "changes": len(changes.of_week(db, focus["player"].id, shown.id)) if focus else 0,
         "may_act": bool(focus and viewer and viewer.may_act_for(focus["player"].id)),
         "zone": services.app_tz(), "today": services.today(),
         "title": "Days",
@@ -1657,10 +1657,10 @@ def _day_target(request: Request, db: Session, player_id: str, day: str) -> tupl
         raise HTTPException(403, "You can only change your own days.")
     trading_day = picked_day(day)
     if trading_day is None or trading_day > services.today():
-        raise HTTPException(400, "Choose today or an earlier day.")
+        raise HTTPException(409, "Choose today or an earlier day.")
     week = services.week_of_day(ctx, trading_day)
     if week is None or week not in services.submittable_weeks(ctx, person):
-        raise HTTPException(400, "That day's week is closed: uploads are open for this week and, late, for last week.")
+        raise HTTPException(409, "That day's week is closed: uploads are open for this week and, late, for last week.")
     return person, week, trading_day
 
 
@@ -2065,6 +2065,17 @@ def database_unavailable(request: Request, exc: DBAPIError):
     }, status_code=503)
 
 
+@app.exception_handler(DataError)
+def impossible_value(request: Request, exc: DataError):
+    """The database answered, but no row can have such a value (an id of thirty digits in the address)."""
+    activity.record("value-refused", request, page=request.url.path[:200])
+    found = request.method == "GET"
+    return render(request, "error.html", {
+        "shell": None, "title": "Not found" if found else "Not sent",
+        "message": "There is no page at this address." if found else "One of the values is too large to save. Go back and check it.",
+    }, status_code=404 if found else 400)
+
+
 @app.exception_handler(ConfigError)
 def not_configured(request: Request, exc: ConfigError):
     return render(request, "error.html", {
@@ -2100,6 +2111,10 @@ def http_error(request: Request, exc: StarletteHTTPException):
             "message": "The form did not arrive complete, often because the connection dropped during the "
                        "upload. Go back, check it and send it again.",
         }, status_code=400)
+    if exc.status_code == 409:  # understood, but the battle's own rules say no: a closed week, a day to come
+        return render(request, "error.html", {
+            "shell": None, "title": "Not possible", "message": str(exc.detail),
+        }, status_code=409)
     if exc.status_code == 403:
         return render(request, "error.html", {
             "shell": None, "title": "Not yours to open", "message": str(exc.detail),

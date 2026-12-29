@@ -583,7 +583,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     snap("changes_theirs", f"/changes?player={first.id}&week={monday}", by=rival, expect=["Edited", "nothing here can be undone"])
     snap("changes_empty", f"/changes?player={second.id}&week={monday}", by=rival, expect=["Nothing was changed after it was saved."])
     snap("days_changes", f"/days?player={first.id}", expect=["1 change after saving", "Add an order by hand"])
-    snap("days_problem", f"/days?player={first.id}&problem=Enter+your+equity+as+a+number+greater+than+0.", expect=["greater than 0."])
+    snap("days_problem", f"/days?player={first.id}&problem=number", expect=["greater than 0."])
 
     # 5a. The Challenge pages, on the trades just saved
     snap("challenges_empty", "/challenges", expect=["Start a challenge", "Casual", "Professional"])

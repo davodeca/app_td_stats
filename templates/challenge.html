@@ -151,7 +151,7 @@
   <div class="section-head"><h2 class="section-title" id="real-title">Did you pass it for real?</h2></div>
   {% if row.proof_path %}
   <p>{% if checker %}{{ checker.name }} looked at the picture on {{ fmt.long_day(row.proof_checked_at.date()) }}.{% else %}The picture is saved. It counts as real once another player has looked at it.{% endif %} <a class="link" href="/challenges/{{ row.id }}/proof">Open the picture</a></p>
-  {% if can_check and not checker %}<form method="post" action="/challenges/{{ row.id }}/proof/check"><button class="btn" type="submit">It shows {{ row.firm_name }}, passed</button></form>{% endif %}
+  {% if can_check and not checker %}<form method="post" action="/challenges/{{ row.id }}/proof/check"><input type="hidden" name="looked" value="{{ proof_mark(row) }}"><button class="btn" type="submit">It shows {{ row.firm_name }}, passed</button></form>{% endif %}
   {% else %}<p class="dim">Everything here is worked out from your saved trades. If {{ row.firm_name }} itself passed you, add a picture of its message or certificate.</p>{% endif %}
   {% if mine %}
   <form class="form-line" method="post" action="/challenges/{{ row.id }}/proof" enctype="multipart/form-data">
