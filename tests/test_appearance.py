@@ -147,7 +147,7 @@ def test_the_installed_app_opens_on_the_chosen_tab():
     app.dependency_overrides[current_viewer] = signed_in(Viewer(1, "Ann", False, "p1"))
     try:
         assert client.get("/start").headers["location"] == "/"
-        for start, path in (("submit", "/submit"), ("breakdown", "/breakdown"), ("history", "/history"),
+        for start, path in (("submit", "/submit"), ("challenge", "/challenges"), ("breakdown", "/breakdown"), ("history", "/history"),
                             ("week", "/"), ("https://evil.example", "/")):
             client.cookies.set("tb-start", start)
             response = client.get("/start")

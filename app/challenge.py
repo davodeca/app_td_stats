@@ -245,6 +245,7 @@ class Report:
     drawdown: Decimal = ZERO  # deepest fall of the closed balance from its best point
     floor: Optional[Decimal] = None  # where the account ends, as things stand
     room: Optional[Decimal] = None  # from the balance to that floor
+    room_full: Optional[Decimal] = None  # how much room the rule gives at the start
     day_room: Optional[Decimal] = None  # what may still be lost today
     finished: Optional[datetime] = None  # when it was passed or failed
     ended_by: Optional[Check] = None
@@ -272,6 +273,13 @@ class Report:
     @property
     def said(self) -> list[Check]:
         return [c for c in self.checks if c.state == "said"]
+
+    @property
+    def room_share(self) -> Optional[int]:
+        """How much of the loss allowance is left, 0 to 100."""
+        if self.room is None or not self.room_full:
+            return None
+        return max(0, min(100, int(self.room / self.room_full * HUNDRED)))
 
     @property
     def progress(self) -> int:
@@ -541,7 +549,7 @@ def run(
     report.not_counted = sorted(n for n in void_gain if n in rooms or n in {m for s in counts.values() for m in s})
     if floor is not None:
         report.floor = floor.strict(eod_peak, closed_peak)
-        report.room = balance - report.floor
+        report.room, report.room_full = balance - report.floor, floor.amount
 
     last = report.days[-1].day if report.days else started
     now = today or last
@@ -798,7 +806,7 @@ def _answers(
     rule = by.get("min_days")
     if rule and rule.get("n"):
         n = int(rule["n"])
-        add(_check(rule, "met" if len(counts) >= n else "going", f"{len(counts)} of {n} days traded.",
+        add(_check(rule, "met" if len(counts) >= n else "going", f"{len(counts)} of {n} days traded." if len(counts) < n else f"{present.plural(len(counts), 'day')} traded, {n} needed.",
                    share=_share(Decimal(len(counts)), Decimal(n))))
     rule = by.get("win_days")
     if rule:
@@ -813,7 +821,7 @@ def _answers(
     rule = by.get("time_min")
     if rule:
         n, been = int(rule["n"]), (now - report.started).days
-        add(_check(rule, "met" if been >= n else "going", f"{been} of {n} days.", share=_share(Decimal(been), Decimal(n))))
+        add(_check(rule, "met" if been >= n else "going", f"{been} of {n} days." if been < n else f"{present.plural(been, 'day')} so far, {n} needed.", share=_share(Decimal(been), Decimal(n))))
     if "score" in by:
         add(_check(by["score"], "open", "Only the firm can work this out."))
 

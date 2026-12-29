@@ -2,6 +2,7 @@
  "id": "goat",
  "name": "Goat Funded Trader",
  "site": "https://www.goatfundedtrader.com/",
+  "researched": "2026-12-29",
  "status": "open",
  "markets": ["forex", "indices", "metals", "crypto"],
  "clock": {"tz": "Etc/GMT-3", "start": "00:00", "unclear": "The daily reset time is not on the pages read."},

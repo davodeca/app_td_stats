@@ -2,6 +2,7 @@
  "id": "e8",
  "name": "E8 Markets",
  "site": "https://e8markets.com/",
+  "researched": "2026-12-29",
  "status": "open",
  "markets": ["forex", "futures", "crypto", "indices"],
  "clock": {"tz": "America/New_York", "start": "17:00"},

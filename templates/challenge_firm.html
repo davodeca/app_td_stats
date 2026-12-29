@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% from "_challenge.html" import fit_chip, start_day with context %}
+{% set nav = 'challenge' %}{% set back = ('/challenges/firms', 'Firms') %}
+{% block content %}
+<div class="page-head">
+  <h1 class="page-title">{{ firm.name }}</h1>
+  <span class="page-meta">{{ firm.market_names|join(', ') }}</span>
+  {% if firm.status != 'open' %}<span class="state-chip state-fail">{{ statuses[firm.status] }}</span>{% endif %}
+</div>
+<p class="page-lede">{{ firm.about }}</p>
+{% if firm.note %}<div class="notice"><p>{{ firm.note }}</p></div>{% endif %}
+
+<section class="section" aria-labelledby="plan-title">
+  <div class="section-head"><h2 class="section-title" id="plan-title">Plan and account size</h2></div>
+  {% if firm.programs|length > 1 %}
+  <ul class="plan-list">
+    {% for p in firm.programs %}
+    {% set f = fits.get((firm.id, p.id)) %}
+    <li><a class="plan-pick" href="/challenges/firms/{{ firm.id }}?plan={{ p.id }}"{% if p.id == program.id %} aria-current="true"{% endif %}>
+      <span class="plan-name">{{ p.name }}</span><span class="plan-kind">{{ p.shape }}</span>
+      {% if f %}{{ fit_chip(f.data.level, f.label) }}{% endif %}
+    </a></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  <nav class="seg size-seg" aria-label="Account size">
+    {% for s in program.sizes %}<a class="seg-item" href="/challenges/firms/{{ firm.id }}?plan={{ program.id }}&amp;size={{ s.size|int }}"{% if s.index == size.index %} aria-current="page"{% endif %}>{{ s.label }}</a>{% endfor %}
+  </nav>
+  {% if program.about %}<p class="plan-about">{{ program.about }}</p>{% endif %}
+  <dl class="tiles tiles-week plan-facts">
+    <div class="tile"><dt>Profit target</dt><dd>{{ facts.target }}</dd></div>
+    <div class="tile"><dt>Maximum loss</dt><dd>{{ facts.max_loss }}{% if facts.max_mode %} <span class="tile-sub">{{ facts.max_mode }}</span>{% endif %}</dd></div>
+    <div class="tile"><dt>Daily loss</dt><dd>{{ facts.daily_loss }}{% if facts.daily_effect %} <span class="tile-sub">{{ facts.daily_effect }}</span>{% endif %}</dd></div>
+    <div class="tile"><dt>Trading days</dt><dd>{{ facts.days }}</dd></div>
+    <div class="tile"><dt>Best day</dt><dd>{{ facts.best_day }}</dd></div>
+    <div class="tile"><dt>Fee</dt><dd>{{ facts.fee }}</dd></div>
+  </dl>
+  <p class="legend">{{ clock }}{% if clock_unclear %} {{ clock_unclear }}{% endif %} First stage shown. Every stage is in the rulebook below.</p>
+</section>
+
+<div class="pair-grid">
+<section class="section" aria-labelledby="you-title">
+  <div class="section-head"><h2 class="section-title" id="you-title">Could you pass it?</h2>{% if fit %}{{ fit_chip(fit.level, fit.label) }}{% endif %}</div>
+  {% if fit %}
+  <ul class="reasons">
+    {% for p in fit.points %}<li class="{{ 'is-good' if p.good else 'is-bad' }}">{{ p.text }}{% if p.fix %} <span class="dim">{{ p.fix }}</span>{% endif %}</li>{% endfor %}
+  </ul>
+  <p class="legend">Measured on your {{ fmt.plural(closed, 'closed trade') }}{% if scale != 1 %}, scaled to this account size{% endif %}. The past does not promise the next one.</p>
+  {% else %}
+  <p class="dim">This is answered from your own trades, once there are {{ need }} closed ones. You have {{ closed }}.</p>
+  {% endif %}
+</section>
+
+{% if not me.view_only %}
+<section class="section" aria-labelledby="follow-title">
+  <div class="section-head"><h2 class="section-title" id="follow-title">Follow it here</h2></div>
+  <form class="form" method="post" action="/challenges/start">
+    <input type="hidden" name="firm" value="{{ firm.id }}"><input type="hidden" name="program" value="{{ program.id }}"><input type="hidden" name="size" value="{{ size.size|int }}">
+    {{ start_day(today) }}
+    {% if scale != 1 %}
+    <label class="choice"><input type="checkbox" name="scaled" value="1" checked><span><strong>Scale my results to {{ size.label }}</strong><span class="field-hint">Your account is {{ usd(equity) }}, so each dollar counts as {{ '%.2f'|format(scale) }}. Untick to count dollars as they are.</span></span></label>
+    {% endif %}
+    <button class="btn btn-primary" type="submit" data-busy="Starting…">Follow {{ program.name }} {{ size.label }}</button>
+    <p class="field-hint">Free and only in this app. Nothing is bought, and {{ firm.name }} does not see it.</p>
+  </form>
+</section>
+{% endif %}
+</div>
+
+<section class="section" aria-labelledby="book-title">
+  <div class="section-head"><h2 class="section-title" id="book-title">Rulebook</h2><span class="page-meta">{{ program.name }} {{ size.label }}</span></div>
+  {% for stage, rules in stages %}
+  <details class="stage"{% if loop.first %} open{% endif %}>
+    <summary><span class="stage-name">{{ stage.name }}</span> <span class="dim">{{ 'after passing' if stage.funded and not loop.first else 'stage ' ~ loop.index if stages|length > 1 else '' }} &middot; {{ fmt.plural(rules|length, 'rule') }}</span></summary>
+    {% for key, heading in groups %}
+    {% set some = rules|selectattr('group', 'equalto', key)|list %}
+    {% if some %}
+    <h3 class="sub-title">{{ heading }}</h3>
+    <ul class="rule-list">
+      {% for rule in some %}
+      <li class="rule">
+        <span class="rule-name">{{ rule.name }}</span>
+        <span class="rule-text">{{ rule.text }}{% if rule.note and rule.note not in rule.text %} <span class="dim">{{ rule.note }}</span>{% endif %}
+          {% if rule.unclear %}<span class="rule-unclear">Not certain: {{ rule.unclear }}</span>{% endif %}</span>
+        <a class="rule-src" href="{{ rule.url }}" target="_blank" rel="noopener noreferrer">Source<span class="sr"> for {{ rule.name|lower }}: {{ rule.page }}</span></a>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% endfor %}
+  </details>
+  {% endfor %}
+  {% if firm.unclear_count %}<p class="legend">{{ fmt.plural(firm.unclear_count, 'rule') }} of this firm could not be settled from its pages. {{ 'It is' if firm.unclear_count == 1 else 'They are' }} marked, not guessed, and a challenge is not called passed while one of them matters.</p>{% endif %}
+</section>
+
+<details class="more"><summary>Where this comes from</summary>
+  <p class="dim">First written down {{ fmt.day(firm.researched) }} {{ firm.researched.year }}. Pages last checked {{ fmt.day(firm.read) }} {{ firm.read.year }}, against the figures below.</p>
+  <ul class="plain-list src-list">{% for s in firm.sources.values() %}<li><a class="link" href="{{ s.url }}" target="_blank" rel="noopener noreferrer">{{ s.title }}</a> <span class="dim">{{ fmt.day(s.read) }} {{ s.read.year }}</span></li>{% endfor %}</ul>
+  {% if firm.closed_to %}<p class="dim">Not offered in: {{ firm.closed_to|join(', ') }}.</p>{% endif %}
+</details>
+{% if firm.changes %}
+<details class="more"><summary>Rules that changed</summary>
+  <ul class="plain-list">{% for c in firm.changes %}<li><strong>{{ c.when }}</strong> {{ c.what }}{% if c.before %} <span class="dim">Before: {{ c.before }}</span>{% endif %}</li>{% endfor %}</ul>
+</details>
+{% endif %}
+<p><a class="link" href="/challenges/compare?pick={{ firm.id }}/{{ program.id }}/{{ size.size|int }}">Compare this plan with others</a></p>
+{% endblock %}

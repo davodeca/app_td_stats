@@ -19,6 +19,18 @@ TODAY = date(2026, 12, 29)
 MONDAY = date(2026, 12, 7)
 
 
+def fill_battle(session):
+    """Ann and Sam, on 50,000 each, since the end of November."""
+    battle, rules = Battle(name="Friends"), Ruleset(name="Rules")
+    ann = Player(name="Ann", accent_color="p1", start_equity=D(50000), is_admin=True, chart_tz="Europe/Sofia")
+    sam = Player(name="Sam", accent_color="p2", start_equity=D(50000), chart_tz="Europe/Sofia")
+    session.add_all([battle, rules, ann, sam])
+    session.flush()
+    session.add_all([Participant(battle_id=battle.id, player_id=p.id) for p in (ann, sam)])
+    session.add(Season(battle_id=battle.id, name="One", ruleset_id=rules.id, started_on=date(2026, 11, 30)))
+    session.commit()
+
+
 @pytest.fixture
 def db(monkeypatch):
     engine = create_engine("sqlite://")
@@ -26,14 +38,7 @@ def db(monkeypatch):
     monkeypatch.setattr(services, "today", lambda: TODAY)
     monkeypatch.setattr(challenges, "utcnow", lambda: datetime(2026, 12, 29, 12, tzinfo=timezone.utc))
     with Session(engine, expire_on_commit=False) as session:
-        battle, rules = Battle(name="Friends"), Ruleset(name="Rules")
-        ann = Player(name="Ann", accent_color="p1", start_equity=D(50000), is_admin=True, chart_tz="Europe/Sofia")
-        sam = Player(name="Sam", accent_color="p2", start_equity=D(50000), chart_tz="Europe/Sofia")
-        session.add_all([battle, rules, ann, sam])
-        session.flush()
-        session.add_all([Participant(battle_id=battle.id, player_id=p.id) for p in (ann, sam)])
-        session.add(Season(battle_id=battle.id, name="One", ruleset_id=rules.id, started_on=date(2026, 11, 30)))
-        session.commit()
+        fill_battle(session)
         yield session
 
 

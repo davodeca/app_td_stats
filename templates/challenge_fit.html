@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% from "_challenge.html" import places, fit_chip with context %}
+{% set nav = 'challenge' %}
+{% block content %}
+<div class="page-head">
+  <h1 class="page-title"><span class="term-label" aria-hidden="true">SCREENER</span><span class="term-text">What suits you</span></h1>
+</div>
+{{ places('fit') }}
+{% if habits %}
+<section class="section" aria-labelledby="habits-title">
+  <div class="section-head"><h2 class="section-title" id="habits-title">How you trade</h2><span class="page-meta">From your saved trades</span></div>
+  <dl class="tiles tiles-week">
+    <div class="tile"><dt>Closed trades</dt><dd>{{ habits.trades }}</dd></div>
+    <div class="tile"><dt>Net result</dt><dd><span class="{{ fmt.sign_class(habits.net) }}">{{ fmt.signed(habits.net) }}</span></dd></div>
+    <div class="tile"><dt>Average day</dt><dd><span class="{{ fmt.sign_class(habits.average_day) }}">{{ fmt.signed(habits.average_day) }}</span></dd></div>
+    <div class="tile"><dt>With a stop</dt><dd>{{ habits.with_stop }} <span class="tile-sub">of {{ habits.trades }}</span></dd></div>
+    <div class="tile tile-wide"><dt>Mostly</dt><dd>{{ habits.symbols[:4]|join(', ') or fmt.DASH }}</dd></div>
+  </dl>
+</section>
+{% endif %}
+{% if offers %}
+<ol class="fit-list">
+  {% for o in offers %}
+  <li class="fit-item">
+    <details{% if loop.index <= 3 %} open{% endif %}>
+      <summary><span class="fit-name">{{ o.firm.name }} {{ o.size.label }} <span class="dim">{{ o.program.name }}</span></span>{{ fit_chip(o.data.level, o.label) }}</summary>
+      <ul class="reasons">
+        {% for text, fix in o.why %}<li class="is-good">{{ text }}{% if fix %} <span class="dim">{{ fix }}</span>{% endif %}</li>{% endfor %}
+        {% for text, fix in o.problems %}<li class="is-bad">{{ text }}{% if fix %} <span class="dim">{{ fix }}</span>{% endif %}</li>{% endfor %}
+      </ul>
+      <p><a class="link" href="/challenges/firms/{{ o.firm.id }}?plan={{ o.program.id }}&amp;size={{ o.size.size|int }}">Rules, and follow it</a></p>
+    </details>
+  </li>
+  {% endfor %}
+</ol>
+{% if total > offers|length %}<p class="legend">The {{ offers|length }} nearest of {{ total }} plans. Every firm is under Firms.</p>{% endif %}
+<p class="legend">Each plan's rules are replayed on your saved trades, as if it had begun on each of your trading days. It says what would have happened, not what will.</p>
+{% elif closed < need %}
+<p class="waiting-line dim">This needs {{ need }} closed trades to say anything fair. You have {{ closed }}. Every plan's rules are under Firms already.</p>
+{% else %}
+<p class="waiting-line dim">Comparing your trades with every plan. It takes a moment after new trades; open this page again to see it.</p>
+{% endif %}
+{% endblock %}

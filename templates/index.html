@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import scoreboard, player_cards, delta, pips with context %}
+{% from "_challenge.html" import gauge, sheet, status with context %}
 {% set nav = 'week' %}
 {% block body_attrs %} data-live{% endblock %}
 {% block content %}
@@ -7,6 +8,15 @@
    beside the scoreboard as a second pane (static/app.css, "LARP on a wide screen"). #}
 <div class="home-dash">
 {% call scoreboard(detail, shell.record) %}<a class="link page-link" href="/week/{{ detail.week.week_start }}">Trades and checks</a>{% endcall %}
+
+{% if challenge and challenge.view %}
+{% set cv = challenge.view %}
+<a class="chal-strip" href="/challenges/{{ cv.row.id }}">
+  <span><span class="chal-name">{{ cv.title }}</span> <span class="chal-sub">{{ cv.subtitle }}{% if challenge.more %} &middot; {{ challenge.more }} more running{% endif %}</span></span>
+  <span class="chal-strip-figs">{% if cv.report %}<span class="{{ fmt.sign_class(cv.report.pnl) }}">{{ fmt.signed(cv.report.pnl) }}</span>{% if cv.report.needed or cv.report.target %} <span class="dim">of {{ usd(cv.report.needed or cv.report.target) }}</span>{% endif %}{% endif %}</span>
+  {% if cv.report and (cv.report.needed or cv.report.target) %}{{ gauge(cv.report.progress, 'good') }}{% endif %}
+</a>
+{% endif %}
 
 {% if late %}
 <div class="notice notice-late">
@@ -25,6 +35,7 @@
   <div class="section-head">
     <h2 class="label" id="standings-title"><span class="term-label" aria-hidden="true">STANDINGS</span><span class="term-text">Season standings</span></h2>
     <span class="page-meta">{{ shell.ctx.season.name }} &middot; {{ fmt.plural(shell.ctx.weeks|length, 'week') }}</span>
+    <a class="link page-link" href="/history">All weeks and days</a>
   </div>
   {% if not standings|rejectattr('season.cumulative_return_pct', 'none')|list %}
   <p class="waiting-line dim">No confirmed weeks yet. The standings fill in after the first confirmed upload.</p>
@@ -44,7 +55,7 @@
         {% for row in standings %}
         <tr class="pc-{{ fmt.player_token(row.player.accent_color) }}">
           <td class="num who">{{ row.rank if row.season.cumulative_return_pct is not none else fmt.DASH }}</td>
-          <td><span class="who-name">{{ row.player.name }}</span></td>
+          <td><a class="who-link" href="/profile/{{ row.player.id }}"><span class="who-name">{{ row.player.name }}</span></a></td>
           <td class="num">{{ delta(row.season.cumulative_return_pct, '%') }}</td>
           <td class="num">{{ row.season.weeks_won }}</td>
           <td><span class="streak-cell"><span class="streak">{{ fmt.streak(row.season.outcomes) }}</span> {{ pips(row.season.outcomes) }}</span></td>
@@ -56,4 +67,5 @@
   {% endif %}
 </section>
 </div>
+{% if challenge %}{{ sheet(challenge) }}{% endif %}
 {% endblock %}

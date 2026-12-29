@@ -183,6 +183,7 @@ class Firm:
     sources: dict[str, Source]
     programs: tuple[Program, ...]
     changes: tuple[dict, ...] = field(default=())
+    researched: Optional[date] = None  # the day its rules were first written down
 
     @property
     def read(self) -> date:
@@ -242,7 +243,7 @@ def _firm(raw: dict) -> Firm:
     return Firm(
         raw["id"], raw["name"], raw["site"], raw["status"], tuple(raw["markets"]), raw["clock"],
         raw.get("about", ""), raw.get("note", ""), tuple((raw.get("closed_to") or {}).get("countries", ())),
-        sources, tuple(programs), tuple(raw.get("changes", ())),
+        sources, tuple(programs), tuple(raw.get("changes", ())), date.fromisoformat(raw["researched"]),
     )
 
 
@@ -520,7 +521,7 @@ def clock_text(raw: dict) -> str:
     place = raw["tz"].split("/")[-1].replace("_", " ")
     if raw["tz"].startswith("Etc/"):
         place = "UTC" if raw["tz"] == "Etc/UTC" else "UTC" + raw["tz"][7:].replace("-", "#").replace("+", MINUS).replace("#", "+")
-    text = f"Its day starts at {raw['start']} {place} time."
+    text = f"The trading day starts at {raw['start']} {place} time."
     if raw.get("flat_by"):
         text += f" Positions close by {raw['flat_by']}."
     return text

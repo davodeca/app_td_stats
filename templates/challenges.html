@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% from "_challenge.html" import places, card, sheet, offer_body, fit_chip with context %}
+{% set nav = 'challenge' %}
+{% block body_attrs %} data-live{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1 class="page-title"><span class="term-label" aria-hidden="true">CHALLENGE DESK</span><span class="term-text">Challenge</span></h1>
+  {% if running %}<span class="page-meta">{{ fmt.plural(running|length, 'challenge') }} running</span>{% endif %}
+</div>
+{{ places('mine') }}
+{% if note %}<div class="notice notice-ok" role="status"><p>{{ note }}</p></div>{% endif %}
+
+{% if running %}
+<ul class="chal-list">{% for v in running %}{{ card(v) }}{% endfor %}</ul>
+{% endif %}
+
+{% if not me.view_only %}
+<section class="section" aria-labelledby="begin-title">
+  <div class="section-head"><h2 class="section-title" id="begin-title">{{ 'Start another' if running else 'Start a challenge' }}</h2></div>
+  <div class="mode-grid">
+    <a class="mode-card" href="/challenges/casual">
+      <span class="mode-name">Casual</span>
+      <span class="mode-about">Your own target and limits. A bad day only ends the day.</span>
+      <span class="mode-go">Set it up</span>
+    </a>
+    <a class="mode-card" href="/challenges/firms">
+      <span class="mode-name">Professional</span>
+      <span class="mode-about">The published rules of a real prop firm. {{ counts.firms }} firms, {{ counts.plans }} plans, each rule with its source.</span>
+      <span class="mode-go">Choose a firm</span>
+    </a>
+  </div>
+</section>
+{% endif %}
+
+{% if offers and not me.view_only %}
+<section class="section" id="found" aria-labelledby="found-title">
+  <div class="section-head">
+    <h2 class="section-title" id="found-title">Your trades already meet {{ fmt.plural(offers|length, 'plan') }}</h2>
+  </div>
+  <div class="found-first">{{ offer_body(offers[0]) }}</div>
+  {% if offers|length > 1 %}
+  <details class="more"><summary>{{ 'The other one' if offers|length == 2 else 'Others, one for each firm' }}</summary>
+    <ul class="plain-list">
+      {% for o in others %}
+      <li class="found-row">
+        <span><strong>{{ o.firm.name }} {{ o.size.label }}</strong> <span class="dim">{{ o.program.name }} &middot; {{ 'every rule measured' if o.data.verdict == 'passed' else fmt.plural(o.data.asks, 'question') ~ ' left' }}</span></span>
+        <form method="post" action="/challenges/found"><input type="hidden" name="key" value="{{ o.key }}"><button class="btn btn-small" name="do" value="follow" type="submit">Keep</button></form>
+      </li>
+      {% endfor %}
+    </ul>
+    <p class="legend">A plan met by the same trades more than once is listed once. Every plan is under <a class="link" href="/challenges/firms">Firms</a>.</p>
+  </details>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if fits %}
+<section class="section" aria-labelledby="fit-title">
+  <div class="section-head">
+    <h2 class="section-title" id="fit-title">What suits how you trade</h2>
+    <a class="link page-link" href="/challenges/fit">All plans, with reasons</a>
+  </div>
+  <ul class="plain-list">
+    {% for o in fits %}
+    <li><a class="fit-row" href="/challenges/firms/{{ o.firm.id }}?plan={{ o.program.id }}&amp;size={{ o.size.size|int }}">
+      <span class="fit-name">{{ o.firm.name }} {{ o.size.label }} <span class="dim">{{ o.program.name }}</span></span>
+      {{ fit_chip(o.data.level, o.label) }}
+      {% if o.why %}<span class="fit-why">{{ o.why[0][0] }}</span>{% elif o.problems %}<span class="fit-why">{{ o.problems[0][0] }}</span>{% endif %}
+    </a></li>
+    {% endfor %}
+  </ul>
+</section>
+{% elif not ready and closed >= enough %}
+<p class="waiting-line dim">Comparing your trades with every plan. It takes a moment after new trades; open this page again to see it.</p>
+{% elif closed < enough %}
+<p class="waiting-line dim">After {{ enough }} closed trades this page also says which plans suit how you trade. You have {{ closed }}.</p>
+{% endif %}
+
+{% if over %}
+<section class="section" aria-labelledby="over-title">
+  <div class="section-head"><h2 class="section-title" id="over-title">Finished</h2></div>
+  <ul class="chal-list is-flat">{% for v in over %}{{ card(v) }}{% endfor %}</ul>
+</section>
+{% endif %}
+
+{% if not running %}{{ sheet(pop) }}{% elif pop.done %}{{ sheet(pop) }}{% endif %}
+{% endblock %}

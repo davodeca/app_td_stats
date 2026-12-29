@@ -2,6 +2,7 @@
  "id": "breakout",
  "name": "Breakout",
  "site": "https://www.breakoutprop.com/",
+  "researched": "2026-12-29",
  "status": "open",
  "markets": ["crypto"],
  "clock": {"tz": "UTC", "start": "00:30"},

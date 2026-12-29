@@ -2,6 +2,7 @@
  "id": "tradingpit",
  "name": "The Trading Pit",
  "site": "https://www.thetradingpit.com/",
+  "researched": "2026-12-29",
  "status": "open",
  "markets": ["futures", "forex", "stocks", "indices"],
  "clock": {"tz": "America/Chicago", "start": "17:00", "flat_by": "14:55"},

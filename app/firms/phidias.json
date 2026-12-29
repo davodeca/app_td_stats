@@ -2,6 +2,7 @@
  "id": "phidias",
  "name": "Phidias Propfirm",
  "site": "https://phidiaspropfirm.com/",
+  "researched": "2026-12-29",
  "status": "open",
  "markets": ["futures"],
  "clock": {"tz": "America/New_York", "start": "18:00", "flat_by": "16:00", "unclear": "The page gives the close as 10 PM at UTC+2, which is 4 PM in New York for most of the year."},

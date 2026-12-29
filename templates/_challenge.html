@@ -1,0 +1,143 @@
+{# Pieces the Challenge pages share. Figures come from app/challenge.py and app/challenges.py. #}
+{% import "_macros.html" as ui %}
+
+{# The three ways in: what you follow, every firm, and what suits you. The same row on each page. #}
+{% macro places(here) %}
+<nav class="seg history-seg" aria-label="Challenge">
+  {% for key, href, label in (('mine', '/challenges', 'Yours'), ('firms', '/challenges/firms', 'Firms'), ('fit', '/challenges/fit', 'Suits you')) %}
+  <a class="seg-item" href="{{ href }}"{% if here == key %} aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>
+{% endmacro %}
+
+{# A thin bar: how far along, or how much is used. The figure beside it says the same in words. #}
+{% macro gauge(share, tone='') -%}
+<svg class="gauge{% if tone %} gauge-{{ tone }}{% endif %}" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect class="gauge-track" width="100" height="6"/><rect class="gauge-fill" width="{{ [[share or 0, 0]|max, 100]|min }}" height="6"/></svg>
+{%- endmacro %}
+
+{% macro status(view) -%}
+<span class="state-chip chal-{{ view.status }}{% if view.status == 'running' %} is-live{% endif %}">{{ view.label }}</span>
+{%- endmacro %}
+
+{# How a plan suits the player's own trades, in two words. #}
+{% macro fit_chip(level, label) -%}
+<span class="fit-chip fit-{{ level }}">{{ label }}</span>
+{%- endmacro %}
+
+{# The three figures that matter while a challenge runs: the target, the floor, today. #}
+{% macro meters(r) %}
+<dl class="meters">
+  {% set aim = r.needed or r.target %}
+  {% if aim %}
+  <div class="meter-box">
+    <dt>Target</dt>
+    <dd><span class="{{ fmt.sign_class(r.pnl) }}">{{ fmt.signed(r.pnl) }}</span> <span class="tile-sub">of {{ usd(aim) }}</span></dd>
+    {{ gauge(r.progress, 'good') }}
+  </div>
+  {% else %}
+  <div class="meter-box"><dt>Result so far</dt><dd><span class="{{ fmt.sign_class(r.pnl) }}">{{ fmt.signed(r.pnl) }}</span></dd></div>
+  {% endif %}
+  {% if r.room is not none %}
+  <div class="meter-box">
+    <dt>Room to the floor</dt>
+    <dd>{{ usd(r.room) }}{% if r.verdict == 'running' and r.room_share is not none %} <span class="tile-sub">{{ 100 - r.room_share }}% used</span>{% endif %}</dd>
+    {{ gauge(100 - (r.room_share or 0), 'used' if (r.room_share or 0) >= 40 else 'close') }}
+  </div>
+  {% endif %}
+  {% if r.day_room is not none and r.verdict == 'running' %}
+  <div class="meter-box"><dt>Room today</dt><dd>{{ usd(r.day_room) }}</dd></div>
+  {% endif %}
+</dl>
+{% endmacro %}
+
+{# A challenge in a list: the whole card opens it. #}
+{% macro card(v) %}
+<li>
+  <a class="chal-card" href="/challenges/{{ v.row.id }}">
+    <span class="chal-head"><span class="chal-name">{{ v.title }}</span>{{ status(v) }}</span>
+    <span class="chal-sub">{{ v.subtitle }} &middot; since {{ fmt.day(v.row.started_on) }}</span>
+    {% if v.report and v.status in ('running', 'met') %}{{ meters(v.report) }}{% elif v.result %}
+    <span class="chal-line">{% if v.status == 'failed' and v.result.ended_by %}{{ v.result.ended_by.name }}{% if v.row.finished_on %} &middot; {{ fmt.day(v.row.finished_on) }}{% endif %}
+      {%- elif v.status == 'passed' %}Passed {{ fmt.day(v.row.finished_on) }} &middot; {{ words(v.proof) }}
+      {%- else %}{{ fmt.plural(v.result.trades, 'trade') }} counted{% endif %}</span>
+    {% endif %}
+    {% if v.report and v.report.asks and v.status in ('running', 'met') %}<span class="chal-line">{{ fmt.plural(v.report.asks|length, 'question') }} only you can answer</span>{% endif %}
+  </a>
+</li>
+{% endmacro %}
+
+{# What the reader should know at once about a finished challenge, or one their trades already meet:
+   a sheet that opens over the page (app.js), and a plain card where scripts are off. #}
+{% macro sheet(pop) %}
+{% if pop.done %}
+{% set v = pop.done %}{% set res = v.result %}
+<dialog class="sheet" data-sheet data-away="/challenges/{{ v.row.id }}/seen" aria-labelledby="sheet-title">
+  <p class="eyebrow">{{ 'Challenge passed' if v.status == 'passed' else 'Challenge ended' }}</p>
+  <h2 class="sheet-title" id="sheet-title">{{ v.title }}</h2>
+  <p class="sheet-sub">{{ v.subtitle }}</p>
+  {% if v.status == 'passed' %}
+  <dl class="sheet-figs">
+    <div><dt>Account</dt><dd>{{ usd(v.row.size) }}</dd></div>
+    <div><dt>Profit</dt><dd>{{ ui.delta(dec(res.pnl)) }}</dd></div>
+    <div><dt>Trading days</dt><dd>{{ res.days }}</dd></div>
+    <div><dt>Trades</dt><dd>{{ res.trades }}{% if res.trades %} <span class="tile-sub">{{ res.wins }} won</span>{% endif %}</dd></div>
+  </dl>
+  <ul class="ticks">{% for m in res.met[:6] %}<li>{{ m.name }}{% if m.detail %} <span class="dim">{{ m.detail }}</span>{% endif %}</li>{% endfor %}</ul>
+  <p class="dim">{{ words(v.proof) }}. This is your own record, not a result from the firm.</p>
+  <div class="sheet-actions">
+    <form method="post" action="/challenges/{{ v.row.id }}/profile"><button class="btn btn-primary" type="submit">Add to my profile</button></form>
+    {% if v.next_stage %}<form method="post" action="/challenges/{{ v.row.id }}/next"><button class="btn" type="submit">Start {{ v.next_stage.name }}</button></form>{% endif %}
+    <a class="btn btn-quiet" href="/challenges/{{ v.row.id }}">See every rule</a>
+  </div>
+  {% else %}
+  <p class="sheet-why"><strong>{{ res.ended_by.name }}.</strong> {{ res.ended_by.detail }}</p>
+  <p class="dim">{{ res.ended_by.rule }}</p>
+  <div class="sheet-actions">
+    <a class="btn btn-primary" href="/challenges/{{ v.row.id }}">See what happened</a>
+    <form method="post" action="/challenges/{{ v.row.id }}/seen"><button class="btn btn-quiet" type="submit">Close</button></form>
+  </div>
+  {% endif %}
+</dialog>
+{% elif pop.offer %}
+<dialog class="sheet" data-sheet data-away="/challenges/found" aria-labelledby="sheet-title">
+  <p class="eyebrow">{{ 'Your trades meet this challenge' if pop.offer.data.verdict == 'passed' else 'Your trades reach these goals' }}</p>
+  {{ offer_body(pop.offer, 'sheet-title') }}
+  {% if pop.offers > 1 %}<p><a class="link" href="/challenges#found">{{ fmt.plural(pop.offers - 1, 'more plan') }} met by the same trades</a></p>{% endif %}
+</dialog>
+{% endif %}
+{% endmacro %}
+
+{# A challenge the saved trades already meet: which one, what was reached, and what to do with it. #}
+{% macro offer_body(o, title_id='') %}
+<h3 class="sheet-title"{% if title_id %} id="{{ title_id }}"{% endif %}>{{ o.firm.name }} {{ o.size.label }}</h3>
+<p class="sheet-sub">{{ o.program.name }}{% if o.program.first.name != o.program.name %}, {{ o.program.first.name }}{% endif %} &middot; {{ o.program.shape|lower }}</p>
+<dl class="sheet-figs">
+  <div><dt>Account</dt><dd>{{ usd(o.size.size) }}</dd></div>
+  <div><dt>Profit</dt><dd>{{ ui.delta(dec(o.data.pnl)) }}</dd></div>
+  <div><dt>Trading days</dt><dd>{{ o.data.days }}</dd></div>
+  <div><dt>From</dt><dd>{{ fmt.day(iso(o.data.started)) }} to {{ fmt.day(iso(o.data.finished)) }}</dd></div>
+</dl>
+<p class="dim">{% if o.data.verdict == 'passed' %}Every rule was measured on your saved trades.{% else %}{{ fmt.plural(o.data.asks, 'rule') }} cannot be seen in your trades, so {{ 'it is' if o.data.asks == 1 else 'they are' }} asked first.{% endif %}
+  {%- if o.data.scale != '1' and dec(o.data.scale) != 1 %} Your results are scaled to this account size.{% endif %} This is your own record, not a result from the firm.</p>
+<form class="sheet-actions" method="post" action="/challenges/found">
+  <input type="hidden" name="key" value="{{ o.key }}">
+  {% if o.data.verdict == 'passed' %}<button class="btn btn-primary" name="do" value="profile" type="submit">Add to my profile</button>
+  <button class="btn" name="do" value="follow" type="submit">Keep as a record</button>
+  {% else %}<button class="btn btn-primary" name="do" value="follow" type="submit">Answer {{ fmt.plural(o.data.asks, 'question') }}</button>{% endif %}
+  <button class="btn btn-quiet" name="do" value="hide" type="submit">Not now</button>
+</form>
+{% endmacro %}
+
+{# From which day trades count: three ordinary answers, or a date. #}
+{% macro start_day(today) %}
+<fieldset class="field">
+  <legend class="label">Count trades from</legend>
+  <div class="seg seg-choice">
+    <label class="seg-item"><input type="radio" name="when" value="week" checked> This week</label>
+    <label class="seg-item"><input type="radio" name="when" value="today"> Today</label>
+    <label class="seg-item"><input type="radio" name="when" value="all"> All saved</label>
+    <label class="seg-item"><input type="radio" name="when" value="date"> A date</label>
+  </div>
+  <label class="when-date"><span class="sr">The first day that counts</span><input class="input input-date" type="date" name="day" value="{{ today }}" max="{{ today }}"></label>
+</fieldset>
+{% endmacro %}

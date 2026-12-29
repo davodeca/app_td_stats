@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import urlencode
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
@@ -20,6 +20,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session, object_session as sa_object_session
+from starlette.background import BackgroundTask
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import (activity, admin, auth, awake, doctor, extraction, feedback, insight, jobs, keys, present, push, services,
@@ -348,7 +349,7 @@ def start(request: Request):
 
 
 @app.get("/", response_class=HTMLResponse)
-def home(request: Request, db: Session = Depends(get_db)):
+def home(request: Request, tasks: BackgroundTasks, db: Session = Depends(get_db)):
     base = shell(db)
     if base is None:
         return not_seeded(request)
@@ -356,6 +357,7 @@ def home(request: Request, db: Session = Depends(get_db)):
     return render(request, "index.html", {
         "shell": base, "detail": detail, "standings": standings(base), "late": late_week(base),
         "week_days": days_by_player(db, base, detail.week),
+        "challenge": challenge_pages.summary(db, viewer_of(request), tasks),
         "title": f"Week {detail.number}",
     })
 
@@ -943,9 +945,9 @@ BARS = ("solid", "glass")                 # glass: frosted top bar and floating 
 BAR_NAMES = {"solid": "Solid", "glass": "Frosted"}
 DENSITIES = ("comfortable", "compact")
 DENSITY_NAMES = {"comfortable": "Comfortable", "compact": "Compact"}
-STARTS = ("week", "submit", "breakdown", "history")   # the tab the app opens on
-START_NAMES = {"week": "This week", "submit": "Submit", "breakdown": "Breakdown", "history": "History"}
-START_PATHS = {"week": "/", "submit": "/submit", "breakdown": "/breakdown", "history": "/history"}
+STARTS = ("week", "submit", "challenge", "breakdown", "history")   # the tab the app opens on
+START_NAMES = {"week": "This week", "submit": "Submit", "challenge": "Challenge", "breakdown": "Breakdown", "history": "History"}
+START_PATHS = {"week": "/", "submit": "/submit", "challenge": "/challenges", "breakdown": "/breakdown", "history": "/history"}
 ICONS = ("graphite", "glass", "light", "mono")   # the Home Screen icon (scripts/make_icons.py)
 ICON_NAMES = {"graphite": "Graphite", "glass": "Glass", "light": "Light", "mono": "Mono"}
 APPEARANCE = {"theme": ("tb-theme", THEMES), "accent": ("tb-accent", ACCENTS),
@@ -1020,7 +1022,7 @@ templates.env.globals["bar_colours"] = BAR_COLOURS
 def settings_page(request: Request, db: Session = Depends(get_db)):
     """One place for everything that is not a week: this device, your account, the admin's pages, help."""
     return render(request, "settings.html", {
-        "shell": shell(db), "title": "Settings", "summary": appearance_summary(appearance_of(request)),
+        "shell": shell(db), "title": "You", "summary": appearance_summary(appearance_of(request)),
     })
 
 
@@ -1468,7 +1470,9 @@ def _confirm_post(request: Request, submission_id: int, form: dict, db: Session)
     alert_others(db, submission, before)
     saved_day = services.upload_day(db, submission, submission.confirmed_batch)
     suffix = f"&day={saved_day}" if saved_day else ""
-    return RedirectResponse(f"/week/{submission.week.week_start}?saved={submission.player_id}{suffix}", status_code=303)
+    # New trades: look again at what they mean for the player's challenges, once the page is on its way.
+    return RedirectResponse(f"/week/{submission.week.week_start}?saved={submission.player_id}{suffix}", status_code=303,
+                            background=BackgroundTask(challenge_pages.study_work(db, submission.player_id)))
 
 
 def standings_or_empty(db: Session, week: Week) -> dict:
@@ -2035,3 +2039,9 @@ def http_error(request: Request, exc: StarletteHTTPException):
     if message == "Not Found":  # Starlette's default: no route matched
         message = "There is no page at this address."
     return render(request, "error.html", {"shell": None, "title": "Not found", "message": message}, status_code=404)
+
+
+# The Challenge pages use the helpers above, so they come in once everything here exists.
+from . import challenge_pages  # noqa: E402
+
+app.include_router(challenge_pages.router)

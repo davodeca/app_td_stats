@@ -8,7 +8,7 @@ There is no browser here on purpose. Each page is requested over HTTP
   - the sentence each state is supposed to show.
 
 It builds its own throw-away database next to the one in DATABASE_URL (named
-tradebattle_pages), so the data you look at is never touched, and replays
+tradebattle_pages_plain and _long), so the data you look at is never touched, and replays
 recorded readings instead of calling the model. Two runs: ordinary names, and
 long names with a four-figure weekly return.
 
@@ -50,7 +50,7 @@ SUSPICIOUS = [
 ]
 
 
-def database_urls(force: bool) -> tuple[str, str]:
+def database_urls(force: bool, name: str) -> tuple[str, str]:
     """(server URL to create the database with, URL of the throw-away database)."""
     # Read .env directly: importing the app here would cache its settings, and the
     # app would then talk to this database instead of the throw-away one.
@@ -61,7 +61,7 @@ def database_urls(force: bool) -> tuple[str, str]:
     if parts.hostname not in ("127.0.0.1", "localhost", "::1") and not force:
         raise SystemExit(f"DATABASE_URL points at '{parts.hostname}', not a local server. Refusing without --force.")
     admin = urlunsplit(parts._replace(path="/postgres"))
-    return admin, urlunsplit(parts._replace(path="/" + PAGES_DB))
+    return admin, urlunsplit(parts._replace(path="/" + name))
 
 
 # ---------------------------------------------------------------------------
@@ -69,12 +69,13 @@ def database_urls(force: bool) -> tuple[str, str]:
 # ---------------------------------------------------------------------------
 
 def run_variant(variant: str, out: Path | None, force: bool) -> int:
-    admin, target = database_urls(force)
+    database = f"{PAGES_DB}_{variant}"  # one each: the two runs go side by side
+    admin, target = database_urls(force, database)
     import psycopg
 
     with psycopg.connect(admin, autocommit=True) as conn:
-        conn.execute(f"DROP DATABASE IF EXISTS {PAGES_DB} WITH (FORCE)")
-        conn.execute(f"CREATE DATABASE {PAGES_DB}")
+        conn.execute(f"DROP DATABASE IF EXISTS {database} WITH (FORCE)")
+        conn.execute(f"CREATE DATABASE {database}")
     storage = Path(tempfile.mkdtemp(prefix="tradebattle-pages-"))
     os.environ.update(DATABASE_URL=target, STORAGE_BACKEND="local", STORAGE_LOCAL_DIR=str(storage),
                       APP_TIMEZONE="Europe/Sofia")
@@ -102,7 +103,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     from fastapi.testclient import TestClient
     from sqlalchemy import delete, func, select
 
-    from app import auth, doctor, jobs, keys, services
+    from app import auth, doctor, jobs, keys, rulebook, services
     from app import main as web
     from app.groq import GroqClient
     from app.db import new_session
@@ -207,16 +208,16 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
 
     # 1. Nothing submitted yet, and the error pages
     snap("home_empty", "/", expect=["Waiting for {p1} and {p2}", "{p2} have not sent a day of this week yet", "Submit a day", "No return yet",
-                                    "No confirmed weeks yet", "Settings"])
+                                    "No confirmed weeks yet", "You"])
     must('href="/admin"' not in pages[-1][3], "the admin's pages live in Settings, not in a tab")
-    snap("settings_admin", "/settings", expect=["Settings", "{p1}", "Signed in on this device", "runs the battle",
+    snap("settings_admin", "/settings", expect=["You", "Profile and records", "{p1}", "Signed in on this device", "runs the battle",
                                                 "This device", "Appearance", "Graphite, Ocean", "Home-screen widget",
                                                 "Install the app", "Your AI keys", "Running the battle",
                                                 "Players and season", "Daily submissions", "Feedback from players", "Status",
                                                 "Send feedback", "Sign out"])
     must('aria-current="page"' in pages[-1][3] and 'href="/settings" aria-current="page"' in pages[-1][3],
          "the Settings tab should be the current one")
-    snap("home_empty_player", "/", by=rival, expect=["{p2} have not sent a day of this week yet", "Settings"])
+    snap("home_empty_player", "/", by=rival, expect=["{p2} have not sent a day of this week yet", "You"])
     snap("settings_player", "/settings", by=rival, expect=["{p2}", "Signed in on this device", "Appearance",
                                                            "Your AI keys", "Send feedback", "Sign out"])
     must('href="/admin"' not in pages[-1][3] and "Running the battle" not in pages[-1][3],
@@ -544,6 +545,34 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     wait_written(("review", week_id))
     snap("week_review", f"/week/{monday}", expect=["Generated review", "Regenerate"])
     snap("history_both", "/history", expect=["reconciled", "{p1} leads"])
+
+    # 5a. The Challenge pages, on the trades just saved
+    snap("challenges_empty", "/challenges", expect=["Start a challenge", "Casual", "Professional"])
+    snap("challenges_ready", "/challenges", expect=["What suits how you trade"] if len(david_samples) > 9 else [])
+    snap("firms", "/challenges/firms", expect=["firms", "Topstep", "FTMO", "by name only"])
+    snap("firms_none", "/challenges/firms?q=no-such-firm", expect=["No firm on file matches that."])
+    snap("firms_futures", "/challenges/firms?market=futures&type=One+step&sort=fee", expect=["Show all"])
+    for firm in rulebook.firms().values():
+        snap(f"firm_{firm.id}", f"/challenges/firms/{firm.id}", expect=["Rulebook", "Where this comes from"])
+    snap("compare_empty", "/challenges/compare", expect=["Choose a plan above to begin."])
+    snap("compare", "/challenges/compare?pick=topstep&pick=ftmo&pick=apex&pick=the5ers", expect=["Maximum loss", "Payout"])
+    snap("fit", "/challenges/fit", expect=["How you trade"])
+    snap("casual", "/challenges/casual", by=rival, expect=["Casual challenge", "Count trades from"])
+    snap("casual_refused", "/challenges/casual", method="post", status=400, by=rival,
+         data={"preset": "own", "size": "50000", "target": "lots", "max_loss": "8"}, expect=["The profit target must be a number"])
+    easy = rival.post("/challenges/casual", data={"preset": "easy", "size": "50000", "when": "all"})
+    snap("challenge_casual", easy.headers["location"], by=rival, expect=["Casual rules", "To pass", "Limits"])
+    began = client.post("/challenges/start", data={"firm": "topstep", "program": "combine", "size": "50000", "when": "week", "scaled": "1"})
+    must(began.status_code == 303, f"following a firm answered {began.status_code}")
+    snap("challenge_pro", began.headers["location"], expect=["Trading Combine", "Target", "How it is counted", "An estimate"])
+    snap("challenge_theirs", began.headers["location"].split("?")[0], by=rival, expect=["Trading Combine", "{p1}"])
+    snap("challenge_missing", "/challenges/99999", status=404, expect=["That challenge does not exist."])
+    snap("challenges_running", "/challenges", expect=["running", "Start another"])
+    snap("challenge_refused", "/challenges/start", method="post", status=400, expect=["Not started"],
+         data={"firm": "topstep", "program": "combine", "size": "50000", "when": "date", "day": "soon"})
+    snap("home_challenge", "/", expect=["Topstep"])
+    snap("profile", "/profile/1", expect=["Milestones", "Records", "Every challenge"])
+    snap("profile_theirs", f"/profile/{second.id}", expect=["Milestones", "{p2}"])
 
     # 5b. The trade breakdown and its deep read
     bd = f"/week/{monday}/breakdown"
@@ -906,12 +935,15 @@ def main() -> None:
     os.chdir(ROOT)
     if args.variant:
         sys.exit(run_variant(args.variant, args.out, args.force))
-    status = 0
-    for variant in ("plain", "long"):  # separate processes: each starts with fresh settings and engine
+    status, runs = 0, []
+    for variant in ("plain", "long"):  # separate processes, side by side: each has its own settings, engine and database
         command = [sys.executable, __file__, "--variant", variant]
         command += ["--out", str(args.out)] if args.out else []
         command += ["--force"] if args.force else []
-        status |= subprocess.run(command).returncode
+        runs.append(subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8"))
+    for run in runs:  # one report after the other, never mixed
+        print(run.communicate()[0], end="")
+        status |= run.returncode
     print("OK: every page in every state is clean" if status == 0 else "FAILED: see the problems above")
     sys.exit(status)
 

@@ -190,22 +190,22 @@ def test_every_page_needs_a_sign_in():
     assert login.status_code == 200 and 'name="passcode"' in login.text and 'action="/login"' in login.text
     assert 'class="subnav"' not in login.text  # no tabs until signed in
     base = TEMPLATES["base.html"]
-    assert "{% set tabs = tabs + [('settings', '/settings', 'Settings'" in base  # the last tab, for everyone
+    assert "{% set tabs = tabs + [('settings', '/settings', 'You'" in base  # the last tab, for everyone
 
 
 def test_settings_holds_everything_that_is_not_a_week():
-    """One place for each thing (2026-12-13): the tabs are the game, Settings is the rest, and every
-    page under Settings leads back to it. No links hidden in a footer."""
+    """One place for each thing: the tabs are the game, You is the person and the rest, and every
+    page under You leads back to it. No links hidden in a footer."""
     base, settings = TEMPLATES["base.html"], TEMPLATES["settings.html"]
     assert "signed-in" not in base and "<footer" not in base
     assert '<form class="list-group" method="post" action="/logout">' in settings and "Signed in on this device" in settings
-    for href in ("/appearance", "/widget", "/install", "/keys", "/feedback"):
+    for href in ("/profile", "/history", "/appearance", "/widget", "/install", "/keys", "/feedback"):
         assert f"row('{href}'" in settings, href
     admin_part = settings.split("{% if me.is_admin %}\n<section", 1)[1].split("{% endif %}", 1)[0]
     for href in ("/admin", "/admin#feedback", "/status"):
         assert f"row('{href}'" in admin_part, href
     for name in ("appearance", "widget", "install", "keys", "feedback", "admin", "status"):
-        assert "{% set nav = 'settings' %}{% set back = ('/settings', 'Settings') %}" in TEMPLATES[f"{name}.html"], name
+        assert "{% set nav = 'settings' %}{% set back = ('/settings', 'You') %}" in TEMPLATES[f"{name}.html"], name
     assert '{% if back and me %}<a class="back-link" href="{{ back[0] }}">' in base
 
 
@@ -246,7 +246,7 @@ def test_pages_are_built_for_a_phone():
         assert html.count("<select") == html.count('<span class="select"><select'), name
     # a home-screen app has no reload button: scoreboards refetch on return, forms never do
     live = {name for name, html in TEMPLATES.items() if "{% block body_attrs %} data-live{% endblock %}" in html}
-    assert live == {"index.html", "week.html", "history.html", "breakdown.html"}
+    assert live == {"index.html", "week.html", "history.html", "breakdown.html", "challenges.html"}
     assert "{% block body_attrs %}{% endblock %}" in base and "function freshOnReturn()" in JS
 
 

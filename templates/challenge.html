@@ -1,0 +1,185 @@
+{% extends "base.html" %}
+{% from "_challenge.html" import status, meters, gauge with context %}
+{% from "_macros.html" import delta %}
+{% set nav = 'challenge' %}{% set back = ('/challenges', 'Challenge') %}
+{% macro checks(list) %}
+<ul class="check-list">
+  {% for c in list %}
+  <li class="check-row is-{{ c.state }}">
+    <span class="check-name">{{ c.name }}</span>
+    <span class="check-state">{{ c.label }}</span>
+    <span class="check-body">
+      <span class="check-rule">{{ c.rule }}</span>
+      {% if c.detail %}<span class="check-detail">{{ c.detail }}</span>{% endif %}
+      {% if c.unclear %}<span class="rule-unclear">Not certain: {{ c.unclear }}</span>{% endif %}
+      {% if c.share is not none and c.state in ('going', 'held') %}{{ gauge(c.share, 'good' if c.group == 'goal' else ('close' if c.share >= 60 else 'used')) }}{% endif %}
+      {% if c.legs %}<span class="check-legs">{{ 'Trade' if c.legs|length == 1 else 'Trades' }} {{ c.legs[:6]|join(', ') }}{% if c.legs|length > 6 %} and {{ c.legs|length - 6 }} more{% endif %}</span>{% endif %}
+    </span>
+    {% if c.url %}<a class="rule-src" href="{{ c.url }}" target="_blank" rel="noopener noreferrer">Source<span class="sr"> for {{ c.name|lower }}</span></a>{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% endmacro %}
+{% block content %}
+<div class="page-head">
+  <h1 class="page-title">{{ view.title }}</h1>
+  {{ status(view) }}
+  {% if not me.may_act_for(player.id) or player.id != me.id %}<span class="page-meta">{{ player.name }}</span>{% endif %}
+</div>
+<p class="page-lede">{{ view.subtitle }} &middot; since {{ fmt.long_day(row.started_on) }}{% if row.scale != 1 %} &middot; results scaled by {{ '%.2f'|format(row.scale) }}{% endif %}</p>
+{% if note %}<div class="notice notice-ok" role="status"><p>{{ note }}</p></div>{% endif %}
+
+{% set res = view.result %}
+{% if view.status == 'failed' and res.ended_by %}
+<section class="verdict is-failed" aria-labelledby="verdict-title">
+  <h2 class="verdict-title" id="verdict-title">{{ res.ended_by.name }} ended it{% if row.finished_on %} on {{ fmt.long_day(row.finished_on) }}{% endif %}</h2>
+  <p>{{ res.ended_by.detail }}</p>
+  <dl class="verdict-facts">
+    <div><dt>The rule</dt><dd>{{ res.ended_by.rule }}</dd></div>
+    <div><dt>What it means</dt><dd>{% if row.mode == 'pro' %}At {{ row.firm_name }} the account would be closed here and the challenge bought again. Trades after this point do not count in it.{% else %}This challenge is over. Trades after this point do not count in it.{% endif %}</dd></div>
+    {% if r and r.ended_by and r.ended_by.legs %}
+    {% set leg = legs.get(r.ended_by.legs[0]) %}
+    {% if leg %}<div><dt>The trade</dt><dd>Number {{ leg.number }}, {{ leg.label() }}: {{ delta(leg.net) }}, opened {{ fmt.short_stamp(leg.opened) }}</dd></div>{% endif %}
+    {% endif %}
+  </dl>
+</section>
+{% elif view.status == 'passed' %}
+<section class="verdict is-passed" aria-labelledby="verdict-title">
+  <h2 class="verdict-title" id="verdict-title">Passed{% if row.finished_on %} on {{ fmt.long_day(row.finished_on) }}{% endif %}</h2>
+  <p>{{ proof_words }}. {% if row.mode == 'pro' %}It says your saved trades would have passed. It is not a result from {{ row.firm_name }}.{% else %}Your own rules, kept.{% endif %}</p>
+  {% if mine %}
+  <div class="actions">
+    <form method="post" action="/challenges/{{ row.id }}/profile"><input type="hidden" name="on" value="{{ 'no' if row.on_profile else 'yes' }}"><button class="btn{% if not row.on_profile %} btn-primary{% endif %}" type="submit">{{ 'Take off my profile' if row.on_profile else 'Add to my profile' }}</button></form>
+    {% if following %}<a class="btn" href="/challenges/{{ following.id }}">Open {{ following.stage_name }}</a>
+    {% elif view.next_stage %}<form method="post" action="/challenges/{{ row.id }}/next"><button class="btn" type="submit">Start {{ view.next_stage.name }}</button></form>{% endif %}
+  </div>
+  {% endif %}
+</section>
+{% elif view.status == 'met' %}
+<section class="verdict is-met" aria-labelledby="verdict-title">
+  <h2 class="verdict-title" id="verdict-title">Every goal is reached, but it is not passed yet</h2>
+  <p>{% if r and r.asks %}{{ fmt.plural(r.asks|length, 'rule') }} cannot be seen in your trades, so {{ 'it needs' if r.asks|length == 1 else 'they need' }} your answer.{% endif %}
+    {% if r and r.opens %}{{ fmt.plural(r.opens|length, 'rule') }} cannot be settled: {{ r.opens|map(attribute='name')|join(', ')|lower }}. It stays open until that is clear.{% endif %}</p>
+</section>
+{% endif %}
+
+{% if r %}
+{{ meters(r) }}
+{% if r.verdict == 'running' and not r.days %}<p class="waiting-line dim">No trade of yours counts in it yet. It fills in as you save trades opened from {{ fmt.long_day(row.started_on) }} on.</p>{% endif %}
+
+{% if r.asks and mine and row.status != 'stopped' %}
+<section class="section" aria-labelledby="ask-title">
+  <div class="section-head"><h2 class="section-title" id="ask-title">Only you can answer</h2></div>
+  <form class="ask-form" method="post" action="/challenges/{{ row.id }}/answer">
+    {% for c in r.asks %}
+    <fieldset class="ask">
+      <legend>{{ c.ask or c.rule }}</legend>
+      {% if c.ask %}<p class="field-hint">{{ c.rule }}</p>{% endif %}
+      <div class="seg seg-choice"><label class="seg-item"><input type="radio" name="say-{{ c.kind }}" value="yes"> Yes</label><label class="seg-item"><input type="radio" name="say-{{ c.kind }}" value="no"> No</label></div>
+    </fieldset>
+    {% endfor %}
+    <button class="btn btn-primary" type="submit">Save my answers</button>
+    <p class="field-hint">An answer counts for the trades saved so far. New trades ask again.</p>
+  </form>
+</section>
+{% endif %}
+
+{% if curve %}
+<section class="section" aria-labelledby="curve-title">
+  <div class="section-head"><h2 class="section-title" id="curve-title">Balance, floor and target</h2></div>
+  <figure class="chart">
+    <svg class="chart-svg chal-curve" viewBox="0 0 {{ curve.width }} {{ curve.height }}" role="img" aria-label="Balance after each of {{ r.days|length }} trading days, ending {{ fmt.signed(r.pnl) }}{% if r.room is not none %}, {{ usd(r.room) }} above the floor{% endif %}">
+      <line class="chart-zero" x1="{{ curve.left }}" x2="{{ curve.right }}" y1="{{ curve.zero_y }}" y2="{{ curve.zero_y }}"/>
+      {% if curve.target_y is not none %}<line class="curve-target" x1="{{ curve.left }}" x2="{{ curve.right }}" y1="{{ curve.target_y }}" y2="{{ curve.target_y }}"/>{% endif %}
+      {% if curve.floor %}<path class="curve-floor" d="{{ curve.floor }}"/>{% endif %}
+      <path class="curve-line" d="{{ curve.line }}"/>
+      <circle class="curve-dot" cx="{{ curve.end[0] }}" cy="{{ curve.end[1] }}" r="4"/>
+    </svg>
+    <figcaption class="legend legend-keys"><span class="key">Balance</span>{% if curve.target_y is not none %}<span class="key key-target">Target</span>{% endif %}{% if curve.floor %}<span class="key key-floor">Floor</span>{% endif %}</figcaption>
+  </figure>
+</section>
+{% endif %}
+
+<div class="pair-grid">
+  <section class="section" aria-labelledby="goals-title">
+    <div class="section-head"><h2 class="section-title" id="goals-title">To pass</h2></div>
+    {% if r.goals %}{{ checks(r.goals) }}{% else %}<p class="dim">This stage has no goal. It lasts as long as the limits are kept.</p>{% endif %}
+  </section>
+  <section class="section" aria-labelledby="limits-title">
+    <div class="section-head"><h2 class="section-title" id="limits-title">Limits</h2></div>
+    {{ checks(r.limits) }}
+  </section>
+</div>
+
+{% if view.odds or r.verdict == 'running' %}
+<section class="section guess" aria-labelledby="odds-title">
+  <div class="section-head"><h2 class="section-title" id="odds-title">Chance of passing</h2><span class="chip">An estimate</span></div>
+  {% if view.odds %}
+  <p class="guess-line"><strong>{{ 'Over 95' if view.odds.passed >= 95 else 'Under 5' if view.odds.passed <= 5 else view.odds.passed }}%</strong> of the redraws passed{% if view.odds.failed %}, {{ view.odds.failed }}% broke a rule{% endif %}{% if view.odds.unfinished %}, {{ view.odds.unfinished }}% were still going{% endif %}.{% if view.odds.days %} Half of those that passed took {{ fmt.plural(view.odds.days, 'trading day') }} or fewer.{% endif %}</p>
+  <p class="legend">Your {{ fmt.plural(view.odds.from_days, 'trading day') }} ({{ fmt.plural(view.odds.from_trades, 'trade') }}) drawn again at random, many times, from where you stand now. It assumes you go on trading the way you did. Everything above this line is measured. This is not.</p>
+  {% else %}
+  <p class="dim">Not shown yet: it takes {{ enough[0] }} closed trades on {{ enough[1] }} days to say anything fair. You have {{ closed }}.</p>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if r.days %}
+<details class="more" data-open-wide><summary>Day by day</summary>
+  <div class="table-scroll">
+    <table class="table">
+      <thead><tr><th scope="col">Day</th><th scope="col" class="num">Trades</th><th scope="col" class="num">Result</th><th scope="col" class="num">Balance</th><th scope="col" class="num">Floor</th></tr></thead>
+      <tbody>{% for d in r.days|reverse %}<tr><td>{{ fmt.long_day(d.day) }}{% if d.stopped %} <span class="badge">stopped for the day</span>{% endif %}</td><td class="num">{{ d.trades }}</td><td class="num">{{ delta(d.pnl) }}</td><td class="num">{{ usd(r.size + d.balance) }}</td><td class="num">{{ usd(r.size + d.floor) if d.floor is not none else fmt.DASH }}</td></tr>{% endfor %}</tbody>
+    </table>
+  </div>
+</details>
+{% endif %}
+{% if r.not_counted or r.skipped or r.before %}
+<details class="more"><summary>Trades left out</summary>
+  <ul class="plain-list">
+    {% for n in r.not_counted %}{% set leg = legs.get(n) %}{% if leg %}<li>Number {{ n }}, {{ leg.label() }}: its profit does not count, because it was outside a rule above.</li>{% endif %}{% endfor %}
+    {% for n in r.skipped %}{% set leg = legs.get(n) %}{% if leg %}<li>Number {{ n }}, {{ leg.label() }}: opened after trading had stopped for that day.</li>{% endif %}{% endfor %}
+    {% if r.before %}<li>{{ fmt.plural(r.before, 'trade') }} opened before the challenge began.</li>{% endif %}
+  </ul>
+</details>
+{% endif %}
+{% elif res %}
+<p class="dim">The trades behind this challenge are no longer saved, so only its result is kept: {{ fmt.plural(res.trades, 'trade') }} on {{ fmt.plural(res.days, 'day') }}, {{ fmt.signed(dec(res.pnl)) }}.</p>
+{% endif %}
+
+{% if row.mode == 'pro' and view.status == 'passed' %}
+<section class="section" id="real" aria-labelledby="real-title">
+  <div class="section-head"><h2 class="section-title" id="real-title">Did you pass it for real?</h2></div>
+  {% if row.proof_path %}
+  <p>{% if checker %}{{ checker.name }} looked at the picture on {{ fmt.long_day(row.proof_checked_at.date()) }}.{% else %}The picture is saved. It counts as real once another player has looked at it.{% endif %} <a class="link" href="/challenges/{{ row.id }}/proof">Open the picture</a></p>
+  {% if can_check and not checker %}<form method="post" action="/challenges/{{ row.id }}/proof/check"><button class="btn" type="submit">It shows {{ row.firm_name }}, passed</button></form>{% endif %}
+  {% else %}<p class="dim">Everything here is worked out from your saved trades. If {{ row.firm_name }} itself passed you, add a picture of its message or certificate.</p>{% endif %}
+  {% if mine %}
+  <form class="form-line" method="post" action="/challenges/{{ row.id }}/proof" enctype="multipart/form-data">
+    <label class="sr" for="picture">A picture of the firm's result</label><input class="input" id="picture" type="file" name="picture" accept="image/*" required>
+    <button class="btn" type="submit" data-busy="Sending…">{{ 'Replace it' if row.proof_path else 'Add the picture' }}</button>
+  </form>
+  {% endif %}
+</section>
+{% endif %}
+
+<details class="more"><summary>How it is counted</summary>
+  <ul class="plain-list">
+    <li>Trades opened from {{ fmt.long_day(row.started_on) }} on. Your charts are read on {{ zone }} time.</li>
+    {% if clock %}<li>{{ clock }}</li>{% endif %}
+    <li>Results come from the orders you saved, commissions included. A price that went against an open trade is not in a screenshot of orders, so where a firm counts it, the check says so.</li>
+    {% if view.program %}<li><a class="link" href="/challenges/firms/{{ view.firm.id }}?plan={{ view.program.id }}&amp;size={{ row.size|int }}">All rules of {{ row.firm_name }} {{ row.program_name }}</a>, as they are on file today. This challenge keeps the ones it began with.</li>{% endif %}
+    {% if before %}<li>It follows <a class="link" href="/challenges/{{ before.id }}">{{ before.stage_name }}</a>.</li>{% endif %}
+  </ul>
+</details>
+{% if view.changes %}
+<details class="more"><summary>{{ fmt.plural(view.changes|length, 'rule') }} changed since you began</summary>
+  <ul class="plain-list">{% for then, now in view.changes %}<li><span class="dim">Then:</span> {{ then }} <span class="dim">Now:</span> {{ now }}</li>{% endfor %}</ul>
+</details>
+{% endif %}
+{% if mine and row.status in ('running', 'met') %}
+<details class="more"><summary>Stop following it</summary>
+  <p class="dim">It stays in your list as stopped. Your trades are not touched.</p>
+  <form method="post" action="/challenges/{{ row.id }}/stop"><button class="btn btn-danger" type="submit">Stop this challenge</button></form>
+</details>
+{% endif %}
+{% endblock %}

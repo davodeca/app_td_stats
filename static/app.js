@@ -602,7 +602,7 @@
          reaching the server. Forms are never swapped: sending one is an ordinary page load. */
   var soft = { on: false, cache: {}, inflight: {}, token: 0 };
   var FRESH_MS = 30 * 1000;
-  var NOT_PAGES = /^\/(static\/|capture\/|admin\/backup|sw\.js|manifest\.json|favicon|widget\.json|apple-touch-icon)/;
+  var NOT_PAGES = /^\/(static\/|capture\/|admin\/backup|sw\.js|manifest\.json|favicon|widget\.json|apple-touch-icon|challenges\/\d+\/proof)/;
 
   function pageKey(url) { return url.pathname + url.search; }
 
@@ -1095,6 +1095,84 @@
   }
 
   /* What each page sets up: on the first load, and again after every page swapped in. */
+  // ---- Challenge pages ----------------------------------------------------------------------
+
+  // A finished challenge, or one the trades already meet, opens as a sheet over the page. Closing
+  // it with Esc or a tap outside counts as "seen", so it does not come back on the next page.
+  function challengeSheet() {
+    var sheet = document.querySelector("dialog[data-sheet]");
+    if (!sheet || !sheet.showModal || sheet.open) return;
+    var away = sheet.getAttribute("data-away"), answered = false;
+    function putAway() {
+      if (answered) return;
+      answered = true;
+      var body = new URLSearchParams();
+      if (/found$/.test(away)) body.set("do", "hide");
+      fetch(away, { method: "POST", body: body, credentials: "same-origin", redirect: "manual", keepalive: true }).catch(function () {});
+    }
+    sheet.addEventListener("cancel", putAway);
+    sheet.addEventListener("submit", function () { answered = true; });
+    sheet.addEventListener("click", function (event) {
+      if (event.target !== sheet) return;  // the backdrop belongs to the dialog itself
+      putAway();
+      sheet.close();
+    });
+    sheet.showModal();
+  }
+
+  // The firm list narrows while typing; the form still works with Enter and without scripts.
+  function firmFinder() {
+    var form = document.querySelector("[data-finder]");
+    if (!form) return;
+    var rows = Array.prototype.slice.call(document.querySelectorAll(".firm-row"));
+    var count = document.querySelector("[data-finder-count]"), box = form.querySelector("[name=q]");
+    var sent = box.value.trim().toLowerCase();
+    form.querySelector("[data-finder-go]").hidden = true;
+    form.querySelectorAll("select").forEach(function (select) {
+      select.addEventListener("change", function () { form.submit(); });
+    });
+    box.addEventListener("input", function () {
+      var typed = box.value.trim().toLowerCase();
+      if (sent && typed.indexOf(sent) !== 0) return;  // the page holds fewer rows than the words ask for: Enter searches
+      var words = typed.split(/\s+/).filter(Boolean), shown = 0;
+      rows.forEach(function (row) {
+        var fits = words.every(function (word) { return row.getAttribute("data-words").indexOf(word) >= 0; });
+        row.hidden = !fits;
+        if (fits) shown += 1;
+      });
+      if (count) count.textContent = shown + (shown === 1 ? " firm" : " firms");
+    });
+  }
+
+  // Two to four firms ticked: the Compare button says how many and stays in reach.
+  function compareBar() {
+    var form = document.querySelector("[data-compare]");
+    if (!form) return;
+    var bar = form.querySelector("[data-compare-bar]"), most = Number(form.getAttribute("data-most"));
+    if (!bar) return;
+    var go = bar.querySelector("[data-compare-go]"), hint = bar.querySelector("[data-compare-hint]"), first = hint.textContent;
+    var boxes = Array.prototype.slice.call(form.querySelectorAll("[name=pick]"));
+    function update() {
+      var on = boxes.filter(function (box) { return box.checked; }).length;
+      boxes.forEach(function (box) { box.disabled = !box.checked && on >= most; });
+      go.disabled = on < 2;
+      go.textContent = on > 1 ? "Compare " + on : "Compare";
+      hint.textContent = on === 1 ? "Tick one more." : on >= most ? "Four is the most." : on ? "" : first;
+      bar.classList.toggle("is-ready", on > 0);
+    }
+    form.addEventListener("change", update);
+    update();
+  }
+
+  // A choice that is the whole form (Compare's pickers): it goes at once, no button to press.
+  function autoForms() {
+    document.querySelectorAll("form[data-auto]").forEach(function (form) {
+      var go = form.querySelector("[data-auto-go]");
+      if (go) go.hidden = true;
+      form.addEventListener("change", function () { form.submit(); });
+    });
+  }
+
   function setUpPage(swapped) {
     if (swapped) {
       shownAt = Date.now();
@@ -1112,6 +1190,10 @@
     installGuide();
     copyButtons();
     alertControls();
+    challengeSheet();
+    firmFinder();
+    compareBar();
+    autoForms();
     if (soft.on) warmTabs();
   }
 

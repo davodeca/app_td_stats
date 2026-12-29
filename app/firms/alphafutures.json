@@ -2,6 +2,7 @@
  "id": "alphafutures",
  "name": "Alpha Futures",
  "site": "https://alpha-futures.com/",
+  "researched": "2026-12-29",
  "status": "open",
  "markets": ["futures"],
  "clock": {"tz": "America/New_York", "start": "18:00", "flat_by": "16:20"},

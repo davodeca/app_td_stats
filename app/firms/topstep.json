@@ -1,5 +1,5 @@
 {
- "id": "topstep", "name": "Topstep", "site": "https://www.topstep.com/", "status": "open", "markets": ["futures"],
+ "id": "topstep", "name": "Topstep", "site": "https://www.topstep.com/", "researched": "2026-12-29", "status": "open", "markets": ["futures"],
  "clock": {"tz": "America/Chicago", "start": "17:00", "flat_by": "15:10"},
  "about": "Futures only, day trading only. One rule to break (the maximum loss), two goals to reach.",
  "sources": {

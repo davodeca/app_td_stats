@@ -28,7 +28,7 @@ from .rulebook import CASUAL, CASUAL_CLOCK, Firm, Program, Size, Stage, usd
 log = logging.getLogger("tradebattle.challenges")
 
 MOST_RUNNING = 6
-ENGINE = "1"  # raise when the engine's answers change, so stored findings are worked out again
+ENGINE = "2"  # raise when the engine's answers change, so stored findings are worked out again
 FINISHED = ("passed", "failed")
 
 STATUS = {
@@ -263,7 +263,7 @@ class View:
     def subtitle(self) -> str:
         if self.row.mode == "casual":
             return "Casual rules"
-        return f"{self.row.program_name}, {self.row.stage_name}"
+        return self.row.program_name + ("" if self.row.stage_name == self.row.program_name else f", {self.row.stage_name}")
 
     @property
     def funded(self) -> bool:

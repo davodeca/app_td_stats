@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% set nav = 'challenge' %}
+{% block content %}
+<div class="page-head"><h1 class="page-title">{{ title }}</h1></div>
+<div class="notice notice-error" role="alert"><p>{{ text }}</p></div>
+<p class="install-back"><a class="btn" href="{{ back[0] }}">Back to {{ back[1] if back[1] != 'Back' else 'the challenge' }}</a></p>
+{% endblock %}

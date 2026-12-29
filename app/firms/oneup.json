@@ -2,6 +2,7 @@
  "id": "oneup",
  "name": "OneUp Trader",
  "site": "https://www.oneuptrader.com/",
+  "researched": "2026-12-29",
  "status": "open",
  "markets": ["futures"],
  "clock": {"tz": "America/Chicago", "start": "17:00", "flat_by": "15:15"},

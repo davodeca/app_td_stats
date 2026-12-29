@@ -2,6 +2,7 @@
  "id": "fundednextfutures",
  "name": "FundedNext Futures",
  "site": "https://fundednext.com/futures",
+  "researched": "2026-12-29",
  "status": "open",
  "markets": ["futures"],
  "clock": {"tz": "America/Chicago", "start": "17:00", "flat_by": "15:10"},

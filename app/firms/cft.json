@@ -2,6 +2,7 @@
  "id": "cft",
  "name": "Crypto Fund Trader",
  "site": "https://cryptofundtrader.com/",
+  "researched": "2026-12-29",
  "status": "open",
  "markets": ["crypto", "forex", "indices"],
  "clock": {"tz": "UTC", "start": "00:00", "unclear": "The daily reset is not on the page read."},

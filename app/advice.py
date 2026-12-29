@@ -11,6 +11,7 @@ times, position size, one big day carrying the rest, and what is traded weigh as
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import Decimal
@@ -440,7 +441,7 @@ def fit(book: Ledger, firm: Firm, program: Program, equity: Decimal, today: Opti
     tried = starts(book, rules, clock, size.size, scale, program.markets, today, tries) if tries else Starts()
     if tried.decided:
         good = tried.reached >= tried.failed and tried.reached > 0
-        points.append(Point(good, f"Started on {tried.total} different days of yours, {_times(tried)}."))
+        points.insert(0, Point(good, f"Started on {tried.total} different days of yours, {_times(tried)}."))
         if tried.failed > tried.reached:
             hard += tried.failed > 2 * tried.reached
             soft += 1
@@ -449,6 +450,8 @@ def fit(book: Ledger, firm: Firm, program: Program, equity: Decimal, today: Opti
     rank = {"good": 200, "possible": 100, "poor": 0}[level_] + 60 * decided + 20 * spare - 12 * soft - 25 * hard
     if net > 0 and target is not None:
         rank -= min(60, float(target / average)) / 4  # of two that fit, the one sooner reached
+    rank -= 10 * ("twin" in has.values())  # then the one that trades the very same contracts
+    rank -= 6 * abs(math.log2(float(size.size / equity))) if equity > 0 else 0  # and an account of their own size
     return Fit(firm, program, size, scale, level_, points, tried, rank)
 
 
@@ -456,13 +459,13 @@ def _lots(by: dict[str, dict]) -> str:
     rule = by.get("lots", {})
     if not rule.get("amount"):
         return "its limit"
-    return present.plural(Decimal(rule["amount"]).normalize(), "mini") if rule.get("micro") or rule.get("micro_max") else f"{rule['amount']} lots"
+    return f"{present.number(Decimal(rule['amount']))} mini" + ("" if Decimal(rule["amount"]) == 1 else "s") if rule.get("micro") or rule.get("micro_max") else f"{rule['amount']} lots"
 
 
 def _times(tried: Starts) -> str:
-    won = "never reached" if not tried.reached else f"reached {present.plural(tried.reached, 'time')}"
-    lost = "never lost" if not tried.failed else f"lost {present.plural(tried.failed, 'time')}"
-    return f"it was {won} and {lost}" + (f" ({tried.unfinished} were still open at the end)" if tried.unfinished else "")
+    won = "the target was " + ("never reached" if not tried.reached else f"reached {present.plural(tried.reached, 'time')}")
+    lost = "the account " + ("never lost" if not tried.failed else f"lost {present.plural(tried.failed, 'time')}")
+    return f"{won} and {lost}" + (f" ({tried.unfinished} were still open at the end)" if tried.unfinished else "")
 
 
 def recommend(book: Ledger, equity: Decimal, today: Optional[date] = None, closely: int = 12) -> list[Fit]:

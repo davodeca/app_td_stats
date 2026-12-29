@@ -2,6 +2,7 @@
  "id": "fundedtradermarkets",
  "name": "Funded Trader Markets",
  "site": "https://www.fundedtradermarkets.com/",
+  "researched": "2026-12-29",
  "status": "open",
  "markets": ["forex", "indices", "metals", "crypto"],
  "clock": {"tz": "Europe/Athens", "start": "00:00", "unclear": "The reset time is not in the part of the page read."},

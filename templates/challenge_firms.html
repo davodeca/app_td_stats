@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% from "_challenge.html" import places, fit_chip with context %}
+{% set nav = 'challenge' %}
+{% block content %}
+<div class="page-head">
+  <h1 class="page-title"><span class="term-label" aria-hidden="true">FIRM DIRECTORY</span><span class="term-text">Prop firms</span></h1>
+  <span class="page-meta">{{ all }} firms, {{ plans }} plans &middot; checked {{ fmt.day(read) }}</span>
+</div>
+{{ places('firms') }}
+
+<form class="finder" method="get" action="/challenges/firms" data-finder>
+  <label class="sr" for="q">Search firms and plans</label>
+  <input class="input" id="q" name="q" type="search" placeholder="Search a firm or a plan" value="{{ q }}" autocomplete="off" enterkeyhint="search">
+  <label class="sr" for="market">Market</label><span class="select"><select id="market" name="market">
+    <option value="">Any market</option>{% for key, name in markets.items() %}<option value="{{ key }}"{% if market == key %} selected{% endif %}>{{ name }}</option>{% endfor %}
+  </select></span>
+  <label class="sr" for="type">Steps</label><span class="select"><select id="type" name="type">
+    <option value="">Any number of steps</option>{% for name in shapes %}<option{% if type == name %} selected{% endif %}>{{ name }}</option>{% endfor %}
+  </select></span>
+  <label class="sr" for="sort">Sort by</label><span class="select"><select id="sort" name="sort">
+    {% for key, name in sorts.items() %}<option value="{{ key }}"{% if sort == key %} selected{% endif %}>Sort: {{ name|lower }}</option>{% endfor %}
+  </select></span>
+  <button class="btn" type="submit" data-finder-go>Search</button>
+</form>
+
+<form method="get" action="/challenges/compare" data-compare data-most="4">
+  <p class="finder-count" role="status"><span data-finder-count>{{ fmt.plural(rows|length, 'firm') }}</span>{% if q or market or type %} &middot; <a class="link" href="/challenges/firms">Show all</a>{% endif %}</p>
+  {% if rows %}
+  <ul class="firm-list">
+    {% for r in rows %}
+    <li class="firm-row" data-words="{{ r.words }}">
+      <a class="firm-open" href="/challenges/firms/{{ r.firm.id }}">
+        <span class="firm-name">{{ r.firm.name }}{% if r.firm.status != 'open' %} <span class="badge">{{ r.firm.status }}</span>{% endif %}</span>
+        <span class="firm-kind">{{ r.firm.market_names|join(', ') }} &middot; {{ r.firm.shapes|join(', ')|lower }}</span>
+        <span class="firm-figs">{{ usd(r.low) }}{% if r.high != r.low %} to {{ usd(r.high) }}{% endif %}{% if r.fee is not none %} &middot; from {{ usd(r.fee) }}{% endif %}</span>
+        {% if r.fit %}{{ fit_chip(r.fit.data.level, r.fit.label) }}{% endif %}
+      </a>
+      <label class="check firm-pick"><input type="checkbox" name="pick" value="{{ r.firm.id }}"> Compare</label>
+    </li>
+    {% endfor %}
+  </ul>
+  <div class="compare-bar" data-compare-bar><button class="btn btn-primary" type="submit" data-compare-go>Compare</button> <span class="dim" data-compare-hint>Tick two to four firms, then compare them side by side.</span></div>
+  {% else %}
+  <p class="waiting-line dim">No firm on file matches that. Try fewer words, or any market.</p>
+  {% endif %}
+</form>
+
+<details class="more"><summary>{{ listed|length }} more firms, by name only</summary>
+  <p class="dim">Their rules are not here, so nothing is guessed about them. The reason stands beside each.</p>
+  <ul class="plain-list listed-list">
+    {% for l in listed %}<li><strong>{{ l.name }}</strong> <span class="dim">{{ l.why }}</span>{% if l.site %} <a class="link" href="{{ l.site }}" target="_blank" rel="noopener noreferrer">Its site</a>{% endif %}</li>{% endfor %}
+  </ul>
+</details>
+<p class="legend">Written down from each firm's own pages. A firm can change a rule any day: its site decides, and every rule here links to the page it came from. This is not advice to buy a challenge.</p>
+{% endblock %}

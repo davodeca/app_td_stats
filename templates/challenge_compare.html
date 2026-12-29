@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% from "_challenge.html" import fit_chip with context %}
+{% set nav = 'challenge' %}{% set back = ('/challenges/firms', 'Firms') %}
+{% block content %}
+<div class="page-head"><h1 class="page-title">Compare plans</h1><span class="page-meta">First stage of each</span></div>
+<form class="compare-form" method="get" action="/challenges/compare" data-auto>
+  {% for n in range(most) %}
+  {% set col = columns[n] if n < columns|length else none %}
+  <label class="sr" for="pick-{{ n }}">Plan {{ n + 1 }}</label><span class="select"><select id="pick-{{ n }}" name="pick">
+      <option value="">{{ 'Add a plan' if n else 'Choose a plan' }}</option>
+      {% if col %}<optgroup label="{{ col.firm.name }}">{% for p in col.firm.programs %}{% for s in p.sizes %}{% set v = col.firm.id ~ '/' ~ p.id ~ '/' ~ s.size|int %}<option value="{{ v }}"{% if p.id == col.program.id and s.index == col.size.index %} selected{% endif %}>{{ col.firm.name }} {{ p.name }} {{ s.label }}</option>{% endfor %}{% endfor %}</optgroup>{% endif %}
+      <optgroup label="Another firm">{% for f in firms if not col or f.id != col.firm.id %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</optgroup>
+    </select></span>
+  {% endfor %}
+  <button class="btn" type="submit" data-auto-go>Compare</button>
+</form>
+{% if columns %}
+<div class="table-scroll">
+  <table class="table compare-plans">
+    <thead><tr><th scope="col"><span class="sr">Rule</span></th>{% for c in columns %}<th scope="col"><a href="/challenges/firms/{{ c.firm.id }}?plan={{ c.program.id }}&amp;size={{ c.size.size|int }}">{{ c.firm.name }}</a><span class="th-sub">{{ c.program.name }} {{ c.size.label }}</span></th>{% endfor %}</tr></thead>
+    <tbody>
+      <tr><th scope="row">For you</th>{% for c in columns %}<td>{% if c.fit %}{{ fit_chip(c.fit.level, c.fit.label) }}{% else %}<span class="dim">Too few trades to say</span>{% endif %}</td>{% endfor %}</tr>
+      <tr><th scope="row">Steps</th>{% for c in columns %}<td>{{ c.program.shape }}</td>{% endfor %}</tr>
+      <tr><th scope="row">Markets</th>{% for c in columns %}<td>{{ c.program.market_names|join(', ') }}</td>{% endfor %}</tr>
+      {% for key, name in rows %}<tr><th scope="row">{{ name }}</th>{% for c in columns %}<td>{{ c.facts[key]|capitalize if c.facts[key] and c.facts[key][0].islower() else c.facts[key] or fmt.DASH }}</td>{% endfor %}</tr>{% endfor %}
+      <tr><th scope="row">Payout</th>{% for c in columns %}<td class="cell-prose">{{ c.payout or 'Not on file' }}</td>{% endfor %}</tr>
+      {% if columns|selectattr('fit')|list %}<tr><th scope="row">What stands in your way</th>{% for c in columns %}<td class="cell-prose">{% if c.fit and c.fit.problems %}{{ c.fit.problems[0].text }}{% elif c.fit %}Nothing in your saved trades{% else %}{{ fmt.DASH }}{% endif %}</td>{% endfor %}</tr>{% endif %}
+    </tbody>
+  </table>
+</div>
+<p class="legend">"Not stated" means the firm's pages do not say it for that size. Open a plan for every rule and its source.</p>
+{% else %}
+<p class="waiting-line dim">Choose a plan above to begin. Up to {{ most }} fit side by side.</p>
+{% endif %}
+{% endblock %}

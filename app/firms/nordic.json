@@ -2,6 +2,7 @@
  "id": "nordic",
  "name": "Nordic Funder",
  "site": "https://nordicfunder.com/",
+  "researched": "2026-12-29",
  "status": "open",
  "markets": ["forex", "indices", "metals", "crypto", "stocks"],
  "clock": {"tz": "Etc/UTC", "start": "00:00", "unclear": "The page says the day follows the session's close; the hour is not in the table."},

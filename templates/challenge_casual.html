@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% from "_challenge.html" import start_day with context %}
+{% set nav = 'challenge' %}{% set back = ('/challenges', 'Challenge') %}
+{% block content %}
+<div class="page-head">
+  <h1 class="page-title">Casual challenge</h1>
+</div>
+<p class="page-lede">Rules you choose. A daily limit only ends the day, the floor never moves, and you can change your mind by starting another.</p>
+{% if error %}<div class="notice notice-error" role="alert"><p>{{ error }}</p></div>{% endif %}
+<form class="form casual-form" method="post" action="/challenges/casual">
+  <fieldset class="field">
+    <legend class="label">How strict</legend>
+    <div class="choices">
+      {% for key, p in presets.items() %}
+      <label class="choice"><input type="radio" name="preset" value="{{ key }}"{% if (values.preset or 'easy') == key %} checked{% endif %}>
+        <span><strong>{{ p.name }}</strong><span class="field-hint">{{ p.about }}{% if key != 'own' %} Make {{ p.target }}%, never be down {{ p.max_loss }}%{% if p.daily_loss %}, stop for the day at {{ p.daily_loss }}%{% endif %}, trade on {{ p.min_days }} days.{% endif %}</span></span></label>
+      {% endfor %}
+    </div>
+  </fieldset>
+  <div class="own-rules">
+    {% for name, label, hint in (('target', 'Profit target, %', 'What you want to make.'), ('max_loss', 'Most you may be down, %', 'Counted from the start.'), ('daily_loss', 'Daily limit, %', 'Leave empty for none.'), ('min_days', 'Trading days', 'The fewest that make a pass.'), ('best_day', 'Best day, % of the profit', 'So one lucky day is not the whole result. Leave empty for none.')) %}
+    <div class="field">
+      <label class="label" for="own-{{ name }}">{{ label }}</label>
+      <input class="input" id="own-{{ name }}" name="{{ name }}" inputmode="decimal" autocomplete="off" value="{{ values[name] if name in values else (presets.own[name] if presets.own[name] is not none else '') }}">
+      <span class="field-hint">{{ hint }}</span>
+    </div>
+    {% endfor %}
+  </div>
+  <div class="field">
+    <label class="label" for="size">Account size</label>
+    <input class="input" id="size" name="size" inputmode="decimal" autocomplete="off" value="{{ values.size or fmt.money(player.start_equity) }}">
+    <span class="field-hint">Your own balance is filled in. Another size scales your results to it.</span>
+  </div>
+  {{ start_day(today) }}
+  <button class="btn btn-primary" type="submit" data-busy="Starting…">Start</button>
+</form>
+{% endblock %}

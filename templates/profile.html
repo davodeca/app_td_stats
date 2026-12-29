@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% from "_macros.html" import delta %}
+{% set nav = 'settings' %}{% set back = ('/settings', 'You') if own else ('/', 'Week') %}
+{% block content %}
+<div class="page-head profile-head pc-{{ fmt.player_token(player.accent_color) }}">
+  <span class="profile-mark" aria-hidden="true">{{ player.name[:1]|upper }}</span>
+  <h1 class="page-title who-name">{{ player.name }}</h1>
+  <span class="page-meta">{{ shell.ctx.season.name }}</span>
+</div>
+{% if others %}
+<nav class="other-players" aria-label="Other players">{% for o in others %}<a class="link" href="/profile/{{ o.id }}">{{ o.name }}</a>{% endfor %}</nav>
+{% endif %}
+
+<dl class="tiles tiles-week">
+  <div class="tile"><dt>Weeks won</dt><dd>{{ season.weeks_won if season else 0 }}</dd></div>
+  <div class="tile"><dt>Closed trades</dt><dd>{{ p.b.trips|length }}</dd></div>
+  <div class="tile"><dt>All saved trades</dt><dd>{% if p.curve %}{{ delta(p.curve[-1][1]) }}{% else %}{{ fmt.DASH }}{% endif %}</dd></div>
+  <div class="tile"><dt>Challenges passed</dt><dd>{{ p.challenges|selectattr('status', 'equalto', 'passed')|list|length }}</dd></div>
+</dl>
+
+<section class="section" aria-labelledby="passed-title">
+  <div class="section-head"><h2 class="section-title" id="passed-title">Completed challenges</h2></div>
+  {% if p.shown %}
+  <ul class="award-list">
+    {% for v in p.shown %}
+    <li><a class="award{% if v.proof == 'real' %} is-real{% endif %}" href="/challenges/{{ v.row.id }}">
+      <span class="award-name">{{ v.title }}</span>
+      <span class="award-sub">{{ v.subtitle }}</span>
+      <span class="award-figs">{{ fmt.signed(dec(v.result.pnl)) }} in {{ fmt.plural(v.result.days, 'day') }}, {{ fmt.plural(v.result.trades, 'trade') }}{% if v.row.finished_on %} &middot; {{ fmt.day(v.row.finished_on) }} {{ v.row.finished_on.year }}{% endif %}</span>
+      <span class="proof-chip proof-{{ v.proof }}">{{ words(v.proof) }}</span>
+    </a></li>
+    {% endfor %}
+  </ul>
+  <p class="legend">"Simulated" is worked out here from saved trades. "Real result, checked" has a picture from the firm that another player looked at.</p>
+  {% else %}
+  <p class="dim">{% if own %}Nothing here yet. A passed challenge can be added from its page. <a class="link" href="/challenges">Your challenges</a>{% else %}{{ player.name }} has not put a challenge here yet.{% endif %}</p>
+  {% endif %}
+</section>
+
+<div class="pair-grid">
+<section class="section" aria-labelledby="records-title">
+  <div class="section-head"><h2 class="section-title" id="records-title">Records</h2></div>
+  <dl class="facts-list">
+    <div><dt>Best week</dt><dd>{% if p.best_week %}{{ delta(p.best_week[1], '%') }} <span class="dim">{{ fmt.week_range(p.best_week[0].week_start, p.best_week[0].week_end) }}</span>{% else %}{{ fmt.DASH }}{% endif %}</dd></div>
+    <div><dt>Best day</dt><dd>{% if p.best_day and p.best_day[1] > 0 %}{{ delta(p.best_day[1]) }} <span class="dim">{{ fmt.day(p.best_day[0]) }}</span>{% else %}{{ fmt.DASH }}{% endif %}</dd></div>
+    <div><dt>Worst day</dt><dd>{% if p.worst_day and p.worst_day[1] < 0 %}{{ delta(p.worst_day[1]) }} <span class="dim">{{ fmt.day(p.worst_day[0]) }}</span>{% else %}{{ fmt.DASH }}{% endif %}</dd></div>
+  </dl>
+</section>
+<section class="section" aria-labelledby="stones-title">
+  <div class="section-head"><h2 class="section-title" id="stones-title">Milestones</h2></div>
+  <ul class="stone-list">
+    {% for m in p.milestones %}
+    <li class="stone{% if m.day %} is-reached{% endif %}"><span class="stone-name">{{ m.name }}</span><span class="stone-when">{% if m.day %}{{ fmt.day(m.day) }}{% else %}{{ m.have }} of {{ m.need }}{% endif %}</span><span class="stone-about">{{ m.detail }}</span></li>
+    {% endfor %}
+  </ul>
+</section>
+</div>
+
+{% if p.weeks %}
+<section class="section" aria-labelledby="time-title">
+  <div class="section-head"><h2 class="section-title" id="time-title">Week by week</h2><a class="link page-link" href="/history">All weeks</a></div>
+  <div class="table-scroll"><table class="table">
+    <thead><tr><th scope="col">Week</th><th scope="col" class="num">Return</th></tr></thead>
+    <tbody>{% for week, value in p.weeks|reverse %}<tr><td><a href="/week/{{ week.week_start }}">{{ fmt.week_range(week.week_start, week.week_end) }}</a></td><td class="num">{% if value is not none %}{{ delta(value, '%') }}{% else %}<span class="dim">{{ fmt.DASH }}</span>{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endif %}
+
+{% if p.challenges %}
+<section class="section" aria-labelledby="tries-title">
+  <div class="section-head"><h2 class="section-title" id="tries-title">Every challenge</h2></div>
+  <div class="table-scroll"><table class="table table-stack">
+    <thead><tr><th scope="col">Challenge</th><th scope="col">Result</th><th scope="col" class="num">Profit</th><th scope="col" class="num">Of target</th><th scope="col" class="num">Days</th><th scope="col" class="num">Deepest fall</th></tr></thead>
+    <tbody>
+      {% for v in p.challenges %}
+      <tr><td data-label="Challenge"><a href="/challenges/{{ v.row.id }}">{{ v.title }}</a> <span class="dim">{{ v.subtitle }}</span></td>
+        <td data-label="Result">{{ v.label }}{% if v.status == 'failed' and v.result.ended_by %} <span class="dim">{{ v.result.ended_by.name|lower }}</span>{% endif %}</td>
+        <td data-label="Profit" class="num">{% if v.result.pnl %}{{ delta(dec(v.result.pnl)) }}{% else %}{{ fmt.DASH }}{% endif %}</td>
+        <td data-label="Of target" class="num">{{ v.result.progress ~ '%' if v.result.target else fmt.DASH }}</td>
+        <td data-label="Days" class="num">{{ v.result.days or 0 }}</td>
+        <td data-label="Deepest fall" class="num">{{ usd(v.result.drawdown) if v.result.drawdown else fmt.DASH }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endif %}
+{% endblock %}

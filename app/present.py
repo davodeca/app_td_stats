@@ -343,3 +343,34 @@ DAY_MARKS = {
 def day_mark(state: str) -> str:
     """The small glyph beside a day's state. The state is always written out too."""
     return DAY_MARKS.get(state, "")
+
+
+def challenge_curve(days: Sequence[tuple[Decimal, Optional[Decimal]]], target: Optional[Decimal],
+                    width: int = 640, height: int = 200, pad: int = 10) -> dict:
+    """A challenge as a picture: the balance after each trading day, the floor it may not reach and
+    the target it is after. Placement only; every figure is also in the table under it."""
+    points = [Decimal(0), *(balance for balance, _ in days)]
+    floors = [floor for _, floor in days if floor is not None]
+    marks = [*points, *floors, *([target] if target else [])]
+    low, high = min(marks), max(marks)
+    span = (high - low) or Decimal(1)
+    step = (width - 2 * pad) / max(1, len(points) - 1)
+
+    def x(index: float) -> float:
+        return round(pad + index * step, 1)
+
+    def y(value: Decimal) -> float:
+        return round(pad + float((high - value) / span) * (height - 2 * pad), 1)
+
+    line = " ".join(f"{'M' if i == 0 else 'L'}{x(i)} {y(v)}" for i, v in enumerate(points))
+    path, before = "", None
+    for index, (_, floor) in enumerate(days):
+        if floor is None:
+            before = None
+            continue
+        path += f"{'M' if before is None else 'L'}{x(index)} {y(floor)} L{x(index + 1)} {y(floor)} "
+        before = floor
+    return {
+        "width": width, "height": height, "line": line, "floor": path.strip(), "zero_y": y(Decimal(0)),
+        "target_y": y(target) if target else None, "end": (x(len(points) - 1), y(points[-1])), "left": pad, "right": width - pad,
+    }

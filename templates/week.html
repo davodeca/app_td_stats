@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import scoreboard, player_cards, side, delta, gap_badge, mark with context %}
-{% set nav = 'week' if detail.is_current else 'history' %}
+{% set nav = 'week' %}{% if not detail.is_current %}{% set back = ('/history', 'Weeks') %}{% endif %}
 {% block head %}{% if writing is not none %}<meta http-equiv="refresh" content="6">{% endif %}{% endblock %}
 {% block body_attrs %} data-live{% endblock %}
 {% block content %}

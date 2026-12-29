@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% set nav = 'settings' %}{% set back = ('/settings', 'Settings') %}
+{% set nav = 'settings' %}{% set back = ('/settings', 'You') %}
 {# At most one primary button: before any key exists, the one for the phone this page is open on.
    Once a key exists, making another would stop a working widget, so no button pushes for it. #}
 {% set fresh = not key and not pairing_word and not ios_script and not new_key %}

@@ -2,6 +2,7 @@
  "id": "takeprofittrader",
  "name": "Take Profit Trader",
  "site": "https://takeprofittrader.com/",
+  "researched": "2026-12-29",
  "status": "open",
  "markets": ["futures"],
  "clock": {"tz": "America/New_York", "start": "18:00", "flat_by": "16:55"},
