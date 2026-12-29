@@ -13,7 +13,7 @@
   "the5ers-fut": {"url": "https://the5ers.com/futures/", "title": "Futures - The5ers", "read": "2026-12-29", "seen": ["25K", "1,500", "1,000", "57", "50K", "3,000", "2,000", "97", "5", "100", "150", "40"]}
  },
  "programs": [
-  {"id": "high-stakes", "name": "High Stakes", "src": "the5ers-hs",
+  {"id": "high-stakes", "name": "High Stakes", "markets": ["forex", "indices", "metals", "crypto"], "src": "the5ers-hs",
    "sizes": [
     {"size": 2500, "fee": 19},
     {"size": 5000},
@@ -46,7 +46,7 @@
      {"k": "daily_loss", "pct": 5, "effect": "fail"},
      {"k": "news", "ok": false, "minutes": 2},
      {"k": "payout", "split": 80, "say": "80% to 100%, growing with each 10% target."}]}]},
-  {"id": "hyper", "name": "Hyper Growth", "src": "the5ers-hg",
+  {"id": "hyper", "name": "Hyper Growth", "markets": ["forex", "indices", "metals", "crypto"], "src": "the5ers-hg",
    "sizes": [
     {"size": 5000, "fee": 52},
     {"size": 10000},
@@ -67,7 +67,7 @@
      {"k": "daily_loss", "pct": 3, "effect": "pause"},
      {"k": "scaling", "say": "The account doubles at every 10% target."},
      {"k": "payout", "say": "Up to 100% of the profit."}]}]},
-  {"id": "bootcamp", "name": "Bootcamp 20K", "src": "the5ers-bc", "about": "Three steps on growing balances: $5,000, $10,000 and $15,000, then a $20,000 account.",
+  {"id": "bootcamp", "name": "Bootcamp 20K", "markets": ["forex", "indices", "metals", "crypto"], "src": "the5ers-bc", "about": "Three steps on growing balances: $5,000, $10,000 and $15,000, then a $20,000 account.",
    "sizes": [
     {"size": 5000, "fee": 22}],
    "stages": [
@@ -92,7 +92,7 @@
      {"k": "max_loss", "mode": "static", "pct": 4, "unclear": "The page does not say whether it moves."},
      {"k": "daily_loss", "pct": 3, "effect": "pause"},
      {"k": "payout", "say": "Up to 100% of the profit. A further $50 fee is due here."}]}]},
-  {"id": "futures", "name": "Futures DayTrade", "src": "the5ers-fut", "clock": {"tz": "America/New_York", "start": "18:00", "flat_by": "17:00", "unclear": "The closing time is not on the page."},
+  {"id": "futures", "name": "Futures DayTrade", "markets": ["futures"], "src": "the5ers-fut", "clock": {"tz": "America/New_York", "start": "18:00", "flat_by": "17:00", "unclear": "The closing time is not on the page."},
    "sizes": [
     {"size": 25000, "target": 1500, "max_loss": 1000, "fee": 57},
     {"size": 50000, "target": 3000, "max_loss": 2000, "fee": 97}],

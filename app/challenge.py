@@ -63,6 +63,22 @@ _METAL = re.compile(r"^(?:XAU|XAG|XPT|XPD|GOLD|SILVER)")
 _INDEX = re.compile(r"^(?:US\d{2,3}|NAS\d+|SPX\d*|NDX|DJI|GER\d+|DE\d+|DAX|UK\d+|JP\d+|NI\d+|EU\d+|FR\d+|HK\d+|USTEC|RUT|VIX)")
 
 
+# What a CFD firm offers in place of a future: the same price under another ticker.
+_TWIN = {
+    "indices": {"NQ", "MNQ", "ES", "MES", "YM", "MYM", "RTY", "M2K"}, "metals": {"GC", "MGC", "SI", "SIL"},
+    "forex": {"6E", "M6E", "6B", "M6B", "6A", "M6A", "6J", "6C", "6S", "6N"}, "crypto": {"MBT", "MET"},
+}
+
+
+def offered(symbol: str, market: str, markets: Sequence[str]) -> str:
+    """'yes', 'twin' (the firm has the same market as a CFD, so the trade counts) or 'no'."""
+    if not markets or market in markets:
+        return "yes"
+    if market == "futures" and any(root(symbol) in _TWIN.get(other, ()) for other in markets):
+        return "twin"
+    return "no"
+
+
 def market_of(symbol: str) -> str:
     """'futures', 'crypto', 'forex', 'metals', 'indices' or 'stocks', from the ticker alone."""
     if root(symbol):
@@ -395,13 +411,15 @@ def run(
     gaps: Sequence[str] = (),
     today: Optional[date] = None,
     said: Sequence[str] = (),
+    denied: Sequence[str] = (),
     until: Optional[date] = None,
     simple: bool = False,
 ) -> Report:
     """Check every trade opened on or after `started` (a firm day) against the rules.
 
     `gaps` are the weeks whose records are not complete, in words. `said` holds the checks the
-    player has answered. `simple` is casual mode: nothing is asked, because nobody's money
+    player has answered with yes, `denied` those answered with no: a rule they say they broke
+    ends the challenge like one the records show broken. `simple` is casual mode: nothing is asked, because nobody's money
     depends on it, and only what closed trades show can end it.
     """
     by: dict[str, dict] = {}
@@ -537,7 +555,15 @@ def run(
 
     seen = [lookup[n] for numbers in counts.values() for n in sorted(numbers)]
     _answers(report, by, book, clock, seen, outside, rooms, floor, daily, counts, failed, risky_mode, now,
-             gaps, set(said), scale, simple)
+             gaps, set(said), scale, simple, markets)
+    for check in report.checks if failed is None else ():
+        if check.state in ("ask", "said") and check.kind in denied:
+            if check.kind == "records":
+                check.state, check.detail = "open", "Some trades are missing. Add them, then answer again."
+                continue
+            check.state, check.detail = "failed", "You said this rule was broken."
+            check.when = report.finished
+            failed = failed or check
     if failed is not None:
         report.verdict, report.ended_by = "failed", failed
         report.finished = failed.when
@@ -594,7 +620,7 @@ def _outside(book: Ledger, legs: Sequence[Leg], by: dict[str, dict], clock: dict
             out[kind] = sorted(numbers)
 
     if markets:
-        add("market", [leg.number for leg in legs if leg.market not in markets])
+        add("market", [leg.number for leg in legs if offered(leg.trip.symbol, leg.market, markets) == "no"])
     timed = [leg for leg in legs if leg.closed is not None and not leg.trip.open_unknown]
     flat = clock.get("flat_by") or clock["start"]
     if by.get("overnight", {}).get("ok") is False:
@@ -706,7 +732,7 @@ def _answers(
     report: Report, by: dict[str, dict], book: Ledger, clock: dict, legs: list[Leg], outside: dict[str, list[int]],
     rooms: dict[int, Decimal], floor: Optional[Floor], daily: Optional[Decimal], counts: dict[date, set[int]],
     failed: Optional[Check], risky_mode: bool, now: date, gaps: Sequence[str], said: set[str], scale: Decimal,
-    simple: bool,
+    simple: bool, markets: Sequence[str] = (),
 ) -> None:
     funded = "target" not in by
     lookup = {leg.number: leg for leg in legs}
@@ -725,6 +751,11 @@ def _answers(
         add(Check("market", "Instruments", "Only what this firm offers counts.", "broken",
                   f"{_and(names)} cannot be traded there. {_uncounted(len(broken['market']))}",
                   legs=broken["market"], group="limit"))
+
+    twins = sorted({bare(leg.trip.symbol) for leg in legs if offered(leg.trip.symbol, leg.market, markets) == "twin"})
+    if twins:
+        add(Check("twin", "Instruments", "This account trades CFDs, not futures.", "info",
+                  f"{_and(twins)} counts here as the same market under the firm's own ticker.", group="limit"))
 
     # Goals ------------------------------------------------------------------
     rule = by.get("target")

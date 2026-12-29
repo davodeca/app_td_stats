@@ -17,7 +17,7 @@
   "11865587": {"url": "https://help.e8markets.com/en/articles/11865587-35-best-day-rule", "title": "35% Best Day Rule", "read": "2026-12-29", "seen": ["35"]}
  },
  "programs": [
-  {"id": "one", "name": "E8 One", "src": "13106558",
+  {"id": "one", "name": "E8 One", "markets": ["forex", "crypto", "indices"], "src": "13106558",
    "sizes": [
     {"size": 5000},
     {"size": 50000},
@@ -38,7 +38,7 @@
      {"k": "news", "ok": false, "minutes": 5, "src": "9185497"},
      {"k": "inactivity", "n": 60, "src": "9453425"},
      {"k": "payout", "say": "80%, 90% or 100%, chosen at checkout."}]}]},
-  {"id": "pro", "name": "E8 Pro", "src": "13106558",
+  {"id": "pro", "name": "E8 Pro", "markets": ["forex", "crypto", "indices"], "src": "13106558",
    "sizes": [
     {"size": 5000},
     {"size": 50000},
@@ -55,7 +55,7 @@
      {"k": "max_loss", "mode": "static", "pct": 8, "note": "Moves to the starting balance after the first payout.", "src": "13653031"},
      {"k": "day_cap", "pct": 2},
      {"k": "payout", "say": "Daily, with at least 1% profit and no best-day rule."}]}]},
-  {"id": "signature-futures", "name": "E8 Signature (futures)", "src": "13106558", "clock": {"tz": "America/Chicago", "start": "17:00", "flat_by": "15:10"},
+  {"id": "signature-futures", "name": "E8 Signature (futures)", "markets": ["futures"], "src": "13106558", "clock": {"tz": "America/Chicago", "start": "17:00", "flat_by": "15:10"},
    "sizes": [
     {"size": 100000}],
    "stages": [

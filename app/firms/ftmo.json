@@ -12,7 +12,7 @@
   "ftmo-futcmp": {"url": "https://ftmo.com/en/futures/comparison-table/", "title": "Comparison Table", "read": "2026-12-29", "seen": ["50K", "3,000", "2,000", "5", "119", "100K", "6,000", "10", "169", "150K", "9,000", "4,500", "15", "229"]}
  },
  "programs": [
-  {"id": "two-step", "name": "2-Step", "src": "ftmo-cmp",
+  {"id": "two-step", "name": "2-Step", "markets": ["forex", "crypto", "indices"], "src": "ftmo-cmp",
    "sizes": [
     {"size": 50000},
     {"size": 100000},
@@ -34,7 +34,7 @@
      {"k": "max_loss", "mode": "static", "pct": 10},
      {"k": "daily_loss", "pct": 5, "effect": "fail"},
      {"k": "payout", "split": 80, "say": "The fee comes back in full.", "src": "ftmo-cmp"}]}]},
-  {"id": "one-step", "name": "1-Step", "src": "ftmo-cmp",
+  {"id": "one-step", "name": "1-Step", "markets": ["forex", "crypto", "indices"], "src": "ftmo-cmp",
    "sizes": [
     {"size": 50000},
     {"size": 100000},
@@ -51,7 +51,7 @@
      {"k": "daily_loss", "pct": 3, "effect": "fail"},
      {"k": "consistency", "pct": 50, "of": "profit", "effect": "payout"},
      {"k": "payout", "split": 90, "say": "No refund of the fee.", "src": "ftmo-cmp"}]}]},
-  {"id": "instant", "name": "Instant", "src": "ftmo-cmp", "about": "No test: the account is funded from the first day.",
+  {"id": "instant", "name": "Instant", "markets": ["forex", "crypto", "indices"], "src": "ftmo-cmp", "about": "No test: the account is funded from the first day.",
    "sizes": [
     {"size": 50000},
     {"size": 100000},
@@ -62,7 +62,7 @@
      {"k": "daily_loss", "pct": 3, "effect": "fail"},
      {"k": "consistency", "pct": 30, "of": "profit", "effect": "payout"},
      {"k": "payout", "split": 90, "say": "No refund of the fee."}]}]},
-  {"id": "futures-growth", "name": "Futures Growth", "src": "ftmo-futcmp", "clock": {"tz": "America/New_York", "start": "18:00", "flat_by": "17:00", "unclear": "The closing time for futures is not on the pages read."},
+  {"id": "futures-growth", "name": "Futures Growth", "markets": ["futures"], "src": "ftmo-futcmp", "clock": {"tz": "America/New_York", "start": "18:00", "flat_by": "17:00", "unclear": "The closing time for futures is not on the pages read."},
    "sizes": [
     {"size": 50000, "target": 3000, "max_loss": 2000, "lots": 5, "fee": 119},
     {"size": 100000, "target": 6000, "max_loss": 3000, "lots": 10, "fee": 169},
@@ -81,7 +81,7 @@
      {"k": "lots", "micro": 10},
      {"k": "news", "ok": true},
      {"k": "payout", "split": 90, "say": "Half the profit at a time, up to $2,500, $3,000 or $4,000 by size."}]}]},
-  {"id": "futures-pro", "name": "Futures Pro", "src": "ftmo-futcmp", "clock": {"tz": "America/New_York", "start": "18:00", "flat_by": "17:00", "unclear": "The closing time for futures is not on the pages read."},
+  {"id": "futures-pro", "name": "Futures Pro", "markets": ["futures"], "src": "ftmo-futcmp", "clock": {"tz": "America/New_York", "start": "18:00", "flat_by": "17:00", "unclear": "The closing time for futures is not on the pages read."},
    "sizes": [
     {"size": 50000, "target": 3000, "max_loss": 3000, "daily_loss": 1000, "lots": 5, "fee": 139},
     {"size": 100000, "target": 6000, "max_loss": 4500, "daily_loss": 1500, "lots": 10, "fee": 199},

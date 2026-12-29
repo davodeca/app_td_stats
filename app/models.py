@@ -85,6 +85,11 @@ class Player(Base):
     view_only: Mapped[bool] = mapped_column(Boolean, default=False)
     # Push alerts this player turned off (app/push.py KINDS), comma-separated; empty means all on.
     alerts_off: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    # The zone of the times on their charts. Trades keep the time as printed; a firm's day has its own zone.
+    chart_tz: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    # What app/challenges.py worked out from their trades (challenges they meet, the best fits), with
+    # the fingerprint of the trades it was worked out from, and the notices they put away.
+    prop_notes: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -459,3 +464,45 @@ class DayRecord(Base):
     # The account's equity saved with this day, when the player gave one: the week's return so far.
     equity: Mapped[Optional[Decimal]] = mapped_column(MONEY, nullable=True)
     player: Mapped[Player] = relationship()
+
+
+class Challenge(Base):
+    """A prop firm challenge (or a casual one with the player's own rules) a player tracks.
+
+    `rules` is a copy of the rules on the day it began: a firm changing its rules never rewrites
+    what someone already did. Progress is worked out from `trades` whenever it is shown
+    (app/challenge.py), so an edited trade counts at once. `status` and `result` hold the last
+    answer, for lists. A challenge is "met" when its goals are reached and something is still
+    left that only the player can answer.
+    """
+
+    __tablename__ = "challenges"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    player_id: Mapped[int] = mapped_column(ForeignKey("players.id", ondelete="CASCADE"), index=True)
+    mode: Mapped[str] = mapped_column(String(8))  # casual | pro
+    origin: Mapped[str] = mapped_column(String(8), default="chosen")  # chosen | found (in recorded trades) | next (stage)
+    firm_id: Mapped[str] = mapped_column(String(40), default="")
+    program_id: Mapped[str] = mapped_column(String(40), default="")
+    stage_id: Mapped[str] = mapped_column(String(40), default="")
+    firm_name: Mapped[str] = mapped_column(String(80))
+    program_name: Mapped[str] = mapped_column(String(80), default="")
+    stage_name: Mapped[str] = mapped_column(String(80), default="")
+    size: Mapped[Decimal] = mapped_column(MONEY)
+    scale: Mapped[Decimal] = mapped_column(Numeric(20, 8), default=1)  # what each dollar traded counts as
+    started_on: Mapped[date] = mapped_column(Date)  # the first of the firm's trading days that counts
+    rules: Mapped[dict] = mapped_column(JSON)  # {"rules": [...], "clock": {...}, "markets": [...], "read": "2026-12-28"}
+    said: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)  # rule kind -> the day they answered
+    status: Mapped[str] = mapped_column(String(8), default="running")  # running | met | passed | failed | stopped
+    result: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    finished_on: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    on_profile: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    previous_id: Mapped[Optional[int]] = mapped_column(ForeignKey("challenges.id", ondelete="SET NULL"), nullable=True)
+    # A picture of the firm's own result, and the other player who looked at it.
+    proof_path: Mapped[Optional[str]] = mapped_column(String(400), nullable=True)
+    proof_note: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    proof_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    proof_by: Mapped[Optional[int]] = mapped_column(ForeignKey("players.id", ondelete="SET NULL"), nullable=True)
+    proof_checked_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    seen_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)  # the result was opened
+    player: Mapped[Player] = relationship(foreign_keys=[player_id])

@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from . import auth, present
 from .db import Base
 from .models import (
-    Capture, DayRecord, Extraction, Feedback, Insight, Participant, Player, PlayerKey, Review, SignIn, Submission,
+    Capture, Challenge, DayRecord, Extraction, Feedback, Insight, Participant, Player, PlayerKey, Review, SignIn, Submission,
     Trade, UnfilledOrder, Week, WidgetKey,
 )
 from .services import Context, monday_of, today
@@ -211,6 +211,7 @@ def delete_player(db: Session, ctx: Context, player: Player, confirm: str,
     submissions = list(db.scalars(select(Submission.id).where(Submission.player_id == pid)))
     captures = list(db.scalars(select(Capture.id).where(Capture.submission_id.in_(submissions))))
     paths = set(db.scalars(select(Capture.stored_path).where(Capture.id.in_(captures))))
+    paths |= set(db.scalars(select(Challenge.proof_path).where(Challenge.player_id == pid, Challenge.proof_path.is_not(None))))
     weeks = {w.id for w in ctx.weeks if ctx.plays(pid, w)}
     weeks |= set(db.scalars(select(Submission.week_id).where(Submission.player_id == pid)))
     db.execute(delete(Trade).where(Trade.player_id == pid))
@@ -223,7 +224,7 @@ def delete_player(db: Session, ctx: Context, player: Player, confirm: str,
     db.execute(delete(Review).where(Review.week_id.in_(weeks)))
     db.execute(delete(Insight).where(or_(Insight.week_id.in_(weeks),
                                          and_(Insight.scope == "season", Insight.week_id.in_(since)))))
-    for model in (Feedback, SignIn, WidgetKey, PlayerKey, Participant, DayRecord):
+    for model in (Feedback, SignIn, WidgetKey, PlayerKey, Participant, DayRecord, Challenge):
         db.execute(delete(model).where(model.player_id == pid))
     db.execute(delete(Player).where(Player.id == pid))
     db.commit()
@@ -285,13 +286,20 @@ def reset_season(db: Session, ctx: Context, storage: Optional[Storage]) -> Reset
     """Clear every week of the season: uploads, readings, trades, reviews, breakdowns.
 
     Players, passcodes and the model-call counter stay. The season starts again
-    this week, as week 1.
+    this week, as week 1. Challenges are worked out from trades, so running ones go with
+    them; a result a player put on their profile stays as it was written down.
     """
     paths = sorted(set(db.scalars(select(Capture.stored_path))))  # a re-upload can share a file
     submissions = db.scalar(select(func.count()).select_from(Submission)) or 0
     weeks = db.scalar(select(func.count()).select_from(Week).where(Week.season_id == ctx.season.id)) or 0
     for model in (Trade, UnfilledOrder, Extraction, Capture, Submission, Review, Insight, DayRecord):
         db.execute(delete(model))
+    for kept in db.scalars(select(Challenge).where(Challenge.on_profile, Challenge.result.is_not(None))):
+        kept.result = {**kept.result, "frozen": True}
+    db.flush()
+    db.execute(delete(Challenge).where(Challenge.on_profile.is_(False)))
+    for player in ctx.players:
+        player.prop_notes = None
     db.execute(delete(Week).where(Week.season_id == ctx.season.id))
     this_week = monday_of(today())
     ctx.season.started_on = this_week

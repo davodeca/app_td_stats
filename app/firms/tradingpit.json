@@ -13,7 +13,7 @@
   "835380": {"url": "https://support.thetradingpit.com/en/articles/835380-cfd-instant-rules", "title": "CFD Instant Rules", "read": "2026-12-29", "seen": ["100,000", "6"]}
  },
  "programs": [
-  {"id": "futures-prime", "name": "Futures Prime", "src": "836071",
+  {"id": "futures-prime", "name": "Futures Prime", "markets": ["futures"], "src": "836071",
    "sizes": [
     {"size": 50000}],
    "stages": [
@@ -31,7 +31,7 @@
      {"k": "max_loss", "mode": "eod", "unclear": "The amount per size is in another table that was not read."},
      {"k": "overnight", "ok": false},
      {"k": "inactivity", "n": 21}]}]},
-  {"id": "stocks", "name": "Stocks", "src": "836375", "clock": {"tz": "America/New_York", "start": "09:30", "flat_by": "15:50"},
+  {"id": "stocks", "name": "Stocks", "markets": ["stocks"], "src": "836375", "clock": {"tz": "America/New_York", "start": "09:30", "flat_by": "15:50"},
    "sizes": [
     {"size": 100000}],
    "stages": [
@@ -49,7 +49,7 @@
      {"k": "max_loss", "mode": "eod", "pct": 5, "unclear": "The page does not say where the floor stops."},
      {"k": "overnight", "ok": false},
      {"k": "inactivity", "n": 14}]}]},
-  {"id": "cfd-intraday", "name": "CFD Intraday, one phase", "src": "882551", "clock": {"tz": "Europe/Athens", "start": "00:00", "unclear": "The daily reset is not on the page read."},
+  {"id": "cfd-intraday", "name": "CFD Intraday, one phase", "markets": ["forex", "indices"], "src": "882551", "clock": {"tz": "Europe/Athens", "start": "00:00", "unclear": "The daily reset is not on the page read."},
    "sizes": [
     {"size": 100000},
     {"size": 200000}],
@@ -68,7 +68,7 @@
      {"k": "daily_loss", "pct": 3, "effect": "fail"},
      {"k": "overnight", "ok": false},
      {"k": "news", "ok": false, "minutes": 2, "unclear": "The page says trading is blocked around news; the minutes are not in the part read."}]}]},
-  {"id": "cfd-instant", "name": "CFD Instant", "src": "835380", "about": "No challenge: the account is in its earning phase from the first day.", "clock": {"tz": "Europe/Athens", "start": "00:00", "unclear": "The daily reset is not on the page read."},
+  {"id": "cfd-instant", "name": "CFD Instant", "markets": ["forex", "indices"], "src": "835380", "about": "No challenge: the account is in its earning phase from the first day.", "clock": {"tz": "Europe/Athens", "start": "00:00", "unclear": "The daily reset is not on the page read."},
    "sizes": [
     {"size": 100000}],
    "stages": [

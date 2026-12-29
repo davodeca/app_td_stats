@@ -11,6 +11,7 @@ with such a rule can never be called passed.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 from dataclasses import dataclass, field
 from datetime import date, datetime, time
@@ -132,6 +133,11 @@ class Program:
     clock: dict
     src: str
     firm_id: str = ""
+    markets: tuple[str, ...] = ()  # a firm with futures and CFD accounts sells them as separate plans
+
+    @property
+    def market_names(self) -> list[str]:
+        return [MARKETS[m] for m in self.markets]
 
     @property
     def tests(self) -> tuple[Stage, ...]:
@@ -231,7 +237,7 @@ def _firm(raw: dict) -> Firm:
             ))
         programs.append(Program(
             p["id"], p["name"], p.get("about", ""), sizes, tuple(stages), p.get("clock") or raw["clock"],
-            p["src"], raw["id"],
+            p["src"], raw["id"], tuple(p.get("markets") or raw["markets"]),
         ))
     return Firm(
         raw["id"], raw["name"], raw["site"], raw["status"], tuple(raw["markets"]), raw["clock"],
@@ -259,6 +265,15 @@ def listed() -> list[Listed]:
         (Listed(r["name"], r.get("site", ""), tuple(r.get("markets", ())), r["status"], r["why"]) for r in raw),
         key=lambda f: f.name.lower(),
     )
+
+
+@lru_cache(maxsize=1)
+def version() -> str:
+    """Changes whenever any rule on file does, so answers worked out from older rules are redone."""
+    digest = hashlib.sha256()
+    for path in sorted(FOLDER.glob("*.json")):
+        digest.update(path.read_bytes())
+    return digest.hexdigest()[:12]
 
 
 def firm(firm_id: Optional[str]) -> Optional[Firm]:
@@ -454,17 +469,17 @@ def facts(rules: list[dict], size: Size) -> dict[str, str]:
             return None
         return usd(rule["amount"]) if rule.get("amount") else "Not printed"
 
-    out["target"] = amount("target") or "None"
+    out["target"] = amount("target") or "No target"
     loss = found.get("max_loss")
-    out["max_loss"] = amount("max_loss") or "None"
+    out["max_loss"] = amount("max_loss") or "Not given"
     out["max_mode"] = MODES[loss.get("mode")] if loss else ""
     daily = found.get("daily_loss")
-    out["daily_loss"] = amount("daily_loss") or "None"
+    out["daily_loss"] = amount("daily_loss") or "No limit"
     out["daily_effect"] = "" if not daily else "stops the day" if daily.get("effect") == "pause" else "ends the account"
     days = found.get("win_days")
     out["days"] = (
         f"{days['n']} winning" if days else str(found["min_days"]["n"]) if found.get("min_days") and found["min_days"].get("n")
-        else "None"
+        else "No minimum"
     )
     best = found.get("consistency")
     out["best_day"] = f"{_num(best['pct'])}% of {best.get('of', 'profit')}" if best else "No rule"
@@ -476,7 +491,7 @@ def facts(rules: list[dict], size: Size) -> dict[str, str]:
         rule = found.get(kind)
         out[kind] = "Not stated" if rule is None else yes if rule.get("ok") else no
     limit = found.get("time_limit")
-    out["time"] = "Not stated" if limit is None else f"{limit['n']} days" if limit.get("n") else "None"
+    out["time"] = "Not stated" if limit is None else f"{limit['n']} days" if limit.get("n") else "No limit"
     out["fee"] = usd(size.fee) if size.fee is not None else "See its site"
     return out
 
