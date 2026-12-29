@@ -12,7 +12,7 @@
 {% if challenge and challenge.view %}
 {% set cv = challenge.view %}
 <a class="chal-strip" href="/challenges/{{ cv.row.id }}">
-  <span><span class="chal-name">{{ cv.title }}</span> <span class="chal-sub">{{ cv.subtitle }}{% if challenge.more %} &middot; {{ challenge.more }} more running{% endif %}</span></span>
+  <span class="chal-strip-name"><span class="chal-name">{{ cv.title }}</span> <span class="chal-sub">{{ cv.subtitle }}{% if challenge.more %} &middot; {{ challenge.more }} more running{% endif %}</span></span>
   <span class="chal-strip-figs">{% if cv.report %}<span class="{{ fmt.sign_class(cv.report.pnl) }}">{{ fmt.signed(cv.report.pnl) }}</span>{% if cv.report.needed or cv.report.target %} <span class="dim">of {{ usd(cv.report.needed or cv.report.target) }}</span>{% endif %}{% endif %}</span>
   {% if cv.report and (cv.report.needed or cv.report.target) %}{{ gauge(cv.report.progress, 'good') }}{% endif %}
 </a>

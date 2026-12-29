@@ -1,5 +1,5 @@
 {% set device_look = appearance(request) %}{% set desk = desk_of(request, shell) if me else none %}<!doctype html>
-<html lang="en" data-theme="{{ device_look.theme }}" data-accent="{{ device_look.accent }}" data-text="{{ device_look.text }}" data-motion="{{ device_look.motion }}" data-style="{{ device_look.style }}" data-glass="{{ device_look.glass }}" data-density="{{ device_look.density }}" data-start="{{ device_look.start }}" data-icon="{{ device_look.icon }}">
+<html lang="en" data-theme="{{ device_look.theme }}" data-accent="{{ device_look.accent }}" data-text="{{ device_look.text }}" data-motion="{{ device_look.motion }}" data-style="{{ device_look.style }}" data-glass="{{ device_look.glass }}" data-density="{{ device_look.density }}" data-start="{{ device_look.start }}" data-icon="{{ device_look.icon }}"{% for side, token in glass_light(shell, me) %} data-{{ side }}="{{ token }}"{% endfor %}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">

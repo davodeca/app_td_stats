@@ -24,7 +24,7 @@ function visit(store, value, text, reduceMotion) {
   const window = {
     location: { search: "", pathname: "/", hash: "" },
     addEventListener: () => {},
-    matchMedia: () => ({ matches: reduceMotion }),
+    matchMedia: (query) => ({ matches: reduceMotion && query.includes("motion") }),
     setInterval: () => 0, setTimeout: () => 0, clearTimeout: () => {},
     requestAnimationFrame: (fn) => frames.push(fn),
     localStorage: {

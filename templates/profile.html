@@ -8,7 +8,7 @@
   <span class="page-meta">{{ shell.ctx.season.name }}</span>
 </div>
 {% if others %}
-<nav class="other-players" aria-label="Other players">{% for o in others %}<a class="link" href="/profile/{{ o.id }}">{{ o.name }}</a>{% endfor %}</nav>
+<nav class="seg history-seg" aria-label="Players">{% for o in (others|list + [player])|sort(attribute='id') %}<a class="seg-item" href="/profile/{{ o.id }}"{% if o.id == player.id %} aria-current="page"{% endif %}>{{ o.name }}</a>{% endfor %}</nav>
 {% endif %}
 
 <dl class="tiles tiles-week">

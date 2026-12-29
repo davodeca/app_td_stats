@@ -74,12 +74,12 @@
 
 {% macro fills(prints, whose=false) %}
 <div class="table-scroll" tabindex="0" role="region" aria-label="Fills">
-  <table class="table tape">
+  <table class="table">
     <thead><tr><th scope="col">Time</th>{% if whose %}<th scope="col">Player</th>{% endif %}<th scope="col">Side</th><th scope="col" class="num">Qty</th><th scope="col">Symbol</th><th scope="col" class="num">Price</th><th scope="col" class="num">Realised</th></tr></thead>
     <tbody>
       {% for p in prints %}
       <tr>
-        <td class="num tape-time">{{ fmt.short_stamp(p.fill.closing_time) }}</td>
+        <td class="tape-time">{% set day, _, clock = fmt.short_stamp(p.fill.closing_time).rpartition(', ') %}<span>{{ day }}{% if day %},{% endif %}</span> <span>{{ clock }}</span></td>
         {% if whose %}<td class="who pc-{{ fmt.player_token(p.player.accent_color) }}"><span class="who-name">{{ p.player.name }}</span></td>{% endif %}
         <td><span class="tape-side is-{{ p.fill.side }}">{{ p.fill.side|capitalize }}</span></td>
         <td class="num">{{ fmt.number(p.fill.qty) }}</td>

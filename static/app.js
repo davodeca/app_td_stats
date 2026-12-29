@@ -460,6 +460,26 @@
     window.addEventListener("pagehide", stop);
   }
 
+  /* Glass on every kind of device (app.css, section 9). A blur is the costly part: a phone with
+     little memory, or one saving data, gets the bars solid. "Reduce transparency" and "more
+     contrast" make every pane solid too. */
+  function glassFor() {
+    var root = document.documentElement, set = "";
+    var asks = ["(prefers-reduced-transparency: reduce)", "(prefers-contrast: more)"].map(function (q) {
+      return window.matchMedia ? window.matchMedia(q) : { matches: false };
+    });
+    function apply() {
+      var net = navigator.connection || {};
+      var now = asks.some(function (a) { return a.matches; }) ? "solid"
+        : navigator.deviceMemory <= 2 || net.saveData ? "bars" : "";
+      if (now === set) return;
+      set = now;
+      if (now) root.setAttribute("data-lite", now); else root.removeAttribute("data-lite");
+    }
+    asks.forEach(function (a) { if (a.addEventListener) a.addEventListener("change", apply); });
+    apply();
+  }
+
   /* 11. A clean page swap. The browser cross-fades the page area and slides the tab pill
          (app.css, section 8). Anything named for that which is scrolled away from where it
          sits on the new page would fly across the screen to get there, so its name is
@@ -470,7 +490,8 @@
     var moved = [document.querySelector("main")];
     var tabs = document.querySelector(".subnav");
     // On a phone the tabs are a bar fixed to the bottom: it stays put, so its pill may still slide.
-    if (tabs && window.getComputedStyle(tabs).position !== "fixed") {
+    // On a wide screen they stick under the top bar, and stay put just the same.
+    if (tabs && ["fixed", "sticky"].indexOf(window.getComputedStyle(tabs).position) < 0) {
       moved.push(tabs, tabs.querySelector("[aria-current] .tab-ink"));
     }
     moved.forEach(function (el) { if (el) el.style.viewTransitionName = "none"; });
@@ -501,8 +522,8 @@
       // The status bar takes the page's own colour in each style (app/main.py BAR_COLOURS agrees).
       var root = document.documentElement;
       var theme = root.getAttribute("data-theme");
-      var BARS = { clean: ["#F2F2F7", "#0B0B0D"], larp: ["#EEF1F4", "#06080B"], glass: ["#E9EDF5", "#0A0C12"] };
-      var bar = BARS[root.getAttribute("data-style")] || BARS.clean;
+      var BARS = { clean: ["#F2F2F7", "#0B0B0D"], larp: ["#EEF1F4", "#06080B"], glass: ["#ECEEF2", "#0B0B0D"] };
+      var bar = BARS[root.getAttribute("data-style")] || BARS.glass;
       var lightBar = bar[0], darkBar = bar[1];
       var head = document.head;
       head.querySelectorAll('meta[name="theme-color"]').forEach(function (m) { m.remove(); });
@@ -713,7 +734,7 @@
     var ink = document.querySelector(".subnav [aria-current] .tab-ink");
     if (!before || !ink || !ink.animate || !window.DOMMatrixReadOnly) return;
     var now = ink.getBoundingClientRect();
-    if (!now.width || !before.width || Math.abs(before.top - now.top) > 2 || Math.abs(before.left - now.left) < 1) return;
+    if (!now.width || !before.width || Math.abs(before.top - now.top) > 24 || Math.abs(before.left - now.left) < 1) return;
     var style = window.getComputedStyle(ink).transform;
     var base = new window.DOMMatrixReadOnly(style && style !== "none" ? style : undefined);
     if (!base.is2D || base.a !== 1 || base.b !== 0 || base.c !== 0 || base.d !== 1) return;  // only a plain shift
@@ -1284,6 +1305,7 @@
     if (window.tbDesk) window.tbDesk();  // static/desk.js, in LARP
   }
 
+  glassFor();  // before the first paint of a slow page, not after it
   document.addEventListener("DOMContentLoaded", function () {
     // iOS applies :active (the tap feedback in app.css) only once a touch listener exists.
     document.addEventListener("touchstart", function () {}, { passive: true });

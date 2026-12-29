@@ -115,9 +115,11 @@ No result: {{ fmt.names(detail.missing) }} did not submit
         {% for d in weekdays %}<span class="sb-day is-{{ d.state }}" aria-hidden="true"><span class="sb-day-l">{{ d.day.strftime('%a')[:2] }}</span><span class="day-mark">{{ fmt.day_mark(d.state) or '·' }}</span></span>{% endfor %}
       </a>
       {% endif %}
-      {% if pw.history|reject('none')|list or pw.outcomes|reject('none')|list %}
+      {# A line needs two weeks; one point says nothing the figure above does not. #}
+      {% set weeks_in = pw.history|reject('none')|list|length %}
+      {% if weeks_in > 1 or pw.outcomes|reject('none')|list %}
       <div class="spark-row">
-        {{ sparkline(pw.history, pw.player.name ~ ' weekly return history') }}
+        {% if weeks_in > 1 %}{{ sparkline(pw.history, pw.player.name ~ ' weekly return history') }}{% endif %}
         {{ pips(pw.outcomes) }}
       </div>
       {% endif %}

@@ -62,7 +62,7 @@
         </label>
         {% endfor %}
       </div>
-      <p class="list-foot">Every style has a light and a dark mode, and keeps gains green, losses red and each player's own colour. LARP also adds the <a class="link" href="/desk">Desk</a>, where you choose its panes.</p>
+      <p class="list-foot">Glass takes its light from the two players' colours. Every style has a light and a dark mode, and keeps gains green, losses red and each player's own colour. LARP also adds the <a class="link" href="/desk">Desk</a>, where you choose its panes.</p>
     </fieldset>
 
     <fieldset class="setting">
@@ -93,7 +93,7 @@
       <legend class="setting-title">Ready-made looks</legend>
       <div class="look-grid">
         {% for value, p in presets.items() %}
-        {% set art = {'standard': 'clean-dark', 'paper': 'clean-light', 'glass': 'glass-dark', 'mist': 'glass-light', 'terminal': 'larp-black', 'console': 'larp-light'}[value] %}
+        {% set art = {'standard': 'glass-dark', 'mist': 'glass-light', 'solid': 'clean-dark', 'paper': 'clean-light', 'terminal': 'larp-black', 'console': 'larp-light'}[value] %}
         <button class="look-card" type="submit" name="preset" value="{{ value }}" data-preset data-look="{% for k, v in p.look.items() %}{{ k }}:{{ v }}{% if not loop.last %} {% endif %}{% endfor %}" aria-pressed="{{ 'true' if preset == value else 'false' }}">
           <span class="art art-{{ art }}" aria-hidden="true"><span class="art-bar"></span><span class="art-card art-hero"><span class="art-line art-short"></span><span class="art-figs"><span class="art-fig"></span><span class="art-fig art-fig-neg"></span></span></span><span class="art-card art-low"><span class="art-line"></span></span><span class="art-tabs"></span></span>
           <span class="look-name">{{ p.label }}</span>
@@ -114,7 +114,7 @@
             <label class="seg-item"><input type="radio" name="glass" value="{{ value }}"{% if look.glass == value %} checked{% endif %}>{{ label }}</label>
             {% endfor %}
           </div>
-          <p class="list-foot">Frosted makes the top bar see-through and floats the tab bar over the page as you scroll. The Glass style has frosted bars whichever you pick.</p>
+          <p class="list-foot">Frosted makes the top bar see-through and floats the tab bar over the page as you scroll. Glass has frosted bars whichever you pick; a phone that asks for less transparency gets solid ones.</p>
         </fieldset>
 
         <fieldset class="setting">

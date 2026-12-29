@@ -88,12 +88,12 @@
 <section class="section" aria-labelledby="curve-title">
   <div class="section-head"><h2 class="section-title" id="curve-title">Balance, floor and target</h2></div>
   <figure class="chart">
-    <svg class="chart-svg chal-curve" viewBox="0 0 {{ curve.width }} {{ curve.height }}" role="img" aria-label="Balance after each of {{ r.days|length }} trading days, ending {{ fmt.signed(r.pnl) }}{% if r.room is not none %}, {{ usd(r.room) }} above the floor{% endif %}">
+    <svg class="chart-svg chal-curve" viewBox="0 0 {{ curve.width }} {{ curve.height }}" preserveAspectRatio="none" role="img" aria-label="Balance after each of {{ r.days|length }} trading days, ending {{ fmt.signed(r.pnl) }}{% if r.room is not none %}, {{ usd(r.room) }} above the floor{% endif %}">
       <line class="chart-zero" x1="{{ curve.left }}" x2="{{ curve.right }}" y1="{{ curve.zero_y }}" y2="{{ curve.zero_y }}"/>
       {% if curve.target_y is not none %}<line class="curve-target" x1="{{ curve.left }}" x2="{{ curve.right }}" y1="{{ curve.target_y }}" y2="{{ curve.target_y }}"/>{% endif %}
       {% if curve.floor %}<path class="curve-floor" d="{{ curve.floor }}"/>{% endif %}
       <path class="curve-line" d="{{ curve.line }}"/>
-      <circle class="curve-dot" cx="{{ curve.end[0] }}" cy="{{ curve.end[1] }}" r="4"/>
+      <path class="curve-dot" d="M{{ curve.end[0] }} {{ curve.end[1] }}h0"/>
     </svg>
     <figcaption class="legend legend-keys"><span class="key">Balance</span>{% if curve.target_y is not none %}<span class="key key-target">Target</span>{% endif %}{% if curve.floor %}<span class="key key-floor">Floor</span>{% endif %}</figcaption>
   </figure>

@@ -37,9 +37,9 @@ SPEC_TOKENS = {
     "--sw-larp": "#06080B", "--sw-larp-card": "#0C1116", "--sw-larp-edge": "#2A3540", "--sw-larp-grid": "#161D25",
     "--sw-larp-amber": "#FFB547", "--sw-larp-cyan": "#4FC8DD", "--sw-larp-light": "#EEF1F4",
     "--sw-larp-edge-light": "#C3CBD3", "--sw-larp-grid-light": "#E2E7EC",
-    "--sw-glass": "#0A0C12", "--sw-glass-card": "#1D2230", "--sw-glass-edge": "#2E3446",
-    "--sw-glass-glow": "#1B2C52", "--sw-glass-glow-2": "#2A1B40", "--sw-glass-light": "#E9EDF5",
-    "--sw-glass-edge-light": "#D5DCE8", "--sw-glass-glow-light": "#D6E2F8", "--sw-glass-glow-light-2": "#EADFF6",
+    "--sw-glass": "#0B0B0D", "--sw-glass-card": "#26262A", "--sw-glass-edge": "#3C3C42",
+    "--sw-glass-glow": "#3A3022", "--sw-glass-glow-2": "#1F323D", "--sw-glass-light": "#ECEEF2",
+    "--sw-glass-edge-light": "#D3D6DD", "--sw-glass-glow-light": "#EBDCC1", "--sw-glass-glow-light-2": "#C6DEEC",
 }
 
 # Pure black: the same, on a true black page (an OLED screen leaves it unlit).
@@ -85,23 +85,26 @@ LARP_LIGHT_TOKENS = {
     "--p1": "#7F5510", "--p2": "#1A6188", "--p3": "#984522", "--p4": "#4A6214",
     "--info": "#006F85", "--warn": "#8A5300", "--warn-soft": "#FBEFD9", "--grid": "#E2E7EC",
 }
-# Glass (app.css section 9): its own greys, a little bluer, two still glows behind the page, and
-# the players, gains and losses of Clean. Text is checked on the glows too.
+# Glass (app.css section 9), the default (2026-12-29): neutral greys, and the still light behind the
+# page in the two rivals' own colours (--lit-*, the bright shades in every mode). These solid
+# colours are what it falls back to; the see-through ones are mixed from them, and
+# test_text_stays_readable_on_the_glass_itself checks what that comes to on the screen.
 GLASS_TOKENS = {
-    "--bg": "#0A0C12", "--surface": "#171A22", "--surface-2": "#1D2029", "--surface-3": "#262A34",
-    "--raised": "#3A3F4B", "--border": "#262A34", "--border-strong": "#343945",
-    "--text": "#F4F6FA", "--text-dim": "#9CA2AF", "--text-faint": "#3A3F4B",
-    "--glow-1": "#16223D", "--glow-2": "#221A33",
+    "--bg": "#0B0B0D", "--surface": "#1B1B1E", "--surface-2": "#232327", "--surface-3": "#2D2D32",
+    "--raised": "#4A4A51", "--cover": "#1D1D20", "--border": "#29292D", "--border-strong": "#3C3C42",
+    "--text": "#F5F5F7", "--text-dim": "#A9A9B1", "--text-faint": "#4A4A51", "--neg": "#FF8880",
+    "--lit-p1": "#E6BB76", "--lit-p2": "#81C5E8", "--lit-p3": "#EFA683", "--lit-p4": "#C4D68C", "--lit-none": "#8E98B8",
 }
-GLASS_BLACK_TOKENS = {"--bg": "#000000", "--text": "#FFFFFF", "--glow-1": "#0F1A33", "--glow-2": "#170F26"}
+GLASS_BLACK_TOKENS = {"--bg": "#000000", "--text": "#FFFFFF"}
 GLASS_LIGHT_TOKENS = {
-    "--bg": "#E9EDF5", "--surface": "#FFFFFF", "--surface-2": "#F5F7FB", "--surface-3": "#E4E8F0",
-    "--raised": "#FFFFFF", "--border": "#DDE2EC", "--border-strong": "#C9D0DC",
-    "--text": "#14161C", "--text-dim": "#535A67", "--text-faint": "#C0C7D3",
-    "--p1": "#835810", "--p2": "#1A6590", "--p3": "#9C4824", "--p4": "#4E6714",
-    "--glow-1": "#DFE8FA", "--glow-2": "#EEE4F8",
+    "--bg": "#ECEEF2", "--surface": "#FAFBFC", "--surface-2": "#F1F2F5", "--surface-3": "#E4E6EA",
+    "--raised": "#FFFFFF", "--cover": "#FFFFFF", "--border": "#DFE1E6", "--border-strong": "#C8CBD2",
+    "--text": "#15161A", "--text-dim": "#50535B", "--text-faint": "#BFC3CB",
+    "--pos": "#0F5E26", "--neg": "#A81E1E", "--lit-none": "#C3CDE6",
+    "--p1": "#704608", "--p2": "#13557A", "--p3": "#863A1B", "--p4": "#42570F",
 }
-STYLES = ("clean", "larp", "glass")
+GLASS_OCEAN = "#6BB3FF"  # the one accent whose words are lighter on glass than elsewhere
+STYLES = ("glass", "clean", "larp")
 ACCENT_PARTS = ("--a-fill", "--a-press", "--a-hi", "--a-lo", "--a-tint-d", "--a-tint-l")
 THEMES = ("graphite", "black", "light")
 ACCENTS = ("blue",) + tuple(ACCENT_TOKENS)
@@ -177,6 +180,8 @@ def palette(theme: str, accent: str, style: str = "clean") -> dict[str, str]:
         colours.update({"--info": colours["--text-dim"]})
     if accent != "blue":
         colours.update(zip(ACCENT_PARTS, ACCENT_TOKENS[accent]))
+    elif style == "glass":
+        colours["--a-hi"] = GLASS_OCEAN
     dark = theme != "light"
     colours["--accent"], colours["--accent-strong"] = colours["--a-fill"], colours["--a-press"]
     colours["--accent-text"] = colours["--a-hi"] if dark else colours["--a-lo"]
@@ -234,6 +239,7 @@ def test_each_theme_and_accent_is_exactly_its_palette():
     assert tokens(dark) == GLASS_TOKENS
     assert tokens(black) == GLASS_BLACK_TOKENS
     assert len(light) == 2 and all(tokens(block) == GLASS_LIGHT_TOKENS for block in light)
+    assert ':root[data-style="glass"][data-accent="blue"] { --a-hi: ' + GLASS_OCEAN + "; }" in CSS
     assert '@media (prefers-color-scheme: light) {\n  :root[data-style="glass"][data-theme="system"]' in CSS
     assert ':root[data-text="large"] { font-size: 112.5%; }' in CSS
     assert ':root[data-text="larger"] { font-size: 125%; }' in CSS
@@ -245,6 +251,7 @@ def test_no_colour_outside_the_token_set():
     rest = CSS
     # longest first: Pure black's two lines are also the start of Glass's own black block
     blocks = [root_block(), black_block(), dark, black, glass_dark, glass_black]
+    rest = rest.replace(":root[data-style=\"glass\"][data-accent=\"blue\"] { --a-hi: " + GLASS_OCEAN + "; }", "")
     for block in sorted(blocks + light_blocks() + list(accent_blocks().values()) + light + glass_light, key=len, reverse=True):
         rest = rest.replace(block, "")
     assert re.findall(r"#[0-9A-Fa-f]{3,8}\b", rest) == []
@@ -256,8 +263,9 @@ def test_no_colour_outside_the_token_set():
 
 def test_grid_and_glass_only_where_a_person_chose_them():
     """LARP's grid only under LARP, Glass's light only under Glass, see-through surfaces only under
-    Glass or frosted bars, and a blur costs a frame on every scroll, so it stays on the bars (and
-    the tip), never on cards or lists."""
+    Glass or frosted bars, and a blur costs a frame on every scroll, so it stays on what floats
+    over the page (the bars, a tip, the compare bar, a sheet), never on cards or lists."""
+    glass = r'\[data-(?:glass|style)="glass"\]'
     rules = re.findall(r"([^{}]+)\{([^{}]*)\}", chosen_section())
     assert rules
     for selector, body in rules:
@@ -265,10 +273,12 @@ def test_grid_and_glass_only_where_a_person_chose_them():
         if "gradient" in body:
             assert all(re.search(r"larp|glass", part) for part in selectors(selector)), selector
         if "color-mix(" in body:
-            assert all(re.search(r':root\[data-(?:glass|style)="glass"\]', part) for part in selectors(selector)), selector
+            assert all(re.search(r":root[^\s]*" + glass, part) for part in selectors(selector)), selector
         if "backdrop-filter" in body:
             for part in selectors(selector):
-                assert re.search(r':root\[data-(?:glass|style)="glass"\][^,]*\.(topbar|subnav|tip)\b', part), selector
+                assert re.search(r":root[^\s]*" + glass, part), selector
+                floats = re.findall(r"\.[\w-]+", part[part.rindex("]"):])
+                assert floats and set(floats) <= {".topbar", ".subnav", ".tip", ".compare-bar", ".is-ready", ".sheet"}, selector
         if "backdrop-filter" in body:  # Safari before 18 reads only the prefixed one
             plain = re.findall(r"(?<!-)backdrop-filter:\s*([^;]+);", body)
             assert plain and plain == re.findall(r"-webkit-backdrop-filter:\s*([^;]+);", body), selector
@@ -282,7 +292,7 @@ def test_grid_and_glass_only_where_a_person_chose_them():
 @pytest.mark.parametrize("style", STYLES)
 def test_all_text_colours_pass_4_5_to_1(theme, accent, style):
     palette_ = palette(theme, accent, style)
-    backgrounds = ("--bg", "--surface", "--surface-2", "--surface-3") + (("--glow-1", "--glow-2") if style == "glass" else ())
+    backgrounds = ("--bg", "--surface", "--surface-2", "--surface-3")
     for text in ("--text", "--text-dim", "--pos", "--neg", "--p1", "--p2", "--p3", "--p4", "--accent-text",
                  "--info", "--warn"):
         for background in backgrounds:
@@ -299,6 +309,77 @@ def test_all_text_colours_pass_4_5_to_1(theme, accent, style):
     for text, background in pairs:
         ratio = contrast(palette_[text], palette_[background])
         assert ratio >= 4.5, f"{text} on {background} is {ratio:.2f}:1"
+
+
+def veils(light: bool) -> dict[str, tuple[str, float]]:
+    """Glass's see-through colours, as the stylesheet mixes them: the colour and how much of it."""
+    if light:
+        found = re.findall(r':root\[data-style="glass"\]\[data-theme="(?:light|system)"\]:not\(\[data-lite="solid"\]\) \{(.*?)\n\s*\}', CSS, re.S)
+        assert len(found) == 2 and " ".join(found[0].split()) == " ".join(found[1].split())  # as chosen, and Match phone
+        body = found[0]
+    else:
+        body = re.search(r':root\[data-style="glass"\]:not\(\[data-lite="solid"\]\) \{(.*?)\n  \}', CSS, re.S).group(1)
+    return {name: (var, int(share) / 100) for name, var, share in
+            re.findall(r"(--[\w-]+): color-mix\(in srgb, var\((--[\w-]+)\) (\d+)%, transparent\);", body)}
+
+
+def over(top: str, share: float, below: str) -> str:
+    """A see-through colour laid on a solid one."""
+    mix = [round(int(top[i:i + 2], 16) * share + int(below[i:i + 2], 16) * (1 - share)) for i in (1, 3, 5)]
+    return "#" + "".join(f"{channel:02X}" for channel in mix)
+
+
+@pytest.mark.parametrize("theme", THEMES)
+@pytest.mark.parametrize("accent", ACCENTS)
+def test_text_stays_readable_on_the_glass_itself(theme, accent):
+    """The colours above are the solid fallback. This lays the real veils over the light where it is
+    strongest, in every player's colour, and measures the text on what comes out."""
+    colours = palette(theme, accent, "glass")
+    mixes = veils(theme == "light")
+    def veil(name: str, below: str) -> str:
+        var, share = mixes[name]
+        return over(colours[var], share, below)
+    for light in ("--lit-p1", "--lit-p2", "--lit-p3", "--lit-p4", "--lit-none"):
+        share = max(mixes["--wash-1"][1], mixes["--wash-2"][1])
+        lit = over(colours[light], share, colours["--bg"])
+        for ground in (colours["--bg"], lit):  # far from the light, and right under it
+            pane = veil("--surface", ground)
+            inner = veil("--surface-2", pane)
+            field = veil("--surface-3", inner)
+            for text in ("--text", "--text-dim", "--pos", "--neg", "--p1", "--p2", "--p3", "--p4", "--accent-text"):
+                for name, below in (("page", ground), ("pane", pane), ("panel", inner), ("chip in a panel", field),
+                                    ("chip on the page", veil("--surface-3", ground))):
+                    ratio = contrast(colours[text], below)
+                    assert ratio >= 4.5, f"{text} on a {name} over {light} is {ratio:.2f}:1"
+            for text, tint in (("--pos", "--pos-soft"), ("--neg", "--neg-soft"), ("--text", "--neg-soft"), ("--text", "--pos-soft"),
+                               ("--text-dim", "--pos-soft"), ("--text-dim", "--neg-soft"), ("--accent-text", "--accent-soft"),
+                               ("--text", "--raised")):
+                ratio = contrast(colours[text], veil(tint, inner))
+                assert ratio >= 4.5, f"{text} on {tint} over {light} is {ratio:.2f}:1"
+
+
+@pytest.mark.parametrize("theme", THEMES)
+@pytest.mark.parametrize("accent", ACCENTS)
+def test_the_frosted_bars_stay_readable_over_a_coloured_button(theme, accent):
+    """The hardest thing to scroll under the tabs is a filled button or a bright figure."""
+    colours = palette(theme, accent, "glass")
+    share = int(re.search(r':not\(\[data-lite\]\) \.subnav \{\s*background: color-mix\(in srgb, var\(--cover\) (\d+)%', CSS).group(1)) / 100
+    for behind in ("--a-fill", "--bg", "--p1", "--p2", "--pos"):
+        bar = over(colours["--cover"], share, colours[behind])
+        assert contrast(colours["--text-dim"], bar) >= (4.5 if behind in ("--a-fill", "--bg") else 3), (behind, contrast(colours["--text-dim"], bar))
+        assert contrast(colours["--accent-text"], bar) >= 3, (behind, contrast(colours["--accent-text"], bar))
+
+
+def test_glass_has_a_solid_way_out():
+    """No color-mix, no backdrop-filter, a weak phone, or a person who asks for less: never see-through text."""
+    glass = chosen_section()
+    assert "@media (prefers-reduced-transparency: reduce), (prefers-contrast: more)" in glass
+    assert '@supports (background: color-mix(in srgb, red 50%, transparent))' in glass
+    app_js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+    assert "prefers-reduced-transparency" in app_js and "deviceMemory" in app_js and 'setAttribute("data-lite"' in app_js
+    for blurred in re.findall(r"([^{}]+)\{[^{}]*[^-]backdrop-filter: blur", glass):
+        for part in selectors(blurred):
+            assert ":not([data-lite])" in part, part
 
 
 def test_the_accent_is_kept_for_things_you_can_act_on():

@@ -222,7 +222,7 @@ def test_pages_are_built_for_a_phone():
     assert "min-height: 44px" in coarse and ".subnav a" in coarse
     assert "-webkit-appearance: none;" in CSS
     # the sticky top bar must not cover a heading reached through #review or #model-test
-    assert "scroll-padding-top: calc(var(--bar-h) + env(safe-area-inset-top)" in CSS
+    assert "scroll-padding-top: calc(var(--bar-h) + var(--nav-h) + env(safe-area-inset-top)" in CSS
     # hover looks only for a real, precise pointer: a tapped control would keep one, and some
     # Android phones report hover for a finger
     assert ":hover" not in re.sub(r"@media \(hover: hover\) and \(pointer: fine\) \{.*?\n\}", "", CSS, flags=re.S)

@@ -993,10 +993,10 @@ ACCENT_NAMES = {"blue": "Ocean", "violet": "Violet", "green": "Emerald", "teal":
 TEXT_SIZES = ("standard", "large", "larger")
 TEXT_NAMES = {"standard": "Standard", "large": "Large", "larger": "Larger"}
 MOTIONS = ("system", "reduced")           # system follows the phone's "reduce motion"
-STYLES = ("clean", "larp", "glass")       # LARP: a trading terminal; Glass: translucent layers (app.css, 9)
-STYLE_NAMES = {"clean": "Clean", "larp": "LARP", "glass": "Glass"}
-STYLE_ABOUT = {"clean": "Calm grouped cards, as on a phone", "larp": "A working trading desk with a command line",
-               "glass": "Translucent layers over soft light"}
+STYLES = ("glass", "clean", "larp")       # Glass: see-through layers; LARP: a trading terminal (app.css, 9)
+STYLE_NAMES = {"glass": "Glass", "clean": "Clean", "larp": "LARP"}
+STYLE_ABOUT = {"glass": "See-through layers over the two players' light", "clean": "The same layout, solid",
+               "larp": "A working trading desk with a command line"}
 BARS = ("solid", "glass")                 # glass: frosted top bar and floating tab bar
 BAR_NAMES = {"solid": "Solid", "glass": "Frosted"}
 DENSITIES = ("comfortable", "compact")
@@ -1027,21 +1027,21 @@ def icon_file(icon: str) -> str:
 # Presets: a whole look in one tap. They set the theme, style, bars and spacing, and leave the
 # choices that are about the person (accent, text size, motion, first tab) as they are.
 PRESETS = {
-    "standard": {"label": "Standard", "about": "Clean on Graphite",
-                 "look": {"theme": "dark", "style": "clean", "glass": "solid", "density": "comfortable"}},
+    "standard": {"label": "Standard", "about": "Glass on Graphite",
+                 "look": {"theme": "dark", "style": "glass", "glass": "solid", "density": "comfortable"}},
+    "mist": {"label": "Mist", "about": "Glass on light",
+             "look": {"theme": "light", "style": "glass", "glass": "solid", "density": "comfortable"}},
     "paper": {"label": "Paper", "about": "Clean on light",
               "look": {"theme": "light", "style": "clean", "glass": "solid", "density": "comfortable"}},
-    "glass": {"label": "Glass", "about": "Translucent, dark",
-              "look": {"theme": "dark", "style": "glass", "glass": "glass", "density": "comfortable"}},
-    "mist": {"label": "Mist", "about": "Translucent, light",
-             "look": {"theme": "light", "style": "glass", "glass": "glass", "density": "comfortable"}},
+    "solid": {"label": "Solid", "about": "Clean on Graphite",
+              "look": {"theme": "dark", "style": "clean", "glass": "solid", "density": "comfortable"}},
     "terminal": {"label": "Terminal", "about": "LARP on pure black",
                  "look": {"theme": "black", "style": "larp", "glass": "solid", "density": "compact"}},
     "console": {"label": "Console", "about": "LARP on paper white",
                 "look": {"theme": "light", "style": "larp", "glass": "solid", "density": "compact"}},
 }
 # The status bar and the Android task switcher take the page's own colour in each style.
-BAR_COLOURS = {"clean": ("#F2F2F7", "#0B0B0D"), "larp": ("#EEF1F4", "#06080B"), "glass": ("#E9EDF5", "#0A0C12")}
+BAR_COLOURS = {"clean": ("#F2F2F7", "#0B0B0D"), "larp": ("#EEF1F4", "#06080B"), "glass": ("#ECEEF2", "#0B0B0D")}
 # Reset to default on Appearance: the look. Where the app opens and its Home Screen icon are left alone.
 RESET_KEYS = ("theme", "accent", "text", "motion", "style", "glass", "density")
 APPEARANCE_MAX_AGE = 400 * 24 * 3600      # the longest a browser keeps a cookie
@@ -1072,6 +1072,20 @@ def appearance_summary(look: dict) -> str:
 templates.env.globals["appearance"] = appearance_of
 templates.env.globals["icon_file"] = icon_file
 templates.env.globals["bar_colours"] = BAR_COLOURS
+
+
+def glass_light(shell_data: Optional[dict], me: Optional[auth.Viewer]) -> list[tuple[str, str]]:
+    """Whose colours light the Glass page: the two rivals', on the sides the scoreboard has them.
+    With more players it is the reader's own colour; signed out it stays neutral."""
+    if not shell_data or not me:
+        return []
+    players = [player for player, _ in shell_data["record"]]
+    if len(players) == 2:
+        return [(side, present.player_token(p.accent_color)) for side, p in zip(("left", "right"), players)]
+    return [("left", present.player_token(p.accent_color)) for p in players if p.id == me.id]
+
+
+templates.env.globals["glass_light"] = glass_light
 
 
 @app.get("/settings", response_class=HTMLResponse)

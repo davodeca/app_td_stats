@@ -9,7 +9,7 @@
 {% if note %}<div class="notice notice-ok" role="status"><p>{{ note }}</p></div>{% endif %}
 
 {% if players|length > 1 %}
-<nav class="seg" aria-label="Whose pictures">
+<nav class="seg history-seg" aria-label="Whose pictures">
   {% for p in players %}<a class="seg-item" href="/pictures?player={{ p.id }}"{% if p.id == whose.id %} aria-current="page"{% endif %}>{{ 'Yours' if p.id == me.id else p.name }}</a>{% endfor %}
 </nav>
 {% endif %}

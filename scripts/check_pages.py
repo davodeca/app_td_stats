@@ -365,7 +365,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     must(chosen.status_code == 303, f"saving appearance answered {chosen.status_code}")
     snap("appearance_saved", chosen.headers["location"], by=rival, expect=["Saved on this device."])
     must('data-theme="light" data-accent="green" data-text="larger" data-motion="reduced"' in pages[-1][3]
-         and '<meta name="theme-color" content="#F2F2F7">' in pages[-1][3],
+         and '<meta name="theme-color" content="#ECEEF2">' in pages[-1][3],
          "the choice should reach the page before it paints, status bar colour included")
     snap("home_light", "/", by=rival, expect=["Season standings"])
     must('data-theme="light" data-accent="green"' in pages[-1][3], "the choice should hold on every page")
@@ -630,7 +630,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     snap("desk_arranged", "/desk", expect=["Execution log"])
     client.post("/desk/arrange", data={"reset": "1"})
     snap("desk_empty", "/desk", by=rival, expect=["The desk is part of the LARP style"])
-    client.post("/appearance", data={"style": "clean"})
+    client.post("/appearance", data={"style": "glass"})
 
     # 5b. The trade breakdown and its deep read
     bd = f"/week/{monday}/breakdown"

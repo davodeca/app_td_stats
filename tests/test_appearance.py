@@ -27,7 +27,7 @@ def signed_in(viewer: Viewer):
 
 def test_only_known_words_leave_the_cookie():
     # The value is written into an attribute of <html>: anything else falls back to the default.
-    default = {"theme": "dark", "accent": "blue", "text": "standard", "motion": "system", "style": "clean",
+    default = {"theme": "dark", "accent": "blue", "text": "standard", "motion": "system", "style": "glass",
                "glass": "solid", "density": "comfortable", "start": "week", "icon": "graphite"}
     assert appearance_of(SimpleNamespace(cookies={})) == default
     chosen = {"tb-theme": "black", "tb-accent": "violet", "tb-text": "larger", "tb-motion": "reduced",
@@ -43,8 +43,9 @@ def test_only_known_words_leave_the_cookie():
     assert main.appearance_summary(default) == "Graphite, Ocean"
     assert main.appearance_summary(dict(default, theme="black", text="large")) == "Pure black, Ocean, Large text"
     assert main.appearance_summary(dict(default, style="larp", glass="glass")) == "Graphite, LARP, Frosted bars, Ocean"
-    # the Glass style has frosted bars of its own, so they are not named twice
-    assert main.appearance_summary(dict(default, style="glass", glass="glass", accent="teal")) == "Graphite, Glass, Teal"
+    assert main.appearance_summary(dict(default, style="clean")) == "Graphite, Clean, Ocean"
+    # Glass, the default, has frosted bars of its own, so they are not named
+    assert main.appearance_summary(dict(default, glass="glass", accent="teal")) == "Graphite, Teal"
 
 
 def test_saving_sets_only_known_values_for_a_long_while():
@@ -130,6 +131,8 @@ def test_a_preset_sets_its_whole_look_and_leaves_the_rest():
         cookies = {c.split("=")[0]: c.split("=")[1].split(";")[0] for c in saved.headers.get_list("set-cookie")}
         assert cookies == {"tb-theme": "black", "tb-style": "larp", "tb-glass": "solid", "tb-density": "compact",
                            "tb-accent": "green"}
+        first = main.PRESETS["standard"]["look"]  # what a new device gets is a ready-made look too
+        assert first == {key: main.APPEARANCE[key][1][0] for key in first}
         for name, preset in main.PRESETS.items():
             assert set(preset["look"]) == {"theme", "style", "glass", "density"}, name
             for key, value in preset["look"].items():
@@ -200,7 +203,7 @@ def test_reset_puts_the_look_back_and_leaves_the_first_tab_and_icon():
         assert saved.status_code == 303
         cookies = {c.split("=")[0]: c.split("=")[1].split(";")[0] for c in saved.headers.get_list("set-cookie")}
         assert cookies == {"tb-theme": "dark", "tb-accent": "blue", "tb-text": "standard", "tb-motion": "system",
-                           "tb-style": "clean", "tb-glass": "solid", "tb-density": "comfortable",
+                           "tb-style": "glass", "tb-glass": "solid", "tb-density": "comfortable",
                            "tb-start": "history", "tb-icon": "mono"}
         # The page needs the database (scripts/check_pages.py renders it); the button is in its template.
         page = Path("templates/appearance.html").read_text(encoding="utf-8")
@@ -214,7 +217,7 @@ def test_each_style_takes_its_own_status_bar_colour():
     app.dependency_overrides[current_viewer] = signed_in(Viewer(1, "Ann", False, "p1"))
     try:
         for style, light, dark in (("clean", "#F2F2F7", "#0B0B0D"), ("larp", "#EEF1F4", "#06080B"),
-                                   ("glass", "#E9EDF5", "#0A0C12")):
+                                   ("glass", "#ECEEF2", "#0B0B0D")):
             client = TestClient(app)
             client.cookies.set("tb-style", style)
             assert f'<meta name="theme-color" content="{dark}">' in client.get("/install").text, style
@@ -224,6 +227,6 @@ def test_each_style_takes_its_own_status_bar_colour():
         js = Path("static/app.js").read_text(encoding="utf-8")
         for style, (light, dark) in main.BAR_COLOURS.items():
             assert f'{style}: ["{light}", "{dark}"]' in js, style  # app.js keeps the bar in step as you tap
-        assert '--bg: #E9EDF5;' in css and '--bg: #0A0C12;' in css and '--bg: #EEF1F4;' in css
+        assert '--bg: #ECEEF2;' in css and '--bg: #0B0B0D;' in css and '--bg: #EEF1F4;' in css
     finally:
         app.dependency_overrides.clear()
