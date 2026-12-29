@@ -68,6 +68,15 @@
 </div>
 {% endif %}
 
+{% if other_day %}
+<div class="notice" role="status">
+  <p class="notice-title">These orders are from {{ fmt.long_day(other_day) }}</p>
+  <p>{% if upload_day %}You sent them for {{ fmt.long_day(upload_day) }}.{% else %}The upload has no day yet.{% endif %}</p>
+  <form class="actions" method="post" action="/submit/{{ submission.id }}/day"><input type="hidden" name="day" value="{{ other_day }}">
+    <button class="btn btn-small" type="submit" data-busy="Moving…">Put them on {{ other_day.strftime('%A') }}</button></form>
+</div>
+{% endif %}
+
 {% if start_suggested %}
 <div class="notice" role="status">
   <p class="notice-title">One thing before it saves: your starting balance</p>

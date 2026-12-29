@@ -12,6 +12,8 @@
   <a class="seg-item" href="/days"{% if seg == 'days' %} aria-current="page"{% endif %}>Days</a>
 </nav>
 
+{% if problem %}<div class="notice notice-error" role="alert"><p>{{ problem }}</p></div>{% endif %}
+{% if corrected %}<div class="notice notice-ok" role="status"><p>{{ fmt.long_day(corrected) }} is corrected, and the week was checked again with it.</p></div>{% endif %}
 {% if saved_day and focus %}
 <div class="notice notice-ok pc-{{ fmt.player_token(focus.player.accent_color) }}" role="status">
   {% for d in focus.days if d.day == saved_day %}
@@ -65,7 +67,8 @@
 <section class="section day-detail pc-{{ token }}" aria-labelledby="detail-title">
   <div class="section-head">
     <h2 class="section-title" id="detail-title"><span class="term-label" aria-hidden="true">DAY LOG &middot; <span class="who-name">{{ focus.player.name }}</span></span><span class="term-text"><span class="who-name">{{ focus.player.name }}</span>'s days</span></h2>
-    {% if may_act and is_open %}<a class="btn btn-primary btn-small" href="/submit?player={{ focus.player.id }}">Submit a day</a>{% endif %}
+    {% if may_act and is_open %}<a class="btn btn-primary btn-small" href="/submit?player={{ focus.player.id }}">Submit a day</a>
+    {% elif changes %}<a class="page-link link" href="/changes?player={{ focus.player.id }}&amp;week={{ week.week_start }}">{{ fmt.plural(changes, 'change') }}</a>{% endif %}
   </div>
   <ol class="day-list">
     {% for d in focus.days if d.uploads or d.no_trades or d.expected %}
@@ -90,8 +93,8 @@
       <ul class="pics is-static">
         {% for c in pics %}
         <li class="pic">
-          <a class="pic-link" href="/capture/{{ c.id }}" target="_blank" rel="noopener">
-            {% if c.kind == 'image' %}<img src="/capture/{{ c.id }}" alt="Picture {{ loop.index }} of {{ fmt.long_day(d.day) }}" loading="lazy" decoding="async" width="160" height="120">
+          <a class="pic-link" href="{% if c.picture_id %}/pictures/{{ c.picture_id }}{% else %}/capture/{{ c.id }}{% endif %}">
+            {% if c.kind == 'image' or c.frame_index is not none %}<img src="{% if c.picture_id %}/pictures/{{ c.picture_id }}/small{% else %}/capture/{{ c.id }}{% endif %}" alt="Picture {{ loop.index }} of {{ fmt.long_day(d.day) }}" loading="lazy" decoding="async" width="160" height="120">
             {% else %}<span class="pic-video">Recording</span>{% endif %}
           </a>
         </li>
@@ -107,11 +110,24 @@
         {% elif d.state == 'no_trades' %}
         <form method="post" action="/days/no-trades/clear"><input type="hidden" name="player_id" value="{{ focus.player.id }}"><input type="hidden" name="day" value="{{ d.day }}"><button class="btn btn-small btn-quiet" type="submit">Undo no trades</button></form>
         {% endif %}
+        {% if d.done and d.state != 'no_trades' %}<a class="btn btn-small btn-quiet" href="/orders/new?player={{ focus.player.id }}&amp;day={{ d.day }}">Add an order by hand</a>{% endif %}
       </div>
+      {% set record = d.uploads|map(attribute='record')|select|list|last if d.uploads else none %}
+      {% if d.done and record %}
+      <details class="disclose"><summary>Correct the {{ 'equity or the note' if record.equity is not none else 'note' }}</summary>
+        <form class="form" method="post" action="/days/correct">
+          <input type="hidden" name="record" value="{{ record.id }}">
+          {% if record.equity is not none %}<div class="field"><label class="label" for="eq-{{ record.id }}">Equity at the end of the day</label>
+            <input class="input num" id="eq-{{ record.id }}" name="equity" inputmode="decimal" autocomplete="off" value="{{ fmt.number(record.equity) }}"></div>{% endif %}
+          <div class="field"><label class="label" for="note-{{ record.id }}">Note</label><textarea id="note-{{ record.id }}" name="notes" rows="2" maxlength="500">{{ record.note }}</textarea></div>
+          <p class="actions"><button class="btn btn-small" type="submit" data-busy="Saving…">Save</button></p>
+        </form></details>
+      {% endif %}
       {% endif %}
     </li>
     {% endfor %}
   </ol>
+  {% if changes and may_act and is_open %}<p class="legend"><a class="link" href="/changes?player={{ focus.player.id }}&amp;week={{ week.week_start }}">{{ fmt.plural(changes, 'change') }} after saving</a>, each with its values from before.</p>{% endif %}
 </section>
 {% else %}
 <p class="waiting-line dim">Choose a player above to see their days, notes and pictures.</p>

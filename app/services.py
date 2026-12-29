@@ -22,13 +22,13 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, object_session
 
-from . import analysis, checks, extraction, insight, instruments, keys, quality, scoring, trades, video
+from . import analysis, changes, checks, extraction, insight, instruments, keys, memory, quality, scoring, trades, video
 from .config import Settings, get_settings
 from .extraction import AGREED, FieldResult, RowResult
 from .gemini import GeminiClient, GeminiError
 from .models import (
     ApiUsage, Battle, Capture, DayRecord, Extraction, Insight, Participant, Player, Review, Season,
-    Submission, Trade, UnfilledOrder, Week, utcnow,
+    StoredPicture, Submission, Trade, UnfilledOrder, Week, utcnow,
 )
 from .review import build_review_payload, generate_review
 from .storage import Storage, StorageError
@@ -627,6 +627,7 @@ class Prepared:
     image: Optional[Image.Image]  # None for the original video file
     label: str
     capture: Optional[Capture] = None
+    filename: str = ""
 
 
 def sha256_hex(data: bytes) -> str:
@@ -676,7 +677,8 @@ def _prepare_video(upload: Upload, label: str, settings: Settings) -> tuple[list
             "Record the trading panel with the History tab on screen.",
         )
     original = Prepared(
-        "video", sha256_hex(upload.data), upload.data, MIME_BY_EXT.get(suffix, "video/mp4"), None, None, label
+        "video", sha256_hex(upload.data), upload.data, MIME_BY_EXT.get(suffix, "video/mp4"), None, None, label,
+        filename=upload.filename,
     )
     notes = [
         f"{label}: {clip_time(length)} looked at, {fmt_count(len(chosen.picks), 'screenful')} picked "
@@ -732,7 +734,8 @@ def prepare_uploads(uploads: Sequence[Upload], settings: Settings) -> tuple[list
                 checked = quality.check_image(upload.data, label)
                 warnings.extend(checked.warnings)
                 prepared.append(Prepared(
-                    "image", sha256_hex(upload.data), checked.data, checked.mime_type, None, checked.image, label
+                    "image", sha256_hex(upload.data), checked.data, checked.mime_type, None, checked.image, label,
+                    filename=upload.filename,
                 ))
             except quality.QualityRejected as exc:
                 problems.append(str(exc))
@@ -773,6 +776,10 @@ def cached_extractions(db: Session, hashes: set[str]) -> dict[str, dict[int, tup
     for sha, pass_no, raw, model in rows:
         if is_current(raw):
             found.setdefault(sha, {}).setdefault(pass_no, (raw, model))
+    for sha, kept in memory.kept_readings(db, hashes).items():  # of pictures no upload holds any more
+        for pass_no, (raw, model) in kept.items():
+            if is_current(raw):
+                found.setdefault(sha, {}).setdefault(pass_no, (raw, model))
     return found
 
 
@@ -812,7 +819,8 @@ def store_submission(
     db: Session, storage: Storage, gemini: Optional[GeminiClient], *,
     player: Player, week: Week, end_equity: Optional[Decimal], notes: str, uploads: Sequence[Upload],
     settings: Optional[Settings] = None, groq: Any = None, mode: str = "add",
-    day: Optional[date] = None, day_note: str = "",
+    day: Optional[date] = None, day_note: str = "", by: Optional[Player] = None,
+    guess_day: bool = False, save_when_clean: bool = False,
 ) -> Submission:
     """Gate and store a player's captures for a week. Returns the submission.
 
@@ -826,7 +834,11 @@ def store_submission(
     mode "add" (day by day): the captures join the week as a new batch, or join
     the batch still waiting to be confirmed. Trades already confirmed stay.
     mode "replace": the week starts over; earlier captures, trades and the
-    confirmation are dropped.
+    confirmation are dropped. The pictures stay in the player's memory and the dropped
+    trades in the change log (app/memory.py, app/changes.py).
+
+    guess_day: the player left the day as it was offered, so the pictures may correct it.
+    save_when_clean: save by itself once every figure was read twice the same and adds up.
 
     end_equity may be None: it only starts the check page's equity field (see below). A
     value given here replaces the stored one; None keeps it.
@@ -849,6 +861,7 @@ def store_submission(
                 )
     prepared, warnings = prepare_uploads(uploads, settings)
     readable = [p for p in prepared if p.image is not None]
+    warnings += seen_before(db, storage, player, prepared)
 
     cache = cached_extractions(db, {p.sha256 for p in readable})
     needed = sum(2 - len(cache.get(sha, {})) for sha in {p.sha256 for p in readable})
@@ -870,7 +883,6 @@ def store_submission(
     submission = db.scalar(
         select(Submission).where(Submission.player_id == player.id, Submission.week_id == week.id)
     )
-    replaced: list[str] = []
     if submission is None:
         submission = Submission(
             player_id=player.id, week_id=week.id, end_equity=None, notes=notes,
@@ -878,7 +890,9 @@ def store_submission(
         )
         db.add(submission)
     elif mode == "replace":
-        replaced = [capture.stored_path for capture in submission.captures]
+        changes.note_restart(db, submission, by)
+        for capture in submission.captures:
+            memory.set_aside(capture.picture, capture)
         db.execute(sa_delete(DayRecord).where(
             DayRecord.player_id == player.id, DayRecord.week_id == week.id, DayRecord.batch.is_not(None),
         ))
@@ -923,6 +937,7 @@ def store_submission(
             DayRecord.no_trades.is_(True),
         ))
 
+    recording: Optional[StoredPicture] = None
     try:
         for item in prepared:
             frame = "" if item.frame_index is None else f"_f{item.frame_index:04d}"
@@ -931,6 +946,10 @@ def store_submission(
             item.capture = Capture(
                 kind=item.kind, stored_path=key, sha256=item.sha256, frame_index=item.frame_index, batch=batch,
             )
+            picture = memory.remember(db, player.id, item, key, day, recording if item.frame_index is not None else None)
+            if item.kind == "video" and item.frame_index is None:
+                recording = picture
+            item.capture.picture = picture
             submission.captures.append(item.capture)
     except StorageError as exc:
         db.rollback()  # the earlier submission, if any, stays exactly as it was
@@ -951,21 +970,35 @@ def store_submission(
         "upload_warnings": warnings,
         "reading": _reading_state("running" if needed else "done"),
         **({"upload_equity": typed} if typed and submission.pending else {}),
+        **({"guess_day": True} if guess_day and day is not None else {}),
+        **({"save_when_clean": True} if save_when_clean else {}),
     }
     db.commit()
-    kept = {capture.stored_path for capture in submission.captures}
-    for key in replaced:
-        if key not in kept:
-            try:
-                storage.delete(key)
-            except StorageError:
-                pass  # an orphaned file is harmless; a failed resubmission is not
+    memory.learn(db, submission)
     return submission
 
 
-def discard_pending(db: Session, storage: Storage, submission: Submission) -> bool:
-    """Drop the upload waiting to be confirmed; earlier confirmed days stay.
+def seen_before(db: Session, storage: Storage, player: Player, prepared: Sequence[Prepared]) -> list[str]:
+    """What to say about files this player sent before: the same bytes, or the same screenshot re-saved."""
+    notes: list[str] = []
+    whole = [p for p in prepared if p.frame_index is None]
+    known = memory.find(db, player.id, [p.sha256 for p in whole])
+    for item in whole:
+        picture, how = known.get(item.sha256), "was sent before"
+        if picture is None and item.kind == "image":
+            picture, how = memory.look_alike(db, storage, player.id, item.image, item.sha256), "looks like a picture sent before"
+        if picture is None:
+            continue
+        found = memory.items(db, [picture])[0]
+        if found.state == "saved":
+            notes.append(f"{item.label} {how}. {memory.said_about(found, today())}")
+    return notes
 
+
+def discard_pending(db: Session, storage: Storage, submission: Submission) -> bool:
+    """Take the upload waiting to be confirmed out of the week; earlier confirmed days stay.
+
+    Its pictures are set aside, not deleted: they stay in the player's memory with their readings.
     Returns True when the week still has a submission (earlier days), False when
     nothing was ever confirmed and the whole submission went with the upload.
     """
@@ -973,30 +1006,23 @@ def discard_pending(db: Session, storage: Storage, submission: Submission) -> bo
         DayRecord.player_id == submission.player_id, DayRecord.week_id == submission.week_id,
         DayRecord.batch > (submission.confirmed_batch or 0),
     ))
+    for capture in submission.pending_captures:
+        memory.set_aside(capture.picture, capture)
     if submission.confirmed_at is None:
-        keys = {c.stored_path for c in submission.captures}
         db.delete(submission)
-        kept: set[str] = set()
         still_there = False
     else:
-        pending = submission.pending_captures
-        keys = {c.stored_path for c in pending}
-        for capture in pending:
+        for capture in submission.pending_captures:
             submission.captures.remove(capture)
         submission.latest_batch = submission.confirmed_batch
         checks = dict(submission.checks or {})
         checks.pop("reading", None)
-        checks.pop("upload_equity", None)
+        for name in ("upload_equity", "guess_day", "save_when_clean"):
+            checks.pop(name, None)
         checks["upload_warnings"] = []
         submission.checks = checks
-        kept = {c.stored_path for c in submission.captures}  # an identical file sent on an earlier day
         still_there = True
     db.commit()
-    for key in keys - kept:
-        try:
-            storage.delete(key)
-        except StorageError:
-            pass  # an orphaned file is harmless
     return still_there
 
 
@@ -1178,6 +1204,7 @@ def read_captures(
         raise
     else:
         set_reading(db, submission, "done")
+    memory.learn(db, submission)
     return reading_progress(submission)
 
 
@@ -2913,6 +2940,7 @@ def unfilled_orders(submission: Submission, draft: Draft, parsed: ParsedConfirma
 
 def confirm_submission(
     db: Session, submission: Submission, draft: Draft, parsed: ParsedConfirmation, evaluation: Evaluation,
+    by_itself: bool = False,
 ) -> None:
     """Add the confirmed rows to `trades` and record every check result.
 
@@ -2940,6 +2968,9 @@ def confirm_submission(
             field_sources=row.sources, flags=flags,
         ))
     submission.unfilled_orders.extend(unfilled_orders(submission, draft, parsed))
+    for capture in submission.pending_captures:
+        if capture.picture is not None and capture.frame_index is None:
+            memory.add_event(capture.picture, "saved", capture.picture.day)
     status, message = equity_status(draft, parsed.end_equity)
     if parsed.start_equity is not None:
         submission.player.start_equity = parsed.start_equity
@@ -2987,6 +3018,7 @@ def confirm_submission(
         "upload_warnings": (submission.checks or {}).get("upload_warnings", []),
         "days": days,
         "account": previous.get("account") or draft.account,
+        **({"by_itself": True} if by_itself else {}),
     }
     if rec is not None:
         checks_now["reconciliation"] = rec.as_dict()
@@ -2994,6 +3026,86 @@ def confirm_submission(
         checks_now["reconciliation"] = previous["reconciliation"]
     submission.checks = checks_now
     db.commit()
+
+
+# ---------------------------------------------------------------------------
+# Fewer steps: the day the pictures say, and saving what needs no checking
+# ---------------------------------------------------------------------------
+
+def day_in_pictures(draft: Draft, submission: Submission) -> Optional[date]:
+    """The one day all of an upload's orders fall on, when it is not the day it was sent for."""
+    db = object_session(submission)
+    stamps = [extraction.parse_time(row.value("closing_time")) for row in draft.rows
+              if scoring.TIME_UNKNOWN not in row.marks and row.value("closing_time")]
+    found = {s.date() for s in stamps if s is not None}
+    if len(found) != 1 or not stamps:
+        return None
+    day = found.pop()
+    if not submission.week.week_start <= day <= min(submission.week.week_end, today()):
+        return None
+    return day if day != upload_day(db, submission, submission.latest_batch or 1) else None
+
+
+def move_upload(db: Session, submission: Submission, day: date) -> bool:
+    """Put the upload waiting to be checked on another day of the same week."""
+    if not submission.pending or not submission.week.week_start <= day <= min(submission.week.week_end, today()):
+        return False
+    batch = submission.latest_batch or 1
+    record = db.scalar(select(DayRecord).where(
+        DayRecord.player_id == submission.player_id, DayRecord.week_id == submission.week_id, DayRecord.batch == batch))
+    if record is None:
+        record = DayRecord(player_id=submission.player_id, week_id=submission.week_id, batch=batch, note="", day=day)
+        db.add(record)
+    record.day = day
+    db.execute(sa_delete(DayRecord).where(
+        DayRecord.player_id == submission.player_id, DayRecord.week_id == submission.week_id, DayRecord.day == day,
+        DayRecord.no_trades.is_(True)))
+    for capture in submission.pending_captures:
+        if capture.picture is not None:
+            capture.picture.day = day
+            memory.describe(capture.picture)
+    db.commit()
+    return True
+
+
+def untouched_form(view: ConfirmView) -> dict[str, str]:
+    """What the check page would send if the player only pressed Save."""
+    form = {cell.name: cell.value for row in view.rows for cell in row.cells}
+    form["end_equity"] = view.equity.value
+    return form
+
+
+def save_by_itself(db: Session, submission: Submission) -> bool:
+    """Save the upload without a visit to the check page, when that visit would only be a press of
+    Save: every cell read the same twice, nothing to ask, and the closed trades explain the change
+    of the equity to the cent the check allows. Anything less waits for the player."""
+    if not submission.pending or not reading_progress(submission, job_alive=False).finished:
+        return False
+    draft = build_draft(submission, submission.week)
+    view = build_confirm_view(draft, submission)
+    if (not view.rows or view.flagged_total or draft.unread or draft.asks or draft.plans or outdated_captures(submission)
+            or needs_start_balance(db, submission)):
+        return False
+    parsed = parse_confirmation(draft, untouched_form(view), submission.week)
+    if parsed.errors or parsed.end_equity is None:
+        return False
+    evaluation = evaluate(db, submission.player, submission.week, parsed.rows, parsed.end_equity)
+    if evaluation.mismatches or evaluation.reconciliation is None or not evaluation.reconciliation.ok:
+        return False
+    confirm_submission(db, submission, draft, parsed, evaluation, by_itself=True)
+    return True
+
+
+def after_reading(db: Session, submission: Submission) -> bool:
+    """What the player asked for when they sent the pictures. True when the day was saved."""
+    noted = submission.checks or {}
+    if not submission.pending or not reading_progress(submission, job_alive=False).finished:
+        return False
+    if noted.get("guess_day"):
+        day = day_in_pictures(build_draft(submission, submission.week), submission)
+        if day is not None:
+            move_upload(db, submission, day)
+    return bool(noted.get("save_when_clean")) and save_by_itself(db, submission)
 
 
 # ---------------------------------------------------------------------------
@@ -3104,6 +3216,7 @@ class DayUpload:
     note: str
     inferred: bool  # an upload from before day records: its day is the day it arrived
     equity: Optional[Decimal] = None  # the equity saved with it, when there was one
+    record: Optional[DayRecord] = None
 
 
 @dataclass
@@ -3216,6 +3329,7 @@ def player_days(
                 note=record.note if record is not None else "",
                 inferred=record is None,
                 equity=Decimal(record.equity) if confirmed and record is not None and record.equity is not None else None,
+                record=record if confirmed else None,
             ))
     no_trades = {r.day: r for r in records if r.no_trades}
     reading = reading_progress(submission) if submission is not None and submission.pending else None

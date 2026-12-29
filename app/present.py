@@ -325,6 +325,15 @@ def long_day(value: date) -> str:
     return f"{value:%A} {day(value)}"
 
 
+def iso_day(value: str) -> str:
+    """'Mon Nov 9' from a stored '2026-11-09'."""
+    return weekday(date.fromisoformat(value))
+
+
+def iso_stamp(value: str, zone: tzinfo) -> str:
+    return local_stamp(datetime.fromisoformat(value), zone)
+
+
 def clock(value: Optional[datetime], zone: tzinfo) -> str:
     """'18:42' in the battle's timezone, for when a day's pictures came in."""
     if value is None:

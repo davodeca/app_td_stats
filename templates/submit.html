@@ -99,16 +99,28 @@
   <div class="notice notice-error">{% for message in shared.refused %}<p>{{ message }}</p>{% endfor %}</div>
   {% endif %}
 
+  {% if reused %}
   <div class="field">
-    <label class="label" for="files">{{ 'More pictures (optional)' if shared and shared.files else 'Pictures' }}</label>
+    <span class="label">From your pictures</span>
+    <ul class="pics" data-reused>
+      {% for item in reused %}<li class="pic"><input type="hidden" name="picture" value="{{ item.picture.id }}"><img src="/pictures/{{ item.picture.id }}/small" alt="{{ item.title }}" width="160" height="160" decoding="async"></li>{% endfor %}
+    </ul>
+    <span class="field-hint">{{ 'It goes' if reused|length == 1 else 'They go' }} with this form without a new upload. <a class="link" href="/submit">Leave {{ 'it' if reused|length == 1 else 'them' }} out</a></span>
+  </div>
+  {% endif %}
+
+  {% set have_some = (shared and shared.files) or reused %}
+  <div class="field" data-drop>
+    <label class="label" for="files">{{ 'More pictures (optional)' if have_some else 'Pictures' }}</label>
     <div class="pick-files">
-      <input id="files" name="files" type="file" multiple{% if not (shared and shared.files) %} required{% endif %}
+      <input id="files" name="files" type="file" multiple{% if not have_some %} required{% endif %}
              accept="image/*,video/mp4,video/quicktime,.mp4,.mov"
              aria-describedby="files-hint" data-pictures data-max-images="{{ max_images }}" data-max-mb="{{ max_upload_mb }}">
     </div>
     <ul class="pics" data-pics hidden></ul>
     <p class="field-error" data-pics-error role="alert" hidden></p>
-    <span class="field-hint" id="files-hint">Screenshots of the day's orders (the History tab), and if you like the Balance History or a chart with your position. Up to {{ max_images }} pictures, or a screen recording under {{ max_seconds }} seconds.</span>
+    <span class="field-hint" id="files-hint">Screenshots of the day's orders (the History tab), and if you like the Balance History or a chart with your position. Up to {{ max_images }} pictures, or a screen recording under {{ max_seconds }} seconds. <span data-drop-hint hidden>You can also paste a screenshot or drop files here.</span></span>
+    {% if aside %}<span class="field-hint"><a class="link" href="/pictures?state=aside">{{ fmt.plural(aside, 'picture') }} set aside</a> can be used again without uploading.</span>{% endif %}
   </div>
 
   <div class="field">
@@ -130,6 +142,10 @@
   </details>
   {% endif %}
 
+  {% if day_offered and picked_day %}<input type="hidden" name="day_as_offered" value="{{ picked_day }}">{% endif %}
+  <label class="check save-clean"><input type="checkbox" name="save_when_clean" value="1"{% if values.get('save_when_clean', '1') %} checked{% endif %}>
+    <span>Save by itself when nothing needs checking<span class="field-hint">Only when both readings agree on every figure and the trades explain your equity. You can still correct it afterwards.</span></span></label>
+
   <div class="upload-progress" data-upload-progress hidden>
     <div class="upload-bar" role="progressbar" aria-label="Upload" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span class="upload-fill"></span></div>
     <p class="upload-text" aria-live="polite" data-upload-text>Uploading…</p>
@@ -139,7 +155,7 @@
     <button class="btn btn-primary" type="submit" data-busy="Uploading…" data-upload-button>Send pictures</button>
     <button class="btn" type="submit" formaction="/days/no-trades" formnovalidate data-no-trades>No trades this day</button>
   </div>
-  <p class="field-hint">Next you see the pictures being read, then you check the rows and save. That takes a minute or two.</p>
+  <p class="field-hint">The pictures are read in a minute or two. If a figure is unclear, you check it before it saves.</p>
 </form>
 
 <aside class="submit-aside" aria-label="Help">
@@ -154,7 +170,7 @@
   </ol>
   <p class="field-hint">Use your phone's screenshot, not a photo of the screen.</p>
 </details>
-<p class="legend"><a class="link" href="/days{% if chosen_player %}?player={{ chosen_player.id }}{% endif %}">Your days so far</a></p>
+<p class="legend"><a class="link" href="/days{% if chosen_player %}?player={{ chosen_player.id }}{% endif %}">Your days so far</a> &middot; <a class="link" href="/pictures{% if chosen_player and chosen_player.id != me.id %}?player={{ chosen_player.id }}{% endif %}">Your pictures</a></p>
 </aside>
 </div>
 {% if shared and shared.files %}<form id="share-clear" method="post" action="/share/clear"></form>{% endif %}

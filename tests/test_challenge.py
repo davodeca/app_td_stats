@@ -59,7 +59,7 @@ def rules(**kinds):
 
 
 def check(trades, clock=CHICAGO, started=date(2026, 12, 1), **kinds):
-    options = {k: kinds.pop(k) for k in ("scale", "markets", "gaps", "today", "said", "simple") if k in kinds}
+    options = {k: kinds.pop(k) for k in ("scale", "markets", "gaps", "today", "said", "denied", "simple") if k in kinds}
     fills = [fill for pair in trades for fill in pair]
     return run(ledger(fills, [], SOFIA), rules(**kinds), clock, D(50000), started, **options)
 
@@ -134,6 +134,25 @@ def test_a_trade_without_a_stop_leaves_a_question_not_a_pass():
     assert "−$2,000 open, 1000 points against you" in floor.detail  # 1 MNQ, 2 dollars a point
     answered = check(trades, target=3000, max_loss=EOD, said=["max_loss"])
     assert answered.verdict == "passed" and answered.level == "declared"
+
+
+def test_an_answer_of_no_fails_the_challenge_where_the_trades_cannot_say():
+    trades = [trade(1, 1500), trade(2, 1600, stop=400)]
+    report = check(trades, target=3000, max_loss=EOD, denied=["max_loss"])
+    assert report.verdict == "failed" and report.ended_by.kind == "max_loss"
+    assert state(report, "max_loss").detail == "You said this rule was broken."
+    # A rule the trades already answer is not open to an answer.
+    measured = check([trade(1, 1500, stop=400), trade(2, 1600, stop=400)], target=3000, max_loss=EOD, denied=["max_loss"])
+    assert measured.verdict == "passed"
+
+
+@pytest.mark.parametrize("symbol, market, markets, answer", [
+    ("MNQH2027", "futures", ("futures",), "yes"), ("MNQH2027", "futures", ("indices", "forex"), "twin"),
+    ("GCG2027", "futures", ("metals",), "twin"), ("CLG2027", "futures", ("indices", "forex"), "no"),
+    ("BTCUSD", "crypto", ("futures",), "no"), ("MNQH2027", "futures", (), "yes"),
+])
+def test_a_future_counts_at_a_cfd_firm_that_has_the_same_market(symbol, market, markets, answer):
+    assert challenge.offered(symbol, market, markets) == answer
 
 
 def test_a_stop_further_than_the_floor_proves_nothing():

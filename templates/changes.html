@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% from "_pictures.html" import log_lines with context %}
+{% set nav = 'week' %}{% set back = ('/week/' ~ week.week_start, 'Week ' ~ number) %}
+{% block content %}
+<div class="page-head pc-{{ fmt.player_token(player.accent_color) }}">
+  <h1 class="page-title"><span class="term-label" aria-hidden="true">AUDIT LOG</span><span class="term-text">Changes</span></h1>
+  <span class="page-meta"><span class="who-name">{{ player.name }}</span> &middot; Week {{ number }} &middot; {{ fmt.week_range(week.week_start, week.week_end) }}</span>
+</div>
+{% if removed %}<div class="notice notice-ok" role="status"><p>The order is out of the week. It is the first line here if you want it back.</p></div>{% endif %}
+{% if note %}<div class="notice" role="status"><p>{{ note }}</p></div>{% endif %}
+{% if log %}
+<section class="section" aria-label="The log">{{ log_lines(log, kinds, differences, labels, names, zone, may, player) }}</section>
+<p class="legend">Every correction made after a day was saved, newest first. All players see it.{% if not may %} The week is closed or not yours, so nothing here can be undone.{% endif %}</p>
+{% else %}
+<p class="waiting-line dim">Nothing was changed after it was saved.</p>
+{% endif %}
+{% endblock %}

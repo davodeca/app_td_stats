@@ -45,8 +45,12 @@ def forget_problems() -> None:
         _problems.clear()
 
 
-def start_reading(submission_id: int, storage: Storage, gemini: Optional[GeminiClient], groq=None) -> bool:
-    """Start reading a submission's captures. Returns False if it is already being read."""
+def start_reading(submission_id: int, storage: Storage, gemini: Optional[GeminiClient], groq=None,
+                  after: Optional[Callable] = None) -> bool:
+    """Start reading a submission's captures. Returns False if it is already being read.
+
+    after(db, submission_id) runs once they are read, still as part of the job: the check page
+    waits for it, so a day that saves itself is never shown half done."""
     with _lock:
         if submission_id in _running:
             return False
@@ -55,7 +59,9 @@ def start_reading(submission_id: int, storage: Storage, gemini: Optional[GeminiC
     def work() -> None:
         try:
             with new_session() as db:
-                services.read_captures(db, storage, gemini, submission_id, groq=groq)
+                progress = services.read_captures(db, storage, gemini, submission_id, groq=groq)
+                if after is not None and progress.finished:
+                    after(db, submission_id)
         except Exception:  # read_captures has already recorded the failure on the submission
             log.exception("reading submission %s stopped unexpectedly", submission_id)
         finally:

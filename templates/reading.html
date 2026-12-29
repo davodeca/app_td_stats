@@ -17,6 +17,12 @@
     from <a class="link" href="/submit">Submit</a>.</p>
   {% if progress.note %}<p class="dim">{{ progress.note }}</p>{% endif %}
 </div>
+{% set shots = submission.pending_captures|selectattr('picture_id')|list %}
+{% if shots %}
+<ul class="pics is-static" aria-label="The pictures being read">
+  {% for c in shots %}<li class="pic"><img src="/pictures/{{ c.picture_id }}/small" alt="Picture {{ loop.index }}" width="160" height="120" decoding="async"></li>{% endfor %}
+</ul>
+{% endif %}
 {# The shape of the table that comes next: symbol, side and figures, so the wait looks like the page it leads to. #}
 <div class="section skeleton" aria-hidden="true">
   {% for row in range(5) %}

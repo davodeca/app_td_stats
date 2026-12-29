@@ -602,7 +602,7 @@
          reaching the server. Forms are never swapped: sending one is an ordinary page load. */
   var soft = { on: false, cache: {}, inflight: {}, token: 0 };
   var FRESH_MS = 30 * 1000;
-  var NOT_PAGES = /^\/(static\/|capture\/|admin\/backup|sw\.js|manifest\.json|favicon|widget\.json|apple-touch-icon|challenges\/\d+\/proof)/;
+  var NOT_PAGES = /^\/(static\/|capture\/|admin\/backup|sw\.js|manifest\.json|favicon|widget\.json|apple-touch-icon|challenges\/\d+\/proof|pictures\/\d+\/(file|small))/;
 
   function pageKey(url) { return url.pathname + url.search; }
 
@@ -826,7 +826,7 @@
       });
     });
     var input = form.querySelector("input[data-pictures]");
-    if (input) pictureTiles(form, input);
+    if (input) { pictureTiles(form, input); pasteAndDrop(form, input); }
     form.addEventListener("submit", function (event) {
       var button = event.submitter;
       if (!button || !button.hasAttribute("data-upload-button") || !window.XMLHttpRequest || !window.FormData) return;
@@ -846,7 +846,37 @@
     var noTrades = form.querySelector("[data-no-trades]");
     var maxImages = parseInt(input.getAttribute("data-max-images"), 10) || 8;
     var maxBytes = (parseInt(input.getAttribute("data-max-mb"), 10) || 60) * 1024 * 1024;
-    var urls = [];
+    var urls = [], round = 0;
+
+    /* Which of these the player sent before, asked by their fingerprint before anything is uploaded. */
+    function sayKnown(files, tiles) {
+      if (!window.crypto || !crypto.subtle || !window.fetch || !files.length) return;
+      var turn = ++round;
+      var small = files.filter(function (file) { return file.size <= 25 * 1024 * 1024; });
+      Promise.all(small.map(function (file) {
+        return file.arrayBuffer().then(function (data) { return crypto.subtle.digest("SHA-256", data); }).then(function (hash) {
+          return Array.prototype.map.call(new Uint8Array(hash), function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
+        });
+      })).then(function (hashes) {
+        var who = form.querySelector("[name=player_id]");
+        return fetch("/pictures/known", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ hashes: hashes, player: who ? parseInt(who.value, 10) : 0 }) })
+          .then(function (answer) { return answer.ok ? answer.json() : { known: {} }; })
+          .then(function (found) {
+            if (turn !== round) return;
+            hashes.forEach(function (hash, i) {
+              var it = found.known[hash];
+              if (!it) return;
+              var tile = tiles[files.indexOf(small[i])];
+              var badge = document.createElement("span");
+              badge.className = "pic-known";
+              badge.textContent = it.state === "saved" ? "Saved already" : "Sent before";
+              badge.title = it.words;
+              tile.appendChild(badge);
+            });
+          });
+      }).catch(function () { /* only a hint: the server recognises them again anyway */ });
+    }
 
     function problems(files) {
       var found = [], images = 0, total = 0;
@@ -867,6 +897,7 @@
       urls = [];
       list.textContent = "";
       var files = Array.prototype.slice.call(input.files || []);
+      var tiles = [];
       files.forEach(function (file, index) {
         var tile = document.createElement("li");
         tile.className = "pic";
@@ -896,7 +927,9 @@
         remove.addEventListener("click", function () { removeAt(index); });
         tile.appendChild(remove);
         list.appendChild(tile);
+        tiles.push(tile);
       });
+      sayKnown(files, tiles);
       list.hidden = files.length === 0;
       var found = problems(files);
       error.textContent = found.join(" ");
@@ -916,6 +949,51 @@
 
     input.addEventListener("change", render);
     render();
+  }
+
+  /* A screenshot pasted from the clipboard, or files dropped on the form, join the ones already chosen. */
+  function pasteAndDrop(form, input) {
+    if (!window.DataTransfer) return;
+    var place = form.querySelector("[data-drop]");
+    var hint = form.querySelector("[data-drop-hint]");
+    if (hint && window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches) hint.hidden = false;
+
+    function add(files) {
+      var all = new DataTransfer();
+      Array.prototype.forEach.call(input.files, function (file) { all.items.add(file); });
+      Array.prototype.forEach.call(files, function (file) { all.items.add(file); });
+      input.files = all.files;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    function pictures(data) {
+      return Array.prototype.filter.call((data && data.files) || [], function (file) {
+        return PICTURE_TYPES.test(file.type) || PICTURE_NAMES.test(file.name);
+      });
+    }
+    form.addEventListener("dragover", function (event) {
+      if (!event.dataTransfer || Array.prototype.indexOf.call(event.dataTransfer.types, "Files") < 0) return;
+      event.preventDefault();
+      place.classList.add("is-over");
+    });
+    form.addEventListener("dragleave", function (event) {
+      if (!form.contains(event.relatedTarget)) place.classList.remove("is-over");
+    });
+    form.addEventListener("drop", function (event) {
+      var files = pictures(event.dataTransfer);
+      place.classList.remove("is-over");
+      if (!files.length) return;
+      event.preventDefault();
+      add(files);
+    });
+    /* The listener sits on the page, so it leaves with the form when another page is swapped in. */
+    function pasted(event) {
+      if (!document.contains(form)) { document.removeEventListener("paste", pasted); return; }
+      var files = pictures(event.clipboardData);
+      if (!files.length) return;
+      event.preventDefault();
+      add(files);
+    }
+    document.addEventListener("paste", pasted);
   }
 
   function sendWithProgress(form, button) {

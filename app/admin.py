@@ -18,8 +18,8 @@ from sqlalchemy.orm import Session
 from . import auth, present
 from .db import Base
 from .models import (
-    Capture, Challenge, DayRecord, Extraction, Feedback, Insight, Participant, Player, PlayerKey, Review, SignIn, Submission,
-    Trade, UnfilledOrder, Week, WidgetKey,
+    Capture, Challenge, DayRecord, Extraction, Feedback, Insight, Participant, Player, PlayerKey, Review,
+    SignIn, StoredPicture, Submission, Trade, TradeChange, UnfilledOrder, Week, WidgetKey,
 )
 from .services import Context, monday_of, today
 from .storage import Storage, StorageError
@@ -196,6 +196,14 @@ class DeleteResult:
     files_left: int  # capture files that could not be deleted from storage
 
 
+def picture_files(db: Session, player_id: Optional[int] = None) -> set[str]:
+    """Where the remembered pictures and their thumbnails are kept."""
+    rows = select(StoredPicture.stored_path, StoredPicture.thumb_path)
+    if player_id is not None:
+        rows = rows.where(StoredPicture.player_id == player_id)
+    return {path for row in db.execute(rows) for path in row if path}
+
+
 def delete_player(db: Session, ctx: Context, player: Player, confirm: str,
                   storage: Optional[Storage]) -> DeleteResult:
     """Delete a player and everything of theirs, as if they had never played: their uploads,
@@ -212,12 +220,16 @@ def delete_player(db: Session, ctx: Context, player: Player, confirm: str,
     captures = list(db.scalars(select(Capture.id).where(Capture.submission_id.in_(submissions))))
     paths = set(db.scalars(select(Capture.stored_path).where(Capture.id.in_(captures))))
     paths |= set(db.scalars(select(Challenge.proof_path).where(Challenge.player_id == pid, Challenge.proof_path.is_not(None))))
+    paths |= picture_files(db, pid)
     weeks = {w.id for w in ctx.weeks if ctx.plays(pid, w)}
     weeks |= set(db.scalars(select(Submission.week_id).where(Submission.player_id == pid)))
     db.execute(delete(Trade).where(Trade.player_id == pid))
+    db.execute(delete(TradeChange).where(TradeChange.player_id == pid))
     db.execute(delete(UnfilledOrder).where(UnfilledOrder.player_id == pid))
     db.execute(delete(Extraction).where(Extraction.capture_id.in_(captures)))
     db.execute(delete(Capture).where(Capture.id.in_(captures)))
+    db.execute(delete(StoredPicture).where(StoredPicture.player_id == pid, StoredPicture.parent_id.is_not(None)))
+    db.execute(delete(StoredPicture).where(StoredPicture.player_id == pid))
     db.execute(delete(Submission).where(Submission.id.in_(submissions)))
     first = min((w.week_start for w in ctx.weeks if w.id in weeks), default=None)
     since = {w.id for w in ctx.weeks if first is not None and w.week_start >= first}  # season breakdowns name them too
@@ -289,10 +301,13 @@ def reset_season(db: Session, ctx: Context, storage: Optional[Storage]) -> Reset
     this week, as week 1. Challenges are worked out from trades, so running ones go with
     them; a result a player put on their profile stays as it was written down.
     """
-    paths = sorted(set(db.scalars(select(Capture.stored_path))))  # a re-upload can share a file
+    paths = sorted(set(db.scalars(select(Capture.stored_path))) | picture_files(db))  # a re-upload can share a file
     submissions = db.scalar(select(func.count()).select_from(Submission)) or 0
     weeks = db.scalar(select(func.count()).select_from(Week).where(Week.season_id == ctx.season.id)) or 0
-    for model in (Trade, UnfilledOrder, Extraction, Capture, Submission, Review, Insight, DayRecord):
+    for model in (Trade, TradeChange, UnfilledOrder, Extraction, Capture):
+        db.execute(delete(model))
+    db.execute(delete(StoredPicture).where(StoredPicture.parent_id.is_not(None)))
+    for model in (StoredPicture, Submission, Review, Insight, DayRecord):
         db.execute(delete(model))
     for kept in db.scalars(select(Challenge).where(Challenge.on_profile, Challenge.result.is_not(None))):
         kept.result = {**kept.result, "frozen": True}

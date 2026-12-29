@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% from "_pictures.html" import tile with context %}
+{% set nav = 'settings' %}{% set back = ('/settings', 'You') if mine and whose.id == me.id else ('/profile/' ~ whose.id, whose.name) %}
+{% block content %}
+<div class="page-head">
+  <h1 class="page-title"><span class="term-label" aria-hidden="true">IMAGE ARCHIVE</span><span class="term-text">{% if whose.id == me.id %}Your pictures{% else %}<span class="pc-{{ fmt.player_token(whose.accent_color) }} who-name">{{ whose.name }}</span>'s pictures{% endif %}</span></h1>
+  <span class="page-meta">{{ fmt.plural(found.all, 'picture') }}{% if mine %}, every one you ever sent{% else %} behind saved days{% endif %}</span>
+</div>
+{% if note %}<div class="notice notice-ok" role="status"><p>{{ note }}</p></div>{% endif %}
+
+{% if players|length > 1 %}
+<nav class="seg" aria-label="Whose pictures">
+  {% for p in players %}<a class="seg-item" href="/pictures?player={{ p.id }}"{% if p.id == whose.id %} aria-current="page"{% endif %}>{{ 'Yours' if p.id == me.id else p.name }}</a>{% endfor %}
+</nav>
+{% endif %}
+
+{% if found.all %}
+<form class="finder shot-finder" method="get" action="/pictures" data-auto>
+  {% if whose.id != me.id %}<input type="hidden" name="player" value="{{ whose.id }}">{% endif %}
+  <label class="sr" for="q">Search the pictures</label>
+  <input class="input" id="q" name="q" type="search" placeholder="Symbol, order ID, note, day" value="{{ want.q }}" autocomplete="off" enterkeyhint="search">
+  <label class="sr" for="screen">What it shows</label><span class="select"><select id="screen" name="screen">
+    <option value="">Any screen</option>{% for key, name in screens.items() %}<option value="{{ key }}"{% if want.screen == key %} selected{% endif %}>{{ name }}</option>{% endfor %}
+  </select></span>
+  <label class="sr" for="symbol">Instrument</label><span class="select"><select id="symbol" name="symbol">
+    <option value="">Any instrument</option>{% for name in found.symbols %}<option{% if want.symbol == name %} selected{% endif %}>{{ name }}</option>{% endfor %}
+  </select></span>
+  <label class="sr" for="session">Session</label><span class="select"><select id="session" name="session">
+    <option value="">Any session</option>{% for name in sessions %}<option{% if want.session == name %} selected{% endif %}>{{ name }}</option>{% endfor %}
+  </select></span>
+  {% if mine %}<label class="sr" for="state">Where it stands</label><span class="select"><select id="state" name="state">
+    <option value="">Saved or not</option>{% for key, name in picture_states.items() %}<option value="{{ key }}"{% if want.state == key %} selected{% endif %}>{{ name }}</option>{% endfor %}
+  </select></span>{% endif %}
+  <span class="date-pair"><label for="since">From</label><input class="input input-date" id="since" name="since" type="date" value="{{ since }}">
+    <label for="until">to</label><input class="input input-date" id="until" name="until" type="date" value="{{ until }}"></span>
+  <button class="btn" type="submit">Search</button>
+</form>
+{% endif %}
+{% if want.narrowed %}<p class="finder-count" role="status">{{ fmt.plural(found.total, 'picture') }} &middot; <a class="link" href="/pictures{% if whose.id != me.id %}?player={{ whose.id }}{% endif %}">Show all</a></p>{% endif %}
+
+{% for day, group in days %}
+<section class="section shot-day" aria-labelledby="day-{{ loop.index }}">
+  <div class="section-head"><h2 class="label" id="day-{{ loop.index }}">{{ fmt.long_day(day) if day else 'No day' }}</h2>
+    {% if day %}<a class="page-link link" href="/days?on={{ day }}&amp;player={{ whose.id }}">The day</a>{% endif %}</div>
+  <ul class="shots">{% for item in group %}{{ tile(item) }}{% endfor %}</ul>
+</section>
+{% else %}
+{% if found.all %}
+<p class="waiting-line dim">No picture matches that. Try fewer words, or show all.</p>
+{% elif mine %}
+<div class="empty"><p class="empty-title">No pictures yet</p>
+  <p class="dim">Each picture you send stays here: what is on it, the day it was for, and the orders read from it.</p>
+  {% if not me.view_only %}<p class="actions"><a class="btn btn-primary" href="/submit">Submit a day</a></p>{% endif %}</div>
+{% else %}
+<p class="waiting-line dim">{{ whose.name }} has no saved day with pictures yet.</p>
+{% endif %}
+{% endfor %}
+{% if more %}<p class="actions"><a class="btn" href="{{ more }}">Show more</a></p>{% endif %}
+{% if mine %}<p class="legend">A picture stays when its upload is discarded or its week is started over, and it costs no reading to use it again. Others see only the ones behind saved days.</p>{% endif %}
+{% endblock %}

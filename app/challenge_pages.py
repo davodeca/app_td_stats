@@ -285,6 +285,7 @@ def one(request: Request, challenge_id: int, note: str = "", db: Session = Depen
         "checker": db.get(Player, row.proof_by) if row.proof_by else None, "can_check": viewer.id != player.id and not viewer.view_only,
         "curve": curve_of(view), "enough": (advice.MIN_TRADES, advice.MIN_DAYS), "clock": rulebook.clock_text(row.rules["clock"])
         if row.mode == "pro" else "", "zone": dict(challenges.zone_choices(player)).get(rec.book.zone, rec.book.zone),
+        "zones": challenges.zone_choices(player) if mine_too and viewer.id == player.id else [],
         "closed": rec.book.closed_count,
     })
 

@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% from "_macros.html" import delta with context %}
+{% from "_pictures.html" import log_lines with context %}
+{% set nav = 'week' %}{% set back = ('/week/' ~ week.week_start, 'Week ' ~ number) %}
+{% macro box(name) %}
+<div class="field">
+  <label class="label" for="f-{{ name }}">{{ labels[name] }}</label>
+  {% if name == 'side' %}
+  <span class="select"><select id="f-side" name="side">{% if not values.get('side') %}<option value="">Choose</option>{% endif %}<option value="buy"{% if values.get('side') == 'buy' %} selected{% endif %}>Buy</option><option value="sell"{% if values.get('side') == 'sell' %} selected{% endif %}>Sell</option></select></span>
+  {% else %}
+  <input class="input{% if name in numeric %} num{% endif %}{% if errors.get(name) %} has-error{% endif %}" id="f-{{ name }}" name="{{ name }}" value="{{ values.get(name, '') }}" autocomplete="off" spellcheck="false" autocapitalize="{{ 'characters' if name == 'symbol' else 'off' }}"
+    {% if name in numeric and name != 'pnl' %}inputmode="decimal"{% endif %}{% if name in ('closing_time', 'placing_time') %} placeholder="{{ day or week.week_start }} 14:05:00"{% endif %}{% if errors.get(name) %} aria-invalid="true" aria-describedby="e-{{ name }}"{% endif %}>
+  {% endif %}
+  {% if errors.get(name) %}<p class="field-error" id="e-{{ name }}">{{ errors[name] }}</p>{% endif %}
+</div>
+{% endmacro %}
+{% block content %}
+<div class="page-head pc-{{ fmt.player_token(player.accent_color) }}">
+  {% if trade %}
+  <h1 class="page-title"><span class="term-label" aria-hidden="true">ORDER TICKET</span><span class="term-text">{{ fmt.word(trade.side) }} {{ fmt.number(trade.qty) }} {{ trade.symbol }}</span></h1>
+  {% else %}<h1 class="page-title">Add an order</h1>{% endif %}
+  <span class="page-meta"><span class="who-name">{{ player.name }}</span> &middot; {{ fmt.long_day(day or trade.closing_time.date()) }} &middot; Week {{ number }}</span>
+</div>
+{% if note %}<div class="notice notice-ok" role="status"><p>{{ note }}</p></div>{% endif %}
+{% if errors %}<div class="notice notice-error" role="alert"><p class="notice-title">Not saved. {{ errors.get('_form') or 'Look at the fields marked below.' }}</p></div>{% endif %}
+
+<div class="order-page">
+  {% if trade %}
+  <div class="order-facts">
+    <section class="section" aria-labelledby="what-title">
+      <div class="section-head"><h2 class="label" id="what-title">The order</h2>{% if trade.needs_review %}<span class="badge badge-gap">P&amp;L does not match the arithmetic</span>{% endif %}</div>
+      <dl class="facts-list">
+        <div><dt>Filled at</dt><dd class="mono">{{ fmt.price(trade.fill_price) }}</dd></div>
+        {% if trade.entry_price is not none %}<div><dt>Closed a position from</dt><dd class="mono">{{ fmt.price(trade.entry_price) }}</dd></div>{% endif %}
+        {% if trade.pnl is not none %}<div><dt>P&amp;L</dt><dd>{{ delta(trade.pnl) }}</dd></div>{% endif %}
+        {% if trade.commission is not none %}<div><dt>Commission</dt><dd class="mono">{{ fmt.money(trade.commission) }}</dd></div>{% endif %}
+        <div><dt>Time on the chart</dt><dd>{% if 'time_unknown' in (trade.flags or []) %}not in the pictures{% else %}<span class="mono">{{ fmt.stamp(trade.closing_time) }}</span> <span class="dim">{{ session }}</span>{% endif %}</dd></div>
+        {% if trade.stop_price is not none or trade.stop_loss is not none %}<div><dt>Stop</dt><dd class="mono">{{ fmt.price(trade.stop_loss if trade.stop_loss is not none else trade.stop_price) }}</dd></div>{% endif %}
+        {% if trade.take_profit is not none %}<div><dt>Take profit</dt><dd class="mono">{{ fmt.price(trade.take_profit) }}</dd></div>{% endif %}
+        {% if trade.order_type %}<div><dt>Type</dt><dd>{{ fmt.word(trade.order_type) }}</dd></div>{% endif %}
+        {% if trade.order_id %}<div><dt>Order ID</dt><dd class="mono">{{ trade.order_id }}</dd></div>{% endif %}
+        <div><dt>Came from</dt><dd>{% if not trade.capture_id %}typed in by hand{% elif trade.human_edited %}a picture, corrected by hand{% else %}a picture, read twice the same{% endif %}</dd></div>
+      </dl>
+    </section>
+    <section class="section" aria-labelledby="seen-title">
+      <div class="section-head"><h2 class="label" id="seen-title">In these pictures</h2></div>
+      {% if pictures %}<ul class="shots">{% for p in pictures %}<li class="shot"><a class="shot-open" href="/pictures/{{ p.id }}"><span class="shot-frame"><img src="/pictures/{{ p.id }}/small" alt="" loading="lazy" decoding="async" width="180" height="240"></span><span class="shot-name">{{ 'Read from this one' if loop.first and trade.capture_id else 'Listed here too' }}</span></a></li>{% endfor %}</ul>
+      {% else %}<p class="dim">No picture shows this order.</p>{% endif %}
+    </section>
+  </div>
+  {% endif %}
+
+  <div class="order-edit">
+    {% if may and open %}
+    <form class="form" method="post" action="{{ '/orders/' ~ trade.id if trade else '/orders/new' }}">
+      {% if not trade %}<input type="hidden" name="player" value="{{ player.id }}"><input type="hidden" name="day" value="{{ day }}">
+      <p class="dim">For an order no picture shows. It is marked as typed in by hand, and the other players see that.</p>{% else %}
+      <h2 class="label">Correct it</h2>{% endif %}
+      <div class="order-boxes">{% for name in main %}{{ box(name) }}{% endfor %}</div>
+      <details class="disclose"{% if errors.keys()|select('in', rest)|list %} open{% endif %}><summary>Stop, target, type and order ID</summary>
+        <div class="order-boxes">{% for name in rest %}{{ box(name) }}{% endfor %}</div></details>
+      <p class="actions"><button class="btn btn-primary" type="submit" data-busy="Saving…">{{ 'Save the change' if trade else 'Add the order' }}</button></p>
+      <p class="legend">The week is checked again straight away: its reconciliation, breakdown and challenges all follow. The values from before stay in the log and can be put back.</p>
+    </form>
+    {% if trade %}
+    <details class="disclose"><summary>Remove this order</summary>
+      <form method="post" action="/orders/{{ trade.id }}/remove"><p class="dim">It leaves the week and every figure made from it. The log keeps it, so you can put it back while the week is open.</p>
+        <button class="btn btn-danger btn-small" type="submit">Remove the order</button></form></details>
+    {% endif %}
+    {% elif trade %}
+    <p class="legend">{% if may %}This week is closed, so its orders stay as they are.{% else %}Only {{ player.name }} can correct this order, while its week is open.{% endif %}</p>
+    {% endif %}
+    {% if log %}
+    <section class="section" aria-labelledby="log-title">
+      <div class="section-head"><h2 class="label" id="log-title">Changes after it was saved</h2></div>
+      {{ log_lines(log, kinds, differences, labels, names, zone, may and open, player) }}
+    </section>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

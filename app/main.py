@@ -5,10 +5,11 @@ import contextlib
 import hashlib
 import time
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Sequence
 from urllib.parse import urlencode
 
 from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
@@ -23,13 +24,13 @@ from sqlalchemy.orm import Session, object_session as sa_object_session
 from starlette.background import BackgroundTask
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import (activity, admin, auth, awake, doctor, extraction, feedback, insight, jobs, keys, present, push, services,
-               shared, widget)
+from . import (activity, admin, auth, awake, changes, doctor, extraction, feedback, insight, jobs, keys, memory, present, push,
+               services, shared, widget)
 from .config import BASE_DIR, ConfigError, get_settings
 from .db import get_db, new_session
 from .gemini import GeminiClient
 from .groq import GroqClient
-from .models import Capture, Feedback, Player, Submission, Week, utcnow
+from .models import Capture, Feedback, Player, StoredPicture, Submission, Week, utcnow
 from .storage import Storage, StorageError, get_storage
 
 STATIC_DIR = BASE_DIR / "static"
@@ -639,7 +640,10 @@ def submit_form(request: Request, base: dict, db: Session, *, errors=(), values=
     if picked is None or not any(d.day == picked and d.day <= today for wk in weeks_of_days for d in wk["days"]):
         picked = default_day(today, weeks_of_days)
     settings = get_settings()
+    reused = again_from(db, chosen_player, [int(u) for u in values.get("use") or [] if str(u).isdigit()]) if chosen_player else []
     return render(request, "submit.html", {
+        "reused": memory.items(db, reused), "day_offered": not values.get("day"),
+        "aside": memory.search(db, chosen_player.id, memory.Search(state="aside"), private=True).total if chosen_player else 0,
         "chosen_player": chosen_player, "day_weeks": weeks_of_days, "picked_day": picked, "today": today,
         "shared": shared.held(sign_in_key(request)),
         "shell": base, "players": players, "weeks": weeks, "errors": list(errors), "values": values,
@@ -656,7 +660,8 @@ def submit_form(request: Request, base: dict, db: Session, *, errors=(), values=
 
 
 @app.get("/submit", response_class=HTMLResponse)
-def submit_page(request: Request, player: str = "", week: str = "", day: str = "", db: Session = Depends(get_db)):
+def submit_page(request: Request, player: str = "", week: str = "", day: str = "", use: list[int] = Query(default=[]),
+                db: Session = Depends(get_db)):
     base = shell(db)
     if base is None:
         return not_seeded(request)
@@ -664,7 +669,7 @@ def submit_page(request: Request, player: str = "", week: str = "", day: str = "
         with contextlib.suppress(ValueError):
             start = date.fromisoformat(week)
             day = min(start + timedelta(days=4), services.today()).isoformat()
-    return submit_form(request, base, db, values={"player_id": player, "week_start": week, "day": day})
+    return submit_form(request, base, db, values={"player_id": player, "week_start": week, "day": day, "use": [str(u) for u in use]})
 
 
 @app.post("/submit")
@@ -677,6 +682,9 @@ def submit_upload(
     notes: str = Form(""),
     mode: str = Form("add"),
     use_shared: str = Form(""),
+    picture: list[int] = Form(default=[]),
+    day_as_offered: str = Form(""),
+    save_when_clean: str = Form(""),
     files: list[UploadFile] = File(default=[]),
     db: Session = Depends(get_db),
     gemini: Optional[GeminiClient] = Depends(get_gemini),
@@ -694,7 +702,7 @@ def submit_upload(
         ], status_code=503)
     mode = "replace" if mode == "replace" else "add"
     values = {"player_id": player_id, "week_start": week_start, "day": day, "end_equity": end_equity,
-              "notes": notes, "mode": mode}
+              "notes": notes, "mode": mode, "use": [str(p) for p in picture], "save_when_clean": save_when_clean}
     errors = []
     players = uploaders(request, ctx)
     if len(players) == 1 and not player_id:  # a player uploads for themselves; the form has no choice to make
@@ -737,7 +745,15 @@ def submit_upload(
         services.Upload(f.filename or "file", f.file.read(), f.content_type or "")
         for f in files if f.filename
     ]
-    if not uploads and not use_shared:
+    if picture and player is not None:  # pictures sent before, taken from the player's memory
+        for held in again_from(db, player, picture):
+            try:
+                uploads.append(services.Upload(held.filename or f"picture {held.id}{Path(held.stored_path).suffix}",
+                                               storage.get(held.stored_path),
+                                               services.MIME_BY_EXT.get(Path(held.stored_path).suffix, "")))
+            except StorageError:
+                errors.append("One of the earlier pictures is no longer in storage. Leave it out, or choose the file again.")
+    if not uploads and not use_shared and not errors:
         errors.append("Choose your pictures: at least the History tab.")
     if errors:
         return submit_form(request, base, db, errors=errors, values=values, status_code=400)
@@ -746,6 +762,7 @@ def submit_upload(
             db, storage, gemini, player=player, week=week, end_equity=equity,
             notes="" if trading_day else notes.strip()[:500], uploads=uploads, groq=groq, mode=mode,
             day=trading_day, day_note=notes.strip()[:500] if trading_day else "",
+            by=db.get(Player, viewer_of(request).id), guess_day=bool(day) and day_as_offered == day, save_when_clean=bool(save_when_clean),
         )
     except services.SubmissionError as exc:
         db.rollback()
@@ -755,8 +772,46 @@ def submit_upload(
     # The captures are stored. Reading them is slow, so it happens in the
     # background while the confirmation page shows progress.
     if not services.reading_progress(submission).finished:
-        jobs.start_reading(submission.id, storage, gemini, groq)
+        jobs.start_reading(submission.id, storage, gemini, groq, after=finish_upload)
+    else:
+        finish_upload(db, submission.id)
     return RedirectResponse(f"/submit/{submission.id}/confirm", status_code=303)
+
+
+def again_from(db: Session, player: Player, ids: Sequence[int]) -> list[StoredPicture]:
+    """The player's own whole pictures with these ids, in the order they were asked for."""
+    found = {p.id: p for p in db.scalars(select(StoredPicture).where(
+        StoredPicture.id.in_(list(ids)[:20]), StoredPicture.player_id == player.id, StoredPicture.parent_id.is_(None)))}
+    return [found[i] for i in dict.fromkeys(ids) if i in found]
+
+
+def finish_upload(db: Session, submission_id: int) -> None:
+    """Once an upload is read: put it on the day its orders say, and save it when the player asked for
+    that and there is nothing to check. Whatever goes wrong, the check page is still there."""
+    submission = db.get(Submission, submission_id)
+    if submission is None:
+        return
+    try:
+        before = standings_or_empty(db, submission.week)
+        if services.after_reading(db, submission):
+            alert_others(db, submission, before)
+            challenge_pages.study_work(db, submission.player_id)()
+    except Exception:
+        db.rollback()
+        push.log.exception("finishing upload %s", submission_id)
+
+
+def saved_page(db: Session, submission: Submission) -> str:
+    """The week page, saying what was just saved when that was moments ago."""
+    where = f"/week/{submission.week.week_start}"
+    stamp = submission.confirmed_at
+    if stamp is None or not (submission.checks or {}).get("by_itself"):
+        return where
+    stamp = stamp if stamp.tzinfo else stamp.replace(tzinfo=timezone.utc)
+    if utcnow() - stamp > timedelta(minutes=30):
+        return where
+    day = services.upload_day(db, submission, submission.confirmed_batch)
+    return f"{where}?saved={submission.player_id}{f'&day={day}' if day else ''}"
 
 
 @app.post("/share")
@@ -1339,7 +1394,7 @@ def read_again(
             services.forget_readings(db, submission)
         if not services.reading_progress(submission, job_alive=False).finished:
             services.set_reading(db, submission, "running")
-            jobs.start_reading(submission.id, get_storage(), gemini, groq)
+            jobs.start_reading(submission.id, get_storage(), gemini, groq, after=finish_upload)
     return RedirectResponse(f"/submit/{submission.id}/confirm", status_code=303)
 
 
@@ -1384,6 +1439,7 @@ def confirm_page(
         "start_value": start_value, "start_worked_out": start_worked_out, "start_suggested": start_suggested,
         "outdated": outdated, "can_read_again": enough_readings(budget, outdated), **budget,
         "start_error": (errors or {}).get("start_equity", ""),
+        "other_day": services.day_in_pictures(draft, submission),
         "title": "Check the day",
     }, status_code=status_code)
 
@@ -1395,9 +1451,11 @@ def confirm_get(request: Request, submission_id: int, account: str = "", db: Ses
         return not_seeded(request)
     submission = load_submission(db, submission_id)
     if not submission.pending:
-        return RedirectResponse(f"/week/{submission.week.week_start}", status_code=303)
+        return RedirectResponse(saved_page(db, submission), status_code=303)
     require_owner(request, submission.player_id)
     progress = services.reading_progress(submission, job_alive=jobs.is_running(submission.id))
+    if progress.finished and jobs.is_running(submission.id):  # read, and about to be put away by the job
+        progress = replace(progress, state="running", note="Checking the figures against each other.")
     if not progress.finished:
         return reading_page(request, base, submission, progress)
     draft = services.build_draft(submission, submission.week, account)
@@ -1531,7 +1589,7 @@ def picked_day(value: str) -> Optional[date]:
 @app.get("/days", response_class=HTMLResponse)
 def days_page(
     request: Request, week: str = "", on: str = "", player: str = "", saved: str = "", note: str = "",
-    db: Session = Depends(get_db),
+    corrected: str = "", problem: str = "", db: Session = Depends(get_db),
 ):
     """Who sent which day: every player's week at a glance, and one player's days with their pictures."""
     base = shell(db)
@@ -1566,6 +1624,7 @@ def days_page(
         "earlier": ctx.weeks[index - 1] if index > 0 else None,
         "later": ctx.weeks[index + 1] if index + 1 < len(ctx.weeks) else None,
         "boards": boards, "focus": focus, "saved_day": picked_day(saved), "note_saved": note == "1",
+        "corrected": picked_day(corrected), "problem": problem[:200], "changes": len(changes.of_week(db, focus["player"].id, shown.id)) if focus else 0,
         "may_act": bool(focus and viewer and viewer.may_act_for(focus["player"].id)),
         "zone": services.app_tz(), "today": services.today(),
         "title": "Days",
@@ -2042,6 +2101,7 @@ def http_error(request: Request, exc: StarletteHTTPException):
 
 
 # The Challenge pages use the helpers above, so they come in once everything here exists.
-from . import challenge_pages  # noqa: E402
+from . import challenge_pages, picture_pages  # noqa: E402
 
 app.include_router(challenge_pages.router)
+app.include_router(picture_pages.router)

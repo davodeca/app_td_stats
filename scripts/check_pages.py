@@ -103,13 +103,14 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     from fastapi.testclient import TestClient
     from sqlalchemy import delete, func, select
 
-    from app import auth, doctor, jobs, keys, rulebook, services
+    from app import auth, doctor, edits, jobs, keys, rulebook, services
     from app import main as web
     from app.groq import GroqClient
     from app.db import new_session
     from app.config import get_settings
     from app.models import (
-        ApiUsage, Extraction, Feedback, Insight, Participant, Player, PlayerKey, Season, SignIn, Submission, Trade,
+        ApiUsage, Extraction, Feedback, Insight, Participant, Player, PlayerKey, Season, SignIn, StoredPicture,
+        Submission, Trade, TradeChange,
     )
     from tests import sample
 
@@ -545,6 +546,44 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     wait_written(("review", week_id))
     snap("week_review", f"/week/{monday}", expect=["Generated review", "Regenerate"])
     snap("history_both", "/history", expect=["reconciled", "{p1} leads"])
+
+    # 5b. The picture memory, and correcting a saved order (undone again, so the week stays as it was)
+    with new_session() as db:
+        orders = list(db.scalars(select(Trade).where(Trade.player_id == first.id).order_by(Trade.id)))
+        order = next(t for t in orders if t.capture_id and t.entry_price is not None)
+        shot = db.scalar(select(StoredPicture).where(StoredPicture.player_id == first.id, StoredPicture.facts.is_not(None)))
+        db.add(StoredPicture(player_id=first.id, sha256="0" * 64, kind="image", stored_path=shot.stored_path, filename="IMG_2041.PNG",
+                             size=shot.size, width=shot.width, height=shot.height, day=monday, facts=shot.facts, words="aside",
+                             sent=1, events=[{"what": "sent", "at": "2026-01-05T10:00:00+00:00", "day": str(monday)},
+                                             {"what": "aside", "at": "2026-01-05T10:05:00+00:00"}]))
+        db.commit()
+        aside = db.scalar(select(StoredPicture.id).where(StoredPicture.sha256 == "0" * 64))
+    snap("pictures", "/pictures", expect=["Your pictures", "every one you ever sent", "Set aside", "The day"])
+    snap("pictures_none_match", "/pictures?q=no-such-picture&state=aside", expect=["No picture matches that.", "0 pictures"])
+    snap("pictures_theirs", f"/pictures?player={first.id}", by=rival, expect=["{p1}'s pictures", "behind saved days"])
+    snap("picture", f"/pictures/{shot.id}", expect=["What is on it", "Saved orders on it", "What happened to it", "Your note"])
+    snap("picture_theirs", f"/pictures/{shot.id}", by=rival, expect=["What is on it"])
+    snap("picture_aside", f"/pictures/{aside}?note=1", expect=["Use it for a day", "Delete it for good", "Your note is saved"])
+    snap("picture_not_yours", f"/pictures/{aside}", by=rival, status=403, expect=["Only its player can see this picture"])
+    snap("picture_missing", "/pictures/999999", status=404, expect=["That picture does not exist."])
+    snap("submit_reuse", f"/submit?use={aside}&day={monday}", expect=["From your pictures", "1 picture set aside"])
+    snap("order", f"/orders/{order.id}", expect=["The order", "Correct it", "In these pictures", "Remove this order"])
+    snap("order_theirs", f"/orders/{order.id}", by=rival, expect=["Only {p1} can correct this order"])
+    snap("order_new", f"/orders/new?player={first.id}&day={monday}", expect=["Add an order", "typed in by hand"])
+    form = edits.shown(order)
+    snap("order_refused", f"/orders/{order.id}", method="post", status=400, data=form | {"qty": "two", "symbol": ""},
+         expect=["Not saved.", "Enter a number like 1234.50.", "Required."])
+    changed = client.post(f"/orders/{order.id}", data=form | {"commission": "3.21", "order_id": "corrected-1"})
+    snap("order_changed", changed.headers["location"], expect=["The week was checked again with it.", "became", "3.21", "Undo"])
+    snap("changes", f"/changes?player={first.id}&week={monday}", expect=["Edited", "Commission", "became", "Undo"])
+    with new_session() as db:
+        line = db.scalar(select(TradeChange.id).where(TradeChange.trade_id == order.id))
+    undone = client.post(f"/changes/{line}/undo")
+    snap("changes_undone", undone.headers["location"], expect=["The order is as it was before.", "undone"])
+    snap("changes_theirs", f"/changes?player={first.id}&week={monday}", by=rival, expect=["Edited", "nothing here can be undone"])
+    snap("changes_empty", f"/changes?player={second.id}&week={monday}", by=rival, expect=["Nothing was changed after it was saved."])
+    snap("days_changes", f"/days?player={first.id}", expect=["1 change after saving", "Add an order by hand"])
+    snap("days_problem", f"/days?player={first.id}&problem=Enter+your+equity+as+a+number+greater+than+0.", expect=["greater than 0."])
 
     # 5a. The Challenge pages, on the trades just saved
     snap("challenges_empty", "/challenges", expect=["Start a challenge", "Casual", "Professional"])

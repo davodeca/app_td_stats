@@ -170,6 +170,14 @@
     {% if view.program %}<li><a class="link" href="/challenges/firms/{{ view.firm.id }}?plan={{ view.program.id }}&amp;size={{ row.size|int }}">All rules of {{ row.firm_name }} {{ row.program_name }}</a>, as they are on file today. This challenge keeps the ones it began with.</li>{% endif %}
     {% if before %}<li>It follows <a class="link" href="/challenges/{{ before.id }}">{{ before.stage_name }}</a>.</li>{% endif %}
   </ul>
+  {% if zones %}
+  <form class="zone-form" method="post" action="/challenges/zone">
+    <label class="label" for="zone">The clock on your charts</label>
+    <span class="select"><select id="zone" name="zone">{% for name, words in zones %}<option value="{{ name }}"{% if loop.first %} selected{% endif %}>{{ words }}</option>{% endfor %}</select></span>
+    <button class="btn" type="submit" data-busy="Saving…">Save</button>
+    <p class="field-hint">Set it to what TradingView shows at the bottom right of a chart. The day limits and news times of every challenge follow it.</p>
+  </form>
+  {% endif %}
 </details>
 {% if view.changes %}
 <details class="more"><summary>{{ fmt.plural(view.changes|length, 'rule') }} changed since you began</summary>

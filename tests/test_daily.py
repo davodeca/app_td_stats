@@ -181,7 +181,7 @@ def test_discarding_the_only_upload_removes_the_submission(db, storage):
     submission = upload(db, storage, "history_1")
     assert services.discard_pending(db, storage, submission) is False
     assert db.scalar(select(func.count()).select_from(Submission)) == 0
-    assert not any(Path(storage.root).rglob("*.png"))
+    assert len(list(Path(storage.root).rglob("*.png"))) == 1  # the picture itself stays in the player's memory
 
 
 def test_equity_typed_on_upload_is_offered_on_the_confirm_page(db, storage):

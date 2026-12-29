@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% from "_macros.html" import side, delta with context %}
+{% set nav = 'settings' %}{% set back = ('/pictures' ~ ('' if owner.id == me.id else '?player=' ~ owner.id), 'Pictures') %}
+{% set facts = item.facts %}
+{% set recording = picture.kind == 'video' and picture.frame_index < 0 %}
+{% block content %}
+<div class="page-head">
+  <h1 class="page-title">{{ item.title }}</h1>
+  <span class="page-meta"><span class="pc-{{ fmt.player_token(owner.accent_color) }} who-name">{{ owner.name }}</span>{% if picture.day %} &middot; {{ fmt.long_day(picture.day) }}{% endif %} &middot; {{ picture_states[item.state] }}</span>
+</div>
+{% if note_saved %}<div class="notice notice-ok" role="status"><p>Your note is saved with the picture.</p></div>{% endif %}
+
+<div class="shot-page">
+  <div class="shot-big">
+    {% if recording %}
+    <video controls preload="metadata" playsinline src="/pictures/{{ picture.id }}/file" aria-label="The recording"></video>
+    {% if frames %}<p class="label">Stills read from it</p>
+    <ul class="pics is-static">{% for f in frames %}<li class="pic"><a class="pic-link" href="/pictures/{{ f.id }}"><img src="/pictures/{{ f.id }}/small" alt="Still {{ loop.index }}" loading="lazy" decoding="async" width="160" height="120"></a></li>{% endfor %}</ul>{% endif %}
+    {% else %}
+    <a href="/pictures/{{ picture.id }}/file" target="_blank" rel="noopener"><img src="/pictures/{{ picture.id }}/file" alt="{{ item.title }}, as it was sent"{% if picture.width %} width="{{ picture.width }}" height="{{ picture.height }}"{% endif %}></a>
+    {% endif %}
+  </div>
+
+  <div class="shot-side">
+    {% if item.state == 'aside' and may_change and not picture.parent_id %}
+    <div class="notice">
+      <p class="notice-title">Set aside</p>
+      <p>It belongs to no day now. Using it again needs no upload{% if picture.readings %} and no new reading{% endif %}.</p>
+      <p class="actions"><a class="btn btn-primary btn-small" href="/submit?use={{ picture.id }}{% if picture.day %}&amp;day={{ picture.day }}{% endif %}">Use it for a day</a></p>
+    </div>
+    {% elif item.state == 'waiting' and mine %}
+    <div class="notice"><p>Its upload waits to be checked. <a class="link" href="/submit/{{ item.submission_id }}/confirm">Check and save it</a></p></div>
+    {% endif %}
+
+    <section class="section" aria-labelledby="facts-title">
+      <div class="section-head"><h2 class="label" id="facts-title"><span class="term-label" aria-hidden="true">METADATA</span><span class="term-text">What is on it</span></h2></div>
+      <dl class="facts-list">
+        <div><dt>Shows</dt><dd>{{ item.screen }}</dd></div>
+        {% if facts.symbols %}<div><dt>Instruments</dt><dd>{{ facts.symbols|join(', ') }}</dd></div>{% endif %}
+        {% if facts.first %}<div><dt>Orders between</dt><dd class="mono">{{ facts.first|replace('T', ' ') }}<br>{{ facts.last|replace('T', ' ') }}</dd></div>{% endif %}
+        {% if facts.sessions %}<div><dt>Sessions</dt><dd>{{ facts.sessions|join(', ') }}</dd></div>{% endif %}
+        {% if facts.equity %}<div><dt>Equity on it</dt><dd class="mono">{{ facts.equity }}</dd></div>{% endif %}
+        {% if facts.account %}<div><dt>Account</dt><dd>{{ facts.account }}</dd></div>{% endif %}
+        {% if picture.parent_id %}<div><dt>From</dt><dd><a class="link" href="/pictures/{{ picture.parent_id }}">a recording</a>, at {{ clip_time(picture.frame_index) }}</dd></div>{% endif %}
+        {% if mine and picture.filename %}<div><dt>File</dt><dd>{{ picture.filename }}</dd></div>{% endif %}
+        <div><dt>Size</dt><dd>{% if picture.width %}{{ picture.width }} &times; {{ picture.height }}{% endif %}{% if picture.size %}{% if picture.width %}, {% endif %}{{ fmt.file_size(picture.size) }}{% elif not picture.width %}not measured yet{% endif %}</dd></div>
+      </dl>
+      {% if not facts %}<p class="dim">Not read yet, or sent before this was written down. It fills in by itself.</p>{% endif %}
+    </section>
+
+    <section class="section" aria-labelledby="orders-title">
+      <div class="section-head"><h2 class="label" id="orders-title"><span class="term-label" aria-hidden="true">LINKED ORDERS</span><span class="term-text">Saved orders on it</span></h2>{% if orders %}<span class="page-meta">{{ orders|length }}</span>{% endif %}</div>
+      {% if orders %}
+      <ul class="order-list">
+        {% for t in orders %}
+        <li><a class="order-row" href="/orders/{{ t.id }}"><span>{% call side(t.side) %}{{ fmt.word(t.side) }}{% endcall %} {{ fmt.number(t.qty) }} {{ t.symbol }}</span>
+          <span class="mono">{{ fmt.price(t.fill_price) }}</span><span class="dim">{{ fmt.stamp(t.closing_time) }}</span>{{ delta(t.pnl) }}</a></li>
+        {% endfor %}
+      </ul>
+      {% else %}<p class="dim">No saved order comes from this picture.</p>{% endif %}
+    </section>
+
+    {% if mine %}
+    <section class="section" aria-labelledby="past-title">
+      <div class="section-head"><h2 class="label" id="past-title"><span class="term-label" aria-hidden="true">HISTORY</span><span class="term-text">What happened to it</span></h2></div>
+      <ol class="past">
+        {% for e in (picture.events or [])|reverse %}<li><strong>{{ events.get(e.what, e.what) }}</strong>{% if e.day %} for {{ fmt.iso_day(e.day) }}{% endif %} <span class="dim">{{ fmt.iso_stamp(e.at, zone) }}</span></li>{% endfor %}
+      </ol>
+    </section>
+    {% endif %}
+    {% if may_change %}
+    <form class="field" method="post" action="/pictures/{{ picture.id }}/note">
+      <label class="label" for="note">Your note <span class="dim">(only you see it, and the search finds it)</span></label>
+      <textarea id="note" name="note" rows="2" maxlength="500">{{ picture.note }}</textarea>
+      <p class="actions"><button class="btn btn-small" type="submit" data-busy="Saving…">Save the note</button></p>
+    </form>
+    {% if item.state == 'aside' and not picture.parent_id %}
+    <details class="disclose"><summary>Delete it for good</summary>
+      <form method="post" action="/pictures/{{ picture.id }}/delete">
+        <p class="dim">The file and everything written down about it go, and cannot be brought back. No saved order depends on it.</p>
+        <input type="hidden" name="sure" value="1">
+        <button class="btn btn-danger btn-small" type="submit">Delete this picture</button>
+      </form>
+    </details>
+    {% endif %}
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

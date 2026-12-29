@@ -1,0 +1,28 @@
+{# Pieces of the picture memory: a tile, a grid of them, and the change log's lines. #}
+{% macro tile(item, link=true) %}
+{% set p = item.picture %}
+<li class="shot{% if item.state != 'saved' %} is-{{ item.state }}{% endif %}">
+  <a class="shot-open" href="/pictures/{{ p.id }}">
+    <span class="shot-frame"><img src="/pictures/{{ p.id }}/small" alt="" loading="lazy" decoding="async" width="180" height="240"></span>
+    <span class="shot-name">{{ item.title }}</span>
+    <span class="shot-meta">{% if item.orders %}{{ fmt.plural(item.orders, 'order') }}{% elif item.state != 'saved' %}{{ picture_states[item.state] }}{% else %}No orders from it{% endif %}</span>
+  </a>
+</li>
+{% endmacro %}
+
+{% macro log_lines(log, kinds, differences, labels, names, zone, may, player) %}
+<ol class="change-log">
+  {% for line in log %}
+  <li class="change-item{% if line.undone_at %} is-undone{% endif %}" id="c-{{ line.id }}">
+    <p class="change-head"><strong>{{ kinds[line.kind] }}</strong> {% if line.trade_id and line.kind != 'removed' %}<a class="link" href="/orders/{{ line.trade_id }}">{{ line.label }}</a>{% else %}{{ line.label }}{% endif %}</p>
+    {% for name, old, new in differences(line) %}
+    <p class="change-line"><span class="dim">{{ labels[name] }}</span> <span class="mono">{{ old or 'empty' }}</span> <span class="dim">became</span> <span class="mono">{{ new or 'empty' }}</span></p>
+    {% endfor %}
+    <p class="change-meta">{{ fmt.local_stamp(line.created_at, zone) }}{% if line.by_id and line.by_id != line.player_id %} &middot; by {{ names.get(line.by_id, 'someone') }}{% endif %}{% if line.undone_at %} &middot; undone {{ fmt.local_stamp(line.undone_at, zone) }}{% endif %}</p>
+    {% if may and not line.undone_at and line.kind in ('edited', 'added', 'removed') %}
+    <form method="post" action="/changes/{{ line.id }}/undo"><button class="btn btn-small" type="submit" data-busy="Undoing…">{{ 'Put it back' if line.kind == 'removed' else 'Undo' }}</button></form>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ol>
+{% endmacro %}

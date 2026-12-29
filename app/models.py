@@ -245,7 +245,10 @@ class Capture(Base):
     frame_index: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     batch: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    # The lasting record of this file (app/memory.py): it stays when the upload is set aside.
+    picture_id: Mapped[Optional[int]] = mapped_column(ForeignKey("pictures.id", ondelete="SET NULL"), nullable=True, index=True)
     submission: Mapped[Submission] = relationship(back_populates="captures")
+    picture: Mapped[Optional["StoredPicture"]] = relationship()
     extractions: Mapped[list["Extraction"]] = relationship(
         back_populates="capture", cascade="all, delete-orphan", order_by="Extraction.pass_no"
     )
@@ -254,6 +257,65 @@ class Capture(Base):
     def is_extractable(self) -> bool:
         """True for a still the model reads: an uploaded image or a video frame."""
         return self.kind == "image" or self.frame_index is not None
+
+
+class StoredPicture(Base):
+    """One file a player ever sent, remembered for good (app/memory.py).
+
+    A capture belongs to an upload and goes when the upload does; this row, and the file in
+    storage, stay. The same file sent again is the same row, so it is recognised. `events` is
+    its history (sent, saved, set aside), `facts` what the readers found on it, and `readings`
+    the raw answers kept when its last capture went, so using it again costs no reading.
+    """
+
+    __tablename__ = "pictures"
+    __table_args__ = (UniqueConstraint("player_id", "sha256", "frame_index", name="uq_pictures_player_sha"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    player_id: Mapped[int] = mapped_column(ForeignKey("players.id", ondelete="CASCADE"), index=True)
+    sha256: Mapped[str] = mapped_column(String(64), index=True)
+    kind: Mapped[str] = mapped_column(String(8))  # "image" | "video"
+    # -1 for an uploaded picture or a whole recording; the frame's number for a still taken from one.
+    frame_index: Mapped[int] = mapped_column(Integer, default=-1, server_default="-1")
+    parent_id: Mapped[Optional[int]] = mapped_column(ForeignKey("pictures.id", ondelete="CASCADE"), nullable=True, index=True)
+    stored_path: Mapped[str] = mapped_column(String(400))
+    thumb_path: Mapped[Optional[str]] = mapped_column(String(400), nullable=True)
+    filename: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    size: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    width: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    height: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    look: Mapped[Optional[str]] = mapped_column(String(256), nullable=True)  # what it looks like, see memory.look_of
+    day: Mapped[Optional[date]] = mapped_column(Date, nullable=True, index=True)  # the trading day it was last sent for
+    sent: Mapped[int] = mapped_column(Integer, default=1, server_default="1")  # how many times it was sent
+    first_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    facts: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    events: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    readings: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    note: Mapped[str] = mapped_column(Text, default="", server_default="")
+    words: Mapped[str] = mapped_column(Text, default="", server_default="")  # lower case, what the search looks in
+    player: Mapped[Player] = relationship()
+    parent: Mapped[Optional["StoredPicture"]] = relationship(remote_side=[id])  # the recording a frame came from
+
+
+class TradeChange(Base):
+    """What happened to saved orders after they were saved: nothing is changed without a trace.
+
+    `before` and `after` hold the values of the order (or, for a week started over, every order it
+    dropped). trade_id is a plain number, since the order itself may be gone.
+    """
+
+    __tablename__ = "trade_changes"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    player_id: Mapped[int] = mapped_column(ForeignKey("players.id", ondelete="CASCADE"), index=True)
+    week_id: Mapped[int] = mapped_column(ForeignKey("weeks.id", ondelete="CASCADE"), index=True)
+    trade_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, index=True)
+    kind: Mapped[str] = mapped_column(String(12))  # edited | added | removed | restarted | equity
+    label: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    before: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    after: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    by_id: Mapped[Optional[int]] = mapped_column(ForeignKey("players.id", ondelete="SET NULL"), nullable=True)
+    undone_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class Extraction(Base):
