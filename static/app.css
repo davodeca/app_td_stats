@@ -1659,6 +1659,7 @@ a.profile { text-decoration: none; }
 
 /* ---- Challenge: what is followed, the firms, one firm's rules, comparing, the profile ---- */
 .page-lede { max-width: 68ch; margin: -6px 0 4px; color: var(--text-dim); }
+.page-lede + .notice { margin-top: 14px; }
 .sheet .eyebrow { padding-bottom: 4px; }
 
 /* A thin bar beside a figure: how far along, or how much is used. */
