@@ -270,6 +270,26 @@ class Habits:
     average_day: Decimal
     with_stop: int
     symbols: list[str]
+    a_day: float = 0.0  # trades on a day they trade
+    a_week: float = 0.0  # days with a trade in a week
+    held: Optional[timedelta] = None  # the median trade
+    worst_day: Decimal = ZERO
+    fall: Decimal = ZERO  # the deepest fall from a best balance, over closed fills
+    best_share: Optional[int] = None  # the best day's part of the profit, in percent
+    overnight: int = 0  # trades still open on the next day
+
+    @property
+    def held_words(self) -> str:
+        return present.hold(self.held) if self.held is not None else ""
+
+    @property
+    def style(self) -> str:
+        """From how long the middle trade lasts and how often one stays open overnight."""
+        if self.held is None:
+            return ""
+        if self.overnight * 3 >= self.trades:
+            return "Swing trading"
+        return "Scalping" if self.held < timedelta(minutes=5) else "Day trading"
 
 
 def habits(book: Ledger, clock: Optional[dict] = None) -> Habits:
@@ -279,8 +299,25 @@ def habits(book: Ledger, clock: Optional[dict] = None) -> Habits:
     names: dict[str, int] = {}
     for leg in done:
         names[leg.trip.symbol] = names.get(leg.trip.symbol, 0) + 1
-    return Habits(len(done), net, len(days), net / len(days) if days else ZERO,
-                  sum(1 for leg in done if leg.trip.risk is not None), sorted(names, key=lambda s: -names[s]))
+    clock = clock or rulebook.CASUAL_CLOCK
+    pnls: dict[date, Decimal] = {}
+    level = top = fall = ZERO
+    for at, amount in sorted((m for leg in book.legs for m in leg.moves), key=lambda m: m[0]):
+        pnls[book.day(at, clock)] = pnls.get(book.day(at, clock), ZERO) + amount
+        level += amount
+        top = max(top, level)
+        fall = max(fall, top - level)
+    held = sorted(leg.trip.held for leg in done if leg.trip.held is not None)
+    best = max(pnls.values(), default=ZERO)
+    span = (days[-1] - days[0]).days + 1 if days else 0
+    return Habits(
+        len(done), net, len(days), net / len(days) if days else ZERO,
+        sum(1 for leg in done if leg.trip.risk is not None), sorted(names, key=lambda s: -names[s]),
+        len(done) / len(days) if days else 0.0, min(7.0, 7 * len(days) / span) if span >= 7 else float(len(days)),
+        held[len(held) // 2] if held else None, min(pnls.values(), default=ZERO), fall,
+        round(best / net * HUNDRED) if net > 0 and best > 0 else None,
+        sum(1 for leg in done if book.day(leg.opened, clock) != book.day(leg.closed, clock)),
+    )
 
 
 def right_scale(size: Decimal, equity: Decimal) -> Decimal:
@@ -396,6 +433,26 @@ def fit(book: Ledger, firm: Firm, program: Program, equity: Decimal, today: Opti
             points.append(Point(False, f"{present.plural(n, 'trade')} of {total} {what}.", change))
             hard += share >= 0.34
             soft += share < 0.34
+    holds = sorted(leg.trip.held for leg in done if leg.trip.held is not None)
+    longer = by.get("hold_average", {}).get("n")
+    if longer and holds and sum(holds, timedelta()) / len(holds) < timedelta(seconds=int(longer)):
+        points.append(Point(False, f"Your trades last {present.hold(sum(holds, timedelta()) / len(holds))} on average. It asks for {present.hold(timedelta(seconds=int(longer)))}.",
+                            "Let trades run longer."))
+        hard += 1
+    on = trading_days(book, clock)
+    idle = max(((b - a).days for a, b in zip(on, on[1:])), default=0)
+    quiet = by.get("inactivity", {}).get("n")
+    if quiet and idle > int(quiet):
+        points.append(Point(False, f"You once went {idle} days without a trade. It closes an account after {quiet}.", "Place a small trade now and then."))
+        soft += 1
+    wins = by.get("win_days", {})
+    if wins.get("n") and wins.get("min_profit") and Decimal(wins["min_profit"]) > 0 and pnls:
+        least = Decimal(wins["min_profit"])
+        good_days = sum(1 for v in pnls.values() if v >= least)
+        if good_days * 5 < len(pnls):
+            points.append(Point(False, f"It asks for {wins['n']} days of {usd(least)} or more. {good_days} of your {len(pnls)} days made that.",
+                                "Fewer, better days count more there."))
+            soft += 1
     if not count("lots") and by.get("lots", {}).get("amount") and any(leg.market == "futures" for leg in done):
         points.append(Point(True, f"Your largest position fits under its limit of {_lots(by)}."))
 

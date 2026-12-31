@@ -1224,47 +1224,126 @@
     sheet.showModal();
   }
 
-  // The firm list narrows while typing; the form still works with Enter and without scripts.
+  /* The firm search answers in place: typing, a choice or a keyword asks the server for the same
+     page with that choice and only the part below the form is changed, so the words, the
+     scroll position and the ticked plans stay. Without scripts the form and the links do it. */
   function firmFinder() {
     var form = document.querySelector("[data-finder]");
-    if (!form) return;
-    var rows = Array.prototype.slice.call(document.querySelectorAll(".firm-row"));
-    var count = document.querySelector("[data-finder-count]"), box = form.querySelector("[name=q]");
-    var sent = box.value.trim().toLowerCase();
+    var live = document.querySelector("[data-finder-live]");
+    if (!form || !live || !window.fetch || !window.DOMParser || !window.URLSearchParams) return;
+    var box = form.querySelector("[name=q]"), wait = null, turn = 0;
     form.querySelector("[data-finder-go]").hidden = true;
+
+    function ask(address, push, then) {
+      var mine = ++turn;
+      live.setAttribute("aria-busy", "true");
+      window.fetch(address, { credentials: "same-origin", headers: { "X-Page-Swap": "1" } }).then(function (response) {
+        if (!response.ok || response.redirected) throw new Error("not the list");
+        return response.text();
+      }).then(function (html) {
+        if (mine !== turn || !document.body.contains(live)) return;  // a later choice is on its way
+        var doc = new window.DOMParser().parseFromString(html, "text/html");
+        var next = doc.querySelector("[data-finder-live]"), nextForm = doc.querySelector("[data-finder]");
+        if (!next || !nextForm) throw new Error("not the list");
+        var open = Array.prototype.map.call(live.querySelectorAll("details[data-keep][open]"), function (d) { return d.getAttribute("data-keep"); });
+        live.innerHTML = next.innerHTML;
+        live.removeAttribute("aria-busy");
+        open.forEach(function (name) {
+          var box = live.querySelector('details[data-keep="' + name + '"]');
+          if (box) box.open = true;
+        });
+        form.querySelectorAll("input[type=hidden]").forEach(function (input) { input.remove(); });
+        nextForm.querySelectorAll("input[type=hidden]").forEach(function (input) { form.appendChild(document.importNode(input, true)); });
+        form.querySelectorAll("select").forEach(function (select) {
+          var other = nextForm.querySelector('[name="' + select.name + '"]');
+          if (other) select.value = other.value;
+        });
+        if (document.activeElement !== box) box.value = nextForm.querySelector("[name=q]").value;
+        window.history[push ? "pushState" : "replaceState"]({ tb: 1 }, "", address);
+        soft.current = pageKey(window.location);
+        document.dispatchEvent(new CustomEvent("tb-firms"));
+        if (then) then();
+      }).catch(function () { if (mine === turn) window.location.href = address; });
+    }
+
+    function address() {
+      var pairs = [];
+      new window.FormData(form).forEach(function (value, key) { if (String(value).trim()) pairs.push([key, String(value).trim()]); });
+      var words = new window.URLSearchParams(pairs).toString();
+      return form.getAttribute("action") + (words ? "?" + words : "");
+    }
+
+    form.addEventListener("submit", function (event) {
+      event.preventDefault();
+      window.clearTimeout(wait);
+      box.blur();  // the keyboard goes, the answers show
+      ask(address(), true);
+    });
     form.querySelectorAll("select").forEach(function (select) {
-      select.addEventListener("change", function () { form.submit(); });
+      select.addEventListener("change", function () { ask(address(), true); });
     });
     box.addEventListener("input", function () {
-      var typed = box.value.trim().toLowerCase();
-      if (sent && typed.indexOf(sent) !== 0) return;  // the page holds fewer rows than the words ask for: Enter searches
-      var words = typed.split(/\s+/).filter(Boolean), shown = 0;
-      rows.forEach(function (row) {
-        var fits = words.every(function (word) { return row.getAttribute("data-words").indexOf(word) >= 0; });
-        row.hidden = !fits;
-        if (fits) shown += 1;
-      });
-      if (count) count.textContent = shown + (shown === 1 ? " firm" : " firms");
+      window.clearTimeout(wait);
+      wait = window.setTimeout(function () { ask(address(), false); }, 260);
+    });
+    live.addEventListener("click", function (event) {
+      if (event.button > 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      var link = event.target.closest("a[data-live]");
+      if (!link) return;
+      event.preventDefault();
+      if (link.getAttribute("aria-disabled")) return;
+      var goal = link.getAttribute("data-live");
+      ask(link.href.split("#")[0], true, goal ? function () {
+        var part = document.getElementById(goal);
+        if (part) part.scrollIntoView({ block: "start", behavior: lessMotion() ? "auto" : "smooth" });
+      } : null);
     });
   }
 
-  // Two to four firms ticked: the Compare button says how many and stays in reach.
+  // Two to four plans ticked: the Compare button says how many and stays in reach. Ticks outlive a new search.
   function compareBar() {
     var form = document.querySelector("[data-compare]");
     if (!form) return;
     var bar = form.querySelector("[data-compare-bar]"), most = Number(form.getAttribute("data-most"));
     if (!bar) return;
     var go = bar.querySelector("[data-compare-go]"), hint = bar.querySelector("[data-compare-hint]"), first = hint.textContent;
-    var boxes = Array.prototype.slice.call(form.querySelectorAll("[name=pick]"));
+    var picked = [];  // [value, name] in the order they were ticked
+    function boxes() { return Array.prototype.slice.call(document.querySelectorAll('input[type=checkbox][name=pick]')); }
+    function has(value) { return picked.some(function (item) { return item[0] === value; }); }
     function update() {
-      var on = boxes.filter(function (box) { return box.checked; }).length;
-      boxes.forEach(function (box) { box.disabled = !box.checked && on >= most; });
-      go.disabled = on < 2;
-      go.textContent = on > 1 ? "Compare " + on : "Compare";
-      hint.textContent = on === 1 ? "Tick one more." : on >= most ? "Four is the most." : on ? "" : first;
-      bar.classList.toggle("is-ready", on > 0);
+      var here = {};
+      form.querySelectorAll("input[type=hidden]").forEach(function (input) { input.remove(); });
+      boxes().forEach(function (box) {
+        here[box.value] = true;
+        box.checked = has(box.value);
+        box.disabled = !box.checked && picked.length >= most;
+      });
+      picked.forEach(function (item) {  // ticked, and not in the list now on the page
+        if (here[item[0]]) return;
+        var input = document.createElement("input");
+        input.type = "hidden"; input.name = "pick"; input.value = item[0];
+        form.appendChild(input);
+      });
+      go.disabled = picked.length < 2;
+      go.textContent = picked.length > 1 ? "Compare " + picked.length : "Compare";
+      hint.textContent = picked.length ? picked.map(function (item) { return item[1]; }).join(", ") + (picked.length === 1 ? ". Tick one more." : "") : first;
+      bar.classList.toggle("is-ready", picked.length > 0);
     }
-    form.addEventListener("change", update);
+    function take(box) {
+      picked = picked.filter(function (item) { return item[0] !== box.value; });
+      if (box.checked && picked.length < most) picked.push([box.value, box.getAttribute("data-name") || box.value]);
+    }
+    boxes().forEach(function (box) { if (box.checked) take(box); });
+    document.addEventListener("change", function onTick(event) {
+      if (!document.body.contains(form)) { document.removeEventListener("change", onTick); return; }
+      if (event.target.name !== "pick" || event.target.type !== "checkbox") return;
+      take(event.target);
+      update();
+    });
+    document.addEventListener("tb-firms", function onList() {
+      if (document.body.contains(form)) update();
+      else document.removeEventListener("tb-firms", onList);
+    });
     update();
   }
 

@@ -17,12 +17,13 @@ from datetime import date, datetime, time as clock_time, timedelta
 from decimal import Decimal
 from functools import cached_property
 from typing import Any, Callable, Iterator, Optional, Sequence
+from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
-from . import challenges, changes, extraction, instruments, memory, present, rulebook, scoring, services
+from . import challenges, changes, extraction, finder, instruments, memory, present, rulebook, scoring, services
 from .config import get_settings
 from .models import Capture, Challenge, Extraction, Player, StoredPicture, Submission, Trade, TradeChange, utcnow
 
@@ -483,7 +484,7 @@ COMMANDS: dict[str, tuple[str, str]] = {
     "risk": ("risk", "room left in each challenge"),
     "board": ("board", "the battle this week"),
     "vote": ("vote", "which market counts, and the vote"),
-    "firm": ("firm <name>", "a prop firm's plans"),
+    "firm": ("firm <name or rule>", "prop firms by name or rule"),
     "find": ("find <words>", "search your pictures"),
     "order": ("order <id>", "open one order"),
     "clock": ("clock", "which exchanges are open"),
@@ -669,6 +670,24 @@ def _vote(desk: Desk, rest: Sequence[str]) -> Answer:
     return out.say("Vote" if vote.owes(desk.viewer.id) else "The market page", "warn" if vote.owes(desk.viewer.id) else "", "/market")
 
 
+def _firms_by_rule(wanted: str) -> Answer:
+    """'firm no time limit 50k': the search of the Firms page, in lines."""
+    want = finder.wanted(wanted)
+    keys = finder.matches(want)
+    held = [plan for plan in finder.plans() if plan.key in keys]
+    if not held:
+        return Answer().say(f"No firm or rule matches {wanted[:40]}.", "warn").say("All of them", href="/challenges/firms")
+    by_firm: dict[str, list[finder.Plan]] = {}
+    for plan in held:
+        by_firm.setdefault(plan.firm.name, []).append(plan)
+    out = Answer().say(f"{present.plural(len(by_firm), 'firm')}, {present.plural(len(held), 'plan')}", "head")
+    for name, found in list(by_firm.items())[:12]:
+        out.say(f"{name[:26].ljust(26)}  {', '.join(p.program.name for p in found[:3])}", href=f"/challenges/firms/{found[0].firm.id}?plan={found[0].program.id}")
+    if len(by_firm) > 12:
+        out.say(f"{len(by_firm) - 12} more", href="/challenges/firms?" + urlencode({"q": wanted}))
+    return out
+
+
 def _firm(desk: Desk, rest: Sequence[str]) -> Answer:
     wanted = " ".join(rest).lower()
     if not wanted:
@@ -679,7 +698,7 @@ def _firm(desk: Desk, rest: Sequence[str]) -> Answer:
         other = next((f for f in rulebook.listed() if squeeze(wanted) in squeeze(f.name)), None)
         if other:
             return Answer().say(f"{other.name}: no rules on file.", "warn").say(other.why, "dim")
-        return Answer().say(f"No firm called {wanted[:40]} on file.", "warn").say("All of them", href="/challenges/firms")
+        return _firms_by_rule(wanted)
     out = Answer()
     for firm in found[:3]:
         out.say(firm.name, "head", f"/challenges/firms/{firm.id}")

@@ -1,55 +1,128 @@
 {% extends "base.html" %}
 {% from "_challenge.html" import places, fit_chip with context %}
 {% set nav = 'challenge' %}
+{% macro chip(c) %}<a class="filter-chip key-chip" href="{{ c.href }}" data-live title="{{ c.word.about }}"{% if c.on %} aria-current="true"{% elif not c.count %} aria-disabled="true"{% endif %}>{{ c.word.label }}{% if not c.on %} <span class="key-count">{{ c.count }}</span>{% endif %}</a>{% endmacro %}
+{% macro board(b) %}
+<li><a class="rank-card" href="{{ link(by=b.key) }}#results" data-live="results"{% if b.here %} aria-current="true"{% endif %}>
+  <span class="rank-name">{{ b.name }}</span>
+  <span class="rank-about">{{ b.about }}</span>
+  {% for name, figure, level in b.rows %}<span class="rank-row"><span class="rank-firm">{{ name }}</span><span class="rank-fig{% if level == 'good' %} pos{% elif level == 'poor' %} neg{% endif %}">{{ figure }}</span></span>{% else %}<span class="rank-row"><span class="rank-firm dim">{{ 'No plan suits yet' if b.key == 'best' else 'Nothing stands in your way' }}</span></span>{% endfor %}
+</a></li>
+{% endmacro %}
+{% macro discover() %}
+<section class="section" aria-labelledby="discover-title">
+  <div class="section-head"><h2 class="section-title" id="discover-title"><span class="term-label" aria-hidden="true">RANKINGS</span><span class="term-text">Discover</span></h2></div>
+  {% if boards|selectattr('own')|list %}
+  <h3 class="mini-title">From your trades</h3>
+  <ul class="rank-grid is-pair">{% for b in boards if b.own %}{{ board(b) }}{% endfor %}</ul>
+  {% endif %}
+  <h3 class="mini-title">From the rules alone</h3>
+  <ul class="rank-grid">{% for b in boards if not b.own %}{{ board(b) }}{% endfor %}</ul>
+</section>
+{% endmacro %}
 {% block content %}
 <div class="page-head">
   <h1 class="page-title"><span class="term-label" aria-hidden="true">FIRM DIRECTORY</span><span class="term-text">Prop firms</span></h1>
-  <span class="page-meta">{{ all }} firms, {{ plans }} plans &middot; checked {{ fmt.day(read) }}</span>
+  <span class="page-meta">{{ all }} firms &middot; {{ plans }} plans &middot; read {{ fmt.day(read) }}</span>
 </div>
 {{ places('firms') }}
 
 <form class="finder" method="get" action="/challenges/firms" data-finder>
-  <label class="sr" for="q">Search firms and plans</label>
-  <input class="input" id="q" name="q" type="search" placeholder="Search a firm or a plan" value="{{ q }}" autocomplete="off" enterkeyhint="search">
+  <label class="sr" for="q">Search firms, plans and rules</label>
+  <input class="input" id="q" name="q" type="search" placeholder="ftmo, 50k, no time limit" value="{{ want.q }}" autocomplete="off" autocapitalize="none" enterkeyhint="search" maxlength="80">
   <label class="sr" for="market">Market</label><span class="select"><select id="market" name="market">
-    <option value="">Any market</option>{% for key, name in markets.items() %}<option value="{{ key }}"{% if market == key %} selected{% endif %}>{{ name }}</option>{% endfor %}
+    <option value="">Any market</option>{% for key, name in markets.items() %}<option value="{{ key }}"{% if want.market == key %} selected{% endif %}>{{ name }}</option>{% endfor %}
   </select></span>
-  <label class="sr" for="type">Steps</label><span class="select"><select id="type" name="type">
-    <option value="">Any steps</option>{% for name in shapes %}<option{% if type == name %} selected{% endif %}>{{ name }}</option>{% endfor %}
+  <label class="sr" for="size">Account size</label><span class="select"><select id="size" name="size">
+    <option value="">Any size</option>{% for s in sizes %}<option value="{{ s|int }}"{% if want.size == s %} selected{% endif %}>{{ short(s) }}</option>{% endfor %}
   </select></span>
-  <label class="sr" for="sort">Sort by</label><span class="select"><select id="sort" name="sort">
-    {% for key, name in sorts.items() %}<option value="{{ key }}"{% if sort == key %} selected{% endif %}>Sort: {{ name|lower }}</option>{% endfor %}
+  <label class="sr" for="budget">Price</label><span class="select"><select id="budget" name="budget">
+    <option value="">Any price</option>{% for b in budgets %}<option value="{{ b }}"{% if want.budget == b %} selected{% endif %}>Up to ${{ b }}</option>{% endfor %}
+  </select></span>
+  <label class="sr" for="by">Sort by</label><span class="select"><select id="by" name="by">
+    {% for key, name in sorts.items() %}<option value="{{ '' if by == key and by_default else key }}"{% if by == key %} selected{% endif %}>{{ name }}</option>{% endfor %}
   </select></span>
   <button class="btn" type="submit" data-finder-go>Search</button>
+  {% for key in want.keys %}<input type="hidden" name="k" value="{{ key }}">{% endfor %}
 </form>
 
-<form method="get" action="/challenges/compare" data-compare data-most="4">
-  <p class="finder-count" role="status"><span data-finder-count>{{ fmt.plural(rows|length, 'firm') }}</span>{% if q or market or type %} &middot; <a class="link" href="/challenges/firms">Show all</a>{% endif %}</p>
-  {% if rows %}
-  <ul class="firm-list">
-    {% for r in rows %}
-    <li class="firm-row" data-words="{{ r.words }}">
-      <a class="firm-open" href="/challenges/firms/{{ r.firm.id }}">
-        <span class="firm-name">{{ r.firm.name }}{% if r.firm.status != 'open' %} <span class="badge">{{ r.firm.status }}</span>{% endif %}</span>
-        <span class="firm-kind">{{ r.firm.market_names|join(', ') }} &middot; {{ r.firm.shapes|join(', ')|lower }}</span>
-        <span class="firm-figs">{{ usd(r.low) }}{% if r.high != r.low %} to {{ usd(r.high) }}{% endif %}{% if r.fee is not none %} &middot; from {{ usd(r.fee) }}{% endif %}</span>
-        {% if r.fit %}{{ fit_chip(r.fit.data.level, r.fit.label) }}{% endif %}
-      </a>
-      <label class="check firm-pick"><input type="checkbox" name="pick" value="{{ r.firm.id }}"> Compare</label>
-    </li>
+<div data-finder-live>
+  <div class="key-row" role="group" aria-label="Keywords">{% for c in first_chips %}{{ chip(c) }}{% endfor %}</div>
+  <details class="more key-more" data-keep="keywords"><summary>All keywords</summary>
+    {% for group in chip_groups %}
+    <div class="key-group"><h3 class="mini-title">{{ group }}</h3><div class="key-row">{% for c in chips if c.word.group == group %}{{ chip(c) }}{% endfor %}</div></div>
     {% endfor %}
-  </ul>
-  <div class="compare-bar" data-compare-bar><button class="btn btn-primary" type="submit" data-compare-go>Compare</button> <span class="dim" data-compare-hint>Tick two to four firms, then compare them side by side.</span></div>
-  {% else %}
-  <p class="waiting-line dim">No firm on file matches that. Try fewer words, or any market.</p>
-  {% endif %}
+    <p class="legend">A keyword counts only when the firm's own page says so. The number is how many firms are left.</p>
+  </details>
+
+  {% if not want.any and by_default %}{{ discover() }}{% endif %}
+
+  <section class="section" id="results" aria-labelledby="results-title">
+    <div class="section-head">
+      <h2 class="section-title" id="results-title">{{ sorts[by] }}</h2>
+      <span class="page-meta" role="status">{{ fmt.plural(total, 'firm') }}{% if want.any %} &middot; <a class="link" href="/challenges/firms" data-live>Clear</a>{% endif %}</span>
+    </div>
+    {% if ranking %}
+    <details class="more how"><summary>How it is ranked</summary><p class="dim">{{ ranking.how }}{% if left_out %} {{ fmt.plural(left_out, 'plan') }} cannot be placed: their pages leave a figure open.{% endif %}</p></details>
+    {% elif by == 'best' and not lacking %}
+    <details class="more how"><summary>How it is worked out</summary><p class="dim">Each plan's rules replayed on your saved trades, from each of your trading days. Your deepest fall, days, best day, trade length, stops, overnight trades and markets are held against its rules. Profit alone does not lift a plan.</p></details>
+    {% elif by == 'worst' and not lacking %}
+    <details class="more how"><summary>How it is worked out</summary><p class="dim">Firms where even the nearest plan has a rule your saved trades would break. The most conflicts come first.</p></details>
+    {% endif %}
+    {% if lacking %}
+    <p class="waiting-line dim">{% if closed < need %}This needs {{ need }} closed trades to say anything fair. You have {{ closed }}.{% else %}Working through your trades. Open this again in a moment.{% endif %}</p>
+    {% elif rows %}
+    <ul class="firm-list">
+      {% for r in rows %}
+      <li class="firm-row">
+        <details class="firm-more">
+          <summary class="firm-open">
+            <span class="firm-name">{{ r.firm.name }}</span>
+            <span class="firm-kind">{{ r.plan.name }} &middot; {{ r.size.label }}</span>
+            <span class="firm-figs">{{ r.line }}</span>
+            {% if r.hits %}<span class="firm-hit"><strong>{{ r.hits[0][0] }}</strong> {{ r.hits[0][1] }}</span>{% endif %}
+            <span class="firm-mark">{% if r.place %}{{ r.place.figure }}{% elif r.fit %}{{ fit_chip(r.fit.data.level, r.fit.label) }}{% elif r.fee %}{{ r.fee }}{% endif %}</span>
+          </summary>
+          <div class="firm-inside">
+            {% if r.place %}<p>{{ r.place.why }}</p>{% endif %}
+            {% if r.hits %}<ul class="hit-list">{% for name, text in r.hits %}<li><strong>{{ name }}</strong> {{ text }}</li>{% endfor %}</ul>{% endif %}
+            {% if r.fit and (r.fit.problems or r.fit.why) %}
+            <ul class="reasons">
+              {% for text, fix in r.fit.problems[:3] %}<li class="is-bad">{{ text }}{% if fix %} <span class="dim">{{ fix }}</span>{% endif %}</li>{% endfor %}
+              {% for text, fix in r.fit.why[:2] %}<li class="is-good">{{ text }}</li>{% endfor %}
+            </ul>
+            {% endif %}
+            <dl class="facts-list firm-facts">
+              {% for name, value in r.shown %}<div><dt>{{ name }}</dt><dd>{{ value }}</dd></div>{% endfor %}
+            </dl>
+            {% if r.payout %}<p class="dim">{{ r.payout }}</p>{% endif %}
+            <p class="firm-links"><a class="btn" href="/challenges/firms/{{ r.firm.id }}?plan={{ r.plan.id }}&amp;size={{ r.size.size|int }}">Every rule</a>
+              {% for p in r.more[:5] %}<a class="link" href="/challenges/firms/{{ r.firm.id }}?plan={{ p.program.id }}">{{ p.program.name }}</a>{% endfor %}
+              {% if r.more|length > 5 %}<span class="dim">and {{ r.more|length - 5 }} more</span>{% endif %}</p>
+          </div>
+        </details>
+        <label class="check firm-pick"><input type="checkbox" name="pick" form="compare" value="{{ r.firm.id }}/{{ r.plan.id }}/{{ r.size.size|int }}" data-name="{{ r.firm.name }}"> <span class="firm-pick-word">Compare</span></label>
+      </li>
+      {% endfor %}
+    </ul>
+    {% if total > rows|length %}<p class="show-all"><a class="btn" href="{{ link(all='1') }}" data-live>Show all {{ total }}</a></p>{% endif %}
+    {% else %}
+    <p class="waiting-line dim">No firm on file matches that.{% if want.all_keys %} Take a keyword away, or{% else %} Try fewer words, or{% endif %} <a class="link" href="/challenges/firms" data-live>start over</a>.</p>
+    {% endif %}
+  </section>
+
+  {% if want.any or not by_default %}{{ discover() }}{% endif %}
+</div>
+
+<form id="compare" method="get" action="/challenges/compare" data-compare data-most="4">
+  <div class="compare-bar" data-compare-bar><button class="btn btn-primary" type="submit" data-compare-go>Compare</button> <span class="dim" data-compare-hint>Tick two to four plans to see them side by side.</span></div>
 </form>
 
 <details class="more"><summary>{{ listed|length }} more firms, by name only</summary>
-  <p class="dim">Their rules are not here, so nothing is guessed about them. The reason stands beside each.</p>
+  <p class="dim">Their rules are not on file, so nothing is guessed about them.</p>
   <ul class="plain-list listed-list">
     {% for l in listed %}<li><strong>{{ l.name }}</strong> <span class="dim">{{ l.why }}</span>{% if l.site %} <a class="link" href="{{ l.site }}" target="_blank" rel="noopener noreferrer">Its site</a>{% endif %}</li>{% endfor %}
   </ul>
 </details>
-<p class="legend">Written down from each firm's own pages. A firm can change a rule any day: its site decides, and every rule here links to the page it came from. This is not advice to buy a challenge.</p>
+<p class="legend">From each firm's own pages, linked beside every rule. Its site decides. Not advice to buy a challenge.</p>
 {% endblock %}

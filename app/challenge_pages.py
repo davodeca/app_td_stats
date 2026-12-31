@@ -11,7 +11,7 @@ import threading
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Optional
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 from uuid import uuid4
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, Request, UploadFile
@@ -19,7 +19,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from . import advice, challenges, control, present, quality, rulebook, services
+from . import advice, challenges, control, finder, present, quality, rulebook, services
 from . import main as web
 from .challenge import ONE, STATES
 from .challenges import ChallengeError
@@ -417,45 +417,106 @@ def form_get_one(challenge_id: int, action: str):
 # The firms
 # ---------------------------------------------------------------------------
 
-SHAPES = ("One step", "Two steps", "Three steps", "Instant")
-SORTS = {"fit": "What suits me", "name": "Name", "fee": "Lowest fee"}
+SHAPES = {"One step": "one", "Two steps": "two", "Three steps": "many", "Instant": "instant"}  # links from before the keywords
+YOURS = {"best": "Best for you", "worst": "Worst for you"}
+FIRST = 20  # firms on the page before "Show all"
+SHOWN_KEYS = ("one", "two", "instant", "anytime", "nodays", "news", "weekend", "nobest", "fixed", "nodaily", "fee100", "keep90")
 
 
 def fits_by_plan(player: Player) -> dict[tuple[str, str], challenges.Offer]:
     return {(o.firm.id, o.program.id): o for o in challenges.fits(player)}
 
 
+def _boards(offers: list[challenges.Offer], here: str) -> list[dict]:
+    """The ways to look at the firms: two from the player's own trades, the rest from the rules alone."""
+    out = []
+    if offers:
+        firms = list({o.firm.id: o for o in reversed(offers)}.values())[::-1]  # each firm by its best plan
+        poor = [o for o in reversed(firms) if o.data["level"] == "poor"]
+        good = [o for o in firms if o.data["level"] != "poor"]
+        out.append({"key": "best", "name": YOURS["best"], "own": True, "about": "Your trades against every rule",
+                    "rows": [(o.firm.name, o.label, o.data["level"]) for o in good[:3]]})
+        out.append({"key": "worst", "name": YOURS["worst"], "own": True, "about": "Rules your trades would break",
+                    "rows": [(o.firm.name, present.plural(len(o.problems), "conflict"), "poor") for o in poor[:3]]})
+    for r in finder.RANKINGS:
+        out.append({"key": r.key, "name": r.name, "own": False, "about": r.about,
+                    "rows": [(plan.firm.name, place.figure, "") for plan, place in finder.leaders(r.key)]})
+    return [{**b, "here": b["key"] == here} for b in out]
+
+
+def _line(facts: dict[str, str]) -> str:
+    """'$3,000 to make, $2,000 to lose, 5 days': the three figures of a plan in one line."""
+    parts = [f"{facts['target']} to make" if facts["target"].startswith("$") else "", f"{facts['max_loss']} to lose" if facts["max_loss"].startswith("$") else "",
+             {"No minimum": "no minimum days", "1": "1 day", "1 winning": "1 winning day"}.get(facts["days"], f"{facts['days']} days")]
+    text = ", ".join(p for p in parts if p)
+    return text[:1].upper() + text[1:]
+
+
 @router.get("/challenges/firms", response_class=HTMLResponse)
-def firms(request: Request, tasks: BackgroundTasks, q: str = "", market: str = "", type: str = "", sort: str = "fit",
-          db: Session = Depends(web.get_db)):
+def firms(request: Request, tasks: BackgroundTasks, q: str = "", market: str = "", type: str = "", sort: str = "", by: str = "",
+          size: str = "", budget: str = "", k: list[str] = Query(default=[]), all: str = "", db: Session = Depends(web.get_db)):
     player = me_of(request, db)
     rec = challenges.records(db, player)
     if not challenges.studied(rec):
         study_later(tasks, db, player.id)
-    rank = {"good": 0, "possible": 1, "poor": 2}
-    fits = {}
-    for offer in challenges.fits(player):  # best first
-        fits.setdefault(offer.firm.id, offer)
+    offers = challenges.fits(player)  # best first
+    want = finder.wanted(q, market, size, budget, [*k, SHAPES.get(type, "")])
+    by = {"fee": "cheap", "fit": "best"}.get(sort, sort) if not by else by
+    usual = "best" if offers else "name"
+    if by not in finder.RANKED and by not in (*YOURS, "name"):
+        by = usual
+    by_default = by == usual
+    lacking = by in YOURS and not offers
+    held = finder.matches(want)
+    placed = {plan.key: (n, place) for n, (plan, place) in enumerate(finder.ranked(by, want.size))} if by in finder.RANKED else {}
+    order = {f"{o.firm.id}/{o.program.id}": (n, o) for n, o in enumerate(offers)}
+    groups: dict[str, list[finder.Plan]] = {}
+    for plan in finder.plans():
+        if plan.key in held:
+            groups.setdefault(plan.firm.id, []).append(plan)
     rows = []
-    for firm in rulebook.firms().values():
-        fees = [s.fee for p in firm.programs for s in p.sizes if s.fee is not None]
-        sizes = [s.size for p in firm.programs for s in p.sizes]
+    for found in groups.values():
+        place_of = placed if placed else order
+        found.sort(key=lambda p: place_of.get(p.key, (9999,))[0])
+        lead = found[0]
+        fit = order.get(lead.key, (0, None))[1]
+        if by == "worst" and (fit is None or fit.data["level"] != "poor"):
+            continue  # one of its plans still suits
+        place = placed.get(lead.key, (0, None))[1]
+        about = place.size if place else fit.size if fit else None  # the account the figure on the row belongs to
+        chosen = about or want.size_in(lead) or lead.program.size_near(rec.equity)
+        facts = rulebook.facts(rulebook.rules_for(lead.firm, lead.program, lead.tests[0], chosen), chosen)
         rows.append({
-            "firm": firm, "fee": min(fees, default=None), "low": min(sizes), "high": max(sizes), "fit": fits.get(firm.id),
-            "words": " ".join([firm.name, *firm.market_names, *firm.shapes, *(p.name for p in firm.programs)]).lower(),
+            "firm": lead.firm, "plan": lead.program, "size": chosen, "fit": fit, "hits": held[lead.key], "line": _line(facts),
+            "shown": [(name, facts[key][:1].upper() + facts[key][1:]) for key, name in COMPARED
+                      if facts[key] and facts[key] not in ("Not stated", "Not given")],
+            "payout": rulebook.payout_line(lead.firm, lead.program, chosen), "fee": facts["fee"] if chosen.fee is not None else "",
+            "place": place, "at": place_of.get(lead.key, (9999,))[0], "more": found[1:],
         })
-    wanted = [w for w in q.lower().split() if w]
-    rows = [r for r in rows if all(w in r["words"] for w in wanted) and (not market or market in r["firm"].markets)
-            and (not type or type in r["firm"].shapes)]
-    sort = sort if sort in SORTS else "fit"
-    rows.sort(key=lambda r: (
-        (rank.get(r["fit"].data["level"], 3) if r["fit"] else 3) if sort == "fit" else
-        (r["fee"] is None, r["fee"] or 0) if sort == "fee" else 0, r["firm"].name.lower()))
+    name = lambda r: r["firm"].name.lower()
+    rows.sort(key=(lambda r: (-r["at"], name(r))) if by == "worst" else name if by == "name" else (lambda r: (r["at"], name(r))))
+    total = len(rows)
+    shown = rows if all else rows[:FIRST]
+
+    def link(**change) -> str:
+        """This page with something else chosen."""
+        now = {"q": want.q.strip(), "market": want.market, "size": f"{want.size:f}" if want.size else "",
+               "budget": f"{want.budget:f}" if want.budget else "", "k": list(want.keys), "by": "" if by_default else by, **change}
+        parts = [(key, v) for key, value in now.items() for v in (value if isinstance(value, list) else [value]) if v]
+        return "/challenges/firms" + ("?" + urlencode(parts) if parts else "")
+
+    counts = finder.counts(want)
+    chips = [{"word": word, "on": word.key in want.all_keys, "typed": word.key in want.asked.keywords and word.key not in want.keys,
+              "count": counts[word.key], "href": link(k=[x for x in want.keys if x != word.key] if word.key in want.keys else [*want.keys, word.key])}
+             for word in finder.KEYWORDS]
     return web.render(request, "challenge_firms.html", {
-        "shell": web.shell(db), "title": "Prop firms", "rows": rows, "q": q, "market": market, "type": type, "sort": sort,
-        "markets": rulebook.MARKETS, "shapes": SHAPES, "sorts": SORTS, "all": len(rulebook.firms()),
-        "listed": rulebook.listed(), "read": min(f.read for f in rulebook.firms().values()),
-        "plans": sum(len(f.programs) for f in rulebook.firms().values()),
+        "shell": web.shell(db), "title": "Prop firms", "rows": shown, "total": total, "want": want, "by": by, "by_default": by_default, "link": link,
+        "chips": chips, "first_chips": sorted((c for c in chips if c["on"] or c["word"].key in SHOWN_KEYS), key=lambda c: not c["on"]),
+        "chip_groups": finder.GROUPS, "boards": _boards(offers, by), "ranking": finder.RANKED.get(by), "lacking": lacking,
+        "left_out": finder.left_out(by) if by in finder.RANKED else 0, "sorts": {**YOURS, "name": "A to Z", **{r.key: r.name for r in finder.RANKINGS}},
+        "markets": rulebook.MARKETS, "sizes": finder.sizes(), "budgets": finder.BUDGETS, "all": len(rulebook.firms()), "short": rulebook.short_usd,
+        "listed": rulebook.listed(), "read": min(f.read for f in rulebook.firms().values()), "closed": rec.book.closed_count, "need": advice.MIN_ADVICE,
+        "plans": len(finder.plans()),
     })
 
 
@@ -530,16 +591,21 @@ COMPARED = (
 
 
 @router.get("/challenges/fit", response_class=HTMLResponse)
-def suits(request: Request, tasks: BackgroundTasks, db: Session = Depends(web.get_db)):
-    """Every plan against the player's own trades, best first, each with its reasons."""
+def suits(request: Request, tasks: BackgroundTasks, show: str = "best", db: Session = Depends(web.get_db)):
+    """Every plan against the player's own trades, each with its reasons: the ones that suit, or the ones that do not."""
     player = me_of(request, db)
     rec = challenges.records(db, player)
     ready = challenges.studied(rec)
     if not ready:
         study_later(tasks, db, player.id)
     offers = challenges.fits(player)
+    good = [o for o in offers if o.data["level"] != "poor"]
+    poor = [o for o in reversed(offers) if o.data["level"] == "poor"]
+    show = "worst" if show == "worst" else "best"
+    listed = poor if show == "worst" else good
     return web.render(request, "challenge_fit.html", {
-        "shell": web.shell(db), "title": "What suits you", "offers": offers[:MOST_SHOWN], "total": len(offers), "ready": ready,
+        "shell": web.shell(db), "title": "What suits you", "offers": listed[:MOST_SHOWN], "total": len(listed), "ready_any": bool(offers),
+        "show": show, "views": (("best", YOURS["best"], len(good)), ("worst", YOURS["worst"], len(poor))),
         "habits": advice.habits(rec.book) if rec.book.legs else None, "closed": rec.book.closed_count, "need": advice.MIN_ADVICE,
     })
 

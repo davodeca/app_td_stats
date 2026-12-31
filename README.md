@@ -237,6 +237,24 @@ The **profile** keeps finished challenges, records and milestones. A pass worked
 out here is **Simulated**. It becomes a **real result** only when its player adds
 a picture from the firm and another player has looked at it.
 
+### Finding a firm
+
+`/challenges/firms` searches every plan on file (`app/finder.py`). Typing finds a
+firm, a size ("50k") or any word of a rule ("bots", "news 2 minutes"), and shows
+the rule it was found in. Phrases such as "no time limit" press the keyword of
+that name.
+
+- **Keywords** come from the rules. One is true for a plan only when the firm's
+  page says so; a silent page never counts. The number is how many firms are
+  left once it is pressed as well.
+- **Rankings from the rules**: entry cost, easiest requirements, flexibility,
+  how little changes once funded, strictest risk, payout terms, room for the
+  price, fewest days. Each says how it is worked out and how many plans it
+  cannot place. "By luck" is the chance of a coin-flip account to reach every
+  target before the floor: it compares tests, it does not predict anyone.
+- **Best and worst for you** stand apart. They replay the player's own trades
+  against each plan (`app/advice.py`) and name every conflict.
+
 ### Keeping the firms' rules current
 
 One file per firm in `app/firms/`: plans, sizes, stages and rules, each with the

@@ -16,7 +16,7 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app import challenges, main, rulebook, services
+from app import challenges, finder, main, rulebook, services
 from app.auth import Viewer
 from app.db import Base
 from app.models import Challenge, Player
@@ -108,10 +108,12 @@ def test_every_firm_and_every_plan_opens_with_its_rules_and_sources(site):
 
 def test_the_directory_searches_filters_and_sorts_without_scripts(site):
     client, _, _ = site
-    everyone = client.get("/challenges/firms").text
+    first = client.get("/challenges/firms").text
+    assert first.count('class="firm-row"') == 20 and f"Show all {len(rulebook.firms())}" in first
+    everyone = client.get("/challenges/firms?all=1").text
     assert everyone.count('class="firm-row"') == len(rulebook.firms())
     assert client.get("/challenges/firms?q=topstep").text.count('class="firm-row"') == 1
-    futures = client.get("/challenges/firms?market=futures").text.count('class="firm-row"')
+    futures = client.get("/challenges/firms?market=futures&all=1").text.count('class="firm-row"')
     assert futures == sum("futures" in f.markets for f in rulebook.firms().values())
     nobody = client.get("/challenges/firms?q=zzzz").text
     assert "No firm on file matches" in nobody and 'class="firm-row"' not in nobody
@@ -268,3 +270,33 @@ def test_the_tabs_hold_the_challenge_and_the_person(site):
         assert re.findall(r'class="tab-label">(\w+)<', nav) == ["Week", "Submit", "Challenge", "Breakdown", "You"]
         here = re.search(r'aria-current="page">.*?tab-label">(\w+)<', nav, re.S)
         assert here and here.group(1) == tab, path
+
+
+def test_the_price_on_a_row_belongs_to_the_account_named_beside_it(site):
+    client, _, _ = site
+    page = client.get("/challenges/firms?by=cheap&all=1").text
+    for plan, place in finder.ranked("cheap")[:12]:
+        if f'value="{plan.firm.id}/{plan.program.id}/' in page:
+            assert f'value="{plan.firm.id}/{plan.program.id}/{int(place.size.size)}"' in page, plan.key
+
+
+def test_keywords_toggle_and_combine_as_links(site):
+    client, _, _ = site
+    page = client.get("/challenges/firms?q=futures&k=news").text
+    assert 'aria-current="true">News allowed' in page
+    assert '/challenges/firms?q=futures&amp;k=news&amp;k=weekend"' in page  # one more
+    assert 'href="/challenges/firms?q=futures" data-live title="Trading the news' in page  # and off again
+    typed = client.get("/challenges/firms?q=no+time+limit").text
+    assert 'aria-current="true">No time limit' in typed and '<input type="hidden" name="k"' not in typed
+
+
+def test_best_and_worst_for_me_come_from_my_trades_and_stay_apart_from_the_rankings(site):
+    client, Made, _ = site
+    assert "From your trades" not in client.get("/challenges/firms").text
+    assert "10 closed trades" in client.get("/challenges/firms?by=worst").text
+    trade(Made, *((MONDAY + timedelta(days=n), 3000, -2600, 100) for n in range(5)))
+    client.get("/challenges/fit")  # works them out behind the page
+    page = client.get("/challenges/firms").text
+    assert page.index("From your trades") < page.index("From the rules alone")
+    worst = client.get("/challenges/fit?show=worst")
+    assert worst.status_code == 200 and "conflict" in worst.text and "Swing trading" not in worst.text

@@ -8,36 +8,54 @@
 {{ places('fit') }}
 {% if habits %}
 <section class="section" aria-labelledby="habits-title">
-  <div class="section-head"><h2 class="section-title" id="habits-title">How you trade</h2><span class="page-meta">From your saved trades</span></div>
+  <div class="section-head"><h2 class="section-title" id="habits-title">How you trade</h2><span class="page-meta">{{ habits.style or 'From your saved trades' }}</span></div>
   <dl class="tiles tiles-week">
-    <div class="tile"><dt>Closed trades</dt><dd>{{ habits.trades }}</dd></div>
-    <div class="tile"><dt>Net result</dt><dd><span class="{{ fmt.sign_class(habits.net) }}">{{ fmt.signed(habits.net) }}</span></dd></div>
-    <div class="tile"><dt>Average day</dt><dd><span class="{{ fmt.sign_class(habits.average_day) }}">{{ fmt.signed(habits.average_day) }}</span></dd></div>
+    <div class="tile"><dt>Trades a day</dt><dd>{{ '%.1f' % habits.a_day }} <span class="tile-sub">{{ habits.trades }} in all</span></dd></div>
+    <div class="tile"><dt>Middle trade lasts</dt><dd>{{ habits.held_words or fmt.DASH }}</dd></div>
+    <div class="tile"><dt>Deepest fall</dt><dd>{{ usd(habits.fall|round(0)) }}</dd></div>
+    <div class="tile"><dt>Worst day</dt><dd><span class="{{ fmt.sign_class(habits.worst_day) }}">{{ fmt.signed(habits.worst_day) }}</span></dd></div>
+    <div class="tile"><dt>Best day's share</dt><dd>{% if habits.best_share is not none %}{{ 'Over 100' if habits.best_share > 100 else habits.best_share }}%{% else %}{{ fmt.DASH }}{% endif %}</dd></div>
     <div class="tile"><dt>With a stop</dt><dd>{{ habits.with_stop }} <span class="tile-sub">of {{ habits.trades }}</span></dd></div>
-    <div class="tile tile-wide"><dt>Mostly</dt><dd>{{ habits.symbols[:4]|join(', ') or fmt.DASH }}</dd></div>
   </dl>
+  <details class="more"><summary>More of your figures</summary>
+    <dl class="facts-list">
+      <div><dt>Net result</dt><dd><span class="{{ fmt.sign_class(habits.net) }}">{{ fmt.signed(habits.net) }}</span></dd></div>
+      <div><dt>Average day</dt><dd><span class="{{ fmt.sign_class(habits.average_day) }}">{{ fmt.signed(habits.average_day) }}</span></dd></div>
+      <div><dt>Days with a trade</dt><dd>{{ habits.days }} <span class="dim">about {{ '%.0f' % habits.a_week }} a week</span></dd></div>
+      <div><dt>Held overnight</dt><dd>{{ habits.overnight }} <span class="dim">of {{ habits.trades }}</span></dd></div>
+      <div><dt>Mostly</dt><dd>{{ habits.symbols[:4]|join(', ') or fmt.DASH }}</dd></div>
+    </dl>
+  </details>
 </section>
 {% endif %}
+{% if ready_any %}
+<nav class="seg history-seg" aria-label="Which plans">
+  {% for key, label, count in views %}<a class="seg-item" href="/challenges/fit?show={{ key }}"{% if show == key %} aria-current="page"{% endif %}>{{ label }} {{ count }}</a>{% endfor %}
+</nav>
 {% if offers %}
 <ol class="fit-list">
   {% for o in offers %}
+  {% set lead = (o.problems or o.why) if show == 'worst' else (o.why or o.problems) %}
   <li class="fit-item">
-    <details{% if loop.index <= 3 %} open{% endif %}>
-      <summary><span class="fit-name">{{ o.firm.name }} {{ o.size.label }} <span class="dim">{{ o.program.name }}</span></span>{{ fit_chip(o.data.level, o.label) }}</summary>
+    <details{% if loop.first %} open{% endif %}>
+      <summary><span class="fit-name">{{ o.firm.name }} {{ o.size.label }} <span class="dim">{{ o.program.name }}</span></span>{% if o.problems and o.data.level != 'good' %}<span class="fit-chip fit-{{ o.data.level }}">{{ fmt.plural(o.problems|length, 'conflict') }}</span>{% else %}{{ fit_chip(o.data.level, o.label) }}{% endif %}</summary>
       <ul class="reasons">
-        {% for text, fix in o.why %}<li class="is-good">{{ text }}{% if fix %} <span class="dim">{{ fix }}</span>{% endif %}</li>{% endfor %}
         {% for text, fix in o.problems %}<li class="is-bad">{{ text }}{% if fix %} <span class="dim">{{ fix }}</span>{% endif %}</li>{% endfor %}
+        {% for text, fix in o.why %}<li class="is-good">{{ text }}{% if fix %} <span class="dim">{{ fix }}</span>{% endif %}</li>{% endfor %}
       </ul>
       <p><a class="link" href="/challenges/firms/{{ o.firm.id }}?plan={{ o.program.id }}&amp;size={{ o.size.size|int }}">Rules, and follow it</a></p>
     </details>
   </li>
   {% endfor %}
 </ol>
-{% if total > offers|length %}<p class="legend">The {{ offers|length }} nearest of {{ total }} plans. Every firm is under Firms.</p>{% endif %}
-<p class="legend">Each plan's rules are replayed on your saved trades, as if it had begun on each of your trading days. It says what would have happened, not what will.</p>
-{% elif closed < need %}
-<p class="waiting-line dim">This needs {{ need }} closed trades to say anything fair. You have {{ closed }}. Every plan's rules are under Firms already.</p>
+{% if total > offers|length %}<p class="legend">The first {{ offers|length }} of {{ total }} plans. <a class="link" href="/challenges/firms?by={{ 'worst' if show == 'worst' else 'best' }}">Search them by firm</a></p>{% endif %}
 {% else %}
-<p class="waiting-line dim">Comparing your trades with every plan. It takes a moment after new trades; open this page again to see it.</p>
+<p class="waiting-line dim">{{ 'Your saved trades would break no rule of any plan on file.' if show == 'worst' else 'Every plan on file has a rule your saved trades would break. See the conflicts under Worst for you.' }}</p>
+{% endif %}
+<details class="more"><summary>How it is worked out</summary><p class="dim">Each plan's rules are replayed on your saved trades, as if it had begun on each of your trading days. It says what would have happened, not what will.</p></details>
+{% elif closed < need %}
+<p class="waiting-line dim">This needs {{ need }} closed trades to say anything fair. You have {{ closed }}.</p>
+{% else %}
+<p class="waiting-line dim">Comparing your trades with every plan. Open this page again in a moment.</p>
 {% endif %}
 {% endblock %}

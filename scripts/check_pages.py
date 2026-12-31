@@ -595,14 +595,20 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     # 5a. The Challenge pages, on the trades just saved
     snap("challenges_empty", "/challenges", expect=["Start a challenge", "Casual", "Professional"])
     snap("challenges_ready", "/challenges", expect=["What suits how you trade"] if len(david_samples) > 9 else [])
-    snap("firms", "/challenges/firms", expect=["firms", "Topstep", "FTMO", "by name only"])
+    snap("firms", "/challenges/firms", expect=["Prop firms", "Discover", "No time limit", "Show all", "by name only"])
     snap("firms_none", "/challenges/firms?q=no-such-firm", expect=["No firm on file matches that."])
-    snap("firms_futures", "/challenges/firms?market=futures&type=One+step&sort=fee", expect=["Show all"])
+    snap("firms_futures", "/challenges/firms?market=futures&type=One+step&sort=fee", expect=["Lowest entry cost", "Clear", "How it is ranked"])
+    snap("firms_words", "/challenges/firms?q=no+time+limit+50k", expect=["No time limit", "Clear"])
+    snap("firms_rule", "/challenges/firms?q=bots", expect=["Not allowed"])
+    snap("firms_keys", "/challenges/firms?k=news&k=weekend&k=anytime&by=easy&size=100000&all=1", expect=["Easiest requirements", "by luck"])
+    for by in ("free", "real", "strict", "pay", "value", "quick", "best", "worst", "name"):
+        snap(f"firms_{by}", f"/challenges/firms?by={by}", expect=["Prop firms"])
     for firm in rulebook.firms().values():
         snap(f"firm_{firm.id}", f"/challenges/firms/{firm.id}", expect=["Rulebook", "Where this comes from"])
     snap("compare_empty", "/challenges/compare", expect=["Choose a plan above to begin."])
     snap("compare", "/challenges/compare?pick=topstep&pick=ftmo&pick=apex&pick=the5ers", expect=["Maximum loss", "Payout"])
     snap("fit", "/challenges/fit", expect=["How you trade"])
+    snap("fit_worst", "/challenges/fit?show=worst", expect=["How you trade"])
     snap("casual", "/challenges/casual", by=rival, expect=["Casual challenge", "Count trades from"])
     snap("casual_refused", "/challenges/casual", method="post", status=400, by=rival,
          data={"preset": "own", "size": "50000", "target": "lots", "max_loss": "8"}, expect=["The profit target must be a number"])

@@ -28,7 +28,7 @@ from .rulebook import CASUAL, CASUAL_CLOCK, Firm, Program, Size, Stage, usd
 log = logging.getLogger("tradebattle.challenges")
 
 MOST_RUNNING = 6
-ENGINE = "2"  # raise when the engine's answers change, so stored findings are worked out again
+ENGINE = "3"  # raise when the engine's answers change, so stored findings are worked out again
 FINISHED = ("passed", "failed")
 
 STATUS = {
