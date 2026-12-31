@@ -650,3 +650,46 @@ class SymbolMarket(Base):
     by_id: Mapped[Optional[int]] = mapped_column(ForeignKey("players.id", ondelete="SET NULL"), nullable=True)
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     by: Mapped[Optional[Player]] = relationship()
+
+
+class Film(Base):
+    """The introduction, or a short film about something new (app/films.py). Scenes are drawn by the
+    app (static/film.js); `voice` says where the recording is and when each line starts, `video` is
+    the admin's own MP4, which then plays instead of the scenes."""
+
+    __tablename__ = "films"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    key: Mapped[Optional[str]] = mapped_column(String(24), nullable=True, unique=True)  # one that came with the app
+    kind: Mapped[str] = mapped_column(String(8))  # intro | update
+    title: Mapped[str] = mapped_column(String(60))
+    line: Mapped[str] = mapped_column(String(140), default="", server_default="")
+    link: Mapped[str] = mapped_column(String(120), default="", server_default="")  # the page it is about
+    scenes: Mapped[list] = mapped_column(JSON)
+    voice: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)  # file, of (the words' fingerprint), cues, length
+    video: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)  # key, size, seconds, name
+    music: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    may_skip: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    state: Mapped[str] = mapped_column(String(8), default="draft", server_default="draft")  # draft | live | off
+    audience: Mapped[str] = mapped_column(String(8), default="new", server_default="new")  # new (accounts made since) | all
+    round: Mapped[int] = mapped_column(Integer, default=1, server_default="1")  # shown again: one more
+    starts_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    ends_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    live_since: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class FilmView(Base):
+    """What one player did with one film: started | skipped | completed, how often it opened, how far they got."""
+
+    __tablename__ = "film_views"
+    __table_args__ = (UniqueConstraint("film_id", "player_id", name="uq_film_views_one_each"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    film_id: Mapped[int] = mapped_column(ForeignKey("films.id", ondelete="CASCADE"))
+    player_id: Mapped[int] = mapped_column(ForeignKey("players.id", ondelete="CASCADE"), index=True)
+    state: Mapped[str] = mapped_column(String(12))
+    round: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    opens: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    reached: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # percent of the film
+    first_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">
+<!-- The films' drawings, one group each, on a 400 by 400 field. Classes take the scene's colours
+     (static/film.css): a the main shape, b paper, c shade, k ink, g the ground showing through; l* are
+     the same as lines. data-m is how a part moves (static/film.js, MOVES), data-at when, from 0 to 1. -->
+<g id="figure">
+  <path class="a" d="M26 400C34 318 92 282 158 262l42 40 42-40c66 20 124 56 132 138z"/>
+  <path class="a" d="M200 62c42 0 66 34 64 82-2 52-30 92-64 92s-62-40-64-92c-2-48 22-82 64-82z"/>
+  <path class="c" d="M172 222c8 9 18 14 28 14s20-5 28-14l4 44-32 34-32-34z"/>
+  <path class="b" d="M166 258l34 34 34-34 12 10-34 92h-24l-34-92z"/>
+  <path class="k" d="M190 296h20l7 16-8 14 14 74h-46l14-74-8-14z"/>
+  <path class="lb thin" data-m="draw" data-at="0.2" pathLength="1" d="M246 92c14 22 18 48 14 76-5 34-20 58-40 66"/>
+</g>
+<g id="door">
+  <path class="c" d="M124 336h152l110 64H14z"/>
+  <path class="a" d="M124 44h152v292H124z"/>
+  <path class="lb thin" data-m="draw" data-at="0.15" pathLength="1" d="M124 336V44h152v292"/>
+  <g data-m="near" data-at="0.1">
+    <path class="g" d="M176 336l5-104c1-12 8-19 19-19s18 7 19 19l5 104zM200 168c10 0 17 8 17 20s-7 22-17 22-17-10-17-22 7-20 17-20z"/>
+    <path class="g" d="M176 336h48l34 64H142z"/>
+  </g>
+</g>
+<g id="table">
+  <circle class="a" cx="200" cy="200" r="118"/>
+  <circle class="lg thin" cx="200" cy="200" r="98"/>
+  <g data-m="deal" data-at="0"><path class="b" d="M166 8h68v84h-68z"/><path class="k" d="M178 22h28v6h-28zM178 36h44v6h-44zM178 50h36v6h-36z"/></g>
+  <g data-m="deal" data-at="0.08"><path class="b" d="M308 166h84v68h-84z"/><path class="k" d="M320 180h28v6h-28zM320 194h52v6h-52zM320 208h40v6h-40z"/></g>
+  <g data-m="deal" data-at="0.16"><path class="b" d="M166 308h68v84h-68z"/><path class="k" d="M178 322h28v6h-28zM178 336h44v6h-44zM178 350h36v6h-36z"/></g>
+  <g data-m="deal" data-at="0.24"><path class="b" d="M8 166h84v68H8z"/><path class="k" d="M20 180h28v6H20zM20 194h52v6H20zM20 208h40v6H20z"/></g>
+  <path class="g" d="M178 228c0-20 24-22 24-44 0-10-6-15-12-15s-12 5-12 14h-14c0-17 12-28 27-28 16 0 27 11 27 28 0 26-22 28-22 45zM178 240h18v18h-18z" data-m="pop" data-at="0.4"/>
+</g>
+<g id="target">
+  <circle class="la" cx="200" cy="200" r="168"/>
+  <circle class="la fat" cx="200" cy="200" r="112"/>
+  <circle class="a" cx="200" cy="200" r="58"/>
+  <g data-m="turn" data-deg="90"><path class="lb" d="M200 6v70M200 324v70M6 200h70M324 200h70"/></g>
+  <circle class="b" cx="200" cy="200" r="17" data-m="pop" data-at="0.45"/>
+</g>
+<g id="clock">
+  <circle class="a" cx="200" cy="200" r="176"/>
+  <circle class="lg thin" cx="200" cy="200" r="158"/>
+  <path class="lg" d="M200 48v30M200 322v30M48 200h30M322 200h30"/>
+  <path class="lg thin" d="M276 68l-10 18M332 124l-18 10M332 276l-18-10M276 332l-10-18M124 332l10-18M68 276l18-10M68 124l18 10M124 68l10 18"/>
+  <g data-m="turn" data-deg="40"><path class="g" d="M191 208l3-104h12l3 104z"/></g>
+  <g data-m="turn" data-deg="480"><path class="b" d="M194 226l3-164h6l3 164z"/></g>
+  <circle class="b" cx="200" cy="200" r="13"/>
+</g>
+<g id="phone">
+  <rect class="a" x="106" y="14" width="188" height="372" rx="30"/>
+  <rect class="g" x="119" y="32" width="162" height="336" rx="16"/>
+  <g class="rows">
+    <path class="b" data-m="wide" data-at="0.05" d="M134 58h96v16h-96z"/>
+    <path class="c" data-m="wide" data-at="0.12" d="M134 92h132v26H134z"/>
+    <path class="b" data-m="wide" data-at="0.18" d="M134 126h132v26H134z"/>
+    <path class="c" data-m="wide" data-at="0.24" d="M134 160h132v26H134z"/>
+    <path class="b" data-m="wide" data-at="0.3" d="M134 194h132v26H134z"/>
+    <path class="c" data-m="wide" data-at="0.36" d="M134 228h132v26H134z"/>
+  </g>
+  <circle class="lb thin" cx="200" cy="312" r="28"/>
+  <circle class="b" cx="200" cy="312" r="19" data-m="pop" data-at="0.5"/>
+  <rect class="b" x="119" y="32" width="162" height="336" rx="16" data-m="flash" data-at="0.62"/>
+</g>
+<g id="scan">
+  <path class="b" d="M82 14h176l66 66v306H82z"/>
+  <path class="c" d="M258 14l66 66h-66z"/>
+  <path class="k" d="M108 60h110v16H108zM108 108h70v12h-70zM206 108h88v12h-88zM108 142h52v12h-52zM206 142h64v12h-64zM108 176h84v12h-84zM206 176h88v12h-88zM108 244h60v12h-60zM206 244h72v12h-72zM108 278h76v12h-76zM206 278h50v12h-50zM108 312h44v12h-44zM206 312h88v12h-88z"/>
+  <path class="r" data-m="wide" data-at="0.45" d="M100 204h202v28H100z"/>
+  <path class="b" d="M108 212h64v12h-64zM206 212h80v12h-80z"/>
+  <g data-m="beam"><path class="a" d="M48 0h304v9H48z"/><path class="a soft" d="M82 9h242v34H82z"/></g>
+</g>
+<g id="stamp">
+  <g data-m="fall" data-at="0.08"><g transform="rotate(-11 200 200)">
+    <path class="la" d="M22 124h356v152H22z"/><path class="la thin" d="M38 140h324v120H38z"/>
+    <text class="a" x="200" y="226" text-anchor="middle" textLength="286" lengthAdjust="spacingAndGlyphs">CONFIRMED</text>
+  </g></g>
+</g>
+<g id="scales">
+  <path class="a" d="M190 84h20v262h-20zM112 346h176v26H112zM200 46c13 0 22 9 22 21s-9 21-22 21-22-9-22-21 9-21 22-21z"/>
+  <g data-m="tilt">
+    <path class="a" d="M46 96h308v12H46z"/>
+    <path class="la thin" d="M72 106L18 236M72 106l54 130M328 106l-54 130M328 106l54 130"/>
+    <circle class="b" cx="72" cy="186" r="50"/><circle class="b" cx="328" cy="222" r="14"/>
+    <path class="a" d="M8 236h128c-6 32-32 48-64 48s-58-16-64-48zM264 236h128c-6 32-32 48-64 48s-58-16-64-48z"/>
+  </g>
+</g>
+<g id="ballot">
+  <g data-m="slip" data-at="0.18"><path class="b" d="M136 20h128v176H136z"/><path class="lk" d="M166 108l24 26 46-58"/></g>
+  <path class="a" d="M52 188h296v194H52z"/>
+  <path class="c" d="M34 170h332v34H34z"/>
+  <path class="k" d="M118 182h164v11H118z"/>
+  <path class="g" d="M176 262h48v68h-48z" opacity=".0"/>
+  <path class="lg thin" d="M84 236h232v114H84z"/>
+</g>
+<g id="cup">
+  <path class="la" d="M118 78H66c0 62 22 98 72 104M282 78h52c0 62-22 98-72 104"/>
+  <path class="a" d="M108 44h184v84c0 74-42 112-92 112s-92-38-92-112zM186 236h28v62h-28zM142 296h116v24H142zM118 320h164v52H118z"/>
+  <path class="g" d="M186 98l24-14h12v96h-20v-70l-16 9z" data-m="pop" data-at="0.25"/>
+  <path class="lb thin" data-m="draw" data-at="0.2" pathLength="1" d="M128 62v62c0 30 9 54 24 72"/>
+  <path class="b" d="M150 340h100v10H150z"/>
+</g>
+<g id="candles">
+  <path class="lc thin" d="M10 372h380"/>
+  <g data-m="rise" data-at="0"><path class="b" d="M31 206h6v152h-6zM14 238h40v84H14z"/></g>
+  <g data-m="rise" data-at="0.08"><path class="a" d="M95 224h6v140h-6zM78 250h40v80H78z"/></g>
+  <g data-m="rise" data-at="0.16"><path class="b" d="M159 144h6v178h-6zM142 176h40v110h-40z"/></g>
+  <g data-m="rise" data-at="0.24"><path class="b" d="M223 88h6v170h-6zM206 110h40v106h-40z"/></g>
+  <g data-m="rise" data-at="0.32"><path class="a" d="M287 118h6v196h-6zM270 150h40v132h-40z"/></g>
+  <g data-m="rise" data-at="0.4"><path class="b" d="M351 26h6v210h-6zM334 50h40v150h-40z"/></g>
+</g>
+<g id="folder">
+  <path class="c" d="M28 88h126l24 30h194v254H28z"/>
+  <g data-m="lift" data-at="0.12"><path class="b" d="M66 40h268v250H66z"/><path class="k" d="M88 62h74v88H88zM184 66h126v10H184zM184 90h96v10h-96zM184 114h126v10H184zM184 138h70v10h-70z"/><path class="b" d="M125 82c10 0 16 7 16 17s-7 19-16 19-16-9-16-19 6-17 16-17zM98 150c2-18 12-26 27-26s25 8 27 26z"/></g>
+  <path class="a" d="M28 170h344l-16 202H44z"/>
+  <path class="g" d="M92 226h110v14H92zM92 254h70v14H92z"/>
+  <circle class="lg thin" cx="300" cy="282" r="38"/><path class="lg thin" d="M284 282l12 13 21-26"/>
+</g>
+<g id="lock">
+  <circle class="a" cx="200" cy="200" r="166"/>
+  <g data-m="turn" data-deg="70"><circle class="lb dash" cx="200" cy="200" r="186"/></g>
+  <path class="g" d="M200 104c29 0 50 21 50 50 0 19-9 34-24 42l22 102h-96l22-102c-15-8-24-23-24-42 0-29 21-50 50-50z" data-m="pop" data-at="0.1"/>
+</g>
+<g id="line">
+  <path class="lc thin" d="M22 20v352h360M22 284h360M22 196h360M22 108h360"/>
+  <path class="la fat" data-m="draw" data-at="0" pathLength="1" d="M30 336l66-58 52 30 74-108 54 34 84-160"/>
+  <circle class="b" cx="360" cy="74" r="24" data-m="pop" data-at="0.55"/>
+</g>
+<g id="mark">
+  <rect class="a" x="88" y="150" width="92" height="222" rx="46" data-m="rise" data-at="0"/>
+  <rect class="b" x="220" y="28" width="92" height="344" rx="46" data-m="rise" data-at="0.06"/>
+</g>
+</svg>

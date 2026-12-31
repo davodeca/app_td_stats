@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% from "_admin.html" import said as told, picker with context %}
+{% from "_film.html" import length with context %}
+{% set nav = 'settings' %}{% set back = ('/admin/intro', 'Intro') %}
+{% set states = {'draft': 'Draft', 'scheduled': 'Scheduled', 'live': 'Up', 'ended': 'Over', 'off': 'Stopped'} %}
+{% macro act(name, words, look='btn') %}<form method="post" action="/admin/intro/{{ film.id }}/{{ name }}"><button class="{{ look }}" type="submit">{{ words }}</button></form>{% endmacro %}
+{% macro choice(name, value, label, words) %}<label class="field"><span class="label">{{ label }}</span><span class="select"><select name="{{ name }}">{% for key, word in words.items() %}<option value="{{ key }}"{% if key == value %} selected{% endif %}>{{ word }}</option>{% endfor %}</select></span></label>{% endmacro %}
+{% block content %}
+<div class="page-head"><h1 class="page-title">{{ film.title }}</h1><span class="film-state{% if status in ('live', 'scheduled', 'draft') %} is-{{ status }}{% endif %}">{{ states[status] }}</span></div>
+{{ told(note) }}
+<p class="dim">{{ kinds[film.kind] }}, {{ length(film) }}{% if film.video %}, your own video{% endif %}</p>
+<div class="film-card-acts">
+  <a class="btn btn-primary" href="/films/{{ film.id }}">Preview</a>
+  {% if film.state == 'live' %}{{ act('stop', 'Stop') }}{% if status != 'ended' %}{{ act('again', 'Show everyone again') }}{% endif %}{% endif %}
+  {{ act('copy', 'Copy') }}
+</div>
+
+<section class="section" id="up" aria-labelledby="up-title">
+  <div class="section-head"><h2 class="label" id="up-title">{{ 'When and for whom' if film.state == 'live' else 'Put it up' }}</h2>
+    {% if film.ends_at and status in ('live', 'scheduled') %}<span class="page-meta">Until {{ fmt.weekday_time(film.ends_at, zone()) }}</span>{% endif %}</div>
+  <form class="form is-wide" method="post" action="/admin/intro/{{ film.id }}/publish">
+    <div class="pair-grid">
+      {% if film.kind == 'intro' %}{{ picker('who', film.audience, 'Who sees it', audiences) }}{% endif %}
+      <div class="field-pair"><label class="field"><span class="label">From, or now</span><input class="input input-date" type="date" name="day" min="{{ today }}" max="{{ last_day }}"></label><label class="field"><span class="label">at</span><input class="input input-time" type="time" name="at" value="18:00"></label></div>
+      <div class="field-pair"><label class="field"><span class="label">Until, if you like</span><input class="input input-date" type="date" name="end_day" min="{{ today }}" max="{{ last_day }}"></label><label class="field"><span class="label">at</span><input class="input input-time" type="time" name="end_at" value="23:59"></label></div>
+    </div>
+    <div><button class="btn btn-primary" type="submit">{{ 'Set' if film.state == 'live' else 'Put it up' }}</button></div>
+  </form>
+  <details class="more"{% if status == 'live' %} open{% endif %}><summary>Who has seen it</summary>
+    <ul class="who-rows">
+      {% for p in people %}
+      <li class="who-row pc-{{ fmt.player_token(p.player.accent_color) }}"><span class="who-name">{{ p.player.name }}</span><span class="who-state">{{ p.word }}{% if p.view %}, {{ fmt.local_stamp(p.view.last_at, zone()) }}{% endif %}</span>
+        {% if p.view and not p.player.is_admin %}<span class="who-links"><form method="post" action="/admin/intro/{{ film.id }}/again-for"><input type="hidden" name="player_id" value="{{ p.player.id }}"><button class="btn-link" type="submit">Show again</button></form></span>{% endif %}</li>
+      {% endfor %}
+    </ul>
+  </details>
+</section>
+
+<section class="section" aria-labelledby="voice-title">
+  <div class="section-head"><h2 class="label" id="voice-title">Narrator</h2><span class="page-meta">{{ {'none': 'Captions only', 'ready': 'Recorded', 'old': 'The words changed since'}[voice] }}</span></div>
+  <div class="film-card-acts">
+    {% if may_speak and said %}{{ act('voice', 'Record again' if voice != 'none' else 'Record', 'btn' if voice == 'ready' else 'btn btn-primary') }}{% endif %}
+    {% if voice != 'none' %}{{ act('voice-off', 'Captions only') }}{% endif %}
+  </div>
+  <p class="dim">{% if may_speak %}{{ fmt.plural(said, 'word') }} for the voice to read. It takes up to a minute and one request of the free daily limit.{% else %}The server has no Gemini key, so it cannot record.{% endif %}</p>
+</section>
+
+<section class="section" aria-labelledby="video-title">
+  <div class="section-head"><h2 class="label" id="video-title">Your own video</h2>{% if film.video %}<span class="page-meta">{{ film.video.name or 'Uploaded' }}</span>{% endif %}</div>
+  <form class="form-line" method="post" action="/admin/intro/{{ film.id }}/files/video" enctype="multipart/form-data">
+    <input class="input" type="file" name="video" accept="video/mp4" required aria-label="MP4 video"><button class="btn" type="submit">{{ 'Replace' if film.video else 'Use it instead of the scenes' }}</button>
+  </form>
+  {% if film.video %}{{ act('video-off', 'Take it out', 'btn-link') }}{% endif %}
+  <p class="dim">MP4, at most {{ max_video }} MB and five minutes. Use only music and voices you have the rights to.</p>
+</section>
+
+<form class="section form is-wide" method="post" action="/admin/intro/{{ film.id }}" aria-labelledby="words-title">
+  <div class="section-head"><h2 class="label" id="words-title">Words and scenes</h2><span class="page-meta">{{ fmt.plural(film.scenes|length, 'scene') }}</span></div>
+  <input type="hidden" name="count" value="{{ film.scenes|length }}">
+  <button class="sr" type="submit" name="do" value="save" tabindex="-1">Save</button>
+  <div class="pair-grid">
+    <label class="field"><span class="label">Title</span><input class="input" name="title" maxlength="60" required value="{{ film.title }}" autocomplete="off"></label>
+    <label class="field"><span class="label">One line under it</span><input class="input" name="line" maxlength="140" value="{{ film.line }}" autocomplete="off"></label>
+    <label class="field"><span class="label">Page it leads to</span><input class="input" name="link" maxlength="120" value="{{ film.link }}" placeholder="/market" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+  </div>
+  <div class="film-checks"><label class="check"><input type="checkbox" name="music" value="1"{% if film.music %} checked{% endif %}> Music</label>
+    <label class="check"><input type="checkbox" name="may_skip" value="1"{% if film.may_skip %} checked{% endif %}> May be skipped</label></div>
+  <ol class="film-scenes">
+    {% for s in film.scenes %}{% set n = loop.index0 %}
+    <li id="s-{{ n }}"><details class="week-edit"><summary><span class="stone-name">{{ loop.index }}. {{ (s.show or s.say or arts[s.art])|replace('*', '')|replace('\n', ' ')|truncate(34, true, '…') }}</span>
+        <span class="week-edit-now">{{ tones[s.tone] }}, {{ arts[s.art]|lower }}</span></summary>
+      <div class="pair-grid">
+        <label class="field"><span class="label">On the screen</span><textarea class="input" name="show-{{ n }}" rows="3" maxlength="{{ max_show }}">{{ s.show }}</textarea></label>
+        <label class="field"><span class="label">What the narrator says</span><textarea class="input" name="say-{{ n }}" rows="3" maxlength="{{ max_say }}">{{ s.say }}</textarea></label>
+      </div>
+      <div class="trio-grid">
+        {{ choice('art-' ~ n, s.art, 'Drawing', arts) }}{{ choice('tone-' ~ n, s.tone, 'Ground', tones) }}{{ choice('mood-' ~ n, s.mood, 'Music', moods) }}
+        <label class="field"><span class="label">Seconds, at least</span><input class="input" name="secs-{{ n }}" inputmode="decimal" value="{{ '%g'|format(s.secs) }}" autocomplete="off"></label>
+      </div>
+      <div class="film-card-acts">
+        {% if not loop.first %}<button class="btn" type="submit" name="do" value="up-{{ n }}">Earlier</button>{% endif %}
+        {% if not loop.last %}<button class="btn" type="submit" name="do" value="down-{{ n }}">Later</button>{% endif %}
+        <button class="btn" type="submit" name="do" value="add-{{ n }}">Add after</button>
+        <button class="btn btn-danger" type="submit" name="do" value="drop-{{ n }}">Remove</button>
+      </div></details></li>
+    {% endfor %}
+  </ol>
+  <p class="field-hint">One line per phrase. Stars light up the words between them: *like this*.</p>
+  <div><button class="btn btn-primary" type="submit" name="do" value="save">Save</button></div>
+</form>
+
+<section class="section" aria-label="Start over or delete">
+  <details class="more"><summary>Start over or delete</summary>
+    <div class="film-card-acts">{% if comes_with %}{{ act('restore', 'Put it back as it came') }}{% endif %}
+    {% if film.state != 'live' %}{{ act('delete', 'Delete this film', 'btn btn-danger') }}{% endif %}</div>
+    {% if film.state == 'live' %}<p class="dim">Stop it before you delete it.</p>{% endif %}
+  </details>
+</section>
+{% endblock %}

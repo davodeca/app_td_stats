@@ -109,7 +109,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     from app.db import new_session
     from app.config import get_settings
     from app.models import (
-        ApiUsage, Extraction, Feedback, Insight, Participant, Player, PlayerKey, Season, SignIn, StoredPicture,
+        ApiUsage, Extraction, Feedback, Film, Insight, Participant, Player, PlayerKey, Season, SignIn, StoredPicture,
         Submission, Trade, TradeChange,
     )
     from tests import sample
@@ -918,6 +918,27 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     client.get("/admin")
     snap("admin_one_self", f"/admin/players/{first.id}", expect=["{p1}", "Their weeks"])
     snap("admin_record", "/admin/record", expect=["What you changed", "does not count", "What happened lately", "admin pause"])
+
+    # 9e. The films: the admin's desk for them, a short film as a card, the introduction over a new player's page
+    with new_session() as db:
+        number = {f.key: f.id for f in db.scalars(select(Film)) if f.key}
+    must(rival.get("/admin/intro").status_code == 403, "a player should not open the films' desk")
+    snap("admin_intro", "/admin/intro", expect=["Your briefing", "new accounts only", "The market vote", "Draft", "Start a film"])
+    snap("admin_film", f"/admin/intro/{number['main']}", expect=["Who has seen it", "Recorded", "Words and scenes", "You: preview only"])
+    snap("admin_film_draft", f"/admin/intro/{number['market-vote']}", expect=["Put it up", "Delete this film"])
+    snap("films", "/films", by=rival, expect=["Your briefing"])
+    snap("film", f"/films/{number['main']}", by=rival, expect=["Read it instead", "Play"])
+    client.post(f"/admin/intro/{number['market-vote']}/publish")
+    snap("admin_film_up", f"/admin/intro/{number['market-vote']}", expect=["It is up", "Show everyone again"])
+    snap("film_card", "/", by=rival, expect=["The market vote", "Got it"])
+    must(rival.post(f"/films/{number['market-vote']}/seen", data={"do": "skipped"}).status_code == 204, "a film can be put away")
+    must("film-new" not in rival.get("/").text, "a film put away should not come back")
+    client.post(f"/admin/intro/{number['main']}/again")
+    snap("film_due", "/", by=rival, expect=["Your briefing", "with sound"])
+    must("data-stage" not in client.get("/").text, "the admin is never shown a film")
+    rival.post(f"/films/{number['main']}/seen", data={"do": "completed", "at": "100"})
+    must("data-stage" not in rival.get("/").text, "a film seen to the end should not come back")
+    client.get("/admin/intro")
 
     # 10. Signing out, and a sign-in that ran out
     second_device = TestClient(web.app, follow_redirects=False)

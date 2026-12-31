@@ -29,6 +29,7 @@ from app.services import Cell, ConfirmRow, ConfirmView
 
 ROOT = Path(__file__).resolve().parent.parent
 CSS = (ROOT / "static" / "app.css").read_text(encoding="utf-8")
+FILM_CSS = (ROOT / "static" / "film.css").read_text(encoding="utf-8")  # the films' own stage
 JS = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
 TEMPLATES = {p.name: p.read_text(encoding="utf-8") for p in (ROOT / "templates").glob("*.html")}
 
@@ -251,7 +252,7 @@ def test_pages_are_built_for_a_phone():
 
 
 def test_every_class_in_the_templates_is_styled():
-    styled = set(re.findall(r"\.([A-Za-z][\w-]*)", re.sub(r"/\*.*?\*/", "", CSS, flags=re.S)))
+    styled = set(re.findall(r"\.([A-Za-z][\w-]*)", re.sub(r"/\*.*?\*/", "", CSS + FILM_CSS, flags=re.S)))
     unstyled_on_purpose = {"tb-count"}  # inherits everything from .tb-week
     used = set()
     for html in TEMPLATES.values():

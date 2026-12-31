@@ -1,4 +1,4 @@
-"""Capture storage behind a three-method interface.
+"""Capture storage behind a four-method interface.
 
 The deployed web host has no persistent disk, so production uses an
 S3-compatible bucket (Cloudflare R2, or Supabase Storage's S3 endpoint).
@@ -19,6 +19,7 @@ class StorageError(RuntimeError):
 class Storage(Protocol):
     def put(self, key: str, data: bytes, content_type: str) -> None: ...
     def get(self, key: str) -> bytes: ...
+    def part(self, key: str, first: int, last: int) -> bytes: ...
     def delete(self, key: str) -> None: ...
 
 
@@ -40,6 +41,15 @@ class LocalStorage:
     def get(self, key: str) -> bytes:
         try:
             return self._path(key).read_bytes()
+        except FileNotFoundError as exc:
+            raise StorageError(f"capture file is missing: {key}") from exc
+
+    def part(self, key: str, first: int, last: int) -> bytes:
+        """The bytes from first to last, both included: a video is sent piece by piece."""
+        try:
+            with self._path(key).open("rb") as file:
+                file.seek(first)
+                return file.read(last - first + 1)
         except FileNotFoundError as exc:
             raise StorageError(f"capture file is missing: {key}") from exc
 
@@ -107,8 +117,14 @@ class S3Storage:
             raise self._fail("save a capture", key, exc) from exc
 
     def get(self, key: str) -> bytes:
+        return self._read(key)
+
+    def part(self, key: str, first: int, last: int) -> bytes:
+        return self._read(key, Range=f"bytes={first}-{last}")
+
+    def _read(self, key: str, **extra: str) -> bytes:
         try:
-            return self.client.get_object(Bucket=self.bucket, Key=key)["Body"].read()
+            return self.client.get_object(Bucket=self.bucket, Key=key, **extra)["Body"].read()
         except self._errors as exc:
             code = getattr(exc, "response", {}).get("Error", {}).get("Code", "")
             if code in ("NoSuchKey", "404"):

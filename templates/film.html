@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% from "_film.html" import length, stage with context %}
+{% set nav = 'settings' %}{% set back = ('/films', 'Films') if up else ('/admin/intro/' ~ film.id, film.title) %}
+{% block content %}
+<div class="page-head"><h1 class="page-title">{{ film.title }}</h1><span class="page-meta">{{ length(film) }}</span></div>
+{% if film.line %}<p class="dim">{{ film.line }}</p>{% endif %}
+<p class="sheet-actions"><button class="btn btn-primary" type="button" data-film-play>Play</button>{% if film.link %}<a class="btn" href="{{ film.link }}">Open the page</a>{% endif %}</p>
+{% if me.is_admin %}<p class="dim">A preview. Nothing you do here is recorded.</p>{% endif %}
+{% set said = film.scenes|selectattr('say')|list %}
+{% if said and not film.video %}
+<details class="more" open><summary>Read it instead</summary>
+  <ol class="film-script">{% for s in said %}<li>{{ s.say }}</li>{% endfor %}</ol>
+</details>
+{% endif %}
+{{ stage(film) }}
+{% endblock %}

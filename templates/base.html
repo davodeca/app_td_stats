@@ -130,7 +130,10 @@
   </main>
 </div>
 {% if desk and not desk_page %}{{ cli(desk, request.url.path) }}{% endif %}
-{% set asked = ask_vote(request, shell, me) %}
-{% if asked %}{% from "_market.html" import vote_sheet with context %}{{ vote_sheet(asked, me, shell.data.book.options.ask == 'must', request.url.path) }}{% endif %}
+{# One thing at a time: the introduction before the vote, a short film about something new after it. #}
+{% set film = due_film(request, shell, me) %}
+{% set asked = none if film and film.kind == 'intro' else ask_vote(request, shell, me) %}
+{% if asked %}{% from "_market.html" import vote_sheet with context %}{{ vote_sheet(asked, me, shell.data.book.options.ask == 'must', request.url.path) }}
+{% elif film %}{% from "_film.html" import stage, film_sheet with context %}{{ film_sheet(film) if film.kind == 'update' }}{{ stage(film, film.kind == 'intro') }}{% endif %}
 </body>
 </html>

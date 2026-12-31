@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% from "_admin.html" import admin_nav, said, picker, record_list with context %}
+{% from "_film.html" import length with context %}
+{% set nav = 'settings' %}{% set back = ('/settings', 'You') %}
+{% set states = {'draft': 'Draft', 'scheduled': 'Scheduled', 'live': 'Up', 'ended': 'Over', 'off': 'Stopped'} %}
+{% macro card(c) %}
+<li class="film-card">
+  <a class="film-card-name" href="/admin/intro/{{ c.film.id }}">{{ c.film.title }}</a>
+  <span class="film-state{% if c.status in ('live', 'scheduled', 'draft') %} is-{{ c.status }}{% endif %}">{{ states[c.status] }}</span>
+  <span class="film-card-about">{{ length(c.film) }}{% if c.film.kind == 'intro' and c.status in ('live', 'scheduled') %} &middot; {{ 'everyone' if c.film.audience == 'all' else 'new accounts only' }}{% endif %}
+    {%- if c.status == 'scheduled' %} &middot; from {{ fmt.weekday_time(c.film.starts_at, zone()) }}{% endif %}
+    {%- if c.completed or c.skipped %} &middot; {{ c.completed }} watched, {{ c.skipped }} skipped{% endif %}{% if c.waiting and c.status == 'live' %} &middot; {{ c.waiting }} still to see it{% endif %}</span>
+  <span class="film-card-acts">
+    <a class="btn" href="/films/{{ c.film.id }}">Preview</a>
+    {% if c.film.state == 'live' %}<form method="post" action="/admin/intro/{{ c.film.id }}/stop"><button class="btn" type="submit">Stop</button></form>
+    {% else %}<form method="post" action="/admin/intro/{{ c.film.id }}/publish"><button class="btn btn-primary" type="submit">Put it up</button></form>{% endif %}
+    <a class="btn" href="/admin/intro/{{ c.film.id }}">Change</a>
+  </span>
+</li>
+{% endmacro %}
+{% block content %}
+<div class="page-head"><h1 class="page-title">Intro</h1><span class="page-meta">You are never shown a film yourself</span></div>
+{{ admin_nav('intro') }}
+{{ said(note) }}
+
+<section class="section" aria-labelledby="intro-title">
+  <div class="section-head"><h2 class="label" id="intro-title">Introduction</h2><span class="page-meta">One at a time</span></div>
+  {% if intros %}<ul class="film-cards">{% for c in intros %}{{ card(c) }}{% endfor %}</ul>{% else %}<p class="dim">There is none. Start one below.</p>{% endif %}
+</section>
+
+<section class="section" aria-labelledby="new-title">
+  <div class="section-head"><h2 class="label" id="new-title">New features</h2><span class="page-meta">Shown once, after the introduction</span></div>
+  {% if updates %}<ul class="film-cards">{% for c in updates %}{{ card(c) }}{% endfor %}</ul>{% else %}<p class="dim">None yet.</p>{% endif %}
+</section>
+
+<section class="section" aria-labelledby="add-title">
+  <div class="section-head"><h2 class="label" id="add-title">Start a film</h2></div>
+  <form class="form is-wide" method="post" action="/admin/intro">
+    <div class="pair-grid">
+      {{ picker('kind', 'update', 'Kind', kinds) }}
+      <label class="field"><span class="label">Title</span><input class="input" name="title" maxlength="60" required autocomplete="off"></label>
+      <label class="field"><span class="label">What it is about, in one line</span><input class="input" name="line" maxlength="140" autocomplete="off"></label>
+    </div>
+    <div><button class="btn btn-primary" type="submit">Start it</button></div>
+  </form>
+</section>
+
+{% if record %}
+<section class="section" aria-labelledby="record-title">
+  <div class="section-head"><h2 class="label" id="record-title">What changed</h2></div>
+  {{ record_list(record) }}
+</section>
+{% endif %}
+{% endblock %}

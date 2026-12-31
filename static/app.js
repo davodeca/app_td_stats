@@ -631,7 +631,7 @@
          reaching the server. Forms are never swapped: sending one is an ordinary page load. */
   var soft = { on: false, cache: {}, inflight: {}, token: 0 };
   var FRESH_MS = 30 * 1000;
-  var NOT_PAGES = /^\/(static\/|capture\/|admin\/backup|sw\.js|manifest\.json|favicon|widget\.json|apple-touch-icon|challenges\/\d+\/proof|pictures\/\d+\/(file|small))/;
+  var NOT_PAGES = /^\/(static\/|capture\/|admin\/backup|sw\.js|manifest\.json|favicon|widget\.json|apple-touch-icon|challenges\/\d+\/proof|pictures\/\d+\/(file|small)|films\/\d+\/(voice|video))/;
 
   function pageKey(url) { return url.pathname + url.search; }
 
@@ -1198,6 +1198,7 @@
   // A finished challenge, or one the trades already meet, opens as a sheet over the page. Closing
   // it with Esc or a tap outside counts as "seen", so it does not come back on the next page.
   function challengeSheet() {
+    if (document.querySelector("dialog[data-stage][data-due]")) return;  // the introduction comes first
     var sheet = document.querySelector("dialog.vote-sheet") || document.querySelector("dialog[data-sheet]");
     if (!sheet || !sheet.showModal || sheet.open) return;
     var away = sheet.getAttribute("data-away"), later = sheet.getAttribute("data-later"), answered = false;
@@ -1222,6 +1223,39 @@
       sheet.close();
     });
     sheet.showModal();
+  }
+
+  // A film (static/film.js) is brought in only where one is. `data-due` opens it over the page;
+  // otherwise it waits for a tap, and plays in that same tap, so a phone allows the sound.
+  function films() {
+    var stage = document.querySelector("dialog[data-stage]");
+    if (!stage || !stage.showModal || !stage.animate) return;
+    var waiting = 0;
+    function bring(tag, name, address, kind) {
+      if (document.querySelector(tag + "[data-film-part]")) return;
+      var part = document.createElement(tag);
+      part.setAttribute("data-film-part", "");
+      if (kind) part.rel = kind;
+      part[name] = address;
+      waiting += 1;
+      part.addEventListener("load", function () { waiting -= 1; if (!waiting) ready(); });
+      document.head.appendChild(part);
+    }
+    function ready() {
+      if (!document.body.contains(stage) || !window.tbFilm) return;
+      var film = window.tbFilm(stage);
+      if (stage.hasAttribute("data-due")) film.open(false);
+      document.querySelectorAll("[data-film-open], [data-film-play]").forEach(function (button) {
+        button.addEventListener("click", function () {
+          var sheet = button.closest("dialog[data-sheet]");
+          if (sheet) sheet.close();
+          film.open(true);
+        });
+      });
+    }
+    bring("link", "href", stage.getAttribute("data-css"), "stylesheet");
+    bring("script", "src", stage.getAttribute("data-js"));
+    if (!waiting) ready();
   }
 
   /* The firm search answers in place: typing, a choice or a keyword asks the server for the same
@@ -1356,6 +1390,8 @@
     });
   }
 
+  document.addEventListener("tb-film", function () { soft.cache = {}; });  // pages kept in memory still held the film
+
   function setUpPage(swapped) {
     if (swapped) {
       shownAt = Date.now();
@@ -1374,6 +1410,7 @@
     copyButtons();
     alertControls();
     challengeSheet();
+    films();
     firmFinder();
     compareBar();
     autoForms();

@@ -1,0 +1,44 @@
+{# A film over the page (app/films.py). static/app.js brings static/film.js and film.css in when a stage is here;
+   `due` opens it on its first picture. Everything it shows is in data-film. #}
+{% macro length(film) %}{% set s = film_seconds(film) %}{% if s >= 60 %}{{ s // 60 }} min {{ s % 60 }} s{% else %}{{ s }} s{% endif %}{% endmacro %}
+
+{% macro stage(film, due=false) %}
+<dialog class="film" data-stage data-film="{{ film_pack(film)|tojson|forceescape }}"{% if due %} data-due{% endif %}
+        data-css="/static/film.css?v={{ asset_version }}" data-js="/static/film.js?v={{ asset_version }}" aria-labelledby="film-{{ film.id }}">
+  <div class="film-screen" data-screen></div>
+  <p class="film-say" data-say hidden></p>
+  <button class="film-skip" type="button" data-skip hidden>Skip</button>
+  <div class="film-bar" data-bar hidden>
+    <button class="film-key" type="button" data-play aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path data-play-icon d="M8 5v14M16 5v14"/></svg></button>
+    <input class="film-run" type="range" min="0" max="1000" value="0" step="1" data-run aria-label="Where in the film">
+    <span class="film-time" data-time></span>
+    <button class="film-key" type="button" data-words aria-pressed="true" aria-label="Captions"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v13H4zM7.5 14.5h4M14 14.5h2.5M7.5 11h2M12 11h4.5"/></svg></button>
+    <button class="film-key" type="button" data-sound aria-pressed="true" aria-label="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/></svg></button>
+  </div>
+  <div class="film-poster" data-poster>
+    <div class="film-poster-art" data-poster-art></div>
+    <p class="film-tag">{{ length(film) }}{% if film.video or film.music or film.voice %} &middot; with sound{% endif %}</p>
+    <h2 class="film-name" id="film-{{ film.id }}">{{ film.title }}</h2>
+    {% if film.line %}<p class="film-line-under">{{ film.line }}</p>{% endif %}
+    <div class="film-acts">
+      <button class="film-act is-main" type="button" data-start>Play</button>
+      {% if film.may_skip or not due %}<button class="film-act" type="button" data-leave>{{ 'Skip' if due else 'Close' }}</button>{% endif %}
+    </div>
+  </div>
+  <div class="film-end" data-end hidden>
+    {% if film.link %}<a class="film-act is-main" href="{{ film.link }}">Show me</a><button class="film-act" type="button" data-leave>Close</button>
+    {% else %}<button class="film-act is-main" type="button" data-leave>Begin</button>{% endif %}
+  </div>
+</dialog>
+{% endmacro %}
+
+{# Something new, said once: a card first, the film only for whoever wants it. #}
+{% macro film_sheet(film) %}
+<dialog class="sheet film-sheet" data-sheet data-away="/films/{{ film.id }}/seen" aria-labelledby="film-new">
+  <p class="eyebrow">New</p>
+  <h2 class="sheet-title" id="film-new">{{ film.title }}</h2>
+  {% if film.line %}<p class="sheet-sub">{{ film.line }}</p>{% endif %}
+  <div class="sheet-actions"><button class="btn btn-primary" type="button" data-film-open>Watch, {{ length(film) }}</button>
+    <form method="post" action="/films/{{ film.id }}/seen"><input type="hidden" name="do" value="skipped"><input type="hidden" name="back" value="{{ request.url.path }}"><button class="btn btn-quiet" type="submit">Got it</button></form></div>
+</dialog>
+{% endmacro %}

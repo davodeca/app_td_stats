@@ -126,7 +126,7 @@ templates.env.globals["breakdown_open"] = services.breakdown_open  # Friday's ma
 templates.env.globals["has_part"] = has_part
 templates.env.globals["admin_tabs"] = (
     ("players", "/admin", "Players"), ("weeks", "/admin/weeks", "Weeks"), ("market", "/admin/market", "Market"),
-    ("app", "/admin/app", "App"), ("record", "/admin/record", "Record"),
+    ("app", "/admin/app", "App"), ("intro", "/admin/intro", "Intro"), ("record", "/admin/record", "Record"),
 )
 templates.env.globals["quota_reset"] = services.quota_reset  # "10:00 EET (midnight Pacific time)"
 
@@ -135,7 +135,8 @@ def _asset_version() -> str:
     digest = hashlib.sha256()
     # The icons too: the service worker caches them under this version, so a new icon
     # must make a new version or phones keep the old one.
-    for name in ("app.css", "app.js", "desk.js", "sw.js", *sorted(f"icons/{p.name}" for p in (STATIC_DIR / "icons").iterdir())):
+    for name in ("app.css", "app.js", "desk.js", "film.css", "film.js", "sw.js",
+                 *sorted(f"{folder}/{p.name}" for folder in ("icons", "films") for p in (STATIC_DIR / folder).iterdir())):
         digest.update((STATIC_DIR / name).read_bytes())
     return digest.hexdigest()[:12]
 
@@ -2198,10 +2199,11 @@ def http_error(request: Request, exc: StarletteHTTPException):
 
 
 # The Challenge pages use the helpers above, so they come in once everything here exists.
-from . import challenge_pages, control_pages, desk_pages, market_pages, picture_pages  # noqa: E402
+from . import challenge_pages, control_pages, desk_pages, film_pages, market_pages, picture_pages  # noqa: E402
 
 app.include_router(challenge_pages.router)
 app.include_router(control_pages.router)
 app.include_router(market_pages.router)
 app.include_router(picture_pages.router)
 app.include_router(desk_pages.router)
+app.include_router(film_pages.router)

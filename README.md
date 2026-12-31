@@ -202,6 +202,29 @@ The rules sit in `app/control.py` (pure, stored as rows of `settings`), the page
 `app/control_pages.py`. With nothing changed the app behaves exactly as it did before them. A part
 that is off refuses typed addresses too, except the admin's own.
 
+## The introduction and the short films
+
+A film (`films`, `app/films.py`) is a list of scenes: the words on the screen, the narrator's line,
+one drawing of `static/films/art.svg`, a red or a dark ground, and how the music stands.
+`static/film.js` plays it over the page from one clock, so it can be paused, moved through and read
+with captions; with less motion set, the pictures fade instead of moving. Three come with the app
+(`app/film_scripts.py`, installed by `app.seed`): the introduction, up from the start, and two short
+ones about new features, as drafts.
+
+- **Who sees what.** The introduction is for accounts made after it came (or for everyone, if the
+  admin says so). A short film is a card, once, for accounts older than it. Only one thing asks at a
+  time: the introduction, then for half a day nothing, then the short films, oldest first, then the
+  market vote. Watched, skipped or "Got it" ends it for good; a film opened three times without an
+  end stops asking. The admin is never shown one: they preview, and a preview is not recorded.
+- **Admin, Intro** (`/admin/intro`): put up, stop, schedule from and until, for whom, who has seen
+  it and how far, show it again to everyone or to one player, change words and scenes, copy, delete,
+  put back as it came, record the narrator, or use an MP4 of your own instead of the scenes.
+- **Sound.** The music is original, made by `scripts/make_film_music.py` (numpy, no samples). The
+  narrator is a ready-made voice of Google's speech model, not a copy of anyone's. "Record" on the
+  film's page needs `GEMINI_API_KEY` and one request of its free daily limit; only the lines of the
+  script are sent. Without a recording the captions carry the film.
+- Everyone finds the films again under You, Help, Films.
+
 ## Prop firm challenges
 
 The **Challenge** tab follows a challenge with the trades that are saved
@@ -401,6 +424,7 @@ app/            config, db, models, storage, quality, video, gemini,
                 rulebook, challenge, advice, challenges, challenge_pages (prop firms)
                 memory, changes, edits, picture_pages (pictures, corrections)
                 desk, desk_pages (LARP)    firms/  the firms' rules, one JSON each
+                films, film_scripts, film_pages, narrator (the introduction, short films)
 templates/      Jinja2 pages          static/     app.css, app.js, sw.js, manifest, icons
 android/        the Android app and its home-screen widget (Kotlin, Glance)
 migrations/     Alembic               scripts/    dev database, icons, e2e run, page check, start.sh

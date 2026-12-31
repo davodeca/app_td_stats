@@ -2035,6 +2035,26 @@ legend + .chip-checks, .label + .chip-checks { margin-top: 8px; }
 .input-time { width: auto; min-width: 7rem; }
 .form-line > .input-time, .form-line > .input-date { flex: 0 1 auto; }
 .form-line > .select { flex: 0 1 12rem; }
+/* Films: the shelf, and the admin's desk for them (the stage itself is static/film.css). */
+.film-about { display: block; color: var(--text-dim); font-size: 0.875rem; font-weight: 400; }
+.film-row { min-height: 60px; }
+.film-script { margin: 6px 0 0; padding-left: 1.4em; color: var(--text-dim); line-height: 1.55; max-width: 62ch; }
+.film-script li + li { margin-top: 4px; }
+.film-cards, .film-scenes { list-style: none; margin: 0; padding: 0; }
+.film-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; padding: 12px 0; border-top: 1px solid var(--border); }
+.film-card:first-child { border-top: 0; }
+.film-card-name { color: var(--text); font-weight: 600; text-decoration: none; }
+.film-card-about { color: var(--text-dim); font-size: 0.875rem; }
+.film-card-about, .film-card > .film-card-acts { grid-column: 1 / -1; }
+.film-card-acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }
+.film-state { color: var(--text-dim); font-size: 0.875rem; font-weight: 600; white-space: nowrap; }
+.film-state.is-live { color: var(--pos); }
+.film-state.is-scheduled, .film-state.is-draft { color: var(--accent-text); }
+.film-checks { display: flex; flex-wrap: wrap; gap: 6px 22px; }
+.film-scenes { margin-top: 6px; border-top: 1px solid var(--border); }
+.film-scenes li + li { border-top: 1px solid var(--border); }
+.film-sheet .sheet-actions form { margin: 0; }
+
 .week-edit { border-top: 1px solid var(--border); }
 .week-edit:first-of-type { border-top: 0; }
 .week-edit > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-height: 52px; cursor: pointer; list-style: none; }

@@ -1,0 +1,40 @@
+"""Turn the narrator's recordings of the built-in films into the files the app ships.
+
+    venv/Scripts/python.exe scripts/make_film_voices.py FOLDER [--ask]
+
+FOLDER keeps one WAV per film (main.wav, market-vote.wav, ...), so nothing is asked for twice.
+--ask records the ones that are missing: one request each to the speech model, through
+GEMINI_API_KEY. Writes static/films/voice-*.mp3 and static/films/voices.json.
+"""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from app import film_scripts, films, narrator  # noqa: E402
+from app.config import get_settings  # noqa: E402
+
+
+def main() -> None:
+    folder, ask = Path(sys.argv[1]), "--ask" in sys.argv
+    settings, made = get_settings(), {}
+    for film in film_scripts.BUILT_IN:
+        said, wav = films.lines(film["scenes"]), folder / f"{film['key']}.wav"
+        if not wav.exists():
+            if not ask:
+                raise SystemExit(f"{wav} is missing. Run again with --ask to record it.")
+            wav.write_bytes(narrator.speak(said, settings.gemini_api_key))
+        sound, about = narrator.record(said, "", settings.ffmpeg_bin, speaker=lambda *_: wav.read_bytes())
+        name = f"voice-{film['key']}.mp3"
+        (films.STATIC / name).write_bytes(sound)
+        made[film["key"]] = {"file": name, **about}
+        print(f"{name}: {about['length']} seconds, {len(sound) // 1024} KB")
+    (films.STATIC / "voices.json").write_text(json.dumps(made, indent=1) + "\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()

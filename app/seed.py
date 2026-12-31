@@ -29,11 +29,11 @@ from typing import Optional
 
 from sqlalchemy import select
 
-from . import auth
+from . import auth, films
 from .config import get_settings
 from .db import new_session
 from .models import Battle, Participant, Player, Ruleset, Season
-from .services import monday_of, today
+from .services import monday_of, now, today
 
 DEFAULTS = {"player1": "David", "player2": "", "equity": "100000", "battle": "TradeBattle", "season": "Season 1"}
 ENV = {"player1": "SEED_PLAYER_1", "player2": "SEED_PLAYER_2", "equity": "SEED_START_EQUITY",
@@ -109,6 +109,7 @@ def main() -> None:
                 players.append(player)
             note = apply_admin_passcode(db, players)
             db.commit()
+            films.install(db, now())
             print(f"created: battle '{values['battle']}', season '{values['season']}', "
                   f"players {' and '.join(names)}, start equity {equity}")
             if note:
@@ -141,6 +142,8 @@ def main() -> None:
             changed.append(f"added {second.name}")
         note = apply_admin_passcode(db, players)
         db.commit()
+        if new := films.install(db, now()):
+            changed.append("films added: " + ", ".join(new))
         names = ", ".join(player.name for player in players)
         print(f"{'updated: ' + ', '.join(changed) if changed else 'already set up; nothing changed'} "
               f"(battle '{battle.name}', players {names})")
