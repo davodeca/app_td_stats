@@ -1,0 +1,38 @@
+{
+ "id": "aquafunded",
+ "name": "AquaFunded",
+ "site": "https://www.aquafunded.com/",
+ "status": "open",
+ "researched": "2026-12-29",
+ "markets": ["forex", "indices", "metals", "crypto"],
+ "clock": {"tz": "Etc/UTC", "start": "00:00"},
+ "about": "A two-step CFD test with a fixed floor. Its futures plans stand separately as AquaFunded Futures.",
+ "note": "The rules page explains the two-step test on $100,000. One-step, three-step and instant accounts are sold too, but their figures are not all on the pages read.",
+ "sources": {
+  "forex-rules": {"url": "https://www.aquafunded.com/forex-rules", "title": "Forex Rules", "read": "2026-12-29", "seen": ["100,000", "8", "4", "30", "5"]}
+ },
+ "programs": [
+  {"id": "2-step", "name": "2-Step", "src": "forex-rules",
+   "sizes": [
+    {"size": 100000}],
+   "stages": [
+    {"id": "1", "name": "Phase 1", "rules": [
+     {"k": "target", "pct": 8},
+     {"k": "max_loss", "mode": "static", "pct": 8},
+     {"k": "daily_loss", "pct": 4, "effect": "fail", "base": "higher"},
+     {"k": "inactivity", "n": 30},
+     {"k": "leverage", "say": "1:100 on currencies, 1:20 on indices and commodities, 1:2 on crypto."}]},
+    {"id": "2", "name": "Phase 2", "rules": [
+     {"k": "target", "pct": 5},
+     {"k": "max_loss", "mode": "static", "pct": 8},
+     {"k": "daily_loss", "pct": 4, "effect": "fail", "base": "higher"},
+     {"k": "inactivity", "n": 30},
+     {"k": "leverage", "say": "1:100 on currencies, 1:20 on indices and commodities, 1:2 on crypto."}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 8},
+     {"k": "daily_loss", "pct": 4, "effect": "fail", "base": "higher"},
+     {"k": "inactivity", "n": 30},
+     {"k": "leverage", "say": "1:50 on currencies, 1:10 on indices and commodities, 1:2 on crypto."},
+     {"k": "payout", "say": "The home page says up to 100% of the profit; the share of this plan is not on the page read."}]}]}
+ ]
+}

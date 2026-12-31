@@ -1,0 +1,98 @@
+{
+ "id": "finotive",
+ "name": "Finotive Funding",
+ "site": "https://finotivefunding.com/",
+ "status": "open",
+ "researched": "2026-12-29",
+ "markets": ["forex", "indices", "metals", "crypto"],
+ "clock": {"tz": "America/New_York", "start": "17:00"},
+ "about": "Fixed floors with odd figures. Floating losses are watched too, first as a note, then as a strike once funded.",
+ "note": "The help centre prints the limits; it sends you to the shop for fees. Pro accounts and a new forex-only plan (Solo) exist too; Solo's articles are marked as pending, so it is left out.",
+ "sources": {
+  "960-how-do-i-pass-a-1-step-challenge": {"url": "https://help.finotivefunding.com/en/articles/960-how-do-i-pass-a-1-step-challenge", "title": "How do I pass a 1-Step Challenge?", "read": "2026-12-29", "seen": ["10"]},
+  "927-what-are-the-notional-volume-limits": {"url": "https://help.finotivefunding.com/en/articles/927-what-are-the-notional-volume-limits", "title": "What are the Notional Volume limits?", "read": "2026-12-29", "seen": ["2,500", "5,000", "10,000", "25,000", "50,000", "100,000", "200,000"]},
+  "921-what-are-the-maximum-drawdown-limits": {"url": "https://help.finotivefunding.com/en/articles/921-what-are-the-maximum-drawdown-limits", "title": "What are the Maximum Drawdown limits?", "read": "2026-12-29", "seen": ["7.5", "9", "7", "6"]},
+  "919-what-are-the-daily-drawdown-limits": {"url": "https://help.finotivefunding.com/en/articles/919-what-are-the-daily-drawdown-limits", "title": "What are the Daily Drawdown limits?", "read": "2026-12-29", "seen": ["4", "4.5", "3.5", "3"]},
+  "930-how-many-minimum-profitable-days-do-i-need": {"url": "https://help.finotivefunding.com/en/articles/930-how-many-minimum-profitable-days-do-i-need", "title": "How many Minimum Profitable Days do I need?", "read": "2026-12-29", "seen": ["3", "2", "0", "5"]},
+  "925-how-does-floating-drawdown-work-on-funded-challenge-and-funded-pro": {"url": "https://help.finotivefunding.com/en/articles/925-how-does-floating-drawdown-work-on-funded-challenge-and-funded-pro", "title": "How does Floating Drawdown work on Funded Challenge and Funded Pro?", "read": "2026-12-29", "seen": ["2"]},
+  "964-what-reward-split-applies-to-challenge-funded-accounts": {"url": "https://help.finotivefunding.com/en/articles/964-what-reward-split-applies-to-challenge-funded-accounts", "title": "What Reward Split applies to Challenge-Funded accounts?", "read": "2026-12-29", "seen": ["80"]},
+  "961-how-do-i-pass-a-2-step-challenge": {"url": "https://help.finotivefunding.com/en/articles/961-how-do-i-pass-a-2-step-challenge", "title": "How do I pass a 2-Step Challenge?", "read": "2026-12-29", "seen": ["7.5", "5"]},
+  "finotivefunding-com-instant-funding": {"url": "https://finotivefunding.com/instant-funding", "title": "Instant Funding Accounts", "read": "2026-12-29", "seen": []},
+  "932-what-is-the-weekend-holding-rule": {"url": "https://help.finotivefunding.com/en/articles/932-what-is-the-weekend-holding-rule", "title": "What is the Weekend Holding rule?", "read": "2026-12-29", "seen": []}
+ },
+ "programs": [
+  {"id": "1-step", "name": "1-Step Challenge", "src": "960-how-do-i-pass-a-1-step-challenge",
+   "sizes": [
+    {"size": 2500, "src": "927-what-are-the-notional-volume-limits"},
+    {"size": 5000, "src": "927-what-are-the-notional-volume-limits"},
+    {"size": 10000, "src": "927-what-are-the-notional-volume-limits"},
+    {"size": 25000, "src": "927-what-are-the-notional-volume-limits"},
+    {"size": 50000, "src": "927-what-are-the-notional-volume-limits"},
+    {"size": 100000, "src": "927-what-are-the-notional-volume-limits"},
+    {"size": 200000, "src": "927-what-are-the-notional-volume-limits"}],
+   "stages": [
+    {"id": "test", "name": "Challenge", "rules": [
+     {"k": "target", "pct": 10},
+     {"k": "max_loss", "mode": "static", "pct": 7.5, "src": "921-what-are-the-maximum-drawdown-limits"},
+     {"k": "daily_loss", "pct": 4, "effect": "fail", "src": "919-what-are-the-daily-drawdown-limits"},
+     {"k": "win_days", "n": 3, "min_pct": 0.5, "note": "A day counts with a gain of 0.5% or more.", "src": "930-how-many-minimum-profitable-days-do-i-need"}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 7.5, "src": "921-what-are-the-maximum-drawdown-limits"},
+     {"k": "daily_loss", "pct": 4, "effect": "fail", "src": "919-what-are-the-daily-drawdown-limits"},
+     {"k": "open_loss", "pct": 2, "effect": "warn", "note": "A strike and a smaller payout; five strikes close the account.", "src": "925-how-does-floating-drawdown-work-on-funded-challenge-and-funded-pro"},
+     {"k": "payout", "split": 80, "say": "The first on demand, then every 7 days; up to 95% later.", "src": "964-what-reward-split-applies-to-challenge-funded-accounts"}]}]},
+  {"id": "2-step", "name": "2-Step Challenge", "src": "961-how-do-i-pass-a-2-step-challenge",
+   "sizes": [
+    {"size": 2500, "src": "927-what-are-the-notional-volume-limits"},
+    {"size": 5000, "src": "927-what-are-the-notional-volume-limits"},
+    {"size": 10000, "src": "927-what-are-the-notional-volume-limits"},
+    {"size": 25000, "src": "927-what-are-the-notional-volume-limits"},
+    {"size": 50000, "src": "927-what-are-the-notional-volume-limits"},
+    {"size": 100000, "src": "927-what-are-the-notional-volume-limits"},
+    {"size": 200000, "src": "927-what-are-the-notional-volume-limits"}],
+   "stages": [
+    {"id": "1", "name": "Phase 1", "rules": [
+     {"k": "target", "pct": 7.5},
+     {"k": "max_loss", "mode": "static", "pct": 9, "src": "921-what-are-the-maximum-drawdown-limits"},
+     {"k": "daily_loss", "pct": 4.5, "effect": "fail", "src": "919-what-are-the-daily-drawdown-limits"},
+     {"k": "win_days", "n": 2, "min_pct": 0.5, "note": "A day counts with a gain of 0.5% or more.", "src": "930-how-many-minimum-profitable-days-do-i-need"}]},
+    {"id": "2", "name": "Phase 2", "rules": [
+     {"k": "target", "pct": 5},
+     {"k": "max_loss", "mode": "static", "pct": 9, "src": "921-what-are-the-maximum-drawdown-limits"},
+     {"k": "daily_loss", "pct": 4.5, "effect": "fail", "src": "919-what-are-the-daily-drawdown-limits"},
+     {"k": "win_days", "n": 2, "min_pct": 0.5, "note": "A day counts with a gain of 0.5% or more.", "src": "930-how-many-minimum-profitable-days-do-i-need"}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 9, "src": "921-what-are-the-maximum-drawdown-limits"},
+     {"k": "daily_loss", "pct": 4.5, "effect": "fail", "src": "919-what-are-the-daily-drawdown-limits"},
+     {"k": "open_loss", "pct": 2, "effect": "warn", "note": "A strike and a smaller payout; five strikes close the account.", "src": "925-how-does-floating-drawdown-work-on-funded-challenge-and-funded-pro"},
+     {"k": "payout", "split": 80, "say": "The first on demand, then every 7 days; up to 95% later.", "src": "964-what-reward-split-applies-to-challenge-funded-accounts"}]}]},
+  {"id": "instant-standard", "name": "Instant Funding Standard", "src": "finotivefunding-com-instant-funding", "about": "No test: funded from the first day.",
+   "sizes": [
+    {"size": 2500, "src": "927-what-are-the-notional-volume-limits"},
+    {"size": 5000, "src": "927-what-are-the-notional-volume-limits"},
+    {"size": 10000, "src": "927-what-are-the-notional-volume-limits"},
+    {"size": 25000, "src": "927-what-are-the-notional-volume-limits"},
+    {"size": 50000, "src": "927-what-are-the-notional-volume-limits"},
+    {"size": 100000, "src": "927-what-are-the-notional-volume-limits"}],
+   "stages": [
+    {"id": "funded", "name": "Funded from day one", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 7, "src": "921-what-are-the-maximum-drawdown-limits"},
+     {"k": "daily_loss", "pct": 3.5, "effect": "fail", "src": "919-what-are-the-daily-drawdown-limits"},
+     {"k": "min_days", "n": 0, "src": "930-how-many-minimum-profitable-days-do-i-need"},
+     {"k": "weekend", "ok": false, "note": "Crypto may stay open; an add-on lifts it.", "src": "932-what-is-the-weekend-holding-rule"}]}]},
+  {"id": "instant-lite", "name": "Instant Funding Lite", "src": "finotivefunding-com-instant-funding", "about": "No test: funded from the first day.",
+   "sizes": [
+    {"size": 2500, "src": "927-what-are-the-notional-volume-limits"},
+    {"size": 5000, "src": "927-what-are-the-notional-volume-limits"},
+    {"size": 10000, "src": "927-what-are-the-notional-volume-limits"},
+    {"size": 25000, "src": "927-what-are-the-notional-volume-limits"},
+    {"size": 50000, "src": "927-what-are-the-notional-volume-limits"},
+    {"size": 100000, "src": "927-what-are-the-notional-volume-limits"}],
+   "stages": [
+    {"id": "funded", "name": "Funded from day one", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 6, "src": "921-what-are-the-maximum-drawdown-limits"},
+     {"k": "daily_loss", "pct": 3, "effect": "fail", "src": "919-what-are-the-daily-drawdown-limits"},
+     {"k": "win_days", "n": 5, "min_pct": 0.5, "note": "A day counts with a gain of 0.5% or more.", "src": "930-how-many-minimum-profitable-days-do-i-need"},
+     {"k": "weekend", "ok": false, "note": "Crypto may stay open; an add-on lifts it.", "src": "932-what-is-the-weekend-holding-rule"}]}]}
+ ]
+}

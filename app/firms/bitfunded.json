@@ -1,0 +1,110 @@
+{
+ "id": "bitfunded",
+ "name": "Bitfunded",
+ "site": "https://www.bitfunded.com/",
+ "status": "open",
+ "researched": "2026-12-29",
+ "markets": ["crypto"],
+ "clock": {"tz": "Etc/GMT-8", "start": "00:00"},
+ "about": "Crypto tests with no time limit, no minimum days and a cap on how long a trade may stay open.",
+ "note": "Its price lists do not say which plan they belong to on the pages read, so fees are left out.",
+ "sources": {
+  "frequently-asked-questions": {"url": "https://www.bitfunded.com/frequently-asked-questions/", "title": "Frequently Asked Questions", "read": "2026-12-29", "seen": ["8", "10", "5", "0", "2", "80", "6", "4", "9", "3", "60"]},
+  "www-bitfunded-com": {"url": "https://www.bitfunded.com/", "title": "Crypto Prop Trading - Bitfunded", "read": "2026-12-29", "seen": ["5,000", "10,000", "15,000", "25,000", "50,000", "100,000", "150,000"]}
+ },
+ "programs": [
+  {"id": "2-step", "name": "2-Step", "src": "frequently-asked-questions",
+   "sizes": [
+    {"size": 5000, "src": "www-bitfunded-com"},
+    {"size": 10000, "src": "www-bitfunded-com"},
+    {"size": 15000, "src": "www-bitfunded-com"},
+    {"size": 25000, "src": "www-bitfunded-com"},
+    {"size": 50000, "src": "www-bitfunded-com"},
+    {"size": 100000, "src": "www-bitfunded-com"},
+    {"size": 150000, "src": "www-bitfunded-com"}],
+   "stages": [
+    {"id": "1", "name": "Stage 1", "rules": [
+     {"k": "target", "pct": 8},
+     {"k": "max_loss", "mode": "static", "pct": 10},
+     {"k": "daily_loss", "pct": 5, "effect": "fail", "base": "initial"},
+     {"k": "min_days", "n": 0},
+     {"k": "time_limit", "n": null},
+     {"k": "weekend", "ok": true}]},
+    {"id": "2", "name": "Stage 2", "rules": [
+     {"k": "target", "pct": 5},
+     {"k": "max_loss", "mode": "static", "pct": 8},
+     {"k": "daily_loss", "pct": 5, "effect": "fail", "base": "initial"},
+     {"k": "min_days", "n": 0},
+     {"k": "time_limit", "n": null},
+     {"k": "weekend", "ok": true}]},
+    {"id": "funded", "name": "Trader Stage", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 8},
+     {"k": "daily_loss", "pct": 5, "effect": "fail", "base": "initial"},
+     {"k": "min_trades", "n": 2, "note": "Closed trades of at least ten minutes, before each payout."},
+     {"k": "weekend", "ok": true},
+     {"k": "payout", "split": 80}]}]},
+  {"id": "1-step", "name": "1-Step", "src": "frequently-asked-questions",
+   "sizes": [
+    {"size": 5000, "src": "www-bitfunded-com"},
+    {"size": 10000, "src": "www-bitfunded-com"},
+    {"size": 15000, "src": "www-bitfunded-com"},
+    {"size": 25000, "src": "www-bitfunded-com"},
+    {"size": 50000, "src": "www-bitfunded-com"},
+    {"size": 100000, "src": "www-bitfunded-com"},
+    {"size": 150000, "src": "www-bitfunded-com"}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target", "pct": 10},
+     {"k": "max_loss", "mode": "static", "pct": 6},
+     {"k": "daily_loss", "pct": 4, "effect": "fail", "base": "initial"},
+     {"k": "min_days", "n": 0},
+     {"k": "time_limit", "n": null},
+     {"k": "weekend", "ok": true}]},
+    {"id": "funded", "name": "Trader Stage", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 6},
+     {"k": "daily_loss", "pct": 4, "effect": "fail", "base": "initial"},
+     {"k": "min_trades", "n": 2, "note": "Closed trades of at least ten minutes, before each payout."},
+     {"k": "weekend", "ok": true},
+     {"k": "payout", "split": 80}]}]},
+  {"id": "1-step-express", "name": "1-Step Express", "src": "frequently-asked-questions",
+   "sizes": [
+    {"size": 5000, "src": "www-bitfunded-com"},
+    {"size": 10000, "src": "www-bitfunded-com"},
+    {"size": 15000, "src": "www-bitfunded-com"},
+    {"size": 25000, "src": "www-bitfunded-com"},
+    {"size": 50000, "src": "www-bitfunded-com"},
+    {"size": 100000, "src": "www-bitfunded-com"},
+    {"size": 150000, "src": "www-bitfunded-com"}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target", "pct": 9},
+     {"k": "max_loss", "mode": "static", "pct": 3},
+     {"k": "daily_loss", "pct": 3, "effect": "fail", "base": "initial"},
+     {"k": "min_days", "n": 0},
+     {"k": "time_limit", "n": null},
+     {"k": "weekend", "ok": true}]},
+    {"id": "funded", "name": "Trader Stage", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 3},
+     {"k": "daily_loss", "pct": 3, "effect": "fail", "base": "initial"},
+     {"k": "min_trades", "n": 2, "note": "Closed trades of at least ten minutes, before each payout."},
+     {"k": "weekend", "ok": true},
+     {"k": "payout", "split": 80}]}]},
+  {"id": "instant", "name": "Instant", "src": "frequently-asked-questions", "about": "No test: funded from the first day.",
+   "sizes": [
+    {"size": 5000, "src": "www-bitfunded-com"},
+    {"size": 10000, "src": "www-bitfunded-com"},
+    {"size": 15000, "src": "www-bitfunded-com"},
+    {"size": 25000, "src": "www-bitfunded-com"},
+    {"size": 50000, "src": "www-bitfunded-com"},
+    {"size": 100000, "src": "www-bitfunded-com"},
+    {"size": 150000, "src": "www-bitfunded-com"}],
+   "stages": [
+    {"id": "funded", "name": "Trader Stage", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 6},
+     {"k": "daily_loss", "pct": 4, "effect": "fail", "base": "initial"},
+     {"k": "min_trades", "n": 2, "note": "Closed trades of at least ten minutes, before each payout."},
+     {"k": "conduct", "say": "No single pair may bring 60% or more of the profit."},
+     {"k": "weekend", "ok": true},
+     {"k": "payout", "split": 60}]}]}
+ ]
+}

@@ -1,0 +1,38 @@
+{
+ "id": "ffn",
+ "name": "Funded Futures Network",
+ "site": "https://fundedfuturesnetwork.com/",
+ "status": "open",
+ "researched": "2026-12-29",
+ "markets": ["futures"],
+ "clock": {"tz": "America/New_York", "start": "18:00", "flat_by": "16:50"},
+ "about": "One main plan: an end-of-day floor, a daily limit that only pauses you, and five winning days.",
+ "note": "Only the $50,000 Standard MAX account is printed in full. The other sizes ($25,000 to $250,000) and the STEADY plan are sold too, but their targets and loss limits are not on the pages read.",
+ "sources": {
+  "fundedfuturesnetwork-com-accounts": {"url": "https://fundedfuturesnetwork.com/accounts", "title": "Futures Prop Firm Accounts: MAX & STEADY Plans", "read": "2026-12-29", "seen": ["50K", "3,000", "2,000", "1,250", "4", "183", "40", "5", "150", "80"]},
+  "fundedfuturesnetwork-com-faq": {"url": "https://fundedfuturesnetwork.com/faq", "title": "FFN FAQ – Rules, Payouts & Accounts", "read": "2026-12-29", "seen": ["1"]}
+ },
+ "programs": [
+  {"id": "standard-max", "name": "Standard MAX", "src": "fundedfuturesnetwork-com-accounts",
+   "sizes": [
+    {"size": 50000, "target": 3000, "max_loss": 2000, "daily_loss": 1250, "lots": 4, "fee": 183}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "lock": 100, "src": "fundedfuturesnetwork-com-faq"},
+     {"k": "daily_loss", "effect": "pause", "src": "fundedfuturesnetwork-com-faq"},
+     {"k": "consistency", "pct": 40, "of": "profit", "effect": "more"},
+     {"k": "win_days", "n": 5, "min_profit": 150},
+     {"k": "lots", "micro": 10},
+     {"k": "overnight", "ok": false, "note": "A position left open past 4:50 PM New York time fails the account.", "src": "fundedfuturesnetwork-com-faq"}]},
+    {"id": "funded", "name": "Sim Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 100, "src": "fundedfuturesnetwork-com-faq"},
+     {"k": "daily_loss", "effect": "pause", "src": "fundedfuturesnetwork-com-faq"},
+     {"k": "consistency", "pct": 40, "of": "profit", "effect": "payout"},
+     {"k": "win_days", "n": 5, "min_profit": 150},
+     {"k": "lots", "by": 2, "micro": 10, "note": "Grows to 3 and 4 with profit."},
+     {"k": "overnight", "ok": false, "src": "fundedfuturesnetwork-com-faq"},
+     {"k": "news", "ok": false, "minutes": 1, "src": "fundedfuturesnetwork-com-faq"},
+     {"k": "payout", "split": 80, "say": "Above a buffer of $2,000, at most $1,000 for the first three, then $1,250."}]}]}
+ ]
+}

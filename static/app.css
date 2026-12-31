@@ -3174,6 +3174,8 @@ html[data-style="larp"], :root[data-style="larp"] body {
    browser has no backdrop-filter, on a weak phone (data-lite, set by app.js) and under "reduce
    transparency" they stay nearly or fully solid, never see-through without the blur. ---- */
 :root[data-style="glass"] :is(.tip, .compare-bar.is-ready, .sheet) { background: var(--cover); }
+/* This bar sits inside a panel, where a browser cannot blur the list moving under it: it stays solid. */
+:root[data-style="glass"] .compare-bar.is-ready { box-shadow: var(--rim, 0 0 transparent), var(--lift, 0 0 transparent); }
 :root[data-style="glass"] .subnav { background: var(--cover); box-shadow: var(--rim), var(--lift, 0 0 transparent); }
 @media (max-width: 760px) {
   :root[data-glass="glass"] .subnav, :root[data-style="glass"] .subnav {
@@ -3192,7 +3194,7 @@ html[data-style="larp"], :root[data-style="larp"] body {
     -webkit-backdrop-filter: blur(24px) saturate(180%);
     backdrop-filter: blur(24px) saturate(180%);
   }
-  :root[data-glass="glass"]:not([data-lite]) .tip, :root[data-style="glass"]:not([data-lite]) :is(.tip, .compare-bar.is-ready, .sheet) {
+  :root[data-glass="glass"]:not([data-lite]) .tip, :root[data-style="glass"]:not([data-lite]) :is(.tip, .sheet) {
     background: color-mix(in srgb, var(--cover) 78%, transparent);
     box-shadow: var(--rim, 0 0 transparent), var(--lift, 0 0 transparent);
     -webkit-backdrop-filter: blur(26px) saturate(180%);

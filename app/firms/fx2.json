@@ -1,0 +1,42 @@
+{
+ "id": "fx2",
+ "name": "FX2 Funding",
+ "site": "https://fx2funding.com/",
+ "status": "open",
+ "researched": "2026-12-29",
+ "markets": ["forex", "indices", "metals", "crypto"],
+ "clock": {"tz": "America/New_York", "start": "17:00"},
+ "about": "A plain two-step test with a fixed floor and no minimum days.",
+ "note": "A 1-Step (6% trailing) and a 1-Step Pro (6% fixed) are sold too; the page read prints their loss limits but not their targets, so they are left out.",
+ "sources": {
+  "funding-programs": {"url": "https://fx2funding.com/funding-programs/", "title": "Funding Programs - FX2 Funding", "read": "2026-12-29", "seen": ["5K", "10K", "25K", "50K", "465", "100,000", "8", "10", "4", "5", "80"]}
+ },
+ "programs": [
+  {"id": "2-step", "name": "2-Step", "src": "funding-programs",
+   "sizes": [
+    {"size": 5000},
+    {"size": 10000},
+    {"size": 25000},
+    {"size": 50000, "fee": 465},
+    {"size": 100000}],
+   "stages": [
+    {"id": "1", "name": "Step 1", "rules": [
+     {"k": "target", "pct": 8},
+     {"k": "max_loss", "mode": "static", "pct": 10},
+     {"k": "daily_loss", "pct": 4, "effect": "fail", "base": "higher"},
+     {"k": "min_days", "n": 0},
+     {"k": "time_limit", "n": null},
+     {"k": "leverage", "say": "Up to 1:100 on currencies."}]},
+    {"id": "2", "name": "Step 2", "rules": [
+     {"k": "target", "pct": 5},
+     {"k": "max_loss", "mode": "static", "pct": 10},
+     {"k": "daily_loss", "pct": 4, "effect": "fail", "base": "higher"},
+     {"k": "min_days", "n": 0},
+     {"k": "time_limit", "n": null},
+     {"k": "leverage", "say": "Up to 1:100 on currencies."}]},
+    {"id": "funded", "name": "FX2 Trader", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 10},
+     {"k": "daily_loss", "pct": 4, "effect": "fail", "base": "higher"},
+     {"k": "payout", "split": 80, "say": "Every 14 days; up to 95% with an add-on."}]}]}
+ ]
+}

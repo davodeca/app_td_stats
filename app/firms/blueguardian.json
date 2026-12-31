@@ -1,0 +1,256 @@
+{
+ "id": "blueguardian",
+ "name": "Blue Guardian",
+ "site": "https://blueguardian.com/",
+ "status": "open",
+ "researched": "2026-12-29",
+ "markets": ["forex", "indices", "metals", "crypto", "futures"],
+ "clock": {"tz": "America/New_York", "start": "17:00"},
+ "about": "CFD tests with loss floors that lock at the start, and a separate family of futures accounts.",
+ "note": "The step pages explain their figures on a $100,000 account, so only that size is recorded for them; other sizes are in the firm's shop. Starter and Express accounts exist and are not recorded.",
+ "closed_to": {"countries": ["Afghanistan", "Albania", "Algeria", "Cuba", "Iran", "Jordan", "Libya", "Myanmar", "North Korea", "Philippines", "Senegal", "Syria", "Vietnam"], "src": "18426607"},
+ "sources": {
+  "18426607": {"url": "https://blueguardian.com/faq/articles/18426607-who-can-sign-up-age-and-restricted-countries", "title": "Who can sign up: age and restricted countries", "read": "2026-12-29", "seen": []},
+  "18426782": {"url": "https://blueguardian.com/faq/articles/18426782-1-step-standard-rules", "title": "1 Step Standard rules", "read": "2026-12-29", "seen": ["100,000", "9", "6", "4", "3", "0.5", "2", "85"]},
+  "18426606": {"url": "https://blueguardian.com/faq/articles/18426606-account-inactivity-rule", "title": "Account inactivity rule", "read": "2026-12-29", "seen": ["30", "10"]},
+  "18426788": {"url": "https://blueguardian.com/faq/articles/18426788-cfd-news-trading-rules", "title": "CFD news trading rules", "read": "2026-12-29", "seen": ["5"]},
+  "18426783": {"url": "https://blueguardian.com/faq/articles/18426783-2-step-standard-rules", "title": "2 Step Standard rules", "read": "2026-12-29", "seen": ["100,000", "8", "4", "3", "0.5", "2", "85"]},
+  "18426784": {"url": "https://blueguardian.com/faq/articles/18426784-1-step-nano-rules", "title": "1 Step Nano rules", "read": "2026-12-29", "seen": ["100,000", "10", "6", "4", "50", "0", "5", "0.5", "2", "85"]},
+  "18426785": {"url": "https://blueguardian.com/faq/articles/18426785-2-step-nano-rules", "title": "2 Step Nano rules", "read": "2026-12-29", "seen": ["100,000", "8", "10", "3", "5", "50", "2", "80"]},
+  "18426779": {"url": "https://blueguardian.com/faq/articles/18426779-instant-standard-account-rules", "title": "Instant Standard account rules", "read": "2026-12-29", "seen": ["6", "3", "1", "20", "5", "0.5", "2", "80"]},
+  "blueguardian-com": {"url": "https://blueguardian.com/", "title": "Blue Guardian", "read": "2026-12-29", "seen": ["5k", "84", "10,000", "116.67", "25K", "242.67", "50K", "378", "100K", "726.83", "200,000", "1,213.33"]},
+  "18426756": {"url": "https://blueguardian.com/faq/articles/18426756-reserve-account-rules", "title": "Reserve account rules", "read": "2026-12-29", "seen": ["25K", "1,500", "1,000", "600", "2", "50K", "3,000", "2,000", "1,200", "4", "100K", "6,000", "1,700", "8"]},
+  "18426742": {"url": "https://blueguardian.com/faq/articles/18426742-futures-contract-limits-and-funded-scaling", "title": "Futures contract limits and funded scaling", "read": "2026-12-29", "seen": []},
+  "18426727": {"url": "https://blueguardian.com/faq/articles/18426727-trading-hours-and-the-trading-day", "title": "Trading hours and the trading day", "read": "2026-12-29", "seen": []},
+  "18426760": {"url": "https://blueguardian.com/faq/articles/18426760-elite-account-rules", "title": "Elite account rules", "read": "2026-12-29", "seen": ["25K", "1,500", "1,000", "1", "50K", "3,000", "2,000", "4", "100K", "6,000", "3,500", "8", "150K", "9,000"]},
+  "18426769": {"url": "https://blueguardian.com/faq/articles/18426769-direct-account-rules", "title": "Direct account rules", "read": "2026-12-29", "seen": ["25K", "1,500", "1,000", "1", "50K", "2,000", "1,250", "4", "100K", "3,500", "2,500", "8", "150K", "4,500"]},
+  "18446026": {"url": "https://blueguardian.com/faq/articles/18446026-zero-account-rules", "title": "Zero account rules", "read": "2026-12-29", "seen": ["25K", "1,500", "1,000", "600", "2", "50K", "3,000", "2,000", "1,200", "4", "100K", "6,000", "1,700", "8"]},
+  "18698607": {"url": "https://blueguardian.com/faq/articles/18698607-instant-reserve-account-rules", "title": "Instant Reserve account rules", "read": "2026-12-29", "seen": ["50,000", "2,500", "1,500", "4", "350", "7", "250", "2", "90"]},
+  "19024438": {"url": "https://blueguardian.com/faq/articles/19024438-the-gauntlet-account-rules", "title": "The Gauntlet account rules", "read": "2026-12-29", "seen": ["50,000", "1,500", "500", "69", "30"]}
+ },
+ "programs": [
+  {"id": "1-step", "name": "1 Step Standard", "src": "18426782", "markets": ["forex", "indices", "metals", "crypto"],
+   "sizes": [
+    {"size": 100000}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target", "pct": 9},
+     {"k": "max_loss", "mode": "closed", "pct": 6, "lock": 0},
+     {"k": "daily_loss", "pct": 4, "effect": "fail", "base": "higher"},
+     {"k": "win_days", "n": 3, "min_pct": 0.5},
+     {"k": "inactivity", "n": 30, "src": "18426606"}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "closed", "pct": 6, "lock": 0},
+     {"k": "daily_loss", "pct": 4, "effect": "fail", "base": "higher"},
+     {"k": "open_loss", "pct": 2, "effect": "warn", "note": "Guardian Shield closes every position at this floating loss; the account goes on."},
+     {"k": "win_days", "n": 3, "min_pct": 0.5},
+     {"k": "hold_time", "n": 120},
+     {"k": "news", "ok": false, "minutes": 5, "note": "Trading is possible; the profit made around the release is taken away.", "src": "18426788"},
+     {"k": "inactivity", "n": 30, "src": "18426606"},
+     {"k": "payout", "split": 85, "say": "Every 14 days."}]}]},
+  {"id": "2-step", "name": "2 Step Standard", "src": "18426783", "markets": ["forex", "indices", "metals", "crypto"],
+   "sizes": [
+    {"size": 100000}],
+   "stages": [
+    {"id": "1", "name": "Phase 1", "rules": [
+     {"k": "target", "pct": 8},
+     {"k": "max_loss", "mode": "static", "pct": 8},
+     {"k": "daily_loss", "pct": 4, "effect": "fail", "base": "higher"},
+     {"k": "win_days", "n": 3, "min_pct": 0.5},
+     {"k": "inactivity", "n": 30, "src": "18426606"}]},
+    {"id": "2", "name": "Phase 2", "rules": [
+     {"k": "target", "pct": 4},
+     {"k": "max_loss", "mode": "static", "pct": 8},
+     {"k": "daily_loss", "pct": 4, "effect": "fail", "base": "higher"},
+     {"k": "win_days", "n": 3, "min_pct": 0.5},
+     {"k": "inactivity", "n": 30, "src": "18426606"}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 8},
+     {"k": "daily_loss", "pct": 4, "effect": "fail", "base": "higher"},
+     {"k": "open_loss", "pct": 2, "effect": "warn", "note": "Guardian Shield closes every position at this floating loss; the account goes on."},
+     {"k": "win_days", "n": 3, "min_pct": 0.5},
+     {"k": "hold_time", "n": 120},
+     {"k": "news", "ok": false, "minutes": 5, "note": "Trading is possible; the profit made around the release is taken away.", "src": "18426788"},
+     {"k": "inactivity", "n": 30, "src": "18426606"},
+     {"k": "payout", "split": 85, "say": "Every 14 days."}]}]},
+  {"id": "1-step-nano", "name": "1 Step Nano", "src": "18426784", "markets": ["forex", "indices", "metals", "crypto"],
+   "sizes": [
+    {"size": 100000}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target", "pct": 10},
+     {"k": "max_loss", "mode": "closed", "pct": 6, "lock": 0},
+     {"k": "daily_loss", "pct": 4, "effect": "fail", "base": "higher"},
+     {"k": "consistency", "pct": 50, "of": "profit", "effect": "more"},
+     {"k": "min_days", "n": 0},
+     {"k": "inactivity", "n": 30, "src": "18426606"}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "closed", "pct": 6, "lock": 0},
+     {"k": "daily_loss", "pct": 4, "effect": "fail", "base": "higher"},
+     {"k": "consistency", "pct": 50, "of": "profit", "effect": "payout"},
+     {"k": "win_days", "n": 5, "min_pct": 0.5},
+     {"k": "hold_time", "n": 120},
+     {"k": "news", "ok": false, "minutes": 5, "note": "Trading is possible; the profit made around the release is taken away.", "src": "18426788"},
+     {"k": "inactivity", "n": 30, "src": "18426606"},
+     {"k": "payout", "split": 85, "say": "Every 7 days."}]}]},
+  {"id": "2-step-nano", "name": "2 Step Nano", "src": "18426785", "markets": ["forex", "indices", "metals", "crypto"],
+   "sizes": [
+    {"size": 100000}],
+   "stages": [
+    {"id": "1", "name": "Phase 1", "rules": [
+     {"k": "target", "pct": 8},
+     {"k": "max_loss", "mode": "static", "pct": 10},
+     {"k": "daily_loss", "pct": 3, "effect": "fail", "base": "higher"},
+     {"k": "min_days", "n": 0},
+     {"k": "inactivity", "n": 30, "src": "18426606"}]},
+    {"id": "2", "name": "Phase 2", "rules": [
+     {"k": "target", "pct": 5},
+     {"k": "max_loss", "mode": "static", "pct": 10},
+     {"k": "daily_loss", "pct": 3, "effect": "fail", "base": "higher"},
+     {"k": "min_days", "n": 0},
+     {"k": "inactivity", "n": 30, "src": "18426606"}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 10},
+     {"k": "daily_loss", "pct": 3, "effect": "fail", "base": "higher"},
+     {"k": "consistency", "pct": 50, "of": "profit", "effect": "payout"},
+     {"k": "hold_time", "n": 120},
+     {"k": "news", "ok": false, "minutes": 5, "note": "Trading is possible; the profit made around the release is taken away.", "src": "18426788"},
+     {"k": "inactivity", "n": 30, "src": "18426606"},
+     {"k": "payout", "split": 80, "say": "Every 14 days, at most 2% of the starting balance each time."}]}]},
+  {"id": "instant", "name": "Instant Standard", "src": "18426779", "about": "No test: funded from the first day.", "markets": ["forex", "indices", "metals", "crypto"],
+   "sizes": [
+    {"size": 5000, "fee": 84, "src": "blueguardian-com"},
+    {"size": 10000, "fee": 116.67, "src": "blueguardian-com"},
+    {"size": 25000, "fee": 242.67, "src": "blueguardian-com"},
+    {"size": 50000, "fee": 378, "src": "blueguardian-com"},
+    {"size": 100000, "fee": 726.83, "src": "blueguardian-com"},
+    {"size": 200000, "fee": 1213.33, "src": "blueguardian-com"}],
+   "stages": [
+    {"id": "funded", "name": "Funded from day one", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "closed", "pct": 6, "lock": 0},
+     {"k": "daily_loss", "pct": 3, "effect": "fail", "base": "higher"},
+     {"k": "open_loss", "pct": 1, "effect": "warn", "note": "Guardian Shield closes every position at this floating loss; the account goes on."},
+     {"k": "consistency", "pct": 20, "of": "profit", "effect": "payout", "note": "15% on the $300,000 and $400,000 accounts."},
+     {"k": "win_days", "n": 5, "min_pct": 0.5},
+     {"k": "hold_time", "n": 120},
+     {"k": "news", "ok": false, "minutes": 5, "note": "Trading is possible; the profit made around the release is taken away.", "src": "18426788"},
+     {"k": "inactivity", "n": 30, "src": "18426606"},
+     {"k": "payout", "split": 80}]}]},
+  {"id": "reserve", "name": "Futures Reserve", "src": "18426756", "markets": ["futures"], "clock": {"tz": "America/New_York", "start": "18:00", "flat_by": "16:10"},
+   "sizes": [
+    {"size": 25000, "target": 1500, "max_loss": 1000, "daily_loss": 600, "lots": 2},
+    {"size": 50000, "target": 3000, "max_loss": 2000, "daily_loss": 1200, "lots": 4},
+    {"size": 100000, "target": 6000, "max_loss": 3000, "daily_loss": 1700, "lots": 8},
+    {"size": 150000, "target": 9000, "max_loss": 4500, "daily_loss": 3000, "lots": 12}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod"},
+     {"k": "daily_loss", "effect": "pause", "optional": true, "note": "Chosen when buying."},
+     {"k": "consistency", "pct": 50, "of": "profit", "effect": "more"},
+     {"k": "lots", "micro": 10, "src": "18426742"},
+     {"k": "overnight", "ok": false, "note": "Closed for you at 4:10 PM New York time, which is not a breach.", "src": "18426727"},
+     {"k": "news", "ok": true},
+     {"k": "inactivity", "n": 10, "src": "18426606"}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 100},
+     {"k": "daily_loss", "effect": "pause", "optional": true},
+     {"k": "win_days", "n": 5, "min_profit": [100, 150, 200, 250]},
+     {"k": "lots", "by": [1, 2, 3, 3], "micro": 10, "note": "Grows with your end-of-day profit.", "src": "18426742"},
+     {"k": "overnight", "ok": false, "src": "18426727"},
+     {"k": "news", "ok": true},
+     {"k": "inactivity", "n": 10, "src": "18426606"},
+     {"k": "payout", "split": 90, "say": "Up to half the profit, at most $1,000, $2,000, $2,500 or $3,000 by size."}]}]},
+  {"id": "elite", "name": "Futures Elite", "src": "18426760", "markets": ["futures"], "clock": {"tz": "America/New_York", "start": "18:00", "flat_by": "16:10"},
+   "sizes": [
+    {"size": 25000, "target": 1500, "max_loss": 1000, "lots": 1},
+    {"size": 50000, "target": 3000, "max_loss": 2000, "daily_loss": 1000, "lots": 4},
+    {"size": 100000, "target": 6000, "max_loss": 3500, "daily_loss": 2000, "lots": 8},
+    {"size": 150000, "target": 9000, "max_loss": 5000, "daily_loss": 3000, "lots": 12}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod"},
+     {"k": "daily_loss", "effect": "pause"},
+     {"k": "min_days", "n": 0},
+     {"k": "lots", "micro": 10, "src": "18426742"},
+     {"k": "overnight", "ok": false, "src": "18426727"},
+     {"k": "inactivity", "n": 10, "src": "18426606"}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 100},
+     {"k": "daily_loss", "effect": "pause"},
+     {"k": "consistency", "pct": 40, "of": "profit", "effect": "payout"},
+     {"k": "lots", "micro": 10, "src": "18426742"},
+     {"k": "overnight", "ok": false, "src": "18426727"},
+     {"k": "inactivity", "n": 10, "src": "18426606"},
+     {"k": "payout", "split": 90, "say": "From three days after the first trade, once a buffer of $1,100, $2,100, $3,600 or $5,100 is reached."}]}]},
+  {"id": "direct", "name": "Futures Direct", "src": "18426769", "about": "No test: funded from the first day.", "markets": ["futures"], "clock": {"tz": "America/New_York", "start": "18:00", "flat_by": "16:10"},
+   "sizes": [
+    {"size": 25000, "max_loss": 1500, "daily_loss": 1000, "lots": 1},
+    {"size": 50000, "max_loss": 2000, "daily_loss": 1250, "lots": 4},
+    {"size": 100000, "max_loss": 3500, "daily_loss": 2500, "lots": 8},
+    {"size": 150000, "max_loss": 4500, "daily_loss": 3000, "lots": 12}],
+   "stages": [
+    {"id": "funded", "name": "Funded from day one", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 100},
+     {"k": "daily_loss", "effect": "pause"},
+     {"k": "consistency", "pct": 20, "of": "profit", "effect": "payout", "note": "25% for the second payout, 30% from the third."},
+     {"k": "lots", "micro": 10, "src": "18426742"},
+     {"k": "overnight", "ok": false, "src": "18426727"},
+     {"k": "inactivity", "n": 10, "src": "18426606"},
+     {"k": "payout", "split": 90, "say": "After a profit goal of $1,500, $3,000, $6,000 or $9,000 by size."}]}]},
+  {"id": "zero", "name": "Futures Zero", "src": "18446026", "markets": ["futures"], "clock": {"tz": "America/New_York", "start": "18:00", "flat_by": "16:10"},
+   "sizes": [
+    {"size": 25000, "target": 1500, "max_loss": 1000, "daily_loss": 600, "lots": 2},
+    {"size": 50000, "target": 3000, "max_loss": 2000, "daily_loss": 1200, "lots": 4},
+    {"size": 100000, "target": 6000, "max_loss": 3000, "daily_loss": 1700, "lots": 8},
+    {"size": 150000, "target": 9000, "max_loss": 4500, "daily_loss": 3000, "lots": 12}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "note": "A live trailing version is sold too."},
+     {"k": "daily_loss", "effect": "pause", "optional": true, "note": "Chosen when buying."},
+     {"k": "consistency", "pct": 50, "of": "profit", "effect": "more", "note": "30% and 40% versions are sold too."},
+     {"k": "lots", "micro": 10, "src": "18426742"},
+     {"k": "overnight", "ok": false, "src": "18426727"},
+     {"k": "news", "ok": true},
+     {"k": "inactivity", "n": 10, "src": "18426606"}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "live", "lock": 100},
+     {"k": "lots", "by": [1, 2, 3, 3], "micro": 10, "note": "Grows with your end-of-day profit.", "src": "18426742"},
+     {"k": "overnight", "ok": false, "src": "18426727"},
+     {"k": "news", "ok": false},
+     {"k": "inactivity", "n": 10, "src": "18426606"},
+     {"k": "payout", "split": 90, "say": "Every day. At most $8,000 of profit per day."}]}]},
+  {"id": "instant-reserve", "name": "Futures Instant Reserve", "src": "18698607", "about": "No test: funded from the first day.", "markets": ["futures"], "clock": {"tz": "America/New_York", "start": "18:00", "flat_by": "16:10"},
+   "sizes": [
+    {"size": 50000, "max_loss": 2500, "daily_loss": 1500, "lots": 4, "fee": 350}],
+   "stages": [
+    {"id": "funded", "name": "Funded from day one", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 0},
+     {"k": "daily_loss", "effect": "fail"},
+     {"k": "win_days", "n": 7, "min_profit": 250},
+     {"k": "lots", "micro": 10},
+     {"k": "overnight", "ok": false, "src": "18426727"},
+     {"k": "news", "ok": false, "minutes": 2},
+     {"k": "inactivity", "n": 10, "src": "18426606"},
+     {"k": "payout", "split": 90, "say": "Above a buffer of $1,500, up to $2,500 each time."}]}]},
+  {"id": "gauntlet", "name": "Futures Gauntlet", "src": "19024438", "markets": ["futures"], "clock": {"tz": "America/New_York", "start": "18:00", "flat_by": "16:10"},
+   "sizes": [
+    {"size": 50000, "target": 1500, "max_loss": 500, "fee": 69}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "static"},
+     {"k": "time_limit", "n": 30},
+     {"k": "lots", "by": 0.3, "micro": 10, "note": "Three micros in all."},
+     {"k": "news", "ok": false},
+     {"k": "overnight", "ok": false, "src": "18426727"}]},
+    {"id": "funded", "name": "Funded 1", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static"},
+     {"k": "lots", "by": 0.3, "micro": 10},
+     {"k": "news", "ok": false},
+     {"k": "overnight", "ok": false, "src": "18426727"},
+     {"k": "payout", "say": "After it comes Funded 2, with a floor that trails at the end of the day."}]}]}
+ ]
+}

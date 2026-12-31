@@ -1,0 +1,91 @@
+{
+ "id": "audacity",
+ "name": "AudaCity Capital",
+ "site": "https://audacity.capital/",
+ "status": "open",
+ "researched": "2026-12-29",
+ "markets": ["forex", "indices", "metals"],
+ "clock": {"tz": "Etc/UTC", "start": "00:00", "unclear": "The pages read do not print the hour the day turns; midnight UTC is assumed."},
+ "about": "A roomy first phase (15% in all), then normal limits. Fixed floors on both tests.",
+ "sources": {
+  "ability-challenge": {"url": "https://audacity.capital/ability-challenge/", "title": "Two Step Prop Firm", "read": "2026-12-29", "seen": ["5,000", "49", "10,000", "79", "25k", "195", "50k", "329", "100k", "549", "200k", "1,049", "10", "7.5"]},
+  "funded-trader-program": {"url": "https://audacity.capital/funded-trader-program/", "title": "Join Funded Trader Program & Get Funded Trader Account", "read": "2026-12-29", "seen": ["15", "3", "10", "6", "5"]},
+  "instant-funding": {"url": "https://audacity.capital/instant-funding/", "title": "Instant Funding Prop Firm", "read": "2026-12-29", "seen": ["5,000", "50,000", "35"]}
+ },
+ "programs": [
+  {"id": "ability", "name": "Ability Challenge", "src": "ability-challenge",
+   "sizes": [
+    {"size": 5000, "fee": 49},
+    {"size": 10000, "fee": 79},
+    {"size": 25000, "fee": 195},
+    {"size": 50000, "fee": 329},
+    {"size": 100000, "fee": 549},
+    {"size": 200000, "fee": 1049}],
+   "stages": [
+    {"id": "1", "name": "Challenge", "rules": [
+     {"k": "target", "pct": 10},
+     {"k": "max_loss", "mode": "static", "pct": 15, "src": "funded-trader-program"},
+     {"k": "daily_loss", "pct": 7.5, "effect": "fail"},
+     {"k": "min_days", "n": 4},
+     {"k": "time_limit", "n": null},
+     {"k": "news", "ok": false, "minutes": 3, "src": "funded-trader-program"},
+     {"k": "weekend", "ok": true, "src": "funded-trader-program"},
+     {"k": "inactivity", "n": 180, "src": "funded-trader-program"}]},
+    {"id": "2", "name": "Verification", "rules": [
+     {"k": "target", "pct": 5},
+     {"k": "max_loss", "mode": "static", "pct": 10, "src": "funded-trader-program"},
+     {"k": "daily_loss", "pct": 5, "effect": "fail"},
+     {"k": "min_days", "n": 4},
+     {"k": "time_limit", "n": null},
+     {"k": "news", "ok": false, "minutes": 3, "src": "funded-trader-program"},
+     {"k": "weekend", "ok": true, "src": "funded-trader-program"},
+     {"k": "inactivity", "n": 180, "src": "funded-trader-program"}]},
+    {"id": "funded", "name": "Live account", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 10, "src": "funded-trader-program"},
+     {"k": "daily_loss", "pct": 5, "effect": "fail"},
+     {"k": "min_days", "n": 0},
+     {"k": "news", "ok": false, "minutes": 3, "src": "funded-trader-program"},
+     {"k": "weekend", "ok": true, "src": "funded-trader-program"},
+     {"k": "inactivity", "n": 180, "src": "funded-trader-program"},
+     {"k": "payout", "say": "You keep up to 90%. Every 14 days."}]}]},
+  {"id": "ability-one", "name": "Ability One", "src": "funded-trader-program",
+   "sizes": [
+    {"size": 5000, "src": "ability-challenge"},
+    {"size": 10000, "src": "ability-challenge"},
+    {"size": 25000, "src": "ability-challenge"},
+    {"size": 50000, "src": "ability-challenge"},
+    {"size": 100000, "src": "ability-challenge"},
+    {"size": 200000, "src": "ability-challenge"}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target", "pct": 10},
+     {"k": "max_loss", "mode": "static", "pct": 6},
+     {"k": "daily_loss", "pct": 3, "effect": "fail"},
+     {"k": "min_days", "n": 3},
+     {"k": "time_limit", "n": null},
+     {"k": "news", "ok": false, "minutes": 3},
+     {"k": "weekend", "ok": true},
+     {"k": "inactivity", "n": 180}]},
+    {"id": "funded", "name": "Live account", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 6},
+     {"k": "daily_loss", "pct": 3, "effect": "fail"},
+     {"k": "news", "ok": false, "minutes": 3},
+     {"k": "weekend", "ok": true},
+     {"k": "inactivity", "n": 180},
+     {"k": "payout", "say": "You keep up to 90%. Every 14 days."}]}]},
+  {"id": "ftp", "name": "FTP", "src": "funded-trader-program", "about": "No test: funded from the first day.",
+   "sizes": [
+    {"size": 5000, "src": "instant-funding"},
+    {"size": 50000, "src": "instant-funding"}],
+   "stages": [
+    {"id": "funded", "name": "Funded from day one", "funded": true, "rules": [
+     {"k": "max_loss", "pct": 10, "unclear": "One page says the floor trails, another says static."},
+     {"k": "daily_loss", "pct": 5, "effect": "fail"},
+     {"k": "consistency", "pct": 35, "of": "profit", "effect": "payout", "src": "instant-funding"},
+     {"k": "min_days", "n": 5},
+     {"k": "news", "ok": false, "minutes": 3},
+     {"k": "weekend", "ok": true},
+     {"k": "inactivity", "n": 180},
+     {"k": "payout", "say": "After a profit of 10%, every 14 days. One page says you keep up to 80%, another up to 85%."}]}]}
+ ]
+}

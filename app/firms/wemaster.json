@@ -1,0 +1,71 @@
+{
+ "id": "wemaster",
+ "name": "WeMasterTrade",
+ "site": "https://wemastertrade.com/",
+ "status": "open",
+ "researched": "2026-12-29",
+ "markets": ["forex", "indices", "metals", "crypto"],
+ "clock": {"tz": "Etc/UTC", "start": "00:00", "unclear": "The pages read do not print the hour the day turns; midnight UTC is assumed."},
+ "about": "Low-priced one- and two-phase tests, and instant accounts with a profit goal before each withdrawal.",
+ "note": "The pages do not say whether the maximum loss is fixed or follows the account.",
+ "sources": {
+  "wemastertrade-com": {"url": "https://wemastertrade.com/", "title": "WeMasterTrade - Elevate Your Prop Trading Success & Get Funded", "read": "2026-12-29", "seen": ["10,000", "45", "25,000", "115", "50,000", "225", "10", "6", "3", "90", "62", "126", "240", "100,000"]},
+  "wemastertrade-com-instant": {"url": "https://wemastertrade.com/instant/", "title": "Instant Funding Without a Trading Challenge – WeMasterTrade", "read": "2026-12-29", "seen": ["5,000", "55", "10,000", "95", "25,000", "245", "50,000", "425", "100,000", "820", "200,000", "1,580", "10", "5"]}
+ },
+ "programs": [
+  {"id": "1-phase", "name": "1-Phase", "src": "wemastertrade-com",
+   "sizes": [
+    {"size": 10000, "fee": 45},
+    {"size": 25000, "fee": 115},
+    {"size": 50000, "fee": 225}],
+   "stages": [
+    {"id": "test", "name": "Phase 1", "rules": [
+     {"k": "target", "pct": 10},
+     {"k": "max_loss", "pct": 6, "unclear": "The page does not say whether the floor is fixed or trails."},
+     {"k": "daily_loss", "pct": 3, "effect": "fail"},
+     {"k": "news", "ok": true},
+     {"k": "leverage", "say": "Up to 1:100."}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "pct": 6, "unclear": "The page does not say whether the floor is fixed or trails."},
+     {"k": "daily_loss", "pct": 3, "effect": "fail"},
+     {"k": "news", "ok": true},
+     {"k": "payout", "split": 90}]}]},
+  {"id": "2-phase", "name": "2-Phase", "src": "wemastertrade-com",
+   "sizes": [
+    {"size": 10000, "fee": 62},
+    {"size": 25000, "fee": 126},
+    {"size": 50000, "fee": 240},
+    {"size": 100000, "fee": 445}],
+   "stages": [
+    {"id": "1", "name": "Phase 1", "rules": [
+     {"k": "target", "pct": 8},
+     {"k": "max_loss", "pct": 10, "unclear": "The page does not say whether the floor is fixed or trails."},
+     {"k": "daily_loss", "pct": 5, "effect": "fail"},
+     {"k": "news", "ok": true},
+     {"k": "leverage", "say": "Up to 1:100."}]},
+    {"id": "2", "name": "Phase 2", "rules": [
+     {"k": "target", "pct": 6},
+     {"k": "max_loss", "pct": 10, "unclear": "The page does not say whether the floor is fixed or trails."},
+     {"k": "daily_loss", "pct": 5, "effect": "fail"},
+     {"k": "news", "ok": true},
+     {"k": "leverage", "say": "Up to 1:100."}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "pct": 10, "unclear": "The page does not say whether the floor is fixed or trails."},
+     {"k": "daily_loss", "pct": 5, "effect": "fail"},
+     {"k": "news", "ok": true},
+     {"k": "payout", "split": 90}]}]},
+  {"id": "instant", "name": "Instant 5-10-10", "src": "wemastertrade-com-instant", "about": "No test: funded from the first day.",
+   "sizes": [
+    {"size": 5000, "fee": 55},
+    {"size": 10000, "fee": 95},
+    {"size": 25000, "fee": 245},
+    {"size": 50000, "fee": 425},
+    {"size": 100000, "fee": 820},
+    {"size": 200000, "fee": 1580}],
+   "stages": [
+    {"id": "funded", "name": "Funded from day one", "funded": true, "rules": [
+     {"k": "max_loss", "pct": 10, "unclear": "The page does not say whether the floor is fixed or trails."},
+     {"k": "daily_loss", "pct": 5, "effect": "fail"},
+     {"k": "payout", "say": "After a profit goal of 10%. You share the reward with the firm; the page read does not print the share."}]}]}
+ ]
+}

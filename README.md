@@ -6,7 +6,7 @@ recording) of their order history and account summary; the app reads the
 numbers, checks them against each other, scores the week, keeps a season table,
 breaks every trade down into round trips with risk figures, and can have a
 model describe each player's strategy, risks and individual trades. The same saved
-trades are checked against the published rules of 41 prop firms: see
+trades are checked against the published rules of 69 prop firms: see
 [Prop firm challenges](#prop-firm-challenges).
 
 TradingView has no API, so the numbers arrive as pictures. The app is built to
@@ -581,7 +581,7 @@ a player, and whether a week with missed days can still win.
   end to end against a local server. No real iPhone has been used: alerts on
   an iPhone, the Home Screen icon styles and the Scriptable designs are
   checked against stand-ins only.
-- **The firms' rules are as good as their pages.** 41 firms are recorded and 61 more are
+- **The firms' rules are as good as their pages.** 69 firms are recorded and 34 more are
   only named. Some pages leave a rule open (marked), some list only some sizes, and
   firms change rules often: the day each page was read is on every rule. Read the
   firm's own terms before paying for anything.

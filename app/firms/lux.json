@@ -1,0 +1,42 @@
+{
+ "id": "lux",
+ "name": "Lux Trading Firm",
+ "site": "https://luxtradingfirm.com/",
+ "status": "open",
+ "researched": "2026-12-29",
+ "markets": ["forex", "indices", "metals", "crypto"],
+ "clock": {"tz": "Etc/UTC", "start": "00:00", "unclear": "It has no daily limit, so the hour the day turns matters little; midnight UTC is assumed."},
+ "about": "One fixed 6% floor and one target. No daily limit, no best-day rule, no deadline.",
+ "note": "Fees are in pounds: £199, £449 and £999 for the evaluation, £299 and £699 for the instant account.",
+ "sources": {
+  "1-step-evaluation": {"url": "https://luxtradingfirm.com/1-step-evaluation/", "title": "1-Step Evaluation - Lux Trading Firm", "read": "2026-12-29", "seen": ["100,000", "10,000", "6,000", "400,000", "48,000", "24,000", "1,000,000", "150,000", "60,000", "80"]},
+  "rules-of-engagement-3": {"url": "https://luxtradingfirm.com/rules-of-engagement-3/", "title": "Trading Rules - Lux Trading Firm", "read": "2026-12-29", "seen": ["0", "6"]},
+  "luxtradingfirm-com-instant-funding": {"url": "https://luxtradingfirm.com/instant-funding/", "title": "Instant Funding - Lux Trading Firm", "read": "2026-12-29", "seen": ["100,000", "400,000", "12", "80"]}
+ },
+ "programs": [
+  {"id": "1-step", "name": "1-Step Evaluation", "src": "1-step-evaluation",
+   "sizes": [
+    {"size": 100000, "target": 10000, "max_loss": 6000},
+    {"size": 400000, "target": 48000, "max_loss": 24000},
+    {"size": 1000000, "target": 150000, "max_loss": 60000}],
+   "stages": [
+    {"id": "test", "name": "Stage 1", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "static"},
+     {"k": "min_days", "n": 0, "src": "rules-of-engagement-3"},
+     {"k": "time_limit", "n": null, "src": "rules-of-engagement-3"}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static"},
+     {"k": "payout", "split": 80, "say": "On demand."}]}]},
+  {"id": "instant", "name": "INSTA", "src": "luxtradingfirm-com-instant-funding", "about": "You are paid once for reaching the target on a demo account.",
+   "sizes": [
+    {"size": 100000},
+    {"size": 400000}],
+   "stages": [
+    {"id": "test", "name": "INSTA account", "rules": [
+     {"k": "target", "pct": 12},
+     {"k": "max_loss", "mode": "static", "pct": 6, "src": "rules-of-engagement-3"},
+     {"k": "min_days", "n": 0, "src": "rules-of-engagement-3"},
+     {"k": "payout", "split": 80, "say": "Of the target, once. The account does not grow."}]}]}
+ ]
+}

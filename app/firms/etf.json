@@ -1,0 +1,156 @@
+{
+ "id": "etf",
+ "name": "Elite Trader Funding",
+ "site": "https://elitetraderfunding.app/",
+ "status": "open",
+ "researched": "2026-12-29",
+ "markets": ["futures"],
+ "clock": {"tz": "America/New_York", "start": "18:00", "unclear": "Its plans must be flat one minute before the market closes; the hour itself is not on the pages read."},
+ "about": "Seven plans, from a fixed floor to one that lets you hold through the weekend. The evaluation is monthly; an activation fee follows once you pass.",
+ "note": "The funded pages give one set of rules for all plans; a loss-limit review starts once a funded account is up 20%.",
+ "sources": {
+  "1-step-evaluation": {"url": "https://elitetraderfunding.app/1-step-evaluation", "title": "One Step Prop Firm Evaluation: 1 Step Funded Accounts", "read": "2026-12-29", "seen": ["50,000", "3,000", "2,000", "8", "207", "100,000", "6,000", "14", "257", "150,000", "9,000", "5,000", "18", "347"]},
+  "elitetraderfunding-app-elite": {"url": "https://elitetraderfunding.app/elite", "title": "Elite Sim-Funded Rules, Fees, Payouts", "read": "2026-12-29", "seen": ["8"]},
+  "elitetraderfunding-app-payouts": {"url": "https://elitetraderfunding.app/payouts", "title": "Payouts: Rules, Caps and Payout Proof", "read": "2026-12-29", "seen": ["100"]},
+  "end-of-day-evaluation": {"url": "https://elitetraderfunding.app/end-of-day-evaluation", "title": "EOD Drawdown Evaluation: End of Day Trailing Rules", "read": "2026-12-29", "seen": ["50,000", "3,000", "2,000", "1,100", "8", "347", "100,000", "6,000", "3,500", "2,200", "14", "487", "5"]},
+  "static-drawdown": {"url": "https://elitetraderfunding.app/static-drawdown", "title": "Static Drawdown Prop Firm Accounts (10K-50K)", "read": "2026-12-29", "seen": ["10,000", "1,000", "500", "1", "147", "25,000", "2,000", "2", "277", "50,000", "4,000", "4", "497", "5"]},
+  "diamond-hands-evaluation": {"url": "https://elitetraderfunding.app/diamond-hands-evaluation", "title": "Diamond Hands Evaluation: Hold Overnight & Weekends", "read": "2026-12-29", "seen": ["100,000", "5,000", "3,500", "1,500", "2", "5"]},
+  "fast-track-evaluation": {"url": "https://elitetraderfunding.app/fast-track-evaluation", "title": "Fast Track Evaluation: $10K Futures Account", "read": "2026-12-29", "seen": ["10,000", "2,000", "500", "1", "40", "3", "10", "30", "8"]},
+  "direct-to-funded": {"url": "https://elitetraderfunding.app/direct-to-funded", "title": "Direct to Funded Futures Account: No Evaluation", "read": "2026-12-29", "seen": ["10,000", "1,500", "2", "357", "50K", "5,000", "5", "747", "15", "150", "600", "100K", "3", "997"]}
+ },
+ "programs": [
+  {"id": "1-step", "name": "1-Step", "src": "1-step-evaluation",
+   "sizes": [
+    {"size": 50000, "target": 3000, "max_loss": 2000, "lots": 8, "fee": 207},
+    {"size": 100000, "target": 6000, "max_loss": 3000, "lots": 14, "fee": 257},
+    {"size": 150000, "target": 9000, "max_loss": 5000, "lots": 18, "fee": 347}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "live", "unclear": "The page read does not say where the floor stops during the evaluation."},
+     {"k": "min_days", "n": 5},
+     {"k": "lots", "micro": 10},
+     {"k": "overnight", "ok": false, "note": "Flat one minute before the close."}]},
+    {"id": "funded", "name": "Elite Sim-Funded", "funded": true, "src": "elitetraderfunding-app-elite", "rules": [
+     {"k": "max_loss", "mode": "live", "lock": 100},
+     {"k": "min_days", "n": 8, "note": "A day counts with at least $250 and at least 30% of your best day."},
+     {"k": "lots", "micro": 10, "src": "1-step-evaluation"},
+     {"k": "overnight", "ok": false, "src": "1-step-evaluation"},
+     {"k": "payout", "split": 100, "say": "On the simulated account; 80% on a live one. Up to $25,000 per round.", "src": "elitetraderfunding-app-payouts"}]}]},
+  {"id": "end-of-day", "name": "End of Day", "src": "end-of-day-evaluation",
+   "sizes": [
+    {"size": 50000, "target": 3000, "max_loss": 2000, "daily_loss": 1100, "lots": 8, "fee": 347},
+    {"size": 100000, "target": 6000, "max_loss": 3500, "daily_loss": 2200, "lots": 14, "fee": 487}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "unclear": "The page read does not say where the floor stops during the evaluation."},
+     {"k": "daily_loss", "effect": "fail"},
+     {"k": "min_days", "n": 5},
+     {"k": "lots", "micro": 10},
+     {"k": "overnight", "ok": false, "note": "Flat one minute before the close."}]},
+    {"id": "funded", "name": "Elite Sim-Funded", "funded": true, "src": "elitetraderfunding-app-elite", "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 100},
+     {"k": "min_days", "n": 8, "note": "A day counts with at least $250 and at least 30% of your best day."},
+     {"k": "lots", "micro": 10, "src": "end-of-day-evaluation"},
+     {"k": "overnight", "ok": false, "src": "end-of-day-evaluation"},
+     {"k": "payout", "split": 100, "say": "On the simulated account; 80% on a live one. Up to $25,000 per round.", "src": "elitetraderfunding-app-payouts"}]}]},
+  {"id": "static", "name": "Static", "src": "static-drawdown",
+   "sizes": [
+    {"size": 10000, "target": 1000, "max_loss": 500, "lots": 1, "fee": 147},
+    {"size": 25000, "target": 2000, "max_loss": 1000, "lots": 2, "fee": 277},
+    {"size": 50000, "target": 4000, "max_loss": 2000, "lots": 4, "fee": 497}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "static"},
+     {"k": "min_days", "n": 5},
+     {"k": "lots", "micro": 10},
+     {"k": "overnight", "ok": false, "src": "diamond-hands-evaluation"}]},
+    {"id": "funded", "name": "Elite Sim-Funded", "funded": true, "src": "elitetraderfunding-app-elite", "rules": [
+     {"k": "max_loss", "mode": "static", "src": "static-drawdown"},
+     {"k": "min_days", "n": 8, "note": "A day counts with at least $250 and at least 30% of your best day."},
+     {"k": "lots", "micro": 10, "src": "static-drawdown"},
+     {"k": "overnight", "ok": false, "src": "diamond-hands-evaluation"},
+     {"k": "payout", "split": 100, "say": "On the simulated account; 80% on a live one. Up to $25,000 per round.", "src": "elitetraderfunding-app-payouts"}]}]},
+  {"id": "diamond-hands", "name": "Diamond Hands", "src": "diamond-hands-evaluation",
+   "sizes": [
+    {"size": 100000, "target": 5000, "max_loss": 3500, "daily_loss": 1500, "lots": 2}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "unclear": "The page read does not say where the floor stops during the evaluation."},
+     {"k": "daily_loss", "effect": "fail"},
+     {"k": "time_limit", "n": null},
+     {"k": "min_days", "n": 5},
+     {"k": "lots", "micro": 10},
+     {"k": "overnight", "ok": true},
+     {"k": "weekend", "ok": true}]},
+    {"id": "funded", "name": "Elite Sim-Funded", "funded": true, "src": "elitetraderfunding-app-elite", "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 100},
+     {"k": "min_days", "n": 8, "note": "A day counts with at least $250 and at least 30% of your best day."},
+     {"k": "lots", "micro": 10, "src": "diamond-hands-evaluation"},
+     {"k": "overnight", "ok": true, "src": "diamond-hands-evaluation"},
+     {"k": "weekend", "ok": true, "src": "diamond-hands-evaluation"},
+     {"k": "payout", "split": 100, "say": "On the simulated account; 80% on a live one. From $1,750 to $2,500 each time.", "src": "elitetraderfunding-app-payouts"}]}]},
+  {"id": "fast-track-eod", "name": "Fast Track, end of day", "src": "fast-track-evaluation",
+   "sizes": [
+    {"size": 10000, "target": 2000, "max_loss": 500, "lots": 1}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "unclear": "The page read does not say where the floor stops during the evaluation."},
+     {"k": "consistency", "pct": 40, "of": "profit", "effect": "more"},
+     {"k": "min_days", "n": 3},
+     {"k": "time_limit", "n": 10},
+     {"k": "lots", "micro": 10},
+     {"k": "overnight", "ok": false, "src": "diamond-hands-evaluation"}]},
+    {"id": "funded", "name": "Elite Sim-Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 100, "src": "elitetraderfunding-app-elite"},
+     {"k": "consistency", "pct": 30, "of": "profit", "effect": "payout"},
+     {"k": "min_days", "n": 8},
+     {"k": "lots", "micro": 10},
+     {"k": "overnight", "ok": false, "src": "diamond-hands-evaluation"},
+     {"k": "payout", "say": "$500, $750, then $1,000 for the first three."}]}]},
+  {"id": "fast-track-static", "name": "Fast Track, fixed floor", "src": "fast-track-evaluation",
+   "sizes": [
+    {"size": 10000, "target": 2000, "max_loss": 500, "lots": 1}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "static"},
+     {"k": "consistency", "pct": 40, "of": "profit", "effect": "more"},
+     {"k": "min_days", "n": 3},
+     {"k": "time_limit", "n": 10},
+     {"k": "lots", "micro": 10},
+     {"k": "overnight", "ok": false, "src": "diamond-hands-evaluation"}]},
+    {"id": "funded", "name": "Elite Sim-Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static"},
+     {"k": "consistency", "pct": 30, "of": "profit", "effect": "payout"},
+     {"k": "min_days", "n": 8},
+     {"k": "lots", "micro": 10},
+     {"k": "overnight", "ok": false, "src": "diamond-hands-evaluation"},
+     {"k": "payout", "say": "$750, $1,000, then $1,250 for the first three."}]}]},
+  {"id": "direct", "name": "Direct to Funded", "src": "direct-to-funded", "about": "No test: funded from the first day, for one payment.",
+   "sizes": [
+    {"size": 10000, "max_loss": 1500, "lots": 2, "fee": 357},
+    {"size": 50000, "max_loss": 5000, "lots": 5, "fee": 747}],
+   "stages": [
+    {"id": "funded", "name": "Funded from day one", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "eod", "unclear": "The page read does not say where the floor stops."},
+     {"k": "win_days", "n": [5, 15], "min_profit": [150, 600]},
+     {"k": "lots", "micro": 1, "note": "A micro counts as a full contract here."},
+     {"k": "overnight", "ok": true},
+     {"k": "weekend", "ok": true}]}]},
+  {"id": "direct-static", "name": "Direct to Funded $100K, fixed floor", "src": "direct-to-funded", "about": "No test: funded from the first day, for one payment.",
+   "sizes": [
+    {"size": 100000, "max_loss": 5000, "lots": 3, "fee": 997}],
+   "stages": [
+    {"id": "funded", "name": "Funded from day one", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static"},
+     {"k": "win_days", "n": 20, "min_profit": 500},
+     {"k": "lots", "micro": 1, "note": "A micro counts as a full contract here."},
+     {"k": "overnight", "ok": true},
+     {"k": "weekend", "ok": true}]}]}
+ ]
+}

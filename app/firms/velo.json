@@ -1,0 +1,89 @@
+{
+ "id": "velo",
+ "name": "Velotrade",
+ "site": "https://velotrade.com/",
+ "status": "open",
+ "researched": "2026-12-29",
+ "markets": ["crypto", "forex", "stocks", "indices"],
+ "clock": {"tz": "Etc/UTC", "start": "00:00", "unclear": "The pages read do not print the hour the day turns; midnight UTC is assumed."},
+ "about": "Fixed floors, no best-day rule, no time limit; five trading days per phase.",
+ "note": "The pages name the smallest and the largest size of each plan; the sizes between them are in the shop.",
+ "sources": {
+  "velotrade-com-challenges": {"url": "https://velotrade.com/challenges", "title": "Prop Firm Challenges From $40: Get Funded to $200K", "read": "2026-12-29", "seen": ["5,000", "54", "100K", "10", "5", "80", "67", "7", "4", "40", "200,000", "3"]},
+  "velotrade-com-rules": {"url": "https://velotrade.com/rules", "title": "Trading Rules", "read": "2026-12-29", "seen": ["30"]}
+ },
+ "programs": [
+  {"id": "classic-2-step", "name": "Classic 2-Step", "src": "velotrade-com-challenges",
+   "sizes": [
+    {"size": 5000, "fee": 54},
+    {"size": 100000}],
+   "stages": [
+    {"id": "1", "name": "Phase 1", "rules": [
+     {"k": "target", "pct": 10},
+     {"k": "max_loss", "mode": "static", "pct": 10},
+     {"k": "daily_loss", "pct": 5, "effect": "fail"},
+     {"k": "min_days", "n": 5},
+     {"k": "time_limit", "n": null},
+     {"k": "news", "ok": true},
+     {"k": "weekend", "ok": true, "note": "Single stocks can have tighter rules."},
+     {"k": "inactivity", "n": 30, "src": "velotrade-com-rules"}]},
+    {"id": "2", "name": "Phase 2", "rules": [
+     {"k": "target", "pct": 5},
+     {"k": "max_loss", "mode": "static", "pct": 10},
+     {"k": "daily_loss", "pct": 5, "effect": "fail"},
+     {"k": "min_days", "n": 5},
+     {"k": "time_limit", "n": null},
+     {"k": "news", "ok": true},
+     {"k": "weekend", "ok": true, "note": "Single stocks can have tighter rules."},
+     {"k": "inactivity", "n": 30, "src": "velotrade-com-rules"}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 10},
+     {"k": "daily_loss", "pct": 5, "effect": "fail"},
+     {"k": "news", "ok": true},
+     {"k": "weekend", "ok": true, "note": "Single stocks can have tighter rules."},
+     {"k": "inactivity", "n": 30, "src": "velotrade-com-rules"},
+     {"k": "payout", "split": 80, "say": "90% with an add-on."}]}]},
+  {"id": "classic-1-step", "name": "Classic 1-Step", "src": "velotrade-com-challenges",
+   "sizes": [
+    {"size": 5000, "fee": 67},
+    {"size": 100000}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target", "pct": 10},
+     {"k": "max_loss", "mode": "static", "pct": 7},
+     {"k": "daily_loss", "pct": 4, "effect": "fail"},
+     {"k": "min_days", "n": 5},
+     {"k": "time_limit", "n": null},
+     {"k": "news", "ok": true},
+     {"k": "weekend", "ok": true, "note": "Single stocks can have tighter rules."},
+     {"k": "inactivity", "n": 30, "src": "velotrade-com-rules"}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 7},
+     {"k": "daily_loss", "pct": 4, "effect": "fail"},
+     {"k": "news", "ok": true},
+     {"k": "weekend", "ok": true, "note": "Single stocks can have tighter rules."},
+     {"k": "inactivity", "n": 30, "src": "velotrade-com-rules"},
+     {"k": "payout", "split": 80, "say": "90% with an add-on."}]}]},
+  {"id": "pro-1-step", "name": "PRO 1-Step", "src": "velotrade-com-challenges",
+   "sizes": [
+    {"size": 5000, "fee": 40},
+    {"size": 200000}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target", "pct": 10},
+     {"k": "max_loss", "mode": "static", "pct": 3},
+     {"k": "daily_loss", "pct": 3, "effect": "fail"},
+     {"k": "min_days", "n": 5},
+     {"k": "time_limit", "n": null},
+     {"k": "news", "ok": true},
+     {"k": "weekend", "ok": true, "note": "Single stocks can have tighter rules."},
+     {"k": "inactivity", "n": 30, "src": "velotrade-com-rules"}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 3},
+     {"k": "daily_loss", "pct": 3, "effect": "fail"},
+     {"k": "news", "ok": true},
+     {"k": "weekend", "ok": true, "note": "Single stocks can have tighter rules."},
+     {"k": "inactivity", "n": 30, "src": "velotrade-com-rules"},
+     {"k": "payout", "split": 80, "say": "90% with an add-on."}]}]}
+ ]
+}

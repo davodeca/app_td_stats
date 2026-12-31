@@ -1,0 +1,111 @@
+{
+ "id": "icfunded",
+ "name": "IC Funded",
+ "site": "https://www.icfunded.com/",
+ "status": "open",
+ "researched": "2026-12-29",
+ "markets": ["forex", "indices", "metals", "crypto"],
+ "clock": {"tz": "Europe/Athens", "start": "00:00"},
+ "about": "Broker-backed tests with fixed floors. Swing is the one that lets you hold over the weekend.",
+ "note": "Its pricing page calls the daily-limit formula a draft that is still under review.",
+ "sources": {
+  "en-rules": {"url": "https://www.icfunded.com/en/rules", "title": "IC Funded rules - ICFunded", "read": "2026-12-29", "seen": ["5,000", "74", "10K", "25K", "50K", "100K", "200K", "10", "3", "5"]},
+  "icfunded-com-pricing": {"url": "https://www.icfunded.com/pricing", "title": "ICFunded", "read": "2026-12-29", "seen": ["5", "5,000", "74", "10K", "25K", "50K", "100K", "10", "3", "0.50", "1.50"]},
+  "how-it-works": {"url": "https://www.icfunded.com/en/how-it-works", "title": "How It Works - ICFunded", "read": "2026-12-29", "seen": ["10", "6", "3", "80", "5"]}
+ },
+ "programs": [
+  {"id": "2-step", "name": "2-Step Professional", "src": "en-rules",
+   "sizes": [
+    {"size": 5000, "fee": 74},
+    {"size": 10000},
+    {"size": 25000},
+    {"size": 50000},
+    {"size": 100000},
+    {"size": 200000}],
+   "stages": [
+    {"id": "1", "name": "Step 1", "rules": [
+     {"k": "target", "pct": 10},
+     {"k": "max_loss", "mode": "static", "pct": 10},
+     {"k": "daily_loss", "pct": 5, "effect": "fail", "base": "equity", "unclear": "The firm marks this formula as a draft.", "src": "icfunded-com-pricing"},
+     {"k": "min_days", "n": 3, "note": "Days on which you opened a trade that made money."},
+     {"k": "time_limit", "n": null, "src": "how-it-works"},
+     {"k": "news", "ok": true},
+     {"k": "weekend", "ok": false}]},
+    {"id": "2", "name": "Step 2", "rules": [
+     {"k": "target", "pct": 5},
+     {"k": "max_loss", "mode": "static", "pct": 10},
+     {"k": "daily_loss", "pct": 5, "effect": "fail", "base": "equity", "unclear": "The firm marks this formula as a draft.", "src": "icfunded-com-pricing"},
+     {"k": "min_days", "n": 3, "note": "Days on which you opened a trade that made money."},
+     {"k": "time_limit", "n": null, "src": "how-it-works"},
+     {"k": "news", "ok": true},
+     {"k": "weekend", "ok": false}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 10},
+     {"k": "daily_loss", "pct": 5, "effect": "fail", "base": "equity", "unclear": "The firm marks this formula as a draft.", "src": "icfunded-com-pricing"},
+     {"k": "news", "ok": true},
+     {"k": "weekend", "ok": false},
+     {"k": "payout", "say": "You keep up to 90%. Every 14 days.", "src": "how-it-works"}]}]},
+  {"id": "1-step", "name": "1-Step Accelerated", "src": "how-it-works",
+   "sizes": [
+    {"size": 5000, "src": "en-rules"},
+    {"size": 10000, "src": "en-rules"},
+    {"size": 25000, "src": "en-rules"},
+    {"size": 50000, "src": "en-rules"},
+    {"size": 100000, "src": "en-rules"},
+    {"size": 200000, "src": "en-rules"}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target", "pct": 10},
+     {"k": "max_loss", "pct": 6, "unclear": "The page read does not say whether the floor is fixed or trails."},
+     {"k": "daily_loss", "pct": 3, "effect": "fail"},
+     {"k": "time_limit", "n": null}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "pct": 6, "unclear": "The page read does not say whether the floor is fixed or trails."},
+     {"k": "daily_loss", "pct": 3, "effect": "fail"},
+     {"k": "payout", "say": "You keep up to 90%. Every 14 days."}]}]},
+  {"id": "2-step-swing", "name": "2-Step Swing", "src": "icfunded-com-pricing",
+   "sizes": [
+    {"size": 5000, "fee": 74, "src": "icfunded-com-pricing"},
+    {"size": 10000, "src": "icfunded-com-pricing"},
+    {"size": 25000, "src": "icfunded-com-pricing"},
+    {"size": 50000, "src": "icfunded-com-pricing"},
+    {"size": 100000, "src": "icfunded-com-pricing"}],
+   "stages": [
+    {"id": "1", "name": "Step 1", "rules": [
+     {"k": "target", "pct": 10},
+     {"k": "max_loss", "mode": "static", "pct": 10},
+     {"k": "daily_loss", "pct": 5, "effect": "fail", "base": "equity", "unclear": "The firm marks this formula as a draft."},
+     {"k": "win_days", "n": 3},
+     {"k": "time_limit", "n": null},
+     {"k": "overnight", "ok": true},
+     {"k": "weekend", "ok": true}]},
+    {"id": "2", "name": "Step 2", "rules": [
+     {"k": "target", "pct": 5},
+     {"k": "max_loss", "mode": "static", "pct": 10},
+     {"k": "daily_loss", "pct": 5, "effect": "fail", "base": "equity", "unclear": "The firm marks this formula as a draft."},
+     {"k": "win_days", "n": 3},
+     {"k": "time_limit", "n": null},
+     {"k": "overnight", "ok": true},
+     {"k": "weekend", "ok": true}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 10},
+     {"k": "daily_loss", "pct": 5, "effect": "fail", "base": "equity", "unclear": "The firm marks this formula as a draft."},
+     {"k": "win_days", "n": 3, "min_pct": 0.5},
+     {"k": "trade_risk", "pct": 1.5},
+     {"k": "overnight", "ok": true},
+     {"k": "weekend", "ok": true},
+     {"k": "payout", "split": 80, "say": "Every 14 days.", "src": "how-it-works"}]}]},
+  {"id": "instant", "name": "Instant Funded", "src": "how-it-works", "about": "No test: funded from the first day.",
+   "sizes": [
+    {"size": 5000, "src": "icfunded-com-pricing"},
+    {"size": 10000, "src": "icfunded-com-pricing"},
+    {"size": 25000, "src": "icfunded-com-pricing"},
+    {"size": 50000, "src": "icfunded-com-pricing"},
+    {"size": 100000, "src": "icfunded-com-pricing"}],
+   "stages": [
+    {"id": "funded", "name": "Funded from day one", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "eod", "pct": 5},
+     {"k": "daily_loss", "pct": 3, "effect": "fail", "base": "equity"},
+     {"k": "payout", "split": 80, "say": "Every 14 days."}]}]}
+ ]
+}

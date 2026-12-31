@@ -308,13 +308,18 @@ def test_an_empty_profile_opens(db):
 def test_a_real_result_is_checked_by_someone_else(db):
     ann, sam = player(db), player(db, "Sam")
     row = topstep(db, ann)
-    with pytest.raises(ChallengeError):
-        challenges.check_proof(db, sam, row)
+    with pytest.raises(ChallengeError):  # no picture yet
+        challenges.check_proof(db, sam, row, "")
     row.proof_path = "proofs/x.png"
-    with pytest.raises(ChallengeError):
-        challenges.check_proof(db, ann, row)
+    mark = challenges.proof_mark(row)
+    with pytest.raises(ChallengeError):  # nobody confirms their own
+        challenges.check_proof(db, ann, row, mark)
     assert look(db, row).proof == "picture"
-    challenges.check_proof(db, sam, row)
+    row.proof_path = "proofs/y.png"
+    with pytest.raises(ChallengeError):  # another picture took its place after Sam opened the page
+        challenges.check_proof(db, sam, row, mark)
+    assert look(db, row).proof == "picture"
+    challenges.check_proof(db, sam, row, challenges.proof_mark(row))
     assert look(db, row).proof == "real"
 
 

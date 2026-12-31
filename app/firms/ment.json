@@ -1,0 +1,63 @@
+{
+ "id": "ment",
+ "name": "Ment Funding",
+ "site": "https://mentfunding.com/",
+ "status": "open",
+ "researched": "2026-12-29",
+ "markets": ["forex", "indices", "metals", "futures"],
+ "clock": {"tz": "America/New_York", "start": "17:00"},
+ "about": "A one-step test with a fixed floor. The futures version adds a 90-day window and a best-day rule.",
+ "note": "Everything is printed on its home page. Fees are shown at checkout only, and equities accounts are sold too.",
+ "sources": {
+  "mentfunding-com": {"url": "https://mentfunding.com/", "title": "Ment Funding - Funded. No time limits.", "read": "2026-12-29", "seen": ["25K", "50K", "100,000", "200K", "400K", "2,000,000", "10", "6", "5", "0", "3", "30", "75", "33"]}
+ },
+ "programs": [
+  {"id": "forex", "name": "Forex", "src": "mentfunding-com", "markets": ["forex", "indices", "metals"],
+   "sizes": [
+    {"size": 25000},
+    {"size": 50000},
+    {"size": 100000},
+    {"size": 200000},
+    {"size": 400000},
+    {"size": 1000000},
+    {"size": 2000000}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target", "pct": 10},
+     {"k": "max_loss", "mode": "static", "pct": 6},
+     {"k": "daily_loss", "pct": 5, "effect": "fail", "base": "balance", "unclear": "The rules say 5%; a banner on the same page says 4% on every plan."},
+     {"k": "min_days", "n": 0},
+     {"k": "time_limit", "n": null},
+     {"k": "news", "ok": false, "minutes": 3, "note": "No opening around the release; holding through it is fine."},
+     {"k": "weekend", "ok": false, "note": "Closed by 3:45 PM New York time on Friday, unless the add-on was bought."},
+     {"k": "inactivity", "n": 30}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 6, "note": "Moves to the starting balance after the first payout."},
+     {"k": "daily_loss", "pct": 5, "effect": "fail", "base": "balance", "unclear": "The rules say 5%; a banner on the same page says 4% on every plan."},
+     {"k": "news", "ok": false, "minutes": 3, "note": "No opening around the release; holding through it is fine."},
+     {"k": "weekend", "ok": false, "note": "Closed by 3:45 PM New York time on Friday, unless the add-on was bought."},
+     {"k": "inactivity", "n": 30},
+     {"k": "payout", "split": 75, "say": "Up to 90% with an add-on."}]}]},
+  {"id": "futures", "name": "Futures", "src": "mentfunding-com", "markets": ["futures"],
+   "sizes": [
+    {"size": 25000},
+    {"size": 50000},
+    {"size": 100000},
+    {"size": 200000},
+    {"size": 400000}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target", "pct": 10},
+     {"k": "max_loss", "mode": "static", "pct": 6},
+     {"k": "daily_loss", "pct": 3, "effect": "fail", "base": "balance", "unclear": "The rules say 3%; a banner on the same page says 4% on every plan."},
+     {"k": "consistency", "pct": 33, "of": "profit", "effect": "more"},
+     {"k": "time_limit", "n": 90},
+     {"k": "news", "ok": true}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 6, "note": "Moves to the starting balance after the first payout."},
+     {"k": "daily_loss", "pct": 3, "effect": "fail", "base": "balance", "unclear": "The rules say 3%; a banner on the same page says 4% on every plan."},
+     {"k": "time_limit", "n": null},
+     {"k": "news", "ok": true},
+     {"k": "payout", "split": 75, "say": "Up to 90% with an add-on."}]}]}
+ ]
+}

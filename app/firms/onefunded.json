@@ -1,0 +1,171 @@
+{
+ "id": "onefunded",
+ "name": "OneFunded",
+ "site": "https://onefunded.com/",
+ "status": "open",
+ "researched": "2026-12-29",
+ "markets": ["forex", "indices", "metals", "crypto"],
+ "clock": {"tz": "Etc/UTC", "start": "00:00"},
+ "about": "Three tests with fixed floors. The $100,000 account has its own, stricter rules on the best day and on exposure.",
+ "note": "The rule pages name the smallest and the largest size only. The $100,000 account has stricter rules, so it stands as a plan of its own.",
+ "sources": {
+  "core-challenge": {"url": "https://help.onefunded.com/core-challenge/", "title": "Core Challenge", "read": "2026-12-29", "seen": ["5,000", "8", "10", "5", "3", "2", "50", "80", "100,000", "30"]},
+  "what-changes": {"url": "https://help.onefunded.com/funded-vs-evaluation-what-changes/", "title": "Funded vs evaluation: what changes", "read": "2026-12-29", "seen": ["60", "30"]},
+  "value-challenge": {"url": "https://help.onefunded.com/value-challenge/", "title": "Value Challenge", "read": "2026-12-29", "seen": ["5,000", "8", "4", "2", "6", "50", "80", "100,000", "40", "30"]},
+  "flash-challenge": {"url": "https://help.onefunded.com/flash-challenge/", "title": "Flash Challenge", "read": "2026-12-29", "seen": ["5,000", "10", "8", "4", "50", "2", "80", "100,000", "5", "30"]}
+ },
+ "programs": [
+  {"id": "core", "name": "Core", "src": "core-challenge",
+   "sizes": [
+    {"size": 5000}],
+   "stages": [
+    {"id": "1", "name": "Phase 1", "rules": [
+     {"k": "target", "pct": 8},
+     {"k": "max_loss", "mode": "static", "pct": 10},
+     {"k": "daily_loss", "pct": 5, "effect": "fail", "base": "equity"},
+     {"k": "min_days", "n": 3},
+     {"k": "trade_risk", "pct": 2},
+     {"k": "conduct", "say": "At most 3% at risk in all open trades of one idea."},
+     {"k": "inactivity", "n": 60, "src": "what-changes"}]},
+    {"id": "2", "name": "Phase 2", "rules": [
+     {"k": "target", "pct": 5},
+     {"k": "max_loss", "mode": "static", "pct": 10},
+     {"k": "daily_loss", "pct": 5, "effect": "fail", "base": "equity"},
+     {"k": "min_days", "n": 3},
+     {"k": "trade_risk", "pct": 2},
+     {"k": "conduct", "say": "At most 3% at risk in all open trades of one idea."},
+     {"k": "inactivity", "n": 60, "src": "what-changes"}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 10},
+     {"k": "daily_loss", "pct": 5, "effect": "fail", "base": "equity"},
+     {"k": "consistency", "pct": 50, "of": "profit", "effect": "payout"},
+     {"k": "trade_risk", "pct": 2},
+     {"k": "inactivity", "n": 30, "src": "what-changes"},
+     {"k": "payout", "split": 80, "say": "Every 14 days; 90% with an add-on."}]}]},
+  {"id": "core-100k", "name": "Core $100K", "src": "core-challenge",
+   "sizes": [
+    {"size": 100000}],
+   "stages": [
+    {"id": "1", "name": "Phase 1", "rules": [
+     {"k": "target", "pct": 8},
+     {"k": "max_loss", "mode": "static", "pct": 10},
+     {"k": "daily_loss", "pct": 5, "effect": "fail", "base": "equity"},
+     {"k": "min_days", "n": 3},
+     {"k": "trade_risk", "pct": 2},
+     {"k": "consistency", "pct": 50, "of": "profit", "effect": "more"},
+     {"k": "conduct", "say": "At most 2% at risk in all open trades of one idea."},
+     {"k": "inactivity", "n": 60, "src": "what-changes"}]},
+    {"id": "2", "name": "Phase 2", "rules": [
+     {"k": "target", "pct": 5},
+     {"k": "max_loss", "mode": "static", "pct": 10},
+     {"k": "daily_loss", "pct": 5, "effect": "fail", "base": "equity"},
+     {"k": "min_days", "n": 3},
+     {"k": "trade_risk", "pct": 2},
+     {"k": "consistency", "pct": 50, "of": "profit", "effect": "more"},
+     {"k": "conduct", "say": "At most 2% at risk in all open trades of one idea."},
+     {"k": "inactivity", "n": 60, "src": "what-changes"}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 10},
+     {"k": "daily_loss", "pct": 5, "effect": "fail", "base": "equity"},
+     {"k": "consistency", "pct": 30, "of": "profit", "effect": "payout"},
+     {"k": "trade_risk", "pct": 2},
+     {"k": "inactivity", "n": 30, "src": "what-changes"},
+     {"k": "payout", "split": 80, "say": "Every 14 days; 90% with an add-on."}]}]},
+  {"id": "value", "name": "Value", "src": "value-challenge",
+   "sizes": [
+    {"size": 5000}],
+   "stages": [
+    {"id": "1", "name": "Phase 1", "rules": [
+     {"k": "target", "pct": 8},
+     {"k": "max_loss", "mode": "static", "pct": 8},
+     {"k": "daily_loss", "pct": 4, "effect": "fail", "base": "equity"},
+     {"k": "min_days", "n": 4},
+     {"k": "trade_risk", "pct": 2},
+     {"k": "conduct", "say": "At most 3% at risk in all open trades of one idea."},
+     {"k": "inactivity", "n": 60, "src": "what-changes"}]},
+    {"id": "2", "name": "Phase 2", "rules": [
+     {"k": "target", "pct": 6},
+     {"k": "max_loss", "mode": "static", "pct": 8},
+     {"k": "daily_loss", "pct": 4, "effect": "fail", "base": "equity"},
+     {"k": "min_days", "n": 4},
+     {"k": "trade_risk", "pct": 2},
+     {"k": "conduct", "say": "At most 3% at risk in all open trades of one idea."},
+     {"k": "inactivity", "n": 60, "src": "what-changes"}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 8},
+     {"k": "daily_loss", "pct": 4, "effect": "fail", "base": "equity"},
+     {"k": "consistency", "pct": 50, "of": "profit", "effect": "payout"},
+     {"k": "trade_risk", "pct": 2},
+     {"k": "inactivity", "n": 30, "src": "what-changes"},
+     {"k": "payout", "split": 80, "say": "Every 14 days; 90% with an add-on."}]}]},
+  {"id": "value-100k", "name": "Value $100K", "src": "value-challenge",
+   "sizes": [
+    {"size": 100000}],
+   "stages": [
+    {"id": "1", "name": "Phase 1", "rules": [
+     {"k": "target", "pct": 8},
+     {"k": "max_loss", "mode": "static", "pct": 8},
+     {"k": "daily_loss", "pct": 4, "effect": "fail", "base": "equity"},
+     {"k": "min_days", "n": 4},
+     {"k": "trade_risk", "pct": 2},
+     {"k": "consistency", "pct": 40, "of": "profit", "effect": "more"},
+     {"k": "conduct", "say": "At most 2% at risk in all open trades of one idea."},
+     {"k": "inactivity", "n": 60, "src": "what-changes"}]},
+    {"id": "2", "name": "Phase 2", "rules": [
+     {"k": "target", "pct": 6},
+     {"k": "max_loss", "mode": "static", "pct": 8},
+     {"k": "daily_loss", "pct": 4, "effect": "fail", "base": "equity"},
+     {"k": "min_days", "n": 4},
+     {"k": "trade_risk", "pct": 2},
+     {"k": "consistency", "pct": 40, "of": "profit", "effect": "more"},
+     {"k": "conduct", "say": "At most 2% at risk in all open trades of one idea."},
+     {"k": "inactivity", "n": 60, "src": "what-changes"}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 8},
+     {"k": "daily_loss", "pct": 4, "effect": "fail", "base": "equity"},
+     {"k": "consistency", "pct": 30, "of": "profit", "effect": "payout"},
+     {"k": "trade_risk", "pct": 2},
+     {"k": "inactivity", "n": 30, "src": "what-changes"},
+     {"k": "payout", "split": 80, "say": "Every 14 days; 90% with an add-on."}]}]},
+  {"id": "flash", "name": "Flash", "src": "flash-challenge",
+   "sizes": [
+    {"size": 5000}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target", "pct": 10},
+     {"k": "max_loss", "mode": "static", "pct": 8},
+     {"k": "daily_loss", "pct": 4, "effect": "fail", "base": "equity"},
+     {"k": "consistency", "pct": 50, "of": "profit", "effect": "more"},
+     {"k": "min_days", "n": 0},
+     {"k": "trade_risk", "pct": 2},
+     {"k": "conduct", "say": "At most 3% at risk in all open trades of one idea."},
+     {"k": "inactivity", "n": 60, "src": "what-changes"}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 8},
+     {"k": "daily_loss", "pct": 4, "effect": "fail", "base": "equity"},
+     {"k": "consistency", "pct": 50, "of": "profit", "effect": "payout"},
+     {"k": "trade_risk", "pct": 2},
+     {"k": "inactivity", "n": 30, "src": "what-changes"},
+     {"k": "payout", "split": 80, "say": "Every 14 days; 90% with an add-on."}]}]},
+  {"id": "flash-100k", "name": "Flash $100K", "src": "flash-challenge",
+   "sizes": [
+    {"size": 100000}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target", "pct": 10},
+     {"k": "max_loss", "mode": "static", "pct": 8},
+     {"k": "daily_loss", "pct": 4, "effect": "fail", "base": "equity"},
+     {"k": "consistency", "pct": 50, "of": "profit", "effect": "more"},
+     {"k": "min_days", "n": 5},
+     {"k": "trade_risk", "pct": 2},
+     {"k": "conduct", "say": "At most 2% at risk in all open trades of one idea."},
+     {"k": "inactivity", "n": 60, "src": "what-changes"}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 8},
+     {"k": "daily_loss", "pct": 4, "effect": "fail", "base": "equity"},
+     {"k": "consistency", "pct": 30, "of": "profit", "effect": "payout"},
+     {"k": "trade_risk", "pct": 2},
+     {"k": "inactivity", "n": 30, "src": "what-changes"},
+     {"k": "payout", "split": 80, "say": "Every 14 days; 90% with an add-on."}]}]}
+ ]
+}

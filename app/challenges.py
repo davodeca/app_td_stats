@@ -460,8 +460,8 @@ def proof_mark(row: Challenge) -> str:
 
 
 def check_proof(db: Session, viewer: Player, row: Challenge, looked: str) -> None:
-    """Another player looked at the picture of the real result. `looked` is when the picture they saw
-    was sent, so one put in its place a moment before is never confirmed unseen."""
+    """Another player looked at the picture of the real result. `looked` marks the picture they saw,
+    so one put in its place a moment before is never confirmed unseen."""
     if row.player_id == viewer.id:
         raise ChallengeError("Someone else has to look at it.")
     if not row.proof_path:

@@ -1,0 +1,94 @@
+{
+ "id": "hyro",
+ "name": "HyroTrader",
+ "site": "https://www.hyrotrader.com/",
+ "status": "open",
+ "researched": "2026-12-29",
+ "markets": ["crypto"],
+ "clock": {"tz": "Etc/UTC", "start": "00:00", "unclear": "The pages read do not print the hour the day turns; midnight UTC is assumed."},
+ "about": "Crypto tests with fixed floors and no time limit. The best day is capped against the target, not the profit.",
+ "note": "The pages read print the rules in percent and account sizes only as \"up to $200,000\", so that size stands here. Entry prices start at $9 for Core, $59 for Two-Step and $69 for One-Step.",
+ "sources": {
+  "trading-rules": {"url": "https://www.hyrotrader.com/trading-rules/", "title": "HyroTrader Trading Rules for Crypto Prop Trading", "read": "2026-12-29", "seen": ["10", "8", "4", "40", "3", "80", "5", "2"]},
+  "evaluations": {"url": "https://www.hyrotrader.com/evaluations/", "title": "Crypto Prop Firm Challenge From $9", "read": "2026-12-29", "seen": []}
+ },
+ "programs": [
+  {"id": "one-step", "name": "One-Step", "src": "trading-rules",
+   "sizes": [
+    {"size": 200000, "src": "evaluations"}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target", "pct": 10},
+     {"k": "max_loss", "mode": "static", "pct": 8},
+     {"k": "daily_loss", "pct": 4, "effect": "fail"},
+     {"k": "consistency", "pct": 40, "of": "target", "effect": "more"},
+     {"k": "min_days", "n": 3},
+     {"k": "time_limit", "n": null},
+     {"k": "news", "ok": true},
+     {"k": "weekend", "ok": true}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 8},
+     {"k": "daily_loss", "pct": 4, "effect": "fail"},
+     {"k": "news", "ok": true},
+     {"k": "weekend", "ok": true},
+     {"k": "payout", "split": 80, "say": "Up to 90% later. One payout covers at most 5% of the starting balance."}]}]},
+  {"id": "core", "name": "Core", "src": "trading-rules",
+   "sizes": [
+    {"size": 200000, "src": "evaluations"}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target", "pct": 10},
+     {"k": "max_loss", "mode": "static", "pct": 5},
+     {"k": "daily_loss", "pct": 3, "effect": "fail"},
+     {"k": "consistency", "pct": 40, "of": "target", "effect": "more"},
+     {"k": "min_days", "n": 4},
+     {"k": "time_limit", "n": null},
+     {"k": "news", "ok": true},
+     {"k": "weekend", "ok": true}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 5},
+     {"k": "daily_loss", "pct": 3, "effect": "fail"},
+     {"k": "news", "ok": true},
+     {"k": "weekend", "ok": true},
+     {"k": "payout", "split": 80, "say": "One payout covers at most 5% of the starting balance."}]}]},
+  {"id": "two-step", "name": "Two-Step", "src": "trading-rules",
+   "sizes": [
+    {"size": 200000, "src": "evaluations"}],
+   "stages": [
+    {"id": "1", "name": "Phase 1", "rules": [
+     {"k": "target", "pct": 10},
+     {"k": "max_loss", "mode": "static", "pct": 10},
+     {"k": "daily_loss", "pct": 5, "effect": "fail"},
+     {"k": "consistency", "pct": 40, "of": "target", "effect": "more"},
+     {"k": "min_days", "n": 4},
+     {"k": "time_limit", "n": null},
+     {"k": "news", "ok": true},
+     {"k": "weekend", "ok": true}]},
+    {"id": "2", "name": "Phase 2", "rules": [
+     {"k": "target", "pct": 5},
+     {"k": "max_loss", "mode": "static", "pct": 10},
+     {"k": "daily_loss", "pct": 5, "effect": "fail"},
+     {"k": "consistency", "pct": 40, "of": "target", "effect": "more"},
+     {"k": "min_days", "n": 4},
+     {"k": "time_limit", "n": null},
+     {"k": "news", "ok": true},
+     {"k": "weekend", "ok": true}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 10},
+     {"k": "daily_loss", "pct": 5, "effect": "fail"},
+     {"k": "news", "ok": true},
+     {"k": "weekend", "ok": true},
+     {"k": "payout", "split": 80, "say": "Up to 90% later. One payout covers at most 5% of the starting balance."}]}]},
+  {"id": "instant", "name": "Instant", "src": "trading-rules", "about": "No test: funded once your identity is checked.",
+   "sizes": [
+    {"size": 200000, "src": "evaluations"}],
+   "stages": [
+    {"id": "funded", "name": "Funded from day one", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 5},
+     {"k": "daily_loss", "pct": 3, "effect": "fail"},
+     {"k": "trade_risk", "pct": 2, "note": "The first time is a warning, the second ends the account."},
+     {"k": "min_days", "n": 3},
+     {"k": "news", "ok": true},
+     {"k": "weekend", "ok": true}]}]}
+ ]
+}

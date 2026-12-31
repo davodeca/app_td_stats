@@ -1,0 +1,114 @@
+{
+ "id": "uprofit",
+ "name": "UProfit",
+ "site": "https://uprofit.com/",
+ "status": "open",
+ "researched": "2026-12-29",
+ "markets": ["futures"],
+ "clock": {"tz": "America/New_York", "start": "18:00", "flat_by": "16:10"},
+ "about": "Monthly tests with an end-of-day floor that stops at the starting balance. Soft adds a daily limit that only pauses you; Flex has none.",
+ "note": "An older DAY programme is still described in its help centre; it is not recorded.",
+ "closed_to": {"countries": ["North Korea", "Iran", "Cuba", "Syria", "Sudan", "Iraq", "Afghanistan", "Libya", "Myanmar", "Pakistan"], "src": "restricted-countries"},
+ "sources": {
+  "restricted-countries": {"url": "https://uprofit.com/help/-restricted-countries-41564123018772", "title": "How can", "read": "2026-12-29", "seen": []},
+  "flex-trading-parameters": {"url": "https://uprofit.com/help/uprofit-flex-trading-parameters-52062905513620", "title": "How can", "read": "2026-12-29", "seen": ["7"]},
+  "uprofit-home": {"url": "https://uprofit.com/", "title": "Funding Since 2019", "read": "2026-12-29", "seen": ["50K", "3,000", "2,000", "3", "147", "100K", "6,000", "6", "227", "150K", "9,000", "4,500", "9", "377"]},
+  "uprofit-flex-50k": {"url": "https://uprofit.com/help/uprofit-flex-50k-52062400375060", "title": "How can", "read": "2026-12-29", "seen": []},
+  "markets-and-trading-hours": {"url": "https://uprofit.com/help/-markets-and-trading-hours-38279727543188", "title": "How can", "read": "2026-12-29", "seen": []},
+  "flex-live-virtual-50k": {"url": "https://uprofit.com/help/uprofit-flex-live-virtual-50k-52062598543508", "title": "How can", "read": "2026-12-29", "seen": ["40", "90"]},
+  "uprofit-flex-10k": {"url": "https://uprofit.com/help/uprofit-flex-10k-54395134778260", "title": "How can", "read": "2026-12-29", "seen": ["10,000", "800", "400", "50"]},
+  "flex-live-virtual-10k": {"url": "https://uprofit.com/help/uprofit-flex-live-virtual-10k-54395343573908", "title": "How can", "read": "2026-12-29", "seen": ["40", "90"]},
+  "soft-trading-parameters": {"url": "https://uprofit.com/help/uprofit-soft-trading-parameters-52063207935892", "title": "How can", "read": "2026-12-29", "seen": []},
+  "uprofit-soft-50k": {"url": "https://uprofit.com/help/uprofit-soft-50k-52063403210132", "title": "How can", "read": "2026-12-29", "seen": []},
+  "soft-live-virtual-10k": {"url": "https://uprofit.com/help/uprofit-soft-live-virtual-10k-54394490735252", "title": "How can", "read": "2026-12-29", "seen": ["40", "90"]},
+  "one-50k-account": {"url": "https://uprofit.com/help/how-does-the-one-50k-account-work-49114317399828", "title": "How can", "read": "2026-12-29", "seen": ["50,000", "2,500", "1,000", "2", "120", "50"]}
+ },
+ "programs": [
+  {"id": "flex", "name": "Flex", "src": "flex-trading-parameters",
+   "sizes": [
+    {"size": 50000, "target": 3000, "max_loss": 2000, "lots": 3, "fee": 147, "src": "uprofit-home"},
+    {"size": 100000, "target": 6000, "max_loss": 3000, "lots": 6, "fee": 227, "src": "uprofit-home"},
+    {"size": 150000, "target": 9000, "max_loss": 4500, "lots": 9, "fee": 377, "src": "uprofit-home"}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "lock": 0},
+     {"k": "consistency", "pct": 50, "of": "profit", "effect": "more", "src": "uprofit-home"},
+     {"k": "lots", "micro": 10, "src": "uprofit-flex-50k"},
+     {"k": "overnight", "ok": false, "src": "markets-and-trading-hours"}]},
+    {"id": "funded", "name": "Virtual Live", "funded": true, "src": "flex-live-virtual-50k", "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 0, "src": "flex-trading-parameters"},
+     {"k": "consistency", "pct": 40, "of": "profit", "effect": "payout"},
+     {"k": "inactivity", "n": 7, "note": "At least one trade a week.", "src": "flex-trading-parameters"},
+     {"k": "overnight", "ok": false, "src": "markets-and-trading-hours"},
+     {"k": "scaling", "say": "You start with fewer contracts and get more with profit.", "src": "flex-trading-parameters"},
+     {"k": "payout", "split": 90, "say": "Above a safety net of $2,500 on the $50,000 account, at most $1,500 each time."}]}]},
+  {"id": "flex-10k", "name": "Flex $10K", "src": "uprofit-flex-10k",
+   "sizes": [
+    {"size": 10000, "target": 800, "max_loss": 400}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "lock": 0},
+     {"k": "consistency", "pct": 50, "of": "profit", "effect": "more"},
+     {"k": "lots", "by": 0.5, "micro": 10, "note": "Five micros."},
+     {"k": "overnight", "ok": false, "src": "markets-and-trading-hours"}]},
+    {"id": "funded", "name": "Virtual Live", "funded": true, "src": "flex-live-virtual-10k", "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 0},
+     {"k": "consistency", "pct": 40, "of": "profit", "effect": "payout"},
+     {"k": "inactivity", "n": 7},
+     {"k": "overnight", "ok": false, "src": "markets-and-trading-hours"},
+     {"k": "payout", "split": 90, "say": "Above a safety net of $500, at most $300 each time."}]}]},
+  {"id": "soft", "name": "Soft", "src": "soft-trading-parameters",
+   "sizes": [
+    {"size": 50000, "target": 3000, "max_loss": 2000, "daily_loss": 1100, "lots": 3, "fee": 130, "src": "uprofit-home"},
+    {"size": 100000, "target": 6000, "max_loss": 3000, "daily_loss": 2200, "lots": 6, "fee": 193, "src": "uprofit-home"},
+    {"size": 150000, "target": 9000, "max_loss": 4500, "daily_loss": 3000, "lots": 9, "fee": 327, "src": "uprofit-home"}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "lock": 0},
+     {"k": "daily_loss", "effect": "pause"},
+     {"k": "consistency", "pct": 50, "of": "profit", "effect": "more", "src": "uprofit-home"},
+     {"k": "lots", "micro": 10, "src": "uprofit-soft-50k"},
+     {"k": "overnight", "ok": false, "src": "markets-and-trading-hours"}]},
+    {"id": "funded", "name": "Virtual Live", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 0},
+     {"k": "daily_loss", "effect": "pause"},
+     {"k": "consistency", "pct": 40, "of": "profit", "effect": "payout", "src": "soft-live-virtual-10k"},
+     {"k": "inactivity", "n": 7, "src": "soft-live-virtual-10k"},
+     {"k": "overnight", "ok": false, "src": "markets-and-trading-hours"},
+     {"k": "payout", "split": 90, "src": "soft-live-virtual-10k"}]}]},
+  {"id": "soft-10k", "name": "Soft $10K", "src": "soft-live-virtual-10k",
+   "sizes": [
+    {"size": 10000, "target": 800, "max_loss": 400, "daily_loss": 220, "fee": 49, "src": "uprofit-home"}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "lock": 0},
+     {"k": "daily_loss", "effect": "pause"},
+     {"k": "consistency", "pct": 50, "of": "profit", "effect": "more", "src": "uprofit-home"},
+     {"k": "overnight", "ok": false, "src": "markets-and-trading-hours"}]},
+    {"id": "funded", "name": "Virtual Live", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 0},
+     {"k": "daily_loss", "effect": "pause"},
+     {"k": "consistency", "pct": 40, "of": "profit", "effect": "payout"},
+     {"k": "inactivity", "n": 7},
+     {"k": "overnight", "ok": false},
+     {"k": "payout", "split": 90, "say": "Above a safety net of $500, at most $300 each time."}]}]},
+  {"id": "one", "name": "ONE $50K", "src": "one-50k-account",
+   "sizes": [
+    {"size": 50000, "target": 2500, "max_loss": 1000, "lots": 2, "fee": 120}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "static"},
+     {"k": "consistency", "pct": 50, "of": "profit", "effect": "more"},
+     {"k": "min_days", "n": 2},
+     {"k": "lots", "micro": 10},
+     {"k": "overnight", "ok": false, "src": "markets-and-trading-hours"}]},
+    {"id": "funded", "name": "Virtual Live", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "unclear": "The page read describes the evaluation; the funded stage has a page of its own that was not read."},
+     {"k": "payout", "say": "Its own payout page was not read."}]}]}
+ ]
+}

@@ -1,0 +1,88 @@
+{
+ "id": "legends",
+ "name": "The Legends Trading",
+ "site": "https://thelegendstrading.com/",
+ "status": "open",
+ "researched": "2026-12-29",
+ "markets": ["futures"],
+ "clock": {"tz": "America/New_York", "start": "18:00", "unclear": "The rule pages read do not print the hour the trading day turns; the usual futures day is assumed."},
+ "about": "A one-day plan with small contract limits, and Elite 2.0 with your choice of best-day rule.",
+ "note": "Its sales page prints other targets and fees than its knowledge base, for example for a $25,000 account. The knowledge base is what is recorded here; fees are left out for that reason.",
+ "sources": {
+  "12099518": {"url": "https://knowledge.thelegendstrading.com/en/articles/12099518-apprentice-evaluation-guidelines", "title": "Apprentice Evaluation Guidelines", "read": "2026-12-29", "seen": ["50K", "3,000", "2,000", "2", "100K", "6,000", "4", "150K", "9,000", "4,500", "6", "1"]},
+  "12099648": {"url": "https://knowledge.thelegendstrading.com/en/articles/12099648-master-account-rules-guidelines", "title": "Master Account Rules & Guidelines", "read": "2026-12-29", "seen": ["35", "7", "200", "2"]},
+  "14062271": {"url": "https://knowledge.thelegendstrading.com/en/articles/14062271-are-there-trading-activity-requirements-for-master-accounts", "title": "Are there trading activity requirements for Master Accounts?", "read": "2026-12-29", "seen": ["30"]},
+  "18673060": {"url": "https://knowledge.thelegendstrading.com/en/articles/18673060-elite-2-0-evaluation-stage-rules", "title": "Elite 2.0 – Evaluation Stage Rules", "read": "2026-12-29", "seen": ["50K", "3,000", "2,000", "1,200", "4", "100K", "6,000", "8", "150K", "9,000", "4,500", "12", "40", "3"]},
+  "18673082": {"url": "https://knowledge.thelegendstrading.com/en/articles/18673082-elite-2-0-end-of-day-trailing-drawdown", "title": "Elite 2.0 – End-of-Day Trailing Drawdown", "read": "2026-12-29", "seen": []},
+  "18673076": {"url": "https://knowledge.thelegendstrading.com/en/articles/18673076-elite-2-0-daily-loss-limit-dll", "title": "Elite 2.0 – Daily Loss Limit (DLL)", "read": "2026-12-29", "seen": []},
+  "18673069": {"url": "https://knowledge.thelegendstrading.com/en/articles/18673069-elite-2-0-master-account-stage-rules", "title": "Elite 2.0 – Master Account Stage Rules", "read": "2026-12-29", "seen": []},
+  "18673084": {"url": "https://knowledge.thelegendstrading.com/en/articles/18673084-elite-2-0-payout-eligibility", "title": "Elite 2.0 – Payout Eligibility", "read": "2026-12-29", "seen": ["5", "150", "200", "250", "40", "3", "50"]},
+  "18673102": {"url": "https://knowledge.thelegendstrading.com/en/articles/18673102-elite-2-0-contract-limits-scaling-plan", "title": "Elite 2.0 – Contract Limits & Scaling Plan", "read": "2026-12-29", "seen": []},
+  "18673053": {"url": "https://knowledge.thelegendstrading.com/en/articles/18673053-elite-2-0-account-sizes-specifications", "title": "Elite 2.0 – Account Sizes & Specifications", "read": "2026-12-29", "seen": ["90"]}
+ },
+ "programs": [
+  {"id": "apprentice", "name": "Apprentice", "src": "12099518",
+   "sizes": [
+    {"size": 50000, "target": 3000, "max_loss": 2000, "lots": 2},
+    {"size": 100000, "target": 6000, "max_loss": 3000, "lots": 4},
+    {"size": 150000, "target": 9000, "max_loss": 4500, "lots": 6}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "unclear": "The page read does not say where the floor stops during the evaluation."},
+     {"k": "min_days", "n": 1},
+     {"k": "lots", "micro": 10}]},
+    {"id": "funded", "name": "Master", "funded": true, "src": "12099648", "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 100},
+     {"k": "consistency", "pct": 35, "of": "profit", "effect": "payout"},
+     {"k": "win_days", "n": 7, "min_profit": 200},
+     {"k": "lots", "micro": 10},
+     {"k": "news", "ok": false, "minutes": 2, "note": "For the first releases on its list."},
+     {"k": "inactivity", "n": 30, "note": "Or 20 trading days, whichever comes first.", "src": "14062271"},
+     {"k": "payout", "say": "At most $1,200, $2,000 or $2,500 each time, by size."}]}]},
+  {"id": "elite-40", "name": "Elite 2.0, 40% best day", "src": "18673060",
+   "sizes": [
+    {"size": 50000, "target": 3000, "max_loss": 2000, "daily_loss": 1200, "lots": 4},
+    {"size": 100000, "target": 6000, "max_loss": 3000, "daily_loss": 2000, "lots": 8},
+    {"size": 150000, "target": 9000, "max_loss": 4500, "daily_loss": 3000, "lots": 12}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "unclear": "The page read does not say where the floor stops during the evaluation.", "src": "18673082"},
+     {"k": "daily_loss", "effect": "pause", "optional": true, "note": "Chosen when buying.", "src": "18673076"},
+     {"k": "consistency", "pct": 40, "of": "profit", "effect": "more"},
+     {"k": "min_days", "n": 3},
+     {"k": "lots", "micro": 10},
+     {"k": "inactivity", "n": 30, "note": "Or 20 trading days, whichever comes first."}]},
+    {"id": "funded", "name": "Master", "funded": true, "src": "18673069", "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 100},
+     {"k": "daily_loss", "effect": "pause", "optional": true, "src": "18673076"},
+     {"k": "win_days", "n": 5, "min_profit": [150, 200, 250], "src": "18673084"},
+     {"k": "consistency", "pct": 40, "of": "profit", "effect": "payout", "src": "18673084"},
+     {"k": "lots", "by": [2, 3, 3], "micro": 10, "note": "Grows with your profit.", "src": "18673102"},
+     {"k": "inactivity", "n": 30, "src": "14062271"},
+     {"k": "payout", "split": 90, "say": "Up to half the profit, at most $1,700, $2,800 or $3,300 by size.", "src": "18673053"}]}]},
+  {"id": "elite-50", "name": "Elite 2.0, 50% best day", "src": "18673060",
+   "sizes": [
+    {"size": 50000, "target": 3000, "max_loss": 2000, "daily_loss": 1200, "lots": 4},
+    {"size": 100000, "target": 6000, "max_loss": 3000, "daily_loss": 2000, "lots": 8},
+    {"size": 150000, "target": 9000, "max_loss": 4500, "daily_loss": 3000, "lots": 12}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target"},
+     {"k": "max_loss", "mode": "eod", "unclear": "The page read does not say where the floor stops during the evaluation.", "src": "18673082"},
+     {"k": "daily_loss", "effect": "pause", "optional": true, "note": "Chosen when buying.", "src": "18673076"},
+     {"k": "consistency", "pct": 50, "of": "profit", "effect": "more"},
+     {"k": "min_days", "n": 2},
+     {"k": "lots", "micro": 10},
+     {"k": "inactivity", "n": 30, "note": "Or 20 trading days, whichever comes first."}]},
+    {"id": "funded", "name": "Master", "funded": true, "src": "18673069", "rules": [
+     {"k": "max_loss", "mode": "eod", "lock": 100},
+     {"k": "daily_loss", "effect": "pause", "optional": true, "src": "18673076"},
+     {"k": "win_days", "n": 3, "min_profit": [150, 200, 250], "src": "18673084"},
+     {"k": "consistency", "pct": 50, "of": "profit", "effect": "payout", "src": "18673084"},
+     {"k": "lots", "by": [2, 3, 3], "micro": 10, "note": "Grows with your profit.", "src": "18673102"},
+     {"k": "inactivity", "n": 30, "src": "14062271"},
+     {"k": "payout", "split": 90, "say": "Up to half the profit, at most $1,700, $2,800 or $3,300 by size.", "src": "18673053"}]}]}
+ ]
+}

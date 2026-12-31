@@ -1,0 +1,131 @@
+{
+ "id": "ftraders",
+ "name": "Funding Traders",
+ "site": "https://fundingtraders.com/",
+ "status": "open",
+ "researched": "2026-12-29",
+ "markets": ["forex", "indices", "metals", "crypto"],
+ "clock": {"tz": "Etc/UTC", "start": "00:00", "unclear": "The page read does not print the hour the day turns; midnight UTC is assumed."},
+ "about": "Three two-step tests that differ in days and price, a one-step and an instant account.",
+ "note": "Everything here comes from the price cards on its home page. They do not say whether the maximum loss is fixed or follows the account.",
+ "sources": {
+  "fundingtraders-com": {"url": "https://fundingtraders.com/", "title": "Forex Funded Trading Prop Firm", "read": "2026-12-29", "seen": ["5,000", "90", "10,000", "150", "25,000", "290", "50,000", "430", "100,000", "750", "200,000", "1,250", "10", "5"]}
+ },
+ "programs": [
+  {"id": "2-step-pro10", "name": "2-Step Pro10", "src": "fundingtraders-com",
+   "sizes": [
+    {"size": 5000, "fee": 90},
+    {"size": 10000, "fee": 150},
+    {"size": 25000, "fee": 290},
+    {"size": 50000, "fee": 430},
+    {"size": 100000, "fee": 750},
+    {"size": 200000, "fee": 1250}],
+   "stages": [
+    {"id": "1", "name": "Phase 1", "rules": [
+     {"k": "target", "pct": 10},
+     {"k": "max_loss", "pct": 10, "unclear": "The page does not say whether the floor is fixed or trails."},
+     {"k": "daily_loss", "pct": 5, "effect": "fail"},
+     {"k": "min_days", "n": 4}]},
+    {"id": "2", "name": "Phase 2", "rules": [
+     {"k": "target", "pct": 5},
+     {"k": "max_loss", "pct": 10, "unclear": "The page does not say whether the floor is fixed or trails."},
+     {"k": "daily_loss", "pct": 5, "effect": "fail"},
+     {"k": "min_days", "n": 4}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "pct": 10, "unclear": "The page does not say whether the floor is fixed or trails."},
+     {"k": "daily_loss", "pct": 5, "effect": "fail"},
+     {"k": "trade_risk", "pct": 2},
+     {"k": "payout", "split": 80, "say": "Up to 100%."}]}]},
+  {"id": "2-step-day", "name": "2-Step Day", "src": "fundingtraders-com",
+   "sizes": [
+    {"size": 5000, "fee": 79},
+    {"size": 10000, "fee": 129},
+    {"size": 25000, "fee": 259},
+    {"size": 50000, "fee": 379},
+    {"size": 100000, "fee": 669},
+    {"size": 200000, "fee": 1099},
+    {"size": 500000, "fee": 3297}],
+   "stages": [
+    {"id": "1", "name": "Phase 1", "rules": [
+     {"k": "target", "pct": 10},
+     {"k": "max_loss", "pct": 10, "unclear": "The page does not say whether the floor is fixed or trails."},
+     {"k": "daily_loss", "pct": 5, "effect": "fail"},
+     {"k": "min_days", "n": 0}]},
+    {"id": "2", "name": "Phase 2", "rules": [
+     {"k": "target", "pct": 5},
+     {"k": "max_loss", "pct": 10, "unclear": "The page does not say whether the floor is fixed or trails."},
+     {"k": "daily_loss", "pct": 5, "effect": "fail"},
+     {"k": "min_days", "n": 0}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "pct": 10, "unclear": "The page does not say whether the floor is fixed or trails."},
+     {"k": "daily_loss", "pct": 5, "effect": "fail"},
+     {"k": "min_days", "n": 4},
+     {"k": "trade_risk", "pct": 2},
+     {"k": "payout", "split": 80, "say": "Up to 100%."}]}]},
+  {"id": "2-step-swing", "name": "2-Step Swing", "src": "fundingtraders-com",
+   "sizes": [
+    {"size": 5000, "fee": 108},
+    {"size": 10000, "fee": 180},
+    {"size": 25000, "fee": 348},
+    {"size": 50000, "fee": 516},
+    {"size": 100000, "fee": 900},
+    {"size": 200000, "fee": 1500},
+    {"size": 500000, "fee": 4497}],
+   "stages": [
+    {"id": "1", "name": "Phase 1", "rules": [
+     {"k": "target", "pct": 10},
+     {"k": "max_loss", "pct": 10, "unclear": "The page does not say whether the floor is fixed or trails."},
+     {"k": "daily_loss", "pct": 5, "effect": "fail"},
+     {"k": "min_days", "n": 4}]},
+    {"id": "2", "name": "Phase 2", "rules": [
+     {"k": "target", "pct": 5},
+     {"k": "max_loss", "pct": 10, "unclear": "The page does not say whether the floor is fixed or trails."},
+     {"k": "daily_loss", "pct": 5, "effect": "fail"},
+     {"k": "min_days", "n": 4}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "pct": 10, "unclear": "The page does not say whether the floor is fixed or trails."},
+     {"k": "daily_loss", "pct": 5, "effect": "fail"},
+     {"k": "min_days", "n": 2},
+     {"k": "trade_risk", "pct": 2},
+     {"k": "payout", "split": 70, "say": "Up to 90%."}]}]},
+  {"id": "1-step", "name": "1-Step", "src": "fundingtraders-com",
+   "sizes": [
+    {"size": 5000, "fee": 59},
+    {"size": 10000, "fee": 109},
+    {"size": 25000, "fee": 229},
+    {"size": 50000, "fee": 329},
+    {"size": 100000, "fee": 589},
+    {"size": 200000, "fee": 999},
+    {"size": 500000, "fee": 2997}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target", "pct": 10},
+     {"k": "max_loss", "pct": 10, "unclear": "The page does not say whether the floor is fixed or trails."},
+     {"k": "daily_loss", "pct": 3, "effect": "fail"},
+     {"k": "consistency", "pct": 50, "of": "profit", "effect": "more"},
+     {"k": "min_days", "n": 4},
+     {"k": "trade_risk", "pct": 2}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "pct": 10, "unclear": "The page does not say whether the floor is fixed or trails."},
+     {"k": "daily_loss", "pct": 3, "effect": "fail"},
+     {"k": "trade_risk", "pct": 2},
+     {"k": "payout", "split": 90, "say": "Up to 100%."}]}]},
+  {"id": "instant", "name": "Instant", "src": "fundingtraders-com", "about": "No test: funded from the first day.",
+   "sizes": [
+    {"size": 10000, "fee": 179},
+    {"size": 25000, "fee": 319},
+    {"size": 50000, "fee": 479},
+    {"size": 100000, "fee": 749},
+    {"size": 200000, "fee": 1349},
+    {"size": 400000, "fee": 2349},
+    {"size": 500000, "fee": 3997}],
+   "stages": [
+    {"id": "funded", "name": "Funded from day one", "funded": true, "rules": [
+     {"k": "max_loss", "pct": 6, "unclear": "The page does not say whether the floor is fixed or trails."},
+     {"k": "daily_loss", "pct": 3, "effect": "fail"},
+     {"k": "consistency", "pct": 15, "of": "profit", "effect": "payout"},
+     {"k": "trade_risk", "pct": 1},
+     {"k": "min_days", "n": 0},
+     {"k": "payout", "split": 90, "say": "Every 7 days."}]}]}
+ ]
+}

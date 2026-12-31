@@ -1,0 +1,61 @@
+{
+ "id": "sabio",
+ "name": "SabioTrade",
+ "site": "https://sabiotrade.com/",
+ "status": "open",
+ "researched": "2026-12-29",
+ "markets": ["forex", "indices", "metals", "crypto", "stocks"],
+ "clock": {"tz": "Etc/UTC", "start": "00:00"},
+ "about": "One-step tests with a floor that follows your closed balance. A very large best day raises the target instead of failing you.",
+ "note": "Its home page comes in two versions, shown by chance. Only one of them lists the Intraday plans and the $1,000,000 account.",
+ "sources": {
+  "trading-rules": {"url": "https://sabiotrade.com/trading-rules", "title": "Trading Rules", "read": "2026-12-31", "seen": ["10", "6", "5", "55", "30"]},
+  "sabiotrade-com": {"url": "https://sabiotrade.com/", "title": "Get Funded Trading Account with 90% profit", "read": "2026-12-31", "seen": ["20,000", "119", "289", "100,000", "479", "200,000", "939", "2,989", "80"]}
+ },
+ "programs": [
+  {"id": "single", "name": "Single", "src": "trading-rules",
+   "sizes": [
+    {"size": 20000, "fee": 119, "src": "sabiotrade-com"},
+    {"size": 50000, "fee": 289, "src": "sabiotrade-com"},
+    {"size": 100000, "fee": 479, "src": "sabiotrade-com"},
+    {"size": 200000, "fee": 939, "src": "sabiotrade-com"},
+    {"size": 650000, "fee": 2989, "src": "sabiotrade-com"},
+    {"size": 1000000, "fee": 5989, "src": "sabiotrade-com"}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target", "pct": 10},
+     {"k": "max_loss", "mode": "closed", "pct": 6},
+     {"k": "daily_loss", "pct": 5, "effect": "fail", "base": "balance"},
+     {"k": "consistency", "pct": 55, "of": "target", "effect": "more"},
+     {"k": "time_limit", "n": null},
+     {"k": "news", "ok": true},
+     {"k": "weekend", "ok": true},
+     {"k": "inactivity", "n": 30}]},
+    {"id": "funded", "name": "Reward account", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "closed", "pct": 6, "note": "After the first reward the floor is the starting balance."},
+     {"k": "daily_loss", "pct": 5, "effect": "fail", "base": "balance"},
+     {"k": "news", "ok": true},
+     {"k": "weekend", "ok": true},
+     {"k": "inactivity", "n": 30},
+     {"k": "payout", "split": 80, "say": "Up to 90%, by plan. Every 7 days.", "src": "sabiotrade-com"}]}]},
+  {"id": "intraday", "name": "Intraday", "src": "sabiotrade-com",
+   "sizes": [
+    {"size": 35000, "fee": 189, "src": "sabiotrade-com"},
+    {"size": 50000, "fee": 489, "src": "sabiotrade-com"},
+    {"size": 100000, "fee": 1466, "src": "sabiotrade-com"},
+    {"size": 300000, "fee": 2889, "src": "sabiotrade-com"}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target", "pct": 12},
+     {"k": "max_loss", "mode": "closed", "pct": 5},
+     {"k": "daily_loss", "pct": 4, "effect": "fail", "base": "balance"},
+     {"k": "consistency", "pct": 55, "of": "target", "effect": "more"},
+     {"k": "time_limit", "n": null},
+     {"k": "inactivity", "n": 30, "src": "trading-rules"}]},
+    {"id": "funded", "name": "Reward account", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "closed", "pct": 5, "note": "After the first reward the floor is the starting balance."},
+     {"k": "daily_loss", "pct": 4, "effect": "fail", "base": "balance"},
+     {"k": "inactivity", "n": 30, "src": "trading-rules"},
+     {"k": "payout", "split": 90, "say": "Up to 95%, by plan. Every 7 days."}]}]}
+ ]
+}

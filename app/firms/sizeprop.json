@@ -1,0 +1,87 @@
+{
+ "id": "sizeprop",
+ "name": "SizeProp",
+ "site": "https://www.sizeprop.com/",
+ "status": "open",
+ "researched": "2026-12-29",
+ "markets": ["crypto"],
+ "clock": {"tz": "Etc/UTC", "start": "20:00"},
+ "about": "Three tight crypto tests with no minimum days, no best-day rule and no time limit.",
+ "note": "An older 1-Step test is no longer sold; accounts that have it keep its rules.",
+ "sources": {
+  "our-rules": {"url": "https://www.sizeprop.com/our-rules", "title": "Our Rules — Challenge & Funded Account Trading Rules", "read": "2026-12-29", "seen": ["8", "3", "2", "90", "6.5", "3.5", "5", "6", "4", "10"]},
+  "www-sizeprop-com": {"url": "https://www.sizeprop.com/", "title": "SizeProp - Best Crypto Prop Firm for Perp Traders", "read": "2026-12-29", "seen": ["5K", "10K", "25K", "50K", "100,000", "521", "200K", "80", "777"]}
+ },
+ "programs": [
+  {"id": "degen", "name": "Degen", "src": "our-rules",
+   "sizes": [
+    {"size": 5000, "src": "www-sizeprop-com"},
+    {"size": 10000, "src": "www-sizeprop-com"},
+    {"size": 25000, "src": "www-sizeprop-com"},
+    {"size": 50000, "src": "www-sizeprop-com"},
+    {"size": 100000, "fee": 521, "src": "www-sizeprop-com"},
+    {"size": 200000, "src": "www-sizeprop-com"}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target", "pct": 8},
+     {"k": "max_loss", "mode": "static", "pct": 3},
+     {"k": "daily_loss", "pct": 2, "effect": "fail", "base": "balance"},
+     {"k": "min_days", "n": 0},
+     {"k": "time_limit", "n": null},
+     {"k": "inactivity", "n": 90}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 3},
+     {"k": "daily_loss", "pct": 2, "effect": "fail", "base": "balance"},
+     {"k": "inactivity", "n": 90},
+     {"k": "payout", "split": 80, "src": "www-sizeprop-com"}]}]},
+  {"id": "speedrun", "name": "Speedrun", "src": "our-rules",
+   "sizes": [
+    {"size": 5000, "src": "www-sizeprop-com"},
+    {"size": 10000, "src": "www-sizeprop-com"},
+    {"size": 25000, "src": "www-sizeprop-com"},
+    {"size": 50000, "src": "www-sizeprop-com"},
+    {"size": 100000, "fee": 777, "src": "www-sizeprop-com"},
+    {"size": 200000, "src": "www-sizeprop-com"}],
+   "stages": [
+    {"id": "test", "name": "Evaluation", "rules": [
+     {"k": "target", "pct": 6.5},
+     {"k": "max_loss", "mode": "static", "pct": 3.5},
+     {"k": "daily_loss", "pct": 2, "effect": "fail", "base": "balance"},
+     {"k": "min_days", "n": 0},
+     {"k": "time_limit", "n": null},
+     {"k": "inactivity", "n": 90}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 3.5},
+     {"k": "daily_loss", "pct": 2, "effect": "fail", "base": "balance"},
+     {"k": "inactivity", "n": 90},
+     {"k": "payout", "split": 80, "src": "www-sizeprop-com"}]}]},
+  {"id": "2-step", "name": "2-Step", "src": "our-rules",
+   "sizes": [
+    {"size": 5000, "src": "www-sizeprop-com"},
+    {"size": 10000, "src": "www-sizeprop-com"},
+    {"size": 25000, "src": "www-sizeprop-com"},
+    {"size": 50000, "src": "www-sizeprop-com"},
+    {"size": 100000, "src": "www-sizeprop-com"},
+    {"size": 200000, "src": "www-sizeprop-com"}],
+   "stages": [
+    {"id": "1", "name": "Phase 1", "rules": [
+     {"k": "target", "pct": 5},
+     {"k": "max_loss", "mode": "static", "pct": 6},
+     {"k": "daily_loss", "pct": 4, "effect": "fail", "base": "balance"},
+     {"k": "min_days", "n": 0},
+     {"k": "time_limit", "n": null},
+     {"k": "inactivity", "n": 90}]},
+    {"id": "2", "name": "Phase 2", "rules": [
+     {"k": "target", "pct": 10},
+     {"k": "max_loss", "mode": "static", "pct": 6},
+     {"k": "daily_loss", "pct": 4, "effect": "fail", "base": "balance"},
+     {"k": "min_days", "n": 0},
+     {"k": "time_limit", "n": null},
+     {"k": "inactivity", "n": 90}]},
+    {"id": "funded", "name": "Funded", "funded": true, "rules": [
+     {"k": "max_loss", "mode": "static", "pct": 6},
+     {"k": "daily_loss", "pct": 4, "effect": "fail", "base": "balance"},
+     {"k": "inactivity", "n": 90},
+     {"k": "payout", "split": 80, "src": "www-sizeprop-com"}]}]}
+ ]
+}
