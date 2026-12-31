@@ -1,10 +1,7 @@
 {% extends "base.html" %}
-{% from "_admin.html" import admin_nav, said, record_list with context %}
+{% from "_admin.html" import admin_nav, said, record_list, picker with context %}
 {% from "_market.html" import how with context %}
 {% set nav = 'settings' %}{% set back = ('/settings', 'You') %}
-{% macro picker(name, value, label, words) %}
-<label class="field"><span class="label">{{ label }}</span><span class="select"><select name="{{ name }}">{% for key, word in words.items() %}<option value="{{ key }}"{% if key == value %} selected{% endif %}>{{ word }}</option>{% endfor %}</select></span></label>
-{% endmacro %}
 {% macro at(name, value) %}
 <label class="field"><span class="label">at</span><input class="input input-time" type="time" name="{{ name }}" value="{{ value }}" required></label>
 {% endmacro %}

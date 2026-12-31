@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% from "_macros.html" import delta %}
+{% from "_admin.html" import admin_nav, said, record_list with context %}
+{% set nav = 'settings' %}{% set back = ('/settings', 'You') %}
+{% set words = {'done': 'In', 'part': 'No equity yet', 'draft': 'Waiting to be checked', 'none': 'Nothing yet'} %}
+{% macro week_card(r) %}
+{% set missing = r.entries|rejectattr('state', 'equalto', 'done')|rejectattr('player.view_only')|list %}
+<details class="week-edit" id="w-{{ r.week.week_start }}"{% if r.current or r.own %} open{% endif %}>
+  <summary><span class="stone-name">Week {{ r.number }}</span> <span class="page-meta">{{ fmt.week_range(r.week.week_start, r.week.week_end) }}</span>
+    <span class="week-edit-now">{% if r.void %}Does not count{% elif r.current %}This week{% elif r.own %}Open again{% elif r.open %}Takes late days{% elif r.winner %}{{ r.winner.name }} won{% else %}Closed{% endif %}</span></summary>
+  {% if r.void %}<p class="dim">Left out: {{ r.void }}</p>{% endif %}
+  <ul class="who-rows">
+    {% for e in r.entries %}
+    <li class="who-row pc-{{ fmt.player_token(e.player.accent_color) }}">
+      <a class="who-name" href="/admin/players/{{ e.player.id }}">{{ e.player.name }}</a>
+      <span class="who-state">{% if e.state == 'done' %}{% if e.return is not none %}{{ delta(e.return, '%') }}{% else %}In{% endif %}{% else %}{{ words[e.state] }}{% endif %}</span>
+      <span class="who-links">
+        <a class="link" href="/days?week={{ r.week.week_start }}&amp;player={{ e.player.id }}">Days</a>
+        {% if e.saved %}<a class="link" href="/changes?player={{ e.player.id }}&amp;week={{ r.week.week_start }}">Changes</a>{% endif %}
+        {% if r.open and not e.player.view_only %}<a class="link" href="/submit?player={{ e.player.id }}{% if not r.current %}&amp;week={{ r.week.week_start }}{% endif %}">Send for them</a>{% endif %}
+      </span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% if r.open and missing %}
+  <form class="form-line" method="post" action="/admin/weeks/remind"><input type="hidden" name="week" value="{{ r.week.week_start }}">
+    {% if missing|length > 1 %}<span class="select"><select name="player" aria-label="Who to remind"><option value="0">Everyone missing</option>{% for e in missing %}<option value="{{ e.player.id }}">{{ e.player.name }}</option>{% endfor %}</select></span>{% endif %}
+    <button class="btn" type="submit">Remind {{ missing[0].player.name if missing|length == 1 else 'them' }}</button></form>
+  {% endif %}
+  <div class="week-tools">
+    {% if not r.current %}
+    <details class="more"{% if r.own %} open{% endif %}><summary>Late days</summary>
+      {% if r.own %}<form class="found-row" method="post" action="/admin/weeks/shut"><input type="hidden" name="week" value="{{ r.week.week_start }}"><span>Open until {{ fmt.weekday_time(r.own, zone()) }}</span><button class="btn-link" type="submit">Close it</button></form>{% endif %}
+      <form class="form-line" method="post" action="/admin/weeks/open"><input type="hidden" name="week" value="{{ r.week.week_start }}">
+        <input class="input input-date" type="date" name="day" value="{{ tomorrow }}" min="{{ today }}" max="{{ last_day }}" required aria-label="Take days until">
+        <input class="input input-time" type="time" name="at" value="18:00" required aria-label="at">
+        <button class="btn" type="submit">Take days until then</button></form>
+    </details>
+    {% endif %}
+    <details class="more"><summary>{{ 'Count it again' if r.void else 'Leave it out of the scores' }}</summary>
+      {% if r.void %}
+      <form class="form-line" method="post" action="/admin/weeks/count"><input type="hidden" name="week" value="{{ r.week.week_start }}"><button class="btn" type="submit">Count week {{ r.number }} again</button></form>
+      {% else %}
+      <p class="dim">No return and no winner. The trades stay, and the next week starts from the balance this one ended with.</p>
+      <form class="form-line" method="post" action="/admin/weeks/void"><input type="hidden" name="week" value="{{ r.week.week_start }}">
+        <input class="input" name="reason" maxlength="200" required autocomplete="off" placeholder="Why, for everyone to read" aria-label="Reason"><button class="btn" type="submit">Leave it out</button></form>
+      {% endif %}
+    </details>
+    {% set sent = r.entries|rejectattr('state', 'equalto', 'none')|list %}
+    {% if sent %}
+    <details class="more"><summary>Clear a player's week</summary>
+      <p class="dim">Takes out everything they sent for week {{ r.number }}, so they can start it over. The orders are written down first and the pictures stay in their library.</p>
+      <form class="form-line" method="post" action="/admin/weeks/clear"><input type="hidden" name="week" value="{{ r.week.week_start }}">
+        <span class="select"><select name="player" aria-label="Whose week">{% for e in sent %}<option value="{{ e.player.id }}">{{ e.player.name }}</option>{% endfor %}</select></span>
+        <input class="input" name="confirm" required autocomplete="off" spellcheck="false" placeholder="Type their name" aria-label="Type their name to confirm">
+        <input class="input" name="reason" maxlength="200" autocomplete="off" placeholder="Why, if you like" aria-label="Reason">
+        <button class="btn btn-danger" type="submit">Clear it</button></form>
+    </details>
+    {% endif %}
+  </div>
+</details>
+{% endmacro %}
+{% block content %}
+<div class="page-head"><h1 class="page-title">Weeks</h1><span class="page-meta">{{ fmt.plural(rows|length, 'week') }}</span></div>
+{{ admin_nav('weeks') }}
+{{ said(note) }}
+<section class="section" aria-label="Weeks">{% for r in rows[:4] %}{{ week_card(r) }}{% endfor %}</section>
+{% if rows|length > 4 %}<details class="section more-section"><summary>Earlier weeks ({{ rows|length - 4 }})</summary>{% for r in rows[4:] %}{{ week_card(r) }}{% endfor %}</details>{% endif %}
+{% if record %}<details class="section more-section"><summary>What was changed ({{ record|length }})</summary>{{ record_list(record) }}</details>{% endif %}
+{% endblock %}

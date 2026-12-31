@@ -450,7 +450,7 @@ def _said(changed: dict, known: dict[str, Market]) -> str:
     if "ask" in changed:
         out.append(ASKS[changed["ask"]])
     if "tie" in changed:
-        out.append(f"Ties: {TIES[changed['tie']].lower()}")
+        out.append(f"Ties: {options.lower_first(TIES[changed['tie']])}")
     return ". ".join(out)
 
 

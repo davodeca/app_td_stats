@@ -41,7 +41,9 @@
 
 {# One line on where a week stands. A week still open says "leads"; a closed one "won". #}
 {% macro week_status(detail) -%}
-{%- if detail.winner -%}
+{%- if detail.void -%}
+Does not count: {{ detail.void }}
+{%- elif detail.winner -%}
 {{ detail.winner.name }} {{ 'won' if detail.is_closed else 'leads' }} by {{ fmt.money(detail.margin) }} percentage points
 {%- elif detail.decided -%}
 {{ 'Level: no winner' if detail.is_closed else 'Level so far' }}
@@ -94,9 +96,11 @@ No result: {{ fmt.names(detail.missing) }} did not submit
         {% if pw.is_winner %}<span class="winner-label">{{ 'Week winner' if detail.is_closed else 'Leading' }}</span>{% endif %}
         {% if many %}<span class="sb-won">{{ fmt.plural(wins.get(pw.player.id, 0), 'week') }} won</span>{% endif %}
       </div>
-      {% if pw.submission %}
+      {% if pw.submission and detail.void %}
+      <p class="ret-big ret-none">Not counted</p>
+      {% elif pw.submission %}
       <p class="ret-big {{ fmt.sign_class(pw.ret.return_pct) }}"{% if not preview %} data-countup="{{ '%.4f'|format(pw.ret.return_pct) }}" data-countup-key="{{ detail.week.week_start }}:{{ pw.player.id }}"{% endif %}>{{ fmt.pct(pw.ret.return_pct) }}</p>
-      {% if many %}{% set place = namespace(n=1) %}{% for other in detail.players %}{% if other.submission and other.ret.return_pct > pw.ret.return_pct %}{% set place.n = place.n + 1 %}{% endif %}{% endfor %}
+      {% if many %}{% set place = namespace(n=1) %}{% for other in detail.players %}{% if other.submission and other.ret.return_pct is not none and other.ret.return_pct > pw.ret.return_pct %}{% set place.n = place.n + 1 %}{% endif %}{% endfor %}
       <p class="sb-rank">{{ fmt.ordinal(place.n) }} this week</p>{% endif %}
       {% else %}
       <p class="ret-big ret-none">

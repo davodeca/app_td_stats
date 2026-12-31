@@ -16,13 +16,18 @@ from __future__ import annotations
 import json
 import logging
 import sys
+from collections import deque
+from datetime import datetime, timezone
 from typing import Optional
 
 from starlette.requests import Request
 
 from .auth import client_address
 
-log =logging.getLogger("tradebattle.activity")
+# The newest lines, for the admin's Record page. In memory, so they start over with the server.
+recent: deque[tuple[datetime, str, dict, str]] = deque(maxlen=200)
+
+log = logging.getLogger("tradebattle.activity")
 if not log.handlers:
     _handler = logging.StreamHandler(sys.stderr)
     _handler.setFormatter(logging.Formatter("%(asctime)s activity %(message)s", "%Y-%m-%d %H:%M:%S"))
@@ -49,6 +54,7 @@ def address(request: Optional[Request]) -> str:
 
 def record(event: str, request: Optional[Request] = None, **details: object) -> None:
     """Write one line: the event, then each detail as key=value, then where it came from."""
+    recent.append((datetime.now(timezone.utc), event, details, address(request) if request is not None else ""))
     parts = [event] + [f"{key}={_value(value)}" for key, value in details.items()]
     if request is not None:
         parts.append(f"from={_value(address(request))}")

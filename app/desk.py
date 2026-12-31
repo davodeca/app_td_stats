@@ -648,7 +648,7 @@ def _board(desk: Desk, rest: Sequence[str]) -> Answer:
     detail = services.week_detail(desk.db, data, ctx.current)
     rows = [("PLAYER", "THIS WEEK", "WON")]
     ranked = sorted(detail.players, key=lambda p: (p.ret.return_pct is None, -(p.ret.return_pct or ZERO)))
-    rows += [(p.player.name[:18], present.pct(p.ret.return_pct) if p.ret.return_pct is not None else "waiting",
+    rows += [(p.player.name[:18], present.pct(p.ret.return_pct) if p.ret.return_pct is not None else "not counted" if detail.void else "waiting",
               str(data.summary.players[p.player.id].weeks_won)) for p in ranked]
     return _printed(_table(rows, right=(1, 2)), [_tone(p.ret.return_pct) for p in ranked])
 

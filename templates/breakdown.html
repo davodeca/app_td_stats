@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import delta, side %}
 {% set nav = 'breakdown' %}
+{% set may_write = has_part(me, shell, 'reviews') %}
 {% set season = view.scope == 'season' %}
 {% set here = paths[view.scope] %}
 {% set period = 'this season' if season else 'this week' %}
@@ -53,7 +54,7 @@
   <a href="#risk"><span class="report-letter" aria-hidden="true">C</span>Risk</a>
   <a href="#execution"><span class="report-letter" aria-hidden="true">D</span>Execution</a>
   {% endif %}
-  <a href="#insight"><span class="report-letter" aria-hidden="true">E</span>AI read</a>
+  {% if insight or may_write %}<a href="#insight"><span class="report-letter" aria-hidden="true">E</span>AI read</a>{% endif %}
 </nav>
 
 {% set aside = view.players|selectattr('breakdown')|selectattr('breakdown.aside')|list %}
@@ -361,6 +362,7 @@
 {% endif %}
 
 {# ---- E. The model's read: strategy, risks and a grade on each trip, from the figures above ---- #}
+{% if insight or may_write %}
 <section class="section" id="insight" aria-labelledby="insight-title">
   <div class="report-head">
     <span class="report-letter" aria-hidden="true">E</span>
@@ -420,12 +422,12 @@
     <p class="review-meta">
       <span class="mono">{{ insight.model }} &middot; {{ fmt.local_stamp(insight.created_at, zone()) }}</span>
       {% if insight_stale %}&middot; the trades changed after this was written{% endif %}
-      {% if writing is none %}&middot; <button class="btn-link" type="submit" data-busy="Starting…">Regenerate</button>{% endif %}
+      {% if writing is none and may_write %}&middot; <button class="btn-link" type="submit" data-busy="Starting…">Regenerate</button>{% endif %}
     </p>
   </form>
   <p class="disclaimer">Written by a language model from the figures on this page. It describes what happened; it is not investment advice.</p>
   {% endif %}
-  {% if insight_error %}
+  {% if insight_error and may_write %}
   <form method="post" action="{{ here }}/insight">
     <p class="review-quiet" role="alert">{{ 'Could not write a new breakdown.' if insight else 'The deep breakdown is unavailable.' }} {{ insight_error }}
       <button class="btn-link" type="submit" data-busy="Starting…">Try again</button></p>
@@ -441,5 +443,6 @@
   <p class="review-quiet">Available once there is a closed trade {{ period }}.</p>
   {% endif %}
 </section>
+{% endif %}
 {% endif %}
 {% endblock %}

@@ -19,7 +19,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from . import advice, challenges, present, quality, rulebook, services
+from . import advice, challenges, control, present, quality, rulebook, services
 from . import main as web
 from .challenge import ONE, STATES
 from .challenges import ChallengeError
@@ -138,7 +138,7 @@ def pop_ups(db: Session, player: Player) -> dict:
 
 def summary(db: Session, viewer, tasks: BackgroundTasks) -> dict:
     """For the week page: the running challenge nearest its target, and anything to say once."""
-    if viewer is None or viewer.view_only:
+    if viewer is None or viewer.view_only or not (viewer.is_admin or control.rules(db).has("challenge")):
         return {}
     player = db.get(Player, viewer.id)
     if player is None:

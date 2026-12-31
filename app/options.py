@@ -25,6 +25,18 @@ DEFAULTS: dict[str, dict] = {
         "own": {},  # markets the admin added: id -> {"name", "about"}
         "since": None,  # the Monday of the first week that is voted on; set when voting starts
     },
+    # How the app works for everyone (app/control.py).
+    "app": {
+        "uploads": "open", "uploads_note": "",  # open | paused, and what players read while it is
+        "late_days": 7,  # how long a finished week still takes days
+        "corrections": "open",  # open (players, while the week is) | admin
+        "breakdown": "friday",  # friday (at New York's close) | always
+        "readings": {},  # shared readings a day per reader; what is missing is the server's own limit
+        "off": [],  # control.FEATURES players do not have
+        "alerts_from": 8, "alerts_to": 22,  # the clock's alerts arrive between these hours
+        "look": {},  # style, theme and accent a new device starts with
+    },
+    "weeks": {"void": {}, "open": {}},  # a week's Monday -> why it does not count, or until when it takes late days
 }
 
 
@@ -59,3 +71,8 @@ def log(db: Session, by: Optional[Player], area: str, what: str, before: Optiona
 def history(db: Session, area: str = "", limit: int = 100) -> list[AdminLog]:
     rows = select(AdminLog).order_by(AdminLog.id.desc()).limit(limit)
     return list(db.scalars(rows.where(AdminLog.area == area) if area else rows))
+
+
+def lower_first(words: str) -> str:
+    """For the middle of a sentence: "Prop firm" becomes "prop firm", while "AI" and "I" stay."""
+    return words[:1].lower() + words[1:] if words[1:2].islower() else words

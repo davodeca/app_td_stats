@@ -482,8 +482,9 @@ def test_the_same_order_id_cannot_be_saved_twice(site, saved):
     assert answer.status_code == 400 and "already" in answer.text
 
 
-def test_a_closed_week_stays_as_it_is(site, saved, monkeypatch):
-    client, _ = site
+def test_a_closed_week_stays_as_it_is_for_players(site, saved, monkeypatch):
+    client, who = site
+    who["is"] = Viewer(1, "Ann", False, "p1")  # the orders' own player, without the admin's say
     with saved() as db:
         trade = db.scalar(select(Trade))
     monkeypatch.setattr(services, "today", lambda: date(2026, 12, 9))
@@ -491,6 +492,9 @@ def test_a_closed_week_stays_as_it_is(site, saved, monkeypatch):
     assert client.post(f"/orders/{trade.id}", data=form_of(None, trade) | {"qty": "9"}).status_code == 409
     closed = client.post(f"/orders/{trade.id}/remove")
     assert closed.status_code == 409 and "That week is closed" in closed.text  # its own words, not "the form was cut short"
+    who["is"] = ANN  # the admin corrects any week
+    assert "This week is closed" not in client.get(f"/orders/{trade.id}").text
+    assert client.post(f"/orders/{trade.id}/remove").status_code == 200
 
 
 def test_the_equity_of_a_day_is_corrected_and_logged(site, made, storage):

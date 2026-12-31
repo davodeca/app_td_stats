@@ -19,7 +19,7 @@
     <a class="week-card-head" href="/week/{{ row.week.week_start }}">
       <span class="week-card-name">Week {{ row.number }}</span>
       <span class="week-card-dates">{{ fmt.week_range(row.week.week_start, row.week.week_end) }}{% if row.market %} &middot; {{ row.market.name }}{% endif %}</span>
-      <span class="week-card-winner">{% if row.winner %}<span class="who-name">{{ row.winner.name }}</span> {{ 'leads' if row.running else 'won' }}{% elif row.decided %}{{ 'Level so far' if row.running else 'Level' }}{% else %}<span class="dim">No winner yet</span>{% endif %}</span>
+      <span class="week-card-winner">{% if row.winner %}<span class="who-name">{{ row.winner.name }}</span> {{ 'leads' if row.running else 'won' }}{% elif row.decided %}{{ 'Level so far' if row.running else 'Level' }}{% else %}<span class="dim">{{ 'Does not count' if row.void else 'No winner yet' }}</span>{% endif %}</span>
     </a>
     <dl class="week-card-returns">
       {% for player, value in row.returns %}
@@ -51,7 +51,7 @@
         <td class="num who"><a href="/week/{{ row.week.week_start }}">{{ row.number }}</a></td>
         <td class="col-dates"><a href="/week/{{ row.week.week_start }}">{{ fmt.week_range(row.week.week_start, row.week.week_end) }}</a></td>
         {% if any_market %}<td>{{ row.market.name if row.market else 'All' }}</td>{% endif %}
-        <td class="winner-cell">{% if row.winner %}<span class="who-name">{{ row.winner.name }}</span>{% if row.running %} <span class="dim">leads</span>{% endif %}{% elif row.decided %}<span class="dim">{{ 'level so far' if row.running else 'level' }}</span>{% else %}<span class="dim">{{ fmt.DASH }}</span>{% endif %}</td>
+        <td class="winner-cell">{% if row.winner %}<span class="who-name">{{ row.winner.name }}</span>{% if row.running %} <span class="dim">leads</span>{% endif %}{% elif row.decided %}<span class="dim">{{ 'level so far' if row.running else 'level' }}</span>{% else %}<span class="dim">{{ 'does not count' if row.void else fmt.DASH }}</span>{% endif %}</td>
         {% for player, value in row.returns %}
         <td class="num">{{ delta(value, '%') }}</td>
         {% endfor %}

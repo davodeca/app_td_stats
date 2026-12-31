@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% from "_macros.html" import delta %}
+{% from "_admin.html" import said, record_list with context %}
+{% set nav = 'settings' %}{% set back = ('/admin', 'Players') %}
+{% set words = {'done': 'In', 'part': 'No equity yet', 'draft': 'Waiting to be checked', 'none': 'Nothing sent'} %}
+{% set own_page = who.id == me.id %}
+{% macro off(what, label) %}<form method="post" action="/admin/players/{{ who.id }}/disconnect"><input type="hidden" name="what" value="{{ what }}"><button class="btn-link" type="submit">{{ label }}</button></form>{% endmacro %}
+{% block content %}
+<div class="page-head pc-{{ fmt.player_token(who.accent_color) }}"><h1 class="page-title who-name">{{ who.name }}</h1>
+  <a class="page-link link" href="/profile/{{ who.id }}">Profile</a></div>
+{{ said(note) }}
+{% if paused %}<div class="notice notice-late"><p>Their uploads are paused{% if pause_reason %}: {{ pause_reason }}{% endif %}</p></div>{% endif %}
+
+<div class="pair-grid">
+<section class="section" aria-labelledby="reach-title">
+  <div class="section-head"><h2 class="label" id="reach-title">Signed in</h2><span class="page-meta">{% if row.last_seen %}Last seen {{ fmt.local_stamp(row.last_seen, zone()) }}{% else %}Never yet{% endif %}</span></div>
+  <ul class="fact-rows">
+    {% for d in devices[:6] %}<li><span>{{ d.device or 'A device' }}</span><span class="dim">{{ fmt.local_stamp(d.last_seen_at, zone()) }}</span></li>{% endfor %}
+    {% if devices|length > 6 %}<li><span class="dim">and {{ devices|length - 6 }} more</span></li>{% endif %}
+    <li><span>Alerts</span>{% if alerts %}<span class="fact-end"><span class="dim">{{ fmt.plural(alerts, 'device') }}</span> {{ off('alerts', 'Stop') }}</span>{% else %}<span class="dim">No device</span>{% endif %}</li>
+    <li><span>Widget</span>{% if widget %}<span class="fact-end"><span class="dim">Connected</span> {{ off('widget', 'Disconnect') }}</span>{% else %}<span class="dim">Not set up</span>{% endif %}</li>
+    <li><span>Own AI keys</span>{% if own %}<span class="fact-end"><span class="dim">{{ own|join(', ') }}</span> {{ off('keys', 'Remove') }}</span>{% else %}<span class="dim">None saved</span>{% endif %}</li>
+  </ul>
+  {% if not own_page and devices %}<form class="form-line" method="post" action="/admin/players/{{ who.id }}/sign-out"><button class="btn" type="submit">Sign out everywhere</button></form>{% endif %}
+</section>
+
+<section class="section" aria-labelledby="player-title">
+  <div class="section-head"><h2 class="label" id="player-title">In the battle</h2></div>
+  {% if not own_page %}
+  <form class="form-line" method="post" action="/admin/players/{{ who.id }}/message"><input class="input" name="text" maxlength="200" required autocomplete="off" placeholder="A message, as an alert" aria-label="Message to {{ who.name }}"><button class="btn" type="submit">Send</button></form>
+  {% if paused %}
+  <form class="form-line" method="post" action="/admin/players/{{ who.id }}/resume"><button class="btn" type="submit">Let them send again</button></form>
+  {% else %}
+  <form class="form-line" method="post" action="/admin/players/{{ who.id }}/pause"><input class="input" name="reason" maxlength="200" autocomplete="off" placeholder="Why, for them to read" aria-label="Why {{ who.name }} is paused"><button class="btn" type="submit">Pause uploads</button></form>
+  {% endif %}
+  {% endif %}
+  <form class="swatch-row" method="post" action="/admin/players/{{ who.id }}/colour" aria-label="Colour">
+    {% for token, name in colours %}<button class="swatch-pick pc-{{ token }}{% if token == fmt.player_token(who.accent_color) %} is-on{% endif %}" type="submit" name="colour" value="{{ token }}"{% if token == fmt.player_token(who.accent_color) %} aria-pressed="true"{% endif %}><span class="sr">Colour {{ loop.index }}{% if name %}, {{ name }} has it{% endif %}</span></button>{% endfor %}
+  </form>
+  <details class="more"><summary>Starting balance: {{ fmt.money(who.start_equity) }}</summary>
+    <form class="form-line" method="post" action="/admin/players/{{ who.id }}/start">
+      <input class="input" name="balance" inputmode="decimal" required autocomplete="off" value="{{ '%.2f'|format(who.start_equity) }}" aria-label="Starting balance">
+      <input class="input" name="reason" maxlength="200" required autocomplete="off" placeholder="Why it changes" aria-label="Reason"><button class="btn" type="submit">Change it</button></form>
+  </details>
+</section>
+</div>
+
+<section class="section" aria-labelledby="their-weeks">
+  <div class="section-head"><h2 class="label" id="their-weeks">Their weeks</h2><a class="page-link link" href="/admin/weeks">All weeks</a></div>
+  <ul class="fact-rows">{% for w in weeks[:12] %}<li><a class="link" href="/days?week={{ w.week.week_start }}&amp;player={{ who.id }}">Week {{ w.number }}</a><span>{% if w.state == 'done' and w.return is not none %}{{ delta(w.return, '%') }}{% else %}<span class="dim">{{ words[w.state] }}</span>{% endif %}</span></li>{% else %}<li><span class="dim">They have not played a week yet.</span></li>{% endfor %}</ul>
+</section>
+{% if record %}<details class="section more-section"><summary>What was changed ({{ record|length }})</summary>{{ record_list(record) }}</details>{% endif %}
+{% endblock %}

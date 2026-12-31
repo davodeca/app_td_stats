@@ -163,7 +163,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
             for provider in providers:
                 usage = db.get(ApiUsage, (day, provider)) or ApiUsage(day=day, provider=provider, calls=0)
                 before[provider] = usage.calls
-                usage.calls = services.daily_cap(provider, get_settings())
+                usage.calls = services.daily_cap(db, provider, get_settings())
                 db.add(usage)
             db.commit()
         try:
@@ -352,8 +352,8 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     snap("alerts", "/alerts", by=rival, expect=["Alerts", "This device", "Turn on alerts", "Which alerts",
                                                  "Week closing soon", "You were overtaken", "Someone submitted",
                                                  "Week results", "No device of yours takes alerts yet"])
-    must(pages[-1][3].count('type="checkbox" name="on"') == 5 and "Send a test alert" not in pages[-1][3],
-         "the Alerts page should offer five alerts, and no test before a device takes them")
+    must(pages[-1][3].count('type="checkbox" name="on"') == 6 and "Send a test alert" not in pages[-1][3],
+         "the Alerts page should offer six alerts, and no test before a device takes them")
     chose = rival.post("/alerts", data={"on": ["closing", "results"]})
     must(chose.status_code == 303, f"saving alerts answered {chose.status_code}")
     snap("alerts_saved", chose.headers["location"], by=rival, expect=["Your choices are saved."])
@@ -876,6 +876,42 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     client.post("/admin/market/week", data={"week": str(weeks[-1]), "market": "all", "reason": "Back to everything"})
     client.post("/admin/market/options", data={**voting_on, "on": ""})
     client.get("/admin/market")
+
+    # 9d. The admin's own pages: the app, the weeks, one player and the record, and what a player sees of them
+    this_week = str(weeks[-1])
+    everything = {"uploads": "open", "uploads_note": "", "late_days": "7", "corrections": "open", "breakdown": "friday",
+                  "on": ["challenge", "reviews", "pictures", "desk", "feedback"], "alerts_from": "8", "alerts_to": "22"}
+    for path in ("/admin/app", "/admin/weeks", "/admin/record", f"/admin/players/{second.id}"):
+        must(rival.get(path).status_code == 403, f"a player should not open {path}")
+    must(rival.post("/admin/app/options", data=everything).status_code == 403, "a player should not change the app")
+    snap("admin_app", "/admin/app", expect=["Message to everyone", "How it works", "Parts of the app players have", "Names"])
+    client.post("/admin/app/notice", data={"text": "Send your Friday by Sunday evening, please.", "tone": "warn"})
+    snap("admin_app_message", "/admin/app", expect=["The message is up until you take it down.", "Take it down"])
+    snap("notice_home", "/", by=rival, expect=["Send your Friday by Sunday evening, please.", "Got it"])
+    rival.post("/notice/seen", data={"notice": "1", "back": "/"})
+    must("app-notice" not in rival.get("/").text, "a closed message should not come back")
+    client.post("/admin/app/notice/end")
+    client.post("/admin/app/options", data={**everything, "uploads": "paused", "uploads_note": "Back on Monday.", "on": ["pictures"]})
+    snap("admin_app_saved", "/admin/app", expect=["Saved. It applies from the next page anyone opens."])
+    snap("submit_paused", "/submit", by=rival, expect=["Uploads are paused", "Back on Monday."])
+    snap("part_off", "/challenges", by=rival, status=403, expect=["turned this part of the app off"])
+    must('href="/challenges"' not in rival.get("/").text, "a part that is off should leave the tabs")
+    client.post("/admin/app/options", data=everything)
+    client.get("/admin/app")
+    snap("admin_weeks", "/admin/weeks", expect=["This week", "Leave it out of the scores", "Clear a player's week", "Send for them"])
+    client.post("/admin/weeks/void", data={"week": this_week, "reason": "The markets were shut"})
+    snap("admin_weeks_void", "/admin/weeks", expect=["Left out: The markets were shut", "Count it again"])
+    snap("week_void", "/", by=rival, expect=["Does not count: The markets were shut"])
+    snap("history_void", "/history", expect=["Does not count"])
+    client.post("/admin/weeks/count", data={"week": this_week})
+    client.get("/admin/weeks")
+    client.post(f"/admin/players/{second.id}/pause", data={"reason": "Wrong account this week"})
+    snap("admin_one_player", f"/admin/players/{second.id}", expect=["{p2}", "Their uploads are paused: Wrong account this week", "Their weeks",
+                                                                    "Let them send again", "Starting balance"])
+    client.post(f"/admin/players/{second.id}/resume")
+    client.get("/admin")
+    snap("admin_one_self", f"/admin/players/{first.id}", expect=["{p1}", "Their weeks"])
+    snap("admin_record", "/admin/record", expect=["What you changed", "does not count", "What happened lately", "admin pause"])
 
     # 10. Signing out, and a sign-in that ran out
     second_device = TestClient(web.app, follow_redirects=False)

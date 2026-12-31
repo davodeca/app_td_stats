@@ -60,7 +60,7 @@
 </div>
 {% endif %}
 
-{% call scoreboard(detail, shell.record) %}{% if detail.players|selectattr('submission')|list %}{% if breakdown_open(detail.week) %}<a class="page-link link" href="/week/{{ detail.week.week_start }}/breakdown">Trade breakdown</a>{% else %}<span class="page-meta">Breakdown opens Friday at the market close</span>{% endif %}{% endif %}{% endcall %}
+{% call scoreboard(detail, shell.record) %}{% if detail.players|selectattr('submission')|list %}{% if breakdown_open(detail.week, shell.ctx) %}<a class="page-link link" href="/week/{{ detail.week.week_start }}/breakdown">Trade breakdown</a>{% else %}<span class="page-meta">Breakdown opens Friday at the market close</span>{% endif %}{% endif %}{% endcall %}
 
 {{ player_cards(detail) }}
 
@@ -150,6 +150,8 @@
 {% endif %}
 {% endfor %}
 
+{% set may_write = has_part(me, shell, 'reviews') %}
+{% if review or may_write %}
 <section class="section" id="review" aria-labelledby="review-title">
   <div class="section-head"><h2 class="label" id="review-title">{{ 'Generated review' if review else 'Weekly review' }}</h2></div>
   {% if writing is not none %}
@@ -166,11 +168,11 @@
     <p class="review-meta">
       <span class="mono">{{ review.model }} &middot; {{ fmt.local_stamp(review.created_at, zone()) }}</span>
       {% if review_stale %}&middot; a submission changed after this was written{% endif %}
-      {% if writing is none %}&middot; <button class="btn-link" type="submit" data-busy="Starting…">Regenerate</button>{% endif %}
+      {% if writing is none and may_write %}&middot; <button class="btn-link" type="submit" data-busy="Starting…">Regenerate</button>{% endif %}
     </p>
   </form>
   {% endif %}
-  {% if review_error %}
+  {% if review_error and may_write %}
   <form method="post" action="/week/{{ detail.week.week_start }}/review">
     <p class="review-quiet" role="alert">{{ 'Could not write a new review.' if review else 'The review is unavailable.' }} {{ review_error }}
       <button class="btn-link" type="submit" data-busy="Starting…">Try again</button></p>
@@ -181,10 +183,13 @@
     <button class="btn btn-primary" type="submit" data-busy="Starting…">Generate review</button>
     <span class="field-hint">Uses one model call. It is written in the background.</span>
   </form>
+  {% elif not review and detail.void %}
+  <p class="review-quiet">No review: this week does not count.</p>
   {% elif not review and detail.accepts_submissions %}
   <p class="review-quiet">Available once every player has confirmed this week.</p>
   {% elif not review %}
   <p class="review-quiet">No review: not every player submitted this week.</p>
   {% endif %}
 </section>
+{% endif %}
 {% endblock %}

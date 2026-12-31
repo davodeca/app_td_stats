@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% from "_admin.html" import admin_nav, said, picker with context %}
+{% set nav = 'settings' %}{% set back = ('/settings', 'You') %}
+{% macro hour(name, value, label, first, last) %}
+<label class="field"><span class="label">{{ label }}</span><span class="select"><select name="{{ name }}">{% for h in range(first, last + 1) %}<option value="{{ h }}"{% if h == value %} selected{% endif %}>{{ '%02d:00'|format(h) }}</option>{% endfor %}</select></span></label>
+{% endmacro %}
+{% block content %}
+<div class="page-head"><h1 class="page-title">The app</h1><span class="page-meta">For everyone but you</span></div>
+{{ admin_nav('app') }}
+{{ said(note) }}
+
+<section class="section" aria-labelledby="notice-title">
+  <div class="section-head"><h2 class="label" id="notice-title">Message to everyone</h2>{% if up %}<span class="page-meta">Up{% if up_until %} until {{ fmt.weekday_time(up_until, zone()) }}{% endif %}</span>{% endif %}</div>
+  {% if up %}
+  <form class="found-row" method="post" action="/admin/app/notice/end"><span>{{ up.text }}</span><button class="btn-link" type="submit">Take it down</button></form>
+  {% endif %}
+  <form class="form is-wide" method="post" action="/admin/app/notice">
+    <label class="field"><span class="label">{{ 'A new one instead' if up else 'What it says' }}</span><textarea class="input" name="text" rows="2" maxlength="{{ max_notice }}" required></textarea></label>
+    <div class="pair-grid">
+      {{ picker('tone', 'note', 'Kind', tones) }}
+      <div class="field-pair">
+        <label class="field"><span class="label">Until, if you like</span><input class="input input-date" type="date" name="day" min="{{ today }}" max="{{ last_day }}"></label>
+        <label class="field"><span class="label">at</span><input class="input input-time" type="time" name="at" value="18:00"></label>
+      </div>
+    </div>
+    <label class="check"><input type="checkbox" name="alert" value="1"> Send it as an alert too</label>
+    <div><button class="btn btn-primary" type="submit">Put it up</button></div>
+  </form>
+</section>
+
+<form class="section form is-wide" method="post" action="/admin/app/options" aria-labelledby="rules-title">
+  <div class="section-head"><h2 class="label" id="rules-title">How it works</h2></div>
+  <div class="pair-grid">
+    {{ picker('uploads', set.uploads, 'Uploads', {'open': 'Open', 'paused': 'Paused for everyone'}) }}
+    <label class="field"><span class="label">What they read while paused</span><input class="input" name="uploads_note" maxlength="200" value="{{ set.uploads_note }}" autocomplete="off"></label>
+    {{ picker('late_days', set.late_days, 'Late days after a week ends', late) }}
+    {{ picker('corrections', set.corrections, 'Who corrects saved orders', corrections) }}
+    {{ picker('breakdown', set.breakdown, 'The trade breakdown opens', opens) }}
+  </div>
+
+  <fieldset class="field"><legend class="label">Parts of the app players have</legend>
+    <div class="chip-checks">{% for key, words in features.items() %}<label class="chip-check" title="{{ words[1] }}"><input type="checkbox" name="on" value="{{ key }}"{% if key not in set.off %} checked{% endif %}><span>{{ words[0] }}</span></label>{% endfor %}</div>
+    <details class="more"><summary>What each one is</summary><dl class="about-list">{% for words in features.values() %}<div><dt>{{ words[0] }}</dt><dd>{{ words[1] }}</dd></div>{% endfor %}</dl></details>
+  </fieldset>
+
+  <div class="pair-grid">
+    {% for key, name, cap, used in readers %}
+    <label class="field"><span class="label">{{ name }} readings a day</span><input class="input" type="number" inputmode="numeric" min="0" max="{{ max_reading }}" name="readings_{{ key }}" value="{{ set.readings.get(key, '') }}" placeholder="{{ cap }}, the server's limit">
+      <span class="field-hint">{{ used }} used today</span></label>
+    {% endfor %}
+    <div class="field-pair is-even">{{ hour('alerts_from', set.alerts_from, 'Alerts from', 0, 23) }}{{ hour('alerts_to', set.alerts_to, 'to', 1, 24) }}</div>
+  </div>
+
+  <fieldset class="field"><legend class="label">Look of a device that has not chosen one</legend>
+    <div class="trio-grid">{% for key, label, words in looks %}<label class="field"><span class="label">{{ label }}</span><span class="select"><select name="{{ key }}"><option value="">The app's own</option>{% for word, name in words.items() %}<option value="{{ word }}"{% if set.look.get(key) == word %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></span></label>{% endfor %}</div>
+  </fieldset>
+  <div><button class="btn btn-primary" type="submit">Save</button></div>
+</form>
+
+<section class="section" id="names" aria-labelledby="names-title">
+  <div class="section-head"><h2 class="label" id="names-title">Names</h2></div>
+  <form class="form is-wide" method="post" action="/admin/app/names">
+    <div class="pair-grid">
+      <label class="field"><span class="label">Battle</span><input class="input" name="battle" maxlength="40" required autocomplete="off" value="{{ shell.ctx.battle.name }}"></label>
+      <label class="field"><span class="label">Season</span><input class="input" name="season" maxlength="40" required autocomplete="off" value="{{ shell.ctx.season.name }}"></label>
+    </div>
+    <div><button class="btn" type="submit">Rename</button></div>
+  </form>
+</section>
+{% endblock %}

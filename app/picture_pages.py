@@ -233,10 +233,24 @@ def _order(db: Session, order_id: int) -> tuple[Trade, Player, Week]:
     return trade, db.get(Player, trade.player_id), db.get(Week, trade.week_id)
 
 
+def _may_correct(request: Request, db: Session, player: Player, week: Week) -> bool:
+    """The admin corrects any week (each change is on the week's log); a player their own open
+    weeks, unless the admin keeps corrections to themself."""
+    viewer = web.viewer_of(request)
+    if viewer is None or not viewer.may_act_for(player.id):
+        return False
+    if viewer.is_admin:
+        return True
+    ctx = services.load_context(db)
+    return (ctx is not None and ctx.rules.app["corrections"] == "open" and not ctx.rules.upload_stop(player.id)
+            and _week_open(db, player, week))
+
+
 def _changer(request: Request, db: Session, player: Player, week: Week) -> Player:
     viewer = _writes(request, player.id)
-    if not _week_open(db, player, week):
-        raise HTTPException(409, "That week is closed, so its orders stay as they are.")
+    if not _may_correct(request, db, player, week):
+        raise HTTPException(409, "Only the admin can correct orders right now." if _week_open(db, player, week)
+                            else "That week is closed, so its orders stay as they are.")
     return db.get(Player, viewer.id)
 
 
@@ -248,7 +262,7 @@ def order_page(request: Request, db: Session, player: Player, week: Week, trade:
     names = {p.id: p.name for p in db.scalars(select(Player))}
     return web.render(request, "order.html", {
         "shell": base, "trade": trade, "player": player, "week": week, "day": day,
-        "number": services.week_number(base["ctx"].season, week), "open": _week_open(db, player, week), "may": may,
+        "number": services.week_number(base["ctx"].season, week), "open": _may_correct(request, db, player, week) if may else _week_open(db, player, week), "may": may,
         "values": values if values is not None else edits.shown(trade, day), "errors": errors or {},
         "labels": edits.LABELS, "main": edits.MAIN, "rest": edits.MORE, "numeric": services.extraction.NUMERIC_FIELDS,
         "pictures": memory.pictures_of(db, trade) if trade is not None else [],
@@ -343,7 +357,7 @@ def changes_page(request: Request, db: Session, player: str, week: str, removed:
         "shell": base, "player": person, "week": shown, "number": services.week_number(base["ctx"].season, shown),
         "log": changes.of_week(db, person.id, shown.id), "kinds": changes.KINDS, "differences": changes.differences,
         "labels": edits.LABELS, "names": {p.id: p.name for p in db.scalars(select(Player))}, "zone": services.app_tz(),
-        "removed": removed, "may": _owner(request, person.id) and not web.viewer_of(request).view_only and _week_open(db, person, shown),
+        "removed": removed, "may": _may_correct(request, db, person, shown),
         "note": note, "title": "Changes",
     }, status_code=status_code)
 
@@ -400,6 +414,7 @@ def upload_to_day(request: Request, submission_id: int, day: str = Form(""), db:
     if submission is None:
         raise HTTPException(404, "That submission does not exist.")
     _writes(request, submission.player_id)
+    web.may_send(request, services.load_context(db), submission.player_id)
     chosen = web.picked_day(day)
     if chosen is not None:
         services.move_upload(db, submission, chosen)

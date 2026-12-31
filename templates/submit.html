@@ -4,7 +4,7 @@
 {% set picked_name = fmt.long_day(picked_day) if picked_day else '' %}
 <div class="page-head">
   <h1 class="page-title">Submit a day</h1>
-  <span class="page-meta">{{ calls_left }} of {{ calls_cap }} readings left today{% if own_keys %} &middot; your own key too{% endif %}</span>
+  {% if not stopped %}<span class="page-meta">{{ calls_left }} of {{ calls_cap }} readings left today{% if own_keys %} &middot; your own key too{% endif %}</span>{% endif %}
 </div>
 
 {% if shell.market %}<p class="page-lede">This week counts <a class="link" href="/market">{{ shell.market.name }}</a>. Send everything: the rest is kept, but not scored.</p>{% endif %}
@@ -16,7 +16,8 @@
   <p class="dim">Choose the pictures again: a browser forgets them after a failed upload.</p>
 </div>
 {% endif %}
-{% if own_keys %}
+{% if stopped %}
+{% elif own_keys %}
 {% if calls_left == 0 %}<div class="notice"><p>Today's shared readings are used up, so your pictures are read on your own key.</p></div>{% endif %}
 {% elif calls_left == 0 %}
 <div class="notice notice-late"><p>Today's shared readings are used up, so new pictures cannot be read until {{ quota_reset() }}.
@@ -26,11 +27,11 @@
 <div class="notice"><p>Only {{ fmt.plural(calls_left, 'shared reading') }} left today. Each new picture takes two, so this reads at most {{ fmt.plural(calls_left // 2, 'picture') }}.
   <a class="link" href="/keys">A key of your own</a> keeps you going.</p></div>
 {% endif %}
-{% if key_missing %}
+{% if key_missing and not stopped %}
 <div class="notice"><p>The server's Gemini key or model name is not set yet, so new pictures cannot be read.
   {% if me.is_admin %}The <a class="link" href="/status">Status page</a> shows what is missing.{% else %}Tell whoever runs the battle.{% endif %}</p></div>
 {% endif %}
-{% if storage_problem %}
+{% if storage_problem and not stopped %}
 <div class="notice"><p>Picture storage is not set up yet, so uploads cannot be saved ({{ storage_problem }}).
   {% if me.is_admin %}The <a class="link" href="/status">Status page</a> shows what is missing.{% else %}Tell whoever runs the battle.{% endif %}</p></div>
 {% endif %}
@@ -41,7 +42,9 @@
 </div>
 {% endfor %}
 
-{% if me and me.view_only %}
+{% if stopped %}
+<div class="notice notice-late" role="status"><p class="notice-title">Uploads are paused</p><p>{{ stopped }}</p></div>
+{% elif me and me.view_only %}
 <div class="notice"><p>You are view only: you can see the battle but not upload. Whoever runs it can change that.</p></div>
 {% elif not players or not weeks or not day_weeks %}
 <div class="notice"><p>There is no day you can send: you are not part of this week or last week.</p></div>

@@ -41,6 +41,7 @@ class WeekReturn:
     return_pct: Optional[Decimal]
     # P&L of trades that do not count that week (app/voting.py): in the equity, not in the return.
     aside: Decimal = ZERO
+    void: bool = False  # the admin said this week does not count: the equity moves on, the return is not scored
 
     @property
     def change(self) -> Optional[Decimal]:
@@ -50,19 +51,24 @@ class WeekReturn:
 
 def equity_chain(
     start_equity: Decimal, end_equities: Sequence[Optional[Decimal]], asides: Optional[Sequence[Decimal]] = None,
+    void: Optional[Sequence[bool]] = None,
 ) -> list[WeekReturn]:
     """One entry per week, in order. None marks a week with no confirmed submission.
 
     start_of_week_equity is the previous confirmed end_equity, or the player's
     start_equity before their first submission. A skipped week does not reset it.
     `asides` is, per week, the P&L of trades that do not count: it stays in the
-    account (the next week starts from the real equity) but not in the return.
+    account (the next week starts from the real equity) but not in the return. A `void`
+    week has no return at all; the next one starts from the equity it ended with.
     """
     chain, current = [], start_equity
     for index, end in enumerate(end_equities):
         aside = Decimal(asides[index]) if asides else ZERO
         if end is None:
-            chain.append(WeekReturn(current, None, None))
+            chain.append(WeekReturn(current, None, None, void=bool(void and void[index])))
+        elif void and void[index]:
+            chain.append(WeekReturn(current, end, None, void=True))
+            current = end
         else:
             chain.append(WeekReturn(current, end, return_pct(current, end - aside), aside))
             current = end
@@ -77,13 +83,13 @@ def compounded(chain: Sequence[WeekReturn]) -> Optional[Decimal]:
     which would overstate a volatile season.
     """
     known = [week for week in chain if week.end_equity is not None]
-    if not known:
+    if not any(not week.void for week in known):
         return None
-    if not any(week.aside for week in known):
+    if not any(week.aside or week.void for week in known):
         return return_pct(chain[0].start_equity, known[-1].end_equity)
     factor = Decimal(1)
     for week in known:
-        factor *= 1 + week.return_pct / HUNDRED
+        factor *= 1 + (week.return_pct or ZERO) / HUNDRED
     return (factor - 1) * HUNDRED
 
 
@@ -124,6 +130,7 @@ def season_summary(
     plays: Optional[Mapping[Hashable, Sequence[bool]]] = None,
     closed: Optional[Sequence[bool]] = None,
     asides: Optional[Mapping[Hashable, Sequence[Decimal]]] = None,
+    void: Optional[Sequence[bool]] = None,
 ) -> SeasonSummary:
     """Season table for any number of participants. Weeks are positional.
 
@@ -131,10 +138,11 @@ def season_summary(
     player who joins mid-season, or leaves). A week is decided once everyone who
     takes part has a figure; the others neither win, lose nor hold it up. With `closed`
     (per week), a week still open has a leader but no win or loss yet: equity comes in
-    every day, so its figures are only "so far" until it closes. `asides`: see equity_chain.
+    every day, so its figures are only "so far" until it closes. `asides` and `void`: see equity_chain; a void week is
+    never decided, so nobody wins it.
     """
     ids = list(start_equity)
-    chains = {pid: equity_chain(start_equity[pid], end_equities[pid], (asides or {}).get(pid)) for pid in ids}
+    chains = {pid: equity_chain(start_equity[pid], end_equities[pid], (asides or {}).get(pid), void) for pid in ids}
     n_weeks = max((len(c) for c in chains.values()), default=0)
     winners: list[Optional[Hashable]] = []
     decided: list[bool] = []

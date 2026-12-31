@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session, object_session as sa_object_session
 from starlette.background import BackgroundTask
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import (activity, admin, auth, awake, changes, edits, doctor, extraction, feedback, insight, jobs, keys, memory, present, push,
+from . import (activity, admin, auth, awake, changes, control, edits, doctor, extraction, feedback, insight, jobs, keys, memory, present, push,
                services, shared, voting, widget)
 from .config import BASE_DIR, ConfigError, get_settings
 from .db import get_db, new_session
@@ -59,6 +59,22 @@ def _database_answers() -> bool:
         return False
 
 
+def feature_of(request: Request) -> str:
+    """The part of the app (control.FEATURES) a request belongs to, for the ones the admin can turn off."""
+    path = request.url.path
+    if path == "/pictures":  # the library; a picture opened from a day or an order stays
+        return "pictures"
+    if request.method == "POST" and path.startswith("/week/") and path.endswith(("/review", "/insight")):
+        return "reviews"
+    first = path.split("/")[1]
+    return {"challenges": "challenge", "desk": "desk", "feedback": "feedback"}.get(first, "")
+
+
+def has_part(viewer: Optional[auth.Viewer], shell: Optional[dict], feature: str) -> bool:
+    """Whether to show this person a part of the app. The admin always has all of it."""
+    return bool(viewer is not None and viewer.is_admin) or not shell or shell["ctx"].rules.has(feature)
+
+
 def current_viewer(request: Request) -> Optional[auth.Viewer]:
     """Who is signed in, for every route. Nobody: off to /login.
 
@@ -77,12 +93,16 @@ def current_viewer(request: Request) -> Optional[auth.Viewer]:
     try:
         with new_session() as db:
             viewer, refreshed = auth.viewer_for(db, token, services.monday_of(services.today()))
+            part = feature_of(request)  # one more question to the database, on those pages only
+            refused = bool(part and viewer and not viewer.is_admin and not control.rules(db).has(part))
     except (DBAPIError, ConfigError):
         if path == "/status":
             return None
         raise
     if viewer is None:
         raise SignInRequired()
+    if refused:
+        raise HTTPException(403, "The admin has turned this part of the app off for now.")
     request.state.viewer = viewer
     request.state.refresh_sign_in = refreshed
     return viewer
@@ -103,7 +123,11 @@ templates.env.globals["fmt"] = present
 templates.env.globals["zone"] = services.app_tz  # the battle's timezone, for times the app records
 templates.env.globals["clip_time"] = lambda frame_index: services.clip_time(frame_index / get_settings().video_fps)
 templates.env.globals["breakdown_open"] = services.breakdown_open  # Friday's market close has passed
-templates.env.globals["admin_tabs"] = (("players", "/admin", "Players"), ("market", "/admin/market", "Market"))
+templates.env.globals["has_part"] = has_part
+templates.env.globals["admin_tabs"] = (
+    ("players", "/admin", "Players"), ("weeks", "/admin/weeks", "Weeks"), ("market", "/admin/market", "Market"),
+    ("app", "/admin/app", "App"), ("record", "/admin/record", "Record"),
+)
 templates.env.globals["quota_reset"] = services.quota_reset  # "10:00 EET (midnight Pacific time)"
 
 
@@ -201,6 +225,7 @@ def shell(db: Session) -> Optional[dict]:
     ctx = services.load_context(db)
     if ctx is None:
         return None
+    _starting_look.update(look=ctx.rules.look)
     book, now, zone = voting.load(db, ctx.season), services.now(), services.app_tz()
     voting.settle(db, ctx, book, now, zone)  # a vote that has closed is decided on the first page after it
     data = services.load_season(db, ctx, book)
@@ -382,9 +407,9 @@ def days_by_player(db: Session, base: dict, week: Week) -> dict:
 
 
 def late_week(base: dict) -> Optional[dict]:
-    """Last week, if someone has still not confirmed it. It can be submitted until this week closes."""
+    """Last week, if someone has still not confirmed it and it still takes days (control.Rules.late)."""
     ctx, data = base["ctx"], base["data"]
-    if len(ctx.weeks) < 2:
+    if len(ctx.weeks) < 2 or ctx.weeks[-2] not in services.submittable_weeks(ctx):
         return None
     week = ctx.weeks[-2]
     missing = [p for p in ctx.roster(week) if (p.id, week.id) not in data.confirmed]
@@ -465,11 +490,11 @@ def _breakdown(request: Request, week_start: str, scope: str, db: Session):
     view = services.week_breakdown(db, base["data"], week, scope)
     paths = {"week": breakdown_path(week, "week"), "season": breakdown_path(week, "season")}
     title = f"Breakdown, week {view.detail.number}" + (" (season)" if scope == "season" else "")
-    if not services.breakdown_open(week):
+    if not services.breakdown_open(week, base["ctx"]):
         # Before Friday's close the page says when it opens and nothing else: a weekly read, not a running one.
         opens = services.breakdown_opens(week)
         ctx = base["ctx"]
-        earlier = [w for w in ctx.weeks if w.week_start < week.week_start and services.breakdown_open(w)]
+        earlier = [w for w in ctx.weeks if w.week_start < week.week_start and services.breakdown_open(w, ctx)]
         previous = earlier[-1] if earlier else None
         return render(request, "breakdown.html", {
             "shell": base, "view": view, "detail": view.detail, "paths": paths, "title": title,
@@ -508,7 +533,7 @@ def _insight_generate(week_start: str, scope: str, db: Session, gemini: Optional
     if base is None:
         raise HTTPException(404, "Not set up yet.")
     week = find_week(base, week_start)
-    if not services.breakdown_open(week):
+    if not services.breakdown_open(week, base["ctx"]):
         return RedirectResponse(breakdown_path(week, scope), status_code=303)  # the page says when it opens
     view = services.week_breakdown(db, base["data"], week, scope)
     key = (week.id, scope)
@@ -566,6 +591,7 @@ def history(request: Request, db: Session = Depends(get_db)):
             "returns": [(p, data.summary.players[p.id].chain[index].return_pct) for p in columns],
             "gaps": gaps,
             "market": data.book.official(week.week_start),
+            "void": ctx.rules.void(week.week_start),
             "open": week.id in open_ids,  # still takes submissions (this week, or last week late)
             "running": now < services.week_close(week),  # a lead, not yet a win
         })
@@ -587,6 +613,17 @@ def upload_target(request: Request, ctx: services.Context, wanted: str = "") -> 
     if person is None or not viewer.may_act_for(person.id):
         return None
     return person if any(ctx.plays(person.id, w) for w in services.submittable_weeks(ctx)) else None
+
+
+def upload_stop(request: Request, ctx: services.Context, player_id: int) -> str:
+    """Why this player cannot send, confirm or change anything now (control.Rules). The admin always can."""
+    viewer = viewer_of(request)
+    return "" if viewer is not None and viewer.is_admin else ctx.rules.upload_stop(player_id)
+
+
+def may_send(request: Request, ctx: services.Context, player_id: int) -> None:
+    if reason := upload_stop(request, ctx, player_id):
+        raise HTTPException(403, reason)
 
 
 def reading_budget(request: Request, db: Session) -> dict:
@@ -650,6 +687,7 @@ def submit_form(request: Request, base: dict, db: Session, *, errors=(), values=
     settings = get_settings()
     reused = again_from(db, chosen_player, [int(u) for u in values.get("use") or [] if str(u).isdigit()]) if chosen_player else []
     return render(request, "submit.html", {
+        "stopped": upload_stop(request, ctx, chosen_player.id) if chosen_player else "",
         "reused": memory.items(db, reused), "day_offered": not values.get("day"),
         "aside": memory.search(db, chosen_player.id, memory.Search(state="aside"), private=True).total if chosen_player else 0,
         "chosen_player": chosen_player, "day_weeks": weeks_of_days, "picked_day": picked, "today": today,
@@ -716,6 +754,8 @@ def submit_upload(
     if player is None:
         errors.append("That player has no open week to send pictures for." if viewer_of(request).is_admin
                       else "You can only upload your own captures.")
+    elif reason := upload_stop(request, ctx, player.id):
+        errors.append(reason)
     trading_day = picked_day(day)
     if trading_day is not None:
         week = services.week_of_day(ctx, trading_day)
@@ -728,7 +768,7 @@ def submit_upload(
         week = next((w for w in services.submittable_weeks(ctx, player) if w.week_start.isoformat() == week_start), None)
     if week is not None and player is not None and week not in services.submittable_weeks(ctx, player):
         week = None
-        errors.append("That day's week is closed: uploads are open for this week and, late, for last week.")
+        errors.append("That day's week is closed, so it takes no more pictures.")
     elif week is None and not errors:
         errors.append("Choose the day you are sending pictures for.")
     # An older Submit form sent the equity with the pictures: it starts the check page's field.
@@ -1051,11 +1091,26 @@ RESET_KEYS = ("theme", "accent", "text", "motion", "style", "glass", "density")
 APPEARANCE_MAX_AGE = 400 * 24 * 3600      # the longest a browser keeps a cookie
 
 
+_starting_look: dict = {}  # what the admin set for devices that have not chosen; kept so no page asks twice
+
+
+def starting_look() -> dict:
+    """Style, theme and accent for a device without a choice of its own. The sign-in page has no
+    shell to read them from, so the first page after a start asks the database once."""
+    if "look" not in _starting_look:
+        try:
+            with new_session() as db:
+                _starting_look["look"] = control.rules(db).look
+        except (DBAPIError, ConfigError):
+            return {}
+    return _starting_look["look"]
+
+
 def appearance_of(request: Request) -> dict:
     """The device's choice, or the defaults. Only known words pass: the value lands in an attribute."""
     look = {}
     for key, (cookie, allowed) in APPEARANCE.items():
-        value = request.cookies.get(cookie, "")
+        value = request.cookies.get(cookie, "") or (starting_look().get(key, "") if key in control.LOOK_KEYS else "")
         look[key] = value if value in allowed else allowed[0]
     return look
 
@@ -1511,6 +1566,7 @@ def _confirm_post(request: Request, submission_id: int, form: dict, db: Session)
     if not submission.pending:
         return RedirectResponse(f"/week/{submission.week.week_start}", status_code=303)
     require_owner(request, submission.player_id)
+    may_send(request, base["ctx"], submission.player_id)
     progress = services.reading_progress(submission, job_alive=jobs.is_running(submission.id))
     if not progress.finished:
         return reading_page(request, base, submission, progress)
@@ -1661,12 +1717,13 @@ def _day_target(request: Request, db: Session, player_id: str, day: str) -> tupl
     person = upload_target(request, ctx, player_id)
     if person is None:
         raise HTTPException(403, "You can only change your own days.")
+    may_send(request, ctx, person.id)
     trading_day = picked_day(day)
     if trading_day is None or trading_day > services.today():
         raise HTTPException(409, "Choose today or an earlier day.")
     week = services.week_of_day(ctx, trading_day)
     if week is None or week not in services.submittable_weeks(ctx, person):
-        raise HTTPException(409, "That day's week is closed: uploads are open for this week and, late, for last week.")
+        raise HTTPException(409, "That day's week is closed, so its days stay as they are.")
     return person, week, trading_day
 
 
@@ -2141,9 +2198,10 @@ def http_error(request: Request, exc: StarletteHTTPException):
 
 
 # The Challenge pages use the helpers above, so they come in once everything here exists.
-from . import challenge_pages, desk_pages, market_pages, picture_pages  # noqa: E402
+from . import challenge_pages, control_pages, desk_pages, market_pages, picture_pages  # noqa: E402
 
 app.include_router(challenge_pages.router)
+app.include_router(control_pages.router)
 app.include_router(market_pages.router)
 app.include_router(picture_pages.router)
 app.include_router(desk_pages.router)

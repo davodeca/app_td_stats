@@ -218,7 +218,7 @@ def test_the_breakdown_opens_at_fridays_us_market_close(monkeypatch):
     close = services.breakdown_opens(november)
     monkeypatch.setattr(services, "now", lambda: close - timedelta(seconds=1))
     assert not services.breakdown_open(november) and services.breakdown_open(july)
-    ctx = SimpleNamespace(weeks=[july, november], current=november)
+    ctx = SimpleNamespace(weeks=[july, november], current=november, rules=services.control.Rules())
     assert services.latest_open_week(ctx) is july  # mid-week, the newest open breakdown is last week's
     monkeypatch.setattr(services, "now", lambda: close)
     assert services.breakdown_open(november) and services.latest_open_week(ctx) is november

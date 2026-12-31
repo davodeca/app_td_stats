@@ -106,7 +106,7 @@
     {% set tabs = tabs + [('settings', '/settings', 'You', 'M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4.5 20a7.5 7.5 0 0 1 15 0')] %}
     {# The desk is a tab only in LARP, and only where the tabs have the room; a phone opens it from the strip. #}
     {% if desk %}{% set tabs = [('desk', '/desk', 'Desk', 'M4 5h16v11H4zM8 20h8M12 16v4M7.5 8.5l2 2-2 2M12 12.5h3.5')] + tabs %}{% endif %}
-    {% for key, href, label, icon in tabs if not (key == 'submit' and me.view_only) %}
+    {% for key, href, label, icon in tabs if not (key == 'submit' and me.view_only) and (key != 'challenge' or has_part(me, shell, 'challenge')) %}
     <a href="{{ href }}"{% if key == 'desk' %} class="tab-desk"{% endif %}{% if nav == key %} aria-current="page"{% endif %}>
       <span class="tab-ink" aria-hidden="true"></span>
       <svg class="tab-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="{{ icon }}"/></svg>
@@ -116,6 +116,13 @@
   </nav>
   {% endif %}
   <main>
+  {% set notice = banner(request, shell) if me else none %}
+  {% if notice %}
+  <form class="app-notice{% if notice.tone == 'warn' %} is-warn{% endif %}" method="post" action="/notice/seen" role="{{ 'alert' if notice.tone == 'warn' else 'status' }}">
+    <input type="hidden" name="notice" value="{{ notice.id }}"><input type="hidden" name="back" value="{{ request.url.path }}">
+    <p><strong>{{ notice.by }}:</strong> {{ notice.text }}</p><button class="btn btn-quiet" type="submit">Got it</button>
+  </form>
+  {% endif %}
   {# A page under a tab leads back to it, the way a phone's own settings do. #}
   {% if back and me %}<a class="back-link" href="{{ back[0] }}"><svg class="back-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M15 5l-7 7 7 7"/></svg>{{ back[1] }}</a>{% endif %}
   {% block content %}{% endblock %}

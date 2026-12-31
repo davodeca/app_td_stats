@@ -179,6 +179,29 @@ closes on Monday at 09:00, in the server's time zone (`APP_TIMEZONE`), so every 
   and the old value stays in `admin_log`.
 - A challenge with a prop firm still counts every trade: the firm does.
 
+## What the admin controls
+
+Everything is in the app, under You, "Running the battle". Every one of these routes checks the
+admin on the server, writes the change with its reason to the record (`admin_log`) and to the log.
+
+- **App** (`/admin/app`): a message on top of everyone's pages until they close it (with an end time
+  and an alert if wanted); uploads open or paused for everyone; how long a finished week still takes
+  days (a week, three days, a day, not at all); who corrects saved orders; when the trade breakdown
+  opens; which parts players have (prop challenges, AI reviews, picture library, trading desk,
+  feedback); the shared Gemini and Groq readings a day; the hours alerts are sent in; the look of a
+  device that has not chosen one; the names of the battle and the season.
+- **Weeks** (`/admin/weeks`): leave a week out of the scores with a reason (balances still move on),
+  count it again, open one week for late days until a time, remind whoever has not finished, clear a
+  player's week (its orders are written to the change log first, its pictures stay in the library).
+- **A player** (`/admin/players/<id>`, from the Players page): pause their uploads with a reason they
+  read, start balance, colour, a message to their devices, where they are signed in, sign them out,
+  disconnect their widget, alerts or own AI keys.
+- **Record** (`/admin/record`): every change so far, and the server's last 200 events.
+
+The rules sit in `app/control.py` (pure, stored as rows of `settings`), the pages in
+`app/control_pages.py`. With nothing changed the app behaves exactly as it did before them. A part
+that is off refuses typed addresses too, except the admin's own.
+
 ## Prop firm challenges
 
 The **Challenge** tab follows a challenge with the trades that are saved

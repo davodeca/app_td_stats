@@ -30,7 +30,8 @@
     {% set p = row.player %}
     <li class="admin-player pc-{{ fmt.player_token(p.accent_color) }}{% if not row.playing %} is-gone{% endif %}">
       <div class="admin-who">
-        <span class="admin-name">{{ p.name }}</span>
+        <a class="admin-name" href="/admin/players/{{ p.id }}">{{ p.name }}</a>
+        {% if p.id|string in shell.ctx.rules.paused %}<span class="chip chip-ask">Uploads paused</span>{% endif %}
         {% if p.id == me.id %}<span class="dim">(you, the admin)</span>{% endif %}
       </div>
       <p class="page-meta admin-meta">
@@ -54,6 +55,7 @@
         </form>
         {% endif %}
         {% if p.id != me.id %}
+        <a class="btn" href="/admin/players/{{ p.id }}">Manage</a>
         {% if row.playing and not row.viewing %}<a class="btn" href="/submit?player={{ p.id }}">Send pictures for them</a>{% endif %}
         {% if row.playing or row.viewing %}
         <form method="post" action="/admin/players/{{ p.id }}/passcode">

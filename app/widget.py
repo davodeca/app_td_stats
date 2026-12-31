@@ -127,7 +127,7 @@ def player_for(db: Session, token: str, week_start, now: Optional[datetime] = No
 def _player_state(pw, accepts_submissions: bool) -> tuple[str, str]:
     """(state, the words the widget shows), the same words as the home page's scoreboard."""
     if pw.submission is not None:
-        return "confirmed", present.pct(pw.ret.return_pct)
+        return "confirmed", present.pct(pw.ret.return_pct) if pw.ret.return_pct is not None else "Not counted"
     if pw.draft_id:
         return "uploaded", "Not confirmed"
     if getattr(pw, "partial", None) is not None:  # days saved, the week's equity still to come

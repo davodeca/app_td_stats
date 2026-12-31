@@ -6,11 +6,15 @@ RFC 8292). No third-party service or package: the browser's own push service (Go
 for Chrome and the Android app, Apple's for a Home Screen app on iPhone) carries it, and
 `cryptography` does the maths.
 
-Four alerts, each of which a player can turn off on the Alerts page:
+Six alerts, each of which a player can turn off on the Alerts page:
 - closing: Sunday from 18:00 in the battle's timezone, to players whose week has no return yet;
 - overtaken: someone's confirmed week put them above you;
 - submitted: someone saved trades, or their week;
-- results: the week's winner, the morning after it closes, once everyone's return is in.
+- results: the week's winner, the morning after it closes, once everyone's return is in;
+- market: the weekly vote opens, is about to close, or is decided (app/voting.py);
+- message: something the admin wrote (Admin, App or a player's page).
+
+The first five keep to the hours the admin set (Admin, App; 08:00 to 22:00 unless changed).
 
 A device subscribes only after a tap, when the browser asks for permission. The key pair is
 made by the server the first time it is needed and kept in the database (app_secrets):
@@ -62,6 +66,7 @@ KINDS: dict[str, tuple[str, str]] = {
     "submitted": ("Someone submitted", "When another player saves trades or their week."),
     "results": ("Week results", "Who won, the morning after the week closes."),
     "market": ("Market vote", "When voting opens, before it closes, and what won."),
+    "message": ("Messages from the admin", "What the person who runs the battle wants you to know."),
 }
 
 # Push services a subscription may point at. Anything else is refused, so a player cannot
@@ -71,7 +76,6 @@ PUSH_HOSTS = ("fcm.googleapis.com", "android.googleapis.com", "push.apple.com",
 MAX_DEVICES = 8  # per player; the oldest goes when a ninth subscribes
 RECORD_SIZE = 4096
 CLOSING_BEFORE = timedelta(hours=6)  # Sunday 18:00 when the week closes at midnight
-RESULTS_HOURS = (8, 22)  # the results alert waits for the morning, and not past 22:00
 RESULTS_WITHIN = timedelta(days=8)  # an older week is never announced
 LAST_CALL = timedelta(hours=15)  # before voting closes: Sunday evening for a Monday morning
 CLOCK_SECONDS = 5 * 60
@@ -333,6 +337,13 @@ def deliver(items: Sequence[Delivery], key: ec.EllipticCurvePrivateKey, new_sess
 IN_BACKGROUND = True
 
 
+def message(db: Session, players: Sequence[Player], title: str, body: str, url: str = "/", tag: str = "message") -> int:
+    """Something the admin wrote, to every device of these players that takes messages. How many it went to."""
+    items = deliveries(db, players, Alert("message", title, body[:200], url, tag, ttl=24 * 3600))
+    dispatch(db, items)
+    return len(items)
+
+
 def dispatch(db: Session, items: Sequence[Delivery]) -> None:
     """Send without holding up the page that caused the alert (its own session, in a thread)."""
     if not items:
@@ -410,6 +421,11 @@ def claim(db: Session, key: str) -> bool:
     return True
 
 
+def awake(ctx: services.Context, local: datetime) -> bool:
+    """Whether the clock may send now: between the hours the admin set (8 to 22 unless changed)."""
+    return ctx.rules.app["alerts_from"] <= local.hour < ctx.rules.app["alerts_to"]
+
+
 def due(db: Session, now: datetime) -> list[Delivery]:
     """The clock's alerts that are due at `now`: week closing soon, and last week's results."""
     zone = services.app_tz()
@@ -432,7 +448,7 @@ def due(db: Session, now: datetime) -> list[Delivery]:
         items.extend(deliveries(db, waiting, alert))
 
     closed = [(i, w) for i, w in enumerate(ctx.weeks) if services.week_close(w) <= now]
-    if closed and RESULTS_HOURS[0] <= local.hour < RESULTS_HOURS[1]:
+    if closed and awake(ctx, local):
         index, last = closed[-1]
         if (now - services.week_close(last) < RESULTS_WITHIN and data.summary.decided[index]
                 and claim(db, f"results:{last.id}")):
@@ -457,7 +473,7 @@ def market_due(db: Session, ctx: services.Context, now: datetime) -> list[Delive
     zone = services.app_tz()
     book = voting.load(db, ctx.season)
     voting.settle(db, ctx, book, now, zone)
-    if not RESULTS_HOURS[0] <= now.astimezone(zone).hour < RESULTS_HOURS[1]:
+    if not awake(ctx, now.astimezone(zone)):
         return []
     items: list[Delivery] = []
     vote = voting.current(db, ctx, book, now, zone)

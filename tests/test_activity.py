@@ -35,6 +35,7 @@ def test_sign_ins_are_logged_with_who_and_where_but_never_the_passcode(monkeypat
 
     sam = SimpleNamespace(id=2, name="Sam")
     monkeypatch.setattr(main, "new_session", no_database)
+    monkeypatch.setitem(main._starting_look, "look", {})  # what the sign-in page would read from the database
     monkeypatch.setattr(main.services, "today", lambda: date(2026, 12, 14))
     monkeypatch.setattr(main.auth, "find_player", lambda db, code, monday: sam if code == "amber otter 42" else None)
     monkeypatch.setattr(main.auth, "sign_in", lambda db, player, device="": "token-never-logged")

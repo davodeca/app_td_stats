@@ -22,7 +22,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, object_session
 
-from . import analysis, changes, checks, extraction, insight, instruments, keys, markets, memory, quality, scoring, trades, video, voting
+from . import analysis, changes, checks, control, extraction, insight, instruments, keys, markets, memory, quality, scoring, trades, video, voting
 from .config import Settings, get_settings
 from .extraction import AGREED, FieldResult, RowResult
 from .gemini import GeminiClient, GeminiError
@@ -117,13 +117,13 @@ def breakdown_opens(week: Week) -> datetime:
     return datetime.combine(week.week_start + timedelta(days=4), MARKET_CLOSE, tzinfo=MARKET_TZ)
 
 
-def breakdown_open(week: Week) -> bool:
-    return now() >= breakdown_opens(week)
+def breakdown_open(week: Week, ctx: Optional["Context"] = None) -> bool:
+    return now() >= breakdown_opens(week) or (ctx is not None and ctx.rules.app["breakdown"] == "always")
 
 
 def latest_open_week(ctx: "Context") -> Week:
     """The newest week whose breakdown is open; the current week when none is yet."""
-    return next((w for w in reversed(ctx.weeks) if breakdown_open(w)), ctx.current)
+    return next((w for w in reversed(ctx.weeks) if breakdown_open(w, ctx)), ctx.current)
 
 
 def week_close(week: Week) -> datetime:
@@ -143,6 +143,7 @@ class Context:
     weeks: list[Week]  # every week of the season so far, oldest first
     current: Week
     spans: dict[int, Participant] = field(default_factory=dict)  # player id -> when they joined and left
+    rules: control.Rules = field(default_factory=control.Rules)  # what the admin decided about the app
 
     def plays(self, player_id: int, week: Week) -> bool:
         """Whether this player takes part in this week (joined by then, not left yet)."""
@@ -186,7 +187,7 @@ def load_context(db: Session, on: Optional[date] = None) -> Optional[Context]:
             db.rollback()
         weeks = list(db.scalars(select(Week).where(Week.season_id == season.id).order_by(Week.week_start)))
     current = next((w for w in weeks if w.week_start == last), weeks[-1])
-    return Context(season.battle, season, players, weeks, current, spans)
+    return Context(season.battle, season, players, weeks, current, spans, control.rules(db))
 
 
 # ---------------------------------------------------------------------------
@@ -239,7 +240,8 @@ def load_season(db: Session, ctx: Context, book: Optional[voting.Book] = None) -
     book = book or voting.load(db, ctx.season)
     aside = set_aside(db, ctx, book)
     asides = {p.id: [aside[p.id, w.id].pnl if (p.id, w.id) in aside else scoring.ZERO for w in ctx.weeks] for p in ctx.players}
-    summary = scoring.season_summary(start, ends, plays, closed, asides)
+    void = [bool(ctx.rules.void(w.week_start)) for w in ctx.weeks]
+    summary = scoring.season_summary(start, ends, plays, closed, asides, void)
     return SeasonData(ctx, confirmed, drafts, summary, partial, book, aside)
 
 
@@ -326,6 +328,7 @@ class WeekDetail:
     is_closed: bool  # Sunday midnight has passed in the battle's timezone
     accepts_submissions: bool  # this week or last week: the submit form still offers it
     market: Optional[markets.Market] = None  # the one that counts this week; None: every market does
+    void: str = ""  # why the admin said this week does not count
 
     @property
     def missing(self) -> list[Player]:
@@ -399,6 +402,7 @@ def week_detail(db: Session, data: SeasonData, week: Week) -> WeekDetail:
         is_closed=datetime.now(app_tz()) >= week_close(week),
         accepts_submissions=any(w.id == week.id for w in submittable_weeks(ctx)),
         market=data.book.official(week.week_start) if data.book else None,
+        void=ctx.rules.void(week.week_start),
     )
 
 
@@ -499,7 +503,7 @@ def attach_grades(view: BreakdownView, stored: Optional[Insight]) -> None:
 
 def insight_blocked(db: Session, gemini: Optional[GeminiClient], view: BreakdownView) -> str:
     """Why a deep breakdown cannot be written right now, or an empty string."""
-    if not breakdown_open(view.detail.week):
+    if not breakdown_open(view.detail.week) and control.rules(db).app["breakdown"] != "always":
         return "The breakdown opens when the market closes on Friday."
     if not view.has_trips:
         return "There are no closed trips in this period yet."
@@ -538,9 +542,12 @@ def generate_insight(
 
 
 def submittable_weeks(ctx: Context, player: Optional[Player] = None) -> list[Week]:
-    """The weeks the submit form offers: this week and, for a late submission, last week.
+    """The weeks the submit form offers, newest first: this week and, for late days, the ones before
+    for as long as the admin allows (a week, unless changed; control.Rules.late).
     For one player, only the weeks they take part in."""
-    weeks = list(reversed(ctx.weeks[-2:]))
+    at, last = now(), ctx.weeks[-2:-1]
+    weeks = [w for w in reversed(ctx.weeks)
+             if w.id == ctx.current.id or ctx.rules.late(w.week_start, week_close(w), at, w in last)]
     return [w for w in weeks if player is None or ctx.plays(player.id, w)]
 
 
@@ -564,8 +571,13 @@ def quota_reset(now: Optional[datetime] = None) -> str:
     return f"{local:%H:%M} {local.tzname()} (midnight Pacific time)"
 
 
-def daily_cap(provider: str, settings: Settings) -> int:
+def server_cap(provider: str, settings: Settings) -> int:
     return settings.gemini_daily_cap if provider == "gemini" else settings.groq_daily_cap
+
+
+def daily_cap(db: Session, provider: str, settings: Settings) -> int:
+    """Shared readings a day: the admin's number from the app, or the server's own setting."""
+    return int(control.rules(db).app["readings"].get(provider, server_cap(provider, settings)))
 
 
 def calls_used(db: Session, provider: str = "gemini") -> int:
@@ -576,7 +588,7 @@ def calls_used(db: Session, provider: str = "gemini") -> int:
 def calls_remaining(db: Session, settings: Optional[Settings] = None, provider: str = "gemini") -> int:
     """Calls left today on the server's own key for this reader. Players' own keys are not counted."""
     settings = settings or get_settings()
-    return max(0, daily_cap(provider, settings) - calls_used(db, provider))
+    return max(0, daily_cap(db, provider, settings) - calls_used(db, provider))
 
 
 def record_call(db: Session, provider: str = "gemini") -> None:
@@ -637,14 +649,14 @@ def shared_left(db: Session, settings: Settings, readers: Sequence[Reader]) -> i
 
 def shared_budget(db: Session, settings: Settings, providers: Sequence[str]) -> list[tuple[str, int, int]]:
     """(name, calls left today, daily cap) for each of the server's readers that is set up."""
-    return [(READER_NAMES[p], calls_remaining(db, settings, p), daily_cap(p, settings)) for p in providers]
+    return [(READER_NAMES[p], calls_remaining(db, settings, p), daily_cap(db, p, settings)) for p in providers]
 
 
 def out_of_readers(db: Session, settings: Settings, readers: Sequence[Reader], stopped: dict[int, GeminiError]) -> GeminiError:
     """The error to show when no reader is left for a pass."""
     errors = list(stopped.values())
     if errors and all(e.kind == "quota_exhausted" for e in errors):
-        used = ", ".join(f"{READER_NAMES[r.provider]} {calls_used(db, r.provider)} of {daily_cap(r.provider, settings)}"
+        used = ", ".join(f"{READER_NAMES[r.provider]} {calls_used(db, r.provider)} of {daily_cap(db, r.provider, settings)}"
                          for r in readers if r.shared)
         own = [r for r in readers if not r.shared]
         message = f"Today's shared readings are used up ({used} calls)." if used else "Every reader is used up for today."
@@ -1044,6 +1056,20 @@ def seen_before(db: Session, storage: Storage, player: Player, prepared: Sequenc
         if found.state == "saved":
             notes.append(f"{item.label} {how}. {memory.said_about(found, today())}")
     return notes
+
+
+def clear_week(db: Session, submission: Submission, by: Optional[Player]) -> int:
+    """Take one player's week out, as if nothing had been sent. Every saved order is written to the
+    log first and the pictures go back to the player's library with their readings. How many orders went."""
+    changes.note_restart(db, submission, by)
+    count = len(submission.trades)
+    for capture in submission.captures:
+        memory.set_aside(capture.picture, capture)
+    db.execute(sa_delete(DayRecord).where(
+        DayRecord.player_id == submission.player_id, DayRecord.week_id == submission.week_id))
+    db.delete(submission)
+    db.commit()
+    return count
 
 
 def discard_pending(db: Session, storage: Storage, submission: Submission) -> bool:
@@ -3199,6 +3225,8 @@ def latest_review(db: Session, week: Week) -> Optional[Review]:
 
 def review_blocked(db: Session, gemini: Optional[GeminiClient], detail: WeekDetail) -> str:
     """Why a review cannot be written right now, or an empty string."""
+    if detail.void:
+        return "This week does not count, so there is nothing to review."
     if not detail.decided:
         return "Every player has to confirm this week first."
     if gemini is None or not gemini.ready:

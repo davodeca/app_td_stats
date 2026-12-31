@@ -18,7 +18,7 @@ PANE_COOKIE, FEED_COOKIE = "tb-panes", "tb-feed"
 def desk_of(request: Request, shell: Optional[dict]) -> Optional[Desk]:
     """The desk of a page drawn in the LARP style; None in every other, so they pay nothing for it."""
     viewer = web.viewer_of(request)
-    if not shell or viewer is None or web.appearance_of(request)["style"] != "larp":
+    if not shell or viewer is None or web.appearance_of(request)["style"] != "larp" or not web.has_part(viewer, shell, "desk"):
         return None
     if "desk" not in shell:
         shell["desk"] = Desk(shell["db"], shell, viewer)

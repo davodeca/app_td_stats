@@ -859,6 +859,7 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
 .feedback-actions { padding-top: 2px; }
 
 .form { display: grid; gap: 16px; max-width: 560px; }
+.form.is-wide { max-width: none; }
 .field { display: grid; gap: 6px; }
 .field-hint { color: var(--text-dim); font-size: 0.75rem; }
 .input, .select select, .form textarea {
@@ -1752,6 +1753,7 @@ main > .meters { padding: var(--pad-y) var(--pad-x); margin: var(--gap) 0 0; bac
 .plan-facts .tile dd { white-space: normal; }
 .plan-facts .tile-sub { display: block; }
 .pair-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 0 var(--gap); align-items: start; }
+.form .pair-grid { row-gap: 14px; }
 .when-date { display: none; margin-top: 8px; }
 .field:has(input[value="date"]:checked) .when-date { display: block; }
 
@@ -1862,6 +1864,9 @@ main > .meters { padding: var(--pad-y) var(--pad-x); margin: var(--gap) 0 0; bac
 .stone-name { font-weight: 600; }
 .stone.is-reached .stone-name { color: var(--text); }
 .stone.is-reached .stone-when { color: var(--pos); }
+.change-list .stone-name { color: var(--text); }
+.change-list .stone-when { color: var(--text-dim); font-weight: 400; }
+.chip-checks + .stone-list { margin-top: 10px; }
 .stone-when { font-variant-numeric: tabular-nums; font-size: 0.875rem; font-weight: 600; }
 .stone-about { grid-column: 1 / -1; font-size: 0.8125rem; }
 
@@ -1919,7 +1924,50 @@ td.is-out { color: var(--text-dim); text-decoration: line-through; }
 .plain-notes { display: grid; gap: 8px; max-width: 68ch; margin: 0; padding-left: 18px; }
 .plain-notes li::marker { color: var(--text-dim); }
 
-.admin-seg { margin: 2px 0 18px; }
+/* Five pages for the admin: on a phone the row scrolls sideways instead of squeezing the words. */
+.admin-seg { display: flex; width: fit-content; max-width: 100%; margin: 2px 0 18px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; }
+.admin-seg::-webkit-scrollbar { display: none; }
+.admin-seg > .seg-item { flex: none; scroll-snap-align: center; }
+/* The admin's message, on top of every page until it is closed. */
+.app-notice { display: flex; align-items: center; justify-content: space-between; gap: 6px 14px; margin: 14px 0 16px; padding: 10px 10px 10px var(--pad-x); border-radius: var(--radius); background: var(--accent-soft); }
+.app-notice > p { margin: 0; min-width: 0; overflow-wrap: anywhere; text-wrap: pretty; }
+.app-notice > .btn { flex: none; }
+.app-notice.is-warn { background: var(--warn-soft); }
+.trio-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 14px var(--gap); margin-top: 6px; }
+.field-pair.is-even { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.about-list { display: grid; gap: 8px; margin: 8px 0 0; font-size: 0.875rem; }
+.about-list dt { font-weight: 600; }
+.about-list dd { margin: 0; color: var(--text-dim); }
+/* A list of facts with the figure or the action at the end of the line. */
+.fact-rows, .who-rows { margin: 0; padding: 0; list-style: none; }
+.fact-rows > li { display: flex; align-items: center; justify-content: space-between; gap: 4px 14px; min-height: 40px; border-top: 1px solid var(--border); }
+.fact-rows > li:first-child, .who-row:first-child { border-top: 0; }
+.fact-end { display: inline-flex; align-items: center; gap: 12px; }
+.who-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 14px; padding: 8px 0; border-top: 1px solid var(--border); }
+.who-row > .who-name { color: var(--pc); font-weight: 600; text-decoration: none; }
+.who-state { font-variant-numeric: tabular-nums; }
+.who-links { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0 16px; font-size: 0.875rem; }
+.week-tools { margin-top: 4px; }
+.week-tools .more { margin-top: 6px; }
+.swatch-row { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 12px; }
+.swatch-pick { position: relative; width: 44px; height: 44px; padding: 0; border: 0; background: none; cursor: pointer; }
+.swatch-pick::before { content: ""; position: absolute; inset: 8px; border-radius: 50%; background: var(--pc); }
+.swatch-pick.is-on::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--pc); }
+/* Words that filter the list below them: links, one or several on at a time. */
+.filter-chip { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border-radius: 999px; background: var(--surface-2); color: var(--text-dim); font-size: 0.875rem; font-weight: 500; text-decoration: none; white-space: nowrap; }
+.filter-chip[aria-current] { background: var(--accent-soft); color: var(--accent-text); }
+.log-lines { margin: 0; padding: 0; list-style: none; font-family: var(--mono); font-size: 0.8125rem; line-height: 1.45; }
+.log-lines > li { display: grid; grid-template-columns: 11rem 11rem minmax(0, 1fr); gap: 0 14px; padding: 6px 0; border-top: 1px solid var(--border); }
+.log-lines > li:first-child { border-top: 0; }
+.log-at { color: var(--text-dim); }
+.log-what { font-weight: 600; }
+.log-more { min-width: 0; color: var(--text-dim); overflow-wrap: anywhere; }
+@media (max-width: 720px) {
+  .log-lines > li { grid-template-columns: minmax(0, 1fr) auto; }
+  .log-at { grid-column: 2; grid-row: 1; }
+  .log-what { grid-column: 1; grid-row: 1; }
+  .log-more { grid-column: 1 / -1; }
+}
 .chip-checks { display: flex; flex-wrap: wrap; gap: 8px; }
 legend + .chip-checks, .label + .chip-checks { margin-top: 8px; }
 .chip-check { position: relative; }
@@ -1927,7 +1975,7 @@ legend + .chip-checks, .label + .chip-checks { margin-top: 8px; }
 .chip-check span { display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 999px; background: var(--surface-2); color: var(--text-dim); font-size: 0.875rem; font-weight: 500; transition: background-color 160ms var(--ease), color 160ms var(--ease); }
 .chip-check input:checked + span { background: var(--accent-soft); color: var(--accent-text); }
 .chip-check input:focus-visible + span { outline: 2px solid var(--accent-text); outline-offset: 2px; }
-.field-pair { display: grid; grid-template-columns: minmax(0, 1fr) 7.5rem; gap: 8px; }
+.field-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(8.75rem, 0.75fr); gap: 8px; }
 .input-time { width: auto; min-width: 7rem; }
 .form-line > .input-time, .form-line > .input-date { flex: 0 1 auto; }
 .form-line > .select { flex: 0 1 12rem; }

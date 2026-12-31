@@ -252,7 +252,7 @@ def test_a_turned_off_alert_goes_to_nobody(db):
     alert = push.Alert("submitted", "Sam saved their week", "Week 1: +2.00%.", "/", "saved")
     assert len(push.deliveries(db, [ann], alert)) == 1
     push.save_choices(db, ann, ["closing", "results", "nonsense"])
-    assert ann.alerts_off == "overtaken,submitted,market"
+    assert ann.alerts_off == "overtaken,submitted,market,message"
     assert push.deliveries(db, [ann], alert) == []
     assert push.wants(ann, "closing") and not push.wants(ann, "overtaken")
 
@@ -368,13 +368,13 @@ def client(db, monkeypatch):
         app.dependency_overrides.clear()
 
 
-def test_the_page_offers_the_tap_and_the_five_choices(client, db):
+def test_the_page_offers_the_tap_and_the_six_choices(client, db):
     page = client.get("/alerts")
     assert page.status_code == 200
     html = page.text
     assert f'data-push-key="{push.public_key(db)}"' in html
     assert "data-push-on hidden" in html and "Turn on alerts" in html
-    assert html.count('type="checkbox" name="on"') == 5 and html.count(" checked>") == 5
+    assert html.count('type="checkbox" name="on"') == 6 and html.count(" checked>") == 6
     assert "No device of yours takes alerts yet" in html and "Send a test alert" not in html
 
 
@@ -382,7 +382,7 @@ def test_choices_are_saved_for_the_player(client, db):
     saved = client.post("/alerts", data={"on": ["closing", "results", "<script>"]})
     assert saved.status_code == 303 and saved.headers["location"] == "/alerts?note=saved"
     db.refresh(player(db, "Ann"))
-    assert player(db, "Ann").alerts_off == "overtaken,submitted,market"
+    assert player(db, "Ann").alerts_off == "overtaken,submitted,market,message"
     assert "Your choices are saved" in client.get("/alerts?note=saved").text
     assert client.get("/alerts?note=<b>").status_code == 200
 
