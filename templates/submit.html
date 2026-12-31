@@ -7,6 +7,8 @@
   <span class="page-meta">{{ calls_left }} of {{ calls_cap }} readings left today{% if own_keys %} &middot; your own key too{% endif %}</span>
 </div>
 
+{% if shell.market %}<p class="page-lede">This week counts <a class="link" href="/market">{{ shell.market.name }}</a>. Send everything: the rest is kept, but not scored.</p>{% endif %}
+
 {% if errors %}
 <div class="notice notice-error" role="alert" data-upload-errors>
   <p class="notice-title">Nothing was sent. Fix {{ 'this' if errors|length == 1 else 'these' }} and try again:</p>

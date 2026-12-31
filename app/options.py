@@ -1,0 +1,61 @@
+"""What the admin sets from the app instead of on the server, and the record of every change.
+
+One area is one row of `settings` (a dict); DEFAULTS holds what applies until the admin changes
+it, so a new option needs no migration. Reading never writes. `log` adds the line that says who
+changed what, from what to what, and why; it is never edited or removed. No web here.
+"""
+from __future__ import annotations
+
+from typing import Any, Mapping, Optional
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from .models import AdminLog, Player, Setting
+
+DEFAULTS: dict[str, dict] = {
+    # The weekly market vote (app/voting.py). Days are counted from the Monday the week starts on.
+    "market": {
+        "on": True,
+        "ballot": ["forex", "gold", "indices", "crypto"],
+        "opens": -2, "opens_at": "00:00",  # Saturday
+        "closes": 0, "closes_at": "09:00",  # Monday
+        "ask": "must",  # must (answered before going on) | may (can be put off) | quiet (a line on the page)
+        "tie": "first",  # first (the market whose votes were in first) | admin
+        "own": {},  # markets the admin added: id -> {"name", "about"}
+        "since": None,  # the Monday of the first week that is voted on; set when voting starts
+    },
+}
+
+
+def read(db: Session, key: str) -> dict:
+    row = db.get(Setting, key)
+    return {**DEFAULTS.get(key, {}), **(row.value if row is not None else {})}
+
+
+def write(db: Session, key: str, values: Mapping[str, Any]) -> dict:
+    """Store what differs from the defaults. The caller commits (and logs)."""
+    standard = DEFAULTS.get(key, {})
+    now = {**read(db, key), **values}
+    kept = {name: value for name, value in now.items() if name not in standard or value != standard[name]}
+    row = db.get(Setting, key)
+    if row is None:
+        db.add(Setting(key=key, value=kept))
+    else:
+        row.value = kept
+    db.flush()
+    return now
+
+
+def log(db: Session, by: Optional[Player], area: str, what: str, before: Optional[dict] = None,
+        after: Optional[dict] = None, reason: str = "") -> AdminLog:
+    """One line of the record. The caller commits it together with the change itself."""
+    line = AdminLog(by_id=by.id if by is not None else None, by_name=by.name if by is not None else "The app",
+                    area=area, what=what[:300], before=before, after=after, reason=" ".join(reason.split())[:300])
+    db.add(line)
+    return line
+
+
+def history(db: Session, area: str = "", limit: int = 100) -> list[AdminLog]:
+    rows = select(AdminLog).order_by(AdminLog.id.desc()).limit(limit)
+    return list(db.scalars(rows.where(AdminLog.area == area) if area else rows))

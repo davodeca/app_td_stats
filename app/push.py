@@ -45,7 +45,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import present, services
+from . import present, services, voting
 from .models import AppSecret, Player, PushSent, PushSubscription, Submission, Week
 
 log = logging.getLogger("tradebattle.push")
@@ -61,6 +61,7 @@ KINDS: dict[str, tuple[str, str]] = {
     "overtaken": ("You were overtaken", "When someone's week moves above yours."),
     "submitted": ("Someone submitted", "When another player saves trades or their week."),
     "results": ("Week results", "Who won, the morning after the week closes."),
+    "market": ("Market vote", "When voting opens, before it closes, and what won."),
 }
 
 # Push services a subscription may point at. Anything else is refused, so a player cannot
@@ -72,6 +73,7 @@ RECORD_SIZE = 4096
 CLOSING_BEFORE = timedelta(hours=6)  # Sunday 18:00 when the week closes at midnight
 RESULTS_HOURS = (8, 22)  # the results alert waits for the morning, and not past 22:00
 RESULTS_WITHIN = timedelta(days=8)  # an older week is never announced
+LAST_CALL = timedelta(hours=15)  # before voting closes: Sunday evening for a Monday morning
 CLOCK_SECONDS = 5 * 60
 
 
@@ -446,6 +448,39 @@ def due(db: Session, now: datetime) -> list[Delivery]:
                 alert = Alert("results", f"Week {number}: a draw", "The best returns finished level.",
                               week_url(last), f"results-{last.id}")
             items.extend(deliveries(db, ctx.roster(last), alert))
+    items.extend(market_due(db, ctx, now))
+    return items
+
+
+def market_due(db: Session, ctx: services.Context, now: datetime) -> list[Delivery]:
+    """The market vote's alerts, in waking hours only: it opened, it closes soon, what it decided."""
+    zone = services.app_tz()
+    book = voting.load(db, ctx.season)
+    voting.settle(db, ctx, book, now, zone)
+    if not RESULTS_HOURS[0] <= now.astimezone(zone).hour < RESULTS_HOURS[1]:
+        return []
+    items: list[Delivery] = []
+    vote = voting.current(db, ctx, book, now, zone)
+    if vote is not None and vote.state == "open" and vote.waiting:
+        until, tag = present.weekday_time(vote.closes, zone, now), f"vote-{vote.week_start}"
+        left = int((vote.closes - now).total_seconds())
+        if vote.closes - LAST_CALL <= now and claim(db, f"vote-last:{ctx.season.id}:{vote.week_start}:{vote.closes:%d%H%M}"):
+            items.extend(deliveries(db, vote.waiting, Alert("market", "Last call for your vote",
+                                    f"Which market counts in week {vote.number}? Voting closes {until}.", "/market", tag, left)))
+        elif now < vote.closes - LAST_CALL and claim(db, f"vote-open:{ctx.season.id}:{vote.week_start}"):
+            items.extend(deliveries(db, vote.waiting, Alert("market", f"Vote for week {vote.number}",
+                                    f"Which market counts next? Open until {until}.", "/market", tag, left)))
+    row = book.weeks.get(ctx.current.week_start)
+    if row is not None and row.how and row.decided_at and now - voting.aware(row.decided_at) < timedelta(days=2):
+        number = services.week_number(ctx.season, ctx.current)
+        if row.how == "tied":
+            admins = [p for p in ctx.players if p.is_admin]
+            if claim(db, f"vote-tied:{ctx.season.id}:{row.week_start}"):
+                items.extend(deliveries(db, admins, Alert("market", f"Week {number}: the vote is a tie",
+                                        "Pick the market that counts.", "/admin/market", f"vote-{row.week_start}")))
+        elif row.market and claim(db, f"vote-done:{ctx.season.id}:{row.week_start}:{row.market}"):
+            items.extend(deliveries(db, ctx.roster(ctx.current), Alert("market", f"Week {number} counts {book.get(row.market).name}",
+                                    "Other trades are kept, but do not score.", "/market", f"vote-{row.week_start}")))
     return items
 
 

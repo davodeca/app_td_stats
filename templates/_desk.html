@@ -9,6 +9,7 @@
     {% for c in desk.clocks if c.exchange.key in ('NYSE', 'CME', 'LSE', 'TSE') %}
     <span class="ds-item"><span class="ds-lamp{% if c.open %} is-on{% endif %}" aria-hidden="true"></span><span class="ds-key">{{ c.exchange.key }}</span> <span class="ds-words">{{ 'closes' if c.open else 'opens' }}</span> <span data-until="{{ c.until.isoformat() }}">{{ c.left }}</span></span>
     {% endfor %}
+    {% if desk.base.market %}<a class="ds-item" href="/market"><span class="ds-key">Scoring</span> {{ desk.base.market.name }}</a>{% elif desk.base.vote and desk.base.vote.owes(me.id) %}<a class="ds-item" href="/market"><span class="ds-key">Vote</span> <span class="ds-warn">open</span></a>{% endif %}
     {% if desk.week_pnl is not none %}<span class="ds-item"><span class="ds-key">Week</span> <span class="{{ fmt.sign_class(desk.week_pnl) }}">{{ fmt.money(desk.week_pnl) }}</span></span>{% endif %}
     {% if desk.open_legs %}<span class="ds-item"><span class="ds-key">Open</span> {{ desk.open_legs|length }}</span>{% endif %}
     {% set tight = desk.tightest %}
@@ -83,7 +84,7 @@
         {% if whose %}<td class="who pc-{{ fmt.player_token(p.player.accent_color) }}"><span class="who-name">{{ p.player.name }}</span></td>{% endif %}
         <td><span class="tape-side is-{{ p.fill.side }}">{{ p.fill.side|capitalize }}</span></td>
         <td class="num">{{ fmt.number(p.fill.qty) }}</td>
-        <td>{% if whose %}{{ p.symbol }}{% else %}<a class="link" href="/orders/{{ p.fill.id }}">{{ p.symbol }}</a>{% endif %}</td>
+        <td{% if p.out %} class="is-out" title="Outside this week's market: not scored"{% endif %}>{% if whose %}{{ p.symbol }}{% else %}<a class="link" href="/orders/{{ p.fill.id }}">{{ p.symbol }}</a>{% endif %}</td>
         <td class="num">{{ fmt.price(p.fill.fill_price) }}</td>
         <td class="num">{% if p.money is not none %}<span class="{{ fmt.sign_class(p.money) }}">{{ fmt.money(p.money) }}</span>{% endif %}</td>
       </tr>

@@ -19,7 +19,7 @@ from . import auth, present
 from .db import Base
 from .models import (
     Capture, Challenge, DayRecord, Extraction, Feedback, Insight, Participant, Player, PlayerKey, Review,
-    SignIn, StoredPicture, Submission, Trade, TradeChange, UnfilledOrder, Week, WidgetKey,
+    MarketVote, MarketWeek, SignIn, StoredPicture, Submission, Trade, TradeChange, UnfilledOrder, Week, WidgetKey,
 )
 from .services import Context, monday_of, today
 from .storage import Storage, StorageError
@@ -236,7 +236,7 @@ def delete_player(db: Session, ctx: Context, player: Player, confirm: str,
     db.execute(delete(Review).where(Review.week_id.in_(weeks)))
     db.execute(delete(Insight).where(or_(Insight.week_id.in_(weeks),
                                          and_(Insight.scope == "season", Insight.week_id.in_(since)))))
-    for model in (Feedback, SignIn, WidgetKey, PlayerKey, Participant, DayRecord, Challenge):
+    for model in (Feedback, SignIn, WidgetKey, PlayerKey, Participant, DayRecord, Challenge, MarketVote):
         db.execute(delete(model).where(model.player_id == pid))
     db.execute(delete(Player).where(Player.id == pid))
     db.commit()
@@ -315,7 +315,8 @@ def reset_season(db: Session, ctx: Context, storage: Optional[Storage]) -> Reset
     db.execute(delete(Challenge).where(Challenge.on_profile.is_(False)))
     for player in ctx.players:
         player.prop_notes = None
-    db.execute(delete(Week).where(Week.season_id == ctx.season.id))
+    for model in (Week, MarketVote, MarketWeek):
+        db.execute(delete(model).where(model.season_id == ctx.season.id))
     this_week = monday_of(today())
     ctx.season.started_on = this_week
     for span in ctx.spans.values():  # a player who joined later now plays from the start

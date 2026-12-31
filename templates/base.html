@@ -123,5 +123,7 @@
   </main>
 </div>
 {% if desk and not desk_page %}{{ cli(desk, request.url.path) }}{% endif %}
+{% set asked = ask_vote(request, shell, me) %}
+{% if asked %}{% from "_market.html" import vote_sheet with context %}{{ vote_sheet(asked, me, shell.data.book.options.ask == 'must', request.url.path) }}{% endif %}
 </body>
 </html>

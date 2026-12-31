@@ -1,0 +1,77 @@
+{# The weekly market vote (app/voting.py): the ballot, the line on a page, and what is not counted. #}
+
+{# One tap votes. After a vote, or once voting is over, the same rows show who voted for what. #}
+{% macro ballot(vote, me, back='/market') %}
+{% set mine = vote.votes.get(me.id) %}
+{% if vote.may_vote(me.id) %}
+<form class="ballot" method="post" action="/market/vote">
+  <input type="hidden" name="week" value="{{ vote.week_start }}"><input type="hidden" name="back" value="{{ back }}">
+  {% for c in vote.choices %}
+  {% set picked = mine and mine.market == c.market.id %}
+  <button class="ballot-row{% if picked %} is-picked{% endif %}" type="submit" name="market" value="{{ c.market.id }}"{% if picked %} aria-pressed="true"{% endif %}>
+    <span class="ballot-name">{{ c.market.name }}</span><span class="ballot-about">{{ c.market.about }}</span>
+    <span class="ballot-count">{% if picked %}Your vote{% elif mine and c.count %}{{ c.count }}{% endif %}</span>
+  </button>
+  {% endfor %}
+  <button class="btn btn-quiet ballot-none" type="submit" name="market" value="">{{ 'You have no preference' if mine and not mine.market else 'No preference' }}</button>
+</form>
+{% else %}
+<ul class="ballot">
+  {% for c in vote.choices %}
+  <li class="ballot-row{% if vote.market and vote.market.id == c.market.id %} is-picked{% endif %}">
+    <span class="ballot-name">{{ c.market.name }}</span><span class="ballot-about">{% if c.players %}{{ fmt.names(c.players) }}{% else %}{{ c.market.about }}{% endif %}</span>
+    <span class="ballot-count">{{ c.count or '' }}</span>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% endmacro %}
+
+{# Over the page until it is answered (app.js opens it; without scripts the line on Home leads to it). #}
+{% macro vote_sheet(vote, me, must, back) %}
+<dialog class="sheet vote-sheet" data-sheet{% if must %} data-must{% else %} data-later="vote-{{ vote.week_start }}"{% endif %} aria-labelledby="vote-title">
+  <p class="eyebrow">Week {{ vote.number }} &middot; {{ fmt.week_range(vote.week_start, vote.week_end) }}</p>
+  <h2 class="sheet-title" id="vote-title">Which market counts?</h2>
+  <p class="sheet-sub">Only trades in it score that week. Open until {{ fmt.weekday_time(vote.closes, zone()) }}.</p>
+  {{ ballot(vote, me, back) }}
+  {% if not must %}<p class="sheet-actions"><button class="btn btn-quiet" type="button" data-close>Later</button></p>{% endif %}
+</dialog>
+{% endmacro %}
+
+{# Home and Submit: the vote while it is open, or that a tie waits for the admin. #}
+{% macro vote_line(vote, tied, me) %}
+{% if tied %}
+<a class="chal-strip vote-line" href="{{ '/admin/market' if me.is_admin else '/market' }}">
+  <span class="chal-strip-name"><span class="chal-name">The market vote is a tie</span> <span class="chal-sub">{{ 'Pick the market that counts' if me.is_admin else 'The admin picks. Until then every market counts' }}</span></span>
+  <span class="chal-strip-figs">{{ 'Pick' if me.is_admin else 'See' }}</span>
+</a>
+{% elif vote and vote.state == 'open' %}
+{% set mine = vote.votes.get(me.id) %}
+<a class="chal-strip vote-line" href="/market">
+  <span class="chal-strip-name"><span class="chal-name">{{ 'Vote for week ' ~ vote.number if vote.owes(me.id) else 'Market vote, week ' ~ vote.number }}</span>
+    <span class="chal-sub">{% if mine %}{% for c in vote.choices if c.market.id == mine.market %}You voted {{ c.market.name }}{% else %}You have no preference{% endfor %} &middot; {% endif %}open until {{ fmt.weekday_time(vote.closes, zone()) }}</span></span>
+  <span class="chal-strip-figs">{{ vote.votes|length }} of {{ vote.voters|length }}</span>
+</a>
+{% endif %}
+{% endmacro %}
+
+{# "Which market is ABCD?": answered by whoever plays, corrected only by the admin. #}
+{% macro question(q, catalogue, back, where='') %}
+<form class="form-line which" method="post" action="/market/symbol">
+  <input type="hidden" name="symbol" value="{{ q.symbol }}"><input type="hidden" name="week" value="{{ q.week.week_start }}"><input type="hidden" name="back" value="{{ back }}">
+  <label class="which-name" for="which-{{ q.symbol }}{{ where }}"><span class="mono">{{ q.symbol }}</span>{% if q.players %} <span class="dim">{{ fmt.names(q.players) }}</span>{% endif %}</label>
+  <span class="select"><select id="which-{{ q.symbol }}{{ where }}" name="market" required>
+    {% if not q.guess %}<option value="">Pick a market</option>{% endif %}
+    {% for m in catalogue.values() %}<option value="{{ m.id }}"{% if m.id == q.guess %} selected{% endif %}>{{ m.name }}</option>{% endfor %}
+  </select></span>
+  <button class="btn" type="submit">Save</button>
+</form>
+{% endmacro %}
+
+{# How a decided week got its market, in a few words. #}
+{% macro how(v) -%}
+{%- if v.row.how == 'admin' %}Set by the admin{% if v.row.reason %}: {{ v.row.reason }}{% endif %}
+{%- elif v.row.how == 'none' %}Nobody chose one
+{%- elif v.row.how == 'tied' %}A tie, waiting for the admin
+{%- else %}{% for c in v.choices if c.count %}{{ c.market.name }} {{ c.count }}{% if not loop.last %}, {% endif %}{% endfor %}{% if v.row.how == 'first' %}; a tie, the first votes decided{% endif %}{% endif -%}
+{%- endmacro %}

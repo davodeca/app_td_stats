@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import scoreboard, player_cards, delta, pips with context %}
 {% from "_challenge.html" import gauge, sheet, status with context %}
+{% from "_market.html" import vote_line with context %}
 {% set nav = 'week' %}
 {% block body_attrs %} data-live{% endblock %}
 {% block content %}
@@ -8,6 +9,8 @@
    beside the scoreboard as a second pane (static/app.css, "LARP on a wide screen"). #}
 <div class="home-dash">
 {% call scoreboard(detail, shell.record) %}<a class="link page-link" href="/week/{{ detail.week.week_start }}">Trades and checks</a>{% endcall %}
+
+{{ vote_line(shell.vote, shell.tied, me) }}
 
 {% if challenge and challenge.view %}
 {% set cv = challenge.view %}

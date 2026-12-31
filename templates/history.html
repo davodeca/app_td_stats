@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import delta, gap_badge %}
 {% set nav = 'week' %}{% set back = ('/', 'Week') %}
+{% set any_market = rows|selectattr('market')|list|length > 0 %}
 {% block body_attrs %} data-live{% endblock %}
 {% block content %}
 <div class="page-head">
@@ -17,7 +18,7 @@
   <li class="week-card{% if row.winner %} pc-{{ fmt.player_token(row.winner.accent_color) }}{% endif %}">
     <a class="week-card-head" href="/week/{{ row.week.week_start }}">
       <span class="week-card-name">Week {{ row.number }}</span>
-      <span class="week-card-dates">{{ fmt.week_range(row.week.week_start, row.week.week_end) }}</span>
+      <span class="week-card-dates">{{ fmt.week_range(row.week.week_start, row.week.week_end) }}{% if row.market %} &middot; {{ row.market.name }}{% endif %}</span>
       <span class="week-card-winner">{% if row.winner %}<span class="who-name">{{ row.winner.name }}</span> {{ 'leads' if row.running else 'won' }}{% elif row.decided %}{{ 'Level so far' if row.running else 'Level' }}{% else %}<span class="dim">No winner yet</span>{% endif %}</span>
     </a>
     <dl class="week-card-returns">
@@ -36,6 +37,7 @@
       <tr>
         <th scope="col" class="num">Week</th>
         <th scope="col" class="col-dates">Dates</th>
+        {% if any_market %}<th scope="col">Market</th>{% endif %}
         <th scope="col">Winner</th>
         {% for player in columns %}
         <th scope="col" class="num pc-{{ fmt.player_token(player.accent_color) }}"><span class="who-name">{{ player.name }}</span></th>
@@ -48,6 +50,7 @@
       <tr{% if row.winner %} class="pc-{{ fmt.player_token(row.winner.accent_color) }}"{% endif %}>
         <td class="num who"><a href="/week/{{ row.week.week_start }}">{{ row.number }}</a></td>
         <td class="col-dates"><a href="/week/{{ row.week.week_start }}">{{ fmt.week_range(row.week.week_start, row.week.week_end) }}</a></td>
+        {% if any_market %}<td>{{ row.market.name if row.market else 'All' }}</td>{% endif %}
         <td class="winner-cell">{% if row.winner %}<span class="who-name">{{ row.winner.name }}</span>{% if row.running %} <span class="dim">leads</span>{% endif %}{% elif row.decided %}<span class="dim">{{ 'level so far' if row.running else 'level' }}</span>{% else %}<span class="dim">{{ fmt.DASH }}</span>{% endif %}</td>
         {% for player, value in row.returns %}
         <td class="num">{{ delta(value, '%') }}</td>

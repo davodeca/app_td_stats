@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% from "_market.html" import ballot, question, how with context %}
+{% from "_admin.html" import record_list with context %}
+{% set nav = 'week' %}{% set back = ('/', 'Week') %}
+{% block content %}
+<div class="page-head">
+  <h1 class="page-title">Market</h1>
+  {% if me.is_admin %}<a class="page-link link" href="/admin/market">Settings</a>{% endif %}
+</div>
+<p class="page-lede">Each week one market counts. Trades in it score; the rest are kept, but not scored.</p>
+{% if problem %}<div class="notice notice-error" role="alert"><p>{{ problem }}</p></div>{% endif %}
+
+<section class="section" aria-labelledby="now-title">
+  <div class="section-head"><h2 class="label" id="now-title"><span class="term-label" aria-hidden="true">OFFICIAL MARKET</span><span class="term-text">This week</span></h2>
+    <span class="page-meta">Week {{ shell.current_number }} &middot; {{ fmt.week_range(shell.ctx.current.week_start, shell.ctx.current.week_end) }}</span></div>
+  <p class="market-name">{{ shell.market.name if shell.market else 'Every market' }}</p>
+  <p class="dim">{% for v in past if v.week_start == shell.ctx.current.week_start %}{{ how(v) }}{% else %}{{ 'The vote is still open' if vote and vote.week_start == shell.ctx.current.week_start else 'No vote was held for this week' }}{% endfor %}</p>
+</section>
+
+<section class="section" id="vote" aria-labelledby="vote-head">
+  {% if vote %}
+  <div class="section-head"><h2 class="label" id="vote-head"><span class="term-label" aria-hidden="true">BALLOT</span><span class="term-text">Vote for week {{ vote.number }}</span></h2>
+    <span class="state-chip{% if vote.state == 'open' %} is-live{% endif %}">{{ {'soon': 'Not open yet', 'open': 'Open', 'closed': 'Closed'}[vote.state] }}</span></div>
+  {% if vote.state == 'soon' %}
+  <p>Opens {{ fmt.weekday_time(vote.opens, zone()) }}, closes {{ fmt.weekday_time(vote.closes, zone()) }}.</p>
+  <p class="dim">On the list: {{ vote.choices|map(attribute='market')|map(attribute='name')|join(', ') }}</p>
+  {% else %}
+  <p class="dim">{% if vote.state == 'open' %}Until {{ fmt.weekday_time(vote.closes, zone()) }}. {% if vote.votes.get(me.id) %}You can change your vote until then. {% endif %}{% endif %}{% if vote.waiting %}Still to vote: {{ fmt.names(vote.waiting) }}.{% else %}Everyone has voted.{% endif %}</p>
+  {{ ballot(vote, me) }}
+  {% endif %}
+  {% else %}
+  <div class="section-head"><h2 class="label" id="vote-head">The vote</h2></div>
+  <p>Voting is off, so every market counts.</p>
+  {% endif %}
+</section>
+
+{% if questions %}
+<section class="section" id="questions" aria-labelledby="q-title">
+  <div class="section-head"><h2 class="label" id="q-title">Which market is this?</h2></div>
+  <p class="dim">These names do not say. Their trades are not scored until someone who plays has answered.</p>
+  {% if me.view_only %}<p class="mono">{{ questions|map(attribute='symbol')|join(', ') }}</p>
+  {% else %}{% for q in questions %}{{ question(q, book.catalogue, '/market#questions') }}{% endfor %}{% endif %}
+</section>
+{% endif %}
+
+{% if past %}
+<section class="section" aria-labelledby="past-title">
+  <div class="section-head"><h2 class="label" id="past-title">Week by week</h2></div>
+  <ul class="stone-list">
+    {% for v in past %}
+    <li class="stone is-reached">{% if v.week_start <= shell.ctx.current.week_start %}<a class="stone-name" href="/week/{{ v.week_start }}">Week {{ v.number }}</a>{% else %}<span class="stone-name">Week {{ v.number }}</span>{% endif %}<span class="stone-when">{{ v.market.name if v.market else 'Every market' }}</span><span class="stone-about">{{ how(v) }}</span></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<details class="section more-section">
+  <summary>How it works</summary>
+  <ul class="plain-notes">
+    <li>Everyone who plays the week has one vote. The market with the most votes counts.</li>
+    <li>{{ {'first': 'A tie goes to the market whose votes were all in first.', 'admin': 'The admin settles a tie.'}[book.options.tie] }}</li>
+    <li>If nobody chooses a market, every market counts.</li>
+    <li>A trade belongs to the week it was closed in. What other markets made or lost is taken out of that week's return.</li>
+    <li>Challenges measure every trade, whatever the week's market.</li>
+  </ul>
+</details>
+{% if answers %}
+<details class="section more-section">
+  <summary>Symbols sorted by hand ({{ answers|length }})</summary>
+  <ul class="stone-list">{% for a in answers %}<li class="stone is-reached"><span class="stone-name mono">{{ a.symbol }}</span><span class="stone-when">{{ book.catalogue[a.market].name if a.market in book.catalogue else a.market }}</span><span class="stone-about">{{ a.by.name if a.by else 'Someone who left' }}, {{ fmt.local_stamp(a.at, zone()) }}</span></li>{% endfor %}</ul>
+</details>
+{% endif %}
+{% if record %}
+<details class="section more-section"><summary>Changes by hand ({{ record|length }})</summary>{{ record_list(record) }}</details>
+{% endif %}
+{% endblock %}

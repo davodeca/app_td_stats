@@ -13,7 +13,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, Mapping, Optional, Sequence
+from typing import Any, Callable, Mapping, Optional, Sequence
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from PIL import Image, ImageOps
@@ -22,7 +22,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, object_session
 
-from . import analysis, changes, checks, extraction, insight, instruments, keys, memory, quality, scoring, trades, video
+from . import analysis, changes, checks, extraction, insight, instruments, keys, markets, memory, quality, scoring, trades, video, voting
 from .config import Settings, get_settings
 from .extraction import AGREED, FieldResult, RowResult
 from .gemini import GeminiClient, GeminiError
@@ -201,6 +201,8 @@ class SeasonData:
     summary: scoring.SeasonSummary
     # Days confirmed but no end equity yet: trades count, the week has no return.
     partial: dict[tuple[int, int], Submission] = field(default_factory=dict)
+    book: Optional[voting.Book] = None  # which market counts in which week
+    aside: dict[tuple[int, int], voting.Aside] = field(default_factory=dict)  # what is kept but not scored
 
     def saved(self, player_id: int, week_id: int) -> Optional[Submission]:
         """The week's confirmed submission, finished or still collecting days."""
@@ -208,7 +210,7 @@ class SeasonData:
         return self.confirmed.get(key) or self.partial.get(key)
 
 
-def load_season(db: Session, ctx: Context) -> SeasonData:
+def load_season(db: Session, ctx: Context, book: Optional[voting.Book] = None) -> SeasonData:
     week_ids = [w.id for w in ctx.weeks]
     confirmed: dict[tuple[int, int], Submission] = {}
     partial: dict[tuple[int, int], Submission] = {}
@@ -234,7 +236,38 @@ def load_season(db: Session, ctx: Context) -> SeasonData:
     # but it is won (and counted in weeks won) only once it closes.
     now = datetime.now(app_tz())
     closed = [now >= week_close(w) for w in ctx.weeks]
-    return SeasonData(ctx, confirmed, drafts, scoring.season_summary(start, ends, plays, closed), partial)
+    book = book or voting.load(db, ctx.season)
+    aside = set_aside(db, ctx, book)
+    asides = {p.id: [aside[p.id, w.id].pnl if (p.id, w.id) in aside else scoring.ZERO for w in ctx.weeks] for p in ctx.players}
+    summary = scoring.season_summary(start, ends, plays, closed, asides)
+    return SeasonData(ctx, confirmed, drafts, summary, partial, book, aside)
+
+
+def set_aside(db: Session, ctx: Context, book: voting.Book) -> dict[tuple[int, int], voting.Aside]:
+    """What each player traded outside the official market, for the weeks that have one."""
+    weeks = [w for w in ctx.weeks if book.official(w.week_start) is not None]
+    if not weeks:
+        return {}
+    fills: dict[int, list[Trade]] = {}
+    for trade in db.scalars(select(Trade).where(Trade.week_id.in_([w.id for w in ctx.weeks if w.week_start <= weeks[-1].week_start]))
+                            .order_by(Trade.closing_time, Trade.id)):
+        fills.setdefault(trade.player_id, []).append(trade)
+    out: dict[tuple[int, int], voting.Aside] = {}
+    for player_id, rows in fills.items():
+        for week in weeks:
+            mine = [t for t in rows if t.week_id == week.id]
+            if not any(book.standing(t.symbol, week.week_start) for t in mine):
+                continue
+            stats = scoring.week_stats(rows, week.week_start, week.week_end, counts=counter(book, week))
+            out[player_id, week.id] = voting.Aside(stats.aside_pnl, stats.aside_count, voting.unsorted(book, mine, week.week_start))
+    return out
+
+
+def counter(book: Optional[voting.Book], week: Week) -> Optional[Callable[[Any], bool]]:
+    """Whether a trade counts in this week, or None when every trade does."""
+    if book is None or book.official(week.week_start) is None:
+        return None
+    return lambda fill: not book.standing(fill.symbol, week.week_start)
 
 
 @dataclass
@@ -242,6 +275,8 @@ class TradeView:
     trade: Trade
     pnl: Optional[Decimal]
     capture_no: Optional[int]
+    aside: str = ""  # why it does not count: voting.OUT | voting.UNSURE; empty when it does
+    market: str = ""  # the market it is in, by name, when it does not count
 
 
 @dataclass
@@ -256,10 +291,19 @@ class PlayerWeek:
     outcomes: list[Optional[str]]  # one per earlier week: won | lost | draw | None
     is_winner: bool
     partial: Optional[Submission] = None  # days confirmed, none of them with an equity yet
+    aside: Optional[voting.Aside] = None  # traded outside the week's market: kept, not scored
 
     @property
     def saved(self) -> Optional[Submission]:
         return self.submission or self.partial
+
+    @property
+    def counted(self) -> list[TradeView]:
+        return [t for t in self.trades if not t.aside]
+
+    @property
+    def left_out(self) -> list[TradeView]:
+        return [t for t in self.trades if t.aside]
 
     @property
     def days(self) -> int:
@@ -281,6 +325,7 @@ class WeekDetail:
     is_current: bool
     is_closed: bool  # Sunday midnight has passed in the battle's timezone
     accepts_submissions: bool  # this week or last week: the submit form still offers it
+    market: Optional[markets.Market] = None  # the one that counts this week; None: every market does
 
     @property
     def missing(self) -> list[Player]:
@@ -316,11 +361,15 @@ def week_detail(db: Session, data: SeasonData, week: Week) -> WeekDetail:
         stats, views = None, []
         if sub is not None:
             fills = player_fills(db, player.id, earlier_ids)
-            stats = scoring.week_stats(fills, week.week_start, week.week_end, reconciled=sub.reconciled)
+            stats = scoring.week_stats(fills, week.week_start, week.week_end, reconciled=sub.reconciled,
+                                       counts=counter(data.book, week))
             capture_no = {c.id: n for n, c in enumerate([c for c in sub.captures if c.is_extractable], 1)}
             for position, trade in enumerate(fills):
                 if trade.week_id == week.id:
-                    views.append(TradeView(trade, stats.trade_pnl.get(position), capture_no.get(trade.capture_id)))
+                    aside = data.book.standing(trade.symbol, week.week_start) if data.book else ""
+                    placed = data.book.get(data.book.place(trade.symbol, week.week_start).market) if aside else None
+                    views.append(TradeView(trade, stats.trade_pnl.get(position), capture_no.get(trade.capture_id),
+                                           aside, placed.name if placed else ""))
         players.append(PlayerWeek(
             player=player,
             submission=sub if sub is not None and sub.finished else None,
@@ -332,6 +381,7 @@ def week_detail(db: Session, data: SeasonData, week: Week) -> WeekDetail:
             history=[w.return_pct for w in season.chain[: index + 1]],
             outcomes=season.outcomes[:index],
             is_winner=winner_id == player.id,
+            aside=data.aside.get((player.id, week.id)),
         ))
     winner = next((p for p in ctx.players if p.id == winner_id), None)
     margin = None
@@ -348,6 +398,7 @@ def week_detail(db: Session, data: SeasonData, week: Week) -> WeekDetail:
         is_current=week.id == ctx.current.id,
         is_closed=datetime.now(app_tz()) >= week_close(week),
         accepts_submissions=any(w.id == week.id for w in submittable_weeks(ctx)),
+        market=data.book.official(week.week_start) if data.book else None,
     )
 
 
@@ -379,7 +430,8 @@ class BreakdownView:
     def label(self) -> str:
         if self.scope == "season":
             return f"Season to week {self.detail.number} ({self.start} to {self.end})"
-        return f"Week {self.detail.number} ({self.start} to {self.end})"
+        only = f", {self.detail.market.name} only" if self.detail.market else ""
+        return f"Week {self.detail.number} ({self.start} to {self.end}{only})"
 
     @property
     def has_trips(self) -> bool:
@@ -399,9 +451,7 @@ def week_breakdown(db: Session, data: SeasonData, week: Week, scope: str = "week
         if scope == "season":
             subs = [sub for w in upto if (sub := data.saved(player.id, w.id)) is not None]
             base = Decimal(player.start_equity)
-            ends = data.summary.players[player.id].chain[: index + 1]
-            last = next((r.end_equity for r in reversed(ends) if r.end_equity is not None), None)
-            ret = scoring.return_pct(base, last) if last is not None and base else None
+            ret = scoring.compounded(data.summary.players[player.id].chain[: index + 1]) if base else None
             reconciled = all(s.reconciled for s in subs if s.finished) if any(s.finished for s in subs) else None
         else:
             subs = [pw.saved] if pw.saved else []
@@ -414,6 +464,7 @@ def week_breakdown(db: Session, data: SeasonData, week: Week, scope: str = "week
             breakdown = analysis.analyse(
                 player_fills(db, player.id, week_ids), start, week.week_end, base, reconciled=reconciled,
                 orders=player_orders(db, player.id, week_ids),
+                counts=data.book.counts if data.book else None,
             )
         players.append(PlayerBreakdown(player, breakdown, ret, len(subs)))
     return BreakdownView(detail, scope, start, week.week_end, players)
@@ -3138,7 +3189,8 @@ def review_payload(detail: WeekDetail) -> dict:
             "partial": sorted(stats.partial) if stats else [],
             "previous_return_pct": [_round(v) for v in pw.history[:-1] if v is not None][-3:],
         })
-    return build_review_payload(f"Week {detail.number} ({detail.week.week_start} to {detail.week.week_end})", players)
+    only = f", only {detail.market.name} trades count" if detail.market else ""
+    return build_review_payload(f"Week {detail.number} ({detail.week.week_start} to {detail.week.week_end}{only})", players)
 
 
 def latest_review(db: Session, week: Week) -> Optional[Review]:

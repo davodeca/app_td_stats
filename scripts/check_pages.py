@@ -103,7 +103,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     from fastapi.testclient import TestClient
     from sqlalchemy import delete, func, select
 
-    from app import auth, doctor, edits, jobs, keys, rulebook, services
+    from app import auth, doctor, edits, jobs, keys, options, rulebook, services
     from app import main as web
     from app.groq import GroqClient
     from app.db import new_session
@@ -122,6 +122,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
         if not (first.is_admin and not second.is_admin):
             raise SystemExit(f"{variant}: the seed should make the first player the admin")
         auth.set_passcode(db, db.get(Player, second.id), RIVAL_CODE)
+        options.write(db, "market", {"on": False})  # it would open over every page; section 9c turns it on
         db.commit()
     # The breakdown opens at Friday's market close. Pages are checked as on the Saturday after,
     # whatever day this runs, and the locked state on the Wednesday before.
@@ -351,8 +352,8 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     snap("alerts", "/alerts", by=rival, expect=["Alerts", "This device", "Turn on alerts", "Which alerts",
                                                  "Week closing soon", "You were overtaken", "Someone submitted",
                                                  "Week results", "No device of yours takes alerts yet"])
-    must(pages[-1][3].count('type="checkbox" name="on"') == 4 and "Send a test alert" not in pages[-1][3],
-         "the Alerts page should offer four alerts, and no test before a device takes them")
+    must(pages[-1][3].count('type="checkbox" name="on"') == 5 and "Send a test alert" not in pages[-1][3],
+         "the Alerts page should offer five alerts, and no test before a device takes them")
     chose = rival.post("/alerts", data={"on": ["closing", "results"]})
     must(chose.status_code == 303, f"saving alerts answered {chose.status_code}")
     snap("alerts_saved", chose.headers["location"], by=rival, expect=["Your choices are saved."])
@@ -848,6 +849,33 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     must(f"/admin/players/{gone_id}/" not in pages[-1][3], "a deleted player should leave the admin's list")
     with new_session() as db:
         must(db.get(Player, gone_id) is None, "a deleted player should be gone from the database")
+
+    # 9c. The weekly market: the vote over the page, both answers, an official week, and the admin's page
+    voting_on = {"on": "1", "ballot": ["forex", "gold", "indices", "crypto", "stocks"], "opens": "-2", "opens_at": "00:00",
+                 "closes": "0", "closes_at": "09:00", "ask": "must", "tie": "admin"}
+    must(rival.post("/admin/market/options", data=voting_on).status_code == 403, "a player should not change the vote")
+    client.post("/admin/market/options", data=voting_on)
+    snap("admin_market", "/admin/market", expect=["Saved.", "This week and next", "How voting works", "A market of your own", "Symbols"])
+    voted_week = str(weeks[-1] + timedelta(days=7))
+    snap("market_vote_asked", "/", by=rival, expect=["Which market counts?", "Only trades in it score that week.", "No preference"])
+    snap("market_open", "/market", by=rival, expect=["Every market", "Still to vote", "Gold", "How it works"])
+    must(rival.post("/market/vote", data={"week": voted_week, "market": "gold", "back": "/"}).status_code == 303, "a vote should be taken")
+    snap("market_voted", "/", by=rival, expect=["You voted Gold"])
+    must("vote-sheet" not in pages[-1][3], "someone who voted should not be asked again")
+    client.post("/market/vote", data={"week": voted_week, "market": ""})
+    snap("market_all_voted", "/market", expect=["Everyone has voted", "You have no preference"])
+    client.post("/admin/market/own", data={"name": "Chip stocks", "symbols": "NVDA, AMD, MSFT"})  # so that part of the week is outside
+    client.post("/admin/market/week", data={"week": str(weeks[-1]), "market": "stocks", "reason": "Only shares this week"})
+    snap("admin_market_set", "/admin/market", expect=["counts Stocks", "Set by the admin", "Only shares this week"])
+    snap("market_decided", "/market", by=rival, expect=["Stocks", "Only shares this week", "Changes by hand"])
+    snap("market_home", "/", expect=["Stocks only"])
+    snap("market_week", f"/week/{weeks[-1]}", expect=["Stocks only", "Outside Stocks, not scored"])
+    snap("market_breakdown", f"/week/{weeks[-1]}/breakdown", expect=["Not in this report"])
+    snap("market_history", "/history", expect=["Market", "Stocks"])
+    snap("market_submit", "/submit", by=rival, expect=["This week counts Stocks"])
+    client.post("/admin/market/week", data={"week": str(weeks[-1]), "market": "all", "reason": "Back to everything"})
+    client.post("/admin/market/options", data={**voting_on, "on": ""})
+    client.get("/admin/market")
 
     # 10. Signing out, and a sign-in that ran out
     second_device = TestClient(web.app, follow_redirects=False)

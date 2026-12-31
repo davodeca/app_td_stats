@@ -20,7 +20,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from decimal import Decimal
-from typing import Any, Optional, Sequence
+from typing import Any, Callable, Optional, Sequence
 
 from . import present, scoring
 from .instruments import bare, point_value, same_instrument
@@ -326,6 +326,7 @@ class Breakdown:
     equity_base: Decimal  # account value the percentages are measured against
     trips: list[Trip] = field(default_factory=list)  # closed inside the window, in closing order
     open_trips: list[Trip] = field(default_factory=list)  # still open at the end of the window
+    aside: list[Trip] = field(default_factory=list)  # closed in the window, outside the week's market: not scored
     fill_count: int = 0  # fills inside the window
     wins: int = 0
     losses: int = 0
@@ -440,13 +441,15 @@ def analyse(
     equity_base: Decimal,
     reconciled: Optional[bool] = None,
     orders: Sequence[Any] = (),
+    counts: Optional[Callable[[str, date], bool]] = None,
 ) -> Breakdown:
     """The breakdown of trips that closed between `start` and `end`, inclusive.
 
     `fills` should hold the player's fills up to `end`, earlier ones included, so
     a position opened before `start` is matched to its real entry. `orders` are
     the unfilled orders over the same weeks; cancelled stops and targets among
-    them give the trips their planned levels.
+    them give the trips their planned levels. `counts` says whether a trade in this
+    symbol counted on this day (app/voting.py); trips that did not are kept in `aside`.
     """
     upto = [f for f in fills if f.closing_time.date() <= end]
     closed, still_open = build_trips(upto)
@@ -454,6 +457,11 @@ def analyse(
     b.trips = [t for t in closed if start <= t.closed_at.date() <= end]
     b.open_trips = still_open
     in_window = [f for f in upto if f.closing_time.date() >= start]
+    if counts is not None:
+        b.aside = [t for t in b.trips if not counts(t.symbol, t.closed_at.date())]
+        b.trips = [t for t in b.trips if counts(t.symbol, t.closed_at.date())]
+        b.open_trips = [t for t in still_open if counts(t.symbol, end)]
+        in_window = [f for f in in_window if counts(f.symbol, f.closing_time.date())]
     b.fill_count = len(in_window)
     b.commission = sum((Decimal(f.commission or 0) for f in in_window), ZERO)
 

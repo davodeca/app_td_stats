@@ -162,6 +162,23 @@ checked every 5 minutes by the server while it is awake, and only on Render
    told to give no investment advice, and anything it says about a player or
    trip that does not exist is dropped.
 
+## The weekly market
+
+Players vote for the one market a week counts: Forex, Gold, Indices, Crypto or Stocks, and any the admin adds
+(`/market`; the admin's side is `/admin/market`). Unless the admin sets other times, voting opens on Saturday at 00:00 and
+closes on Monday at 09:00, in the server's time zone (`APP_TIMEZONE`), so every device sees the same deadline and the same result.
+
+- **What counts.** Trades in the official market make the week's score, rankings and breakdown. Other trades are kept and
+  shown apart ("Outside Gold, not scored"). Their profit or loss is taken out of the weekly return:
+  (end − start − their realised P&L) ÷ start. The next week still starts from the equity as it was.
+- **Which market a symbol is in** comes from its name (`app/markets.py`). When the name does not say, the app asks and leaves
+  the trade out until someone answers; the first answer counts and the admin can correct it.
+- **Decided once.** A week's market is written down when voting closes (`market_weeks`), with the count. No votes: every
+  market counts. A tie: the market whose votes were in first, or the admin, as set. Weeks before the first vote never change.
+- **By hand.** The admin can set, change or reopen a week. Changing a decided week needs a reason, which players can read,
+  and the old value stays in `admin_log`.
+- A challenge with a prop firm still counts every trade: the firm does.
+
 ## Prop firm challenges
 
 The **Challenge** tab follows a challenge with the trades that are saved

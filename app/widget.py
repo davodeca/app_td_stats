@@ -169,6 +169,7 @@ def payload(base: dict, detail, viewer_id: int, status: str, now: datetime) -> d
             "end": detail.week.week_end.isoformat(),
             "closes_at": close.isoformat(),
             "closed": bool(detail.is_closed),
+            "market": detail.market.name if detail.market else None,  # the only one that counts; null: all do
             "left": present.countdown(close, now.astimezone(close.tzinfo)),
         },
         "players": players,

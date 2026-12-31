@@ -1,8 +1,51 @@
 {% extends "base.html" %}
 {% from "_macros.html" import scoreboard, player_cards, side, delta, gap_badge, mark with context %}
+{% from "_market.html" import question with context %}
 {% set nav = 'week' %}{% if not detail.is_current %}{% set back = ('/history', 'Weeks') %}{% endif %}
 {% block head %}{% if writing is not none %}<meta http-equiv="refresh" content="6">{% endif %}{% endblock %}
 {% block body_attrs %} data-live{% endblock %}
+{# One player's fills. `why`: each row says which market it was in, for those that do not count. #}
+{% macro fills_table(rows, pw, why=false) %}
+  <div class="table-scroll">
+    <table class="table table-stack">
+      <thead>
+        {# Symbol to P&L first: on a phone they head each fill's card. #}
+        <tr>
+          <th scope="col">Symbol</th>
+          <th scope="col">Side</th>
+          <th scope="col" class="num">Qty</th>
+          <th scope="col" class="num">Fill</th>
+          <th scope="col" class="num">P&amp;L</th>
+          <th scope="col" class="num">Entry</th>
+          <th scope="col" class="num">Comm.</th>
+          <th scope="col">Type</th>
+          <th scope="col">Time</th>
+          <th scope="col">Source</th>
+          {% if why %}<th scope="col">Market</th>{% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for tv in rows %}
+        {% set t = tv.trade %}
+        {% set src = t.field_sources or {} %}
+        <tr>
+          <td class="who cell-lead"><span{{ mark(src, 'symbol', pw.player.name) }}>{{ t.symbol }}</span></td>
+          <td class="cell-lead">{% if t.side %}{% call side(t.side) %}<span{{ mark(src, 'side', pw.player.name) }}>{{ fmt.word(t.side) }}</span>{% endcall %}{% else %}{{ fmt.DASH }}{% endif %}</td>
+          <td class="num" data-label="Qty"><span{{ mark(src, 'qty', pw.player.name) }}>{{ fmt.number(t.qty) }}</span></td>
+          <td class="num" data-label="Fill"><span{{ mark(src, 'fill_price', pw.player.name) }}>{{ fmt.price(t.fill_price) }}</span></td>
+          <td class="num cell-end">{{ delta(tv.pnl) }}{% if t.needs_review %} <span class="badge badge-gap" title="The P&amp;L column in the capture does not match (exit - entry) x qty - commission within 1%.">check</span>{% endif %}</td>
+          <td class="num" data-label="Entry">{{ fmt.price(t.entry_price) }}</td>
+          <td class="num" data-label="Comm."><span{{ mark(src, 'commission', pw.player.name) }}>{{ fmt.money(t.commission) }}</span></td>
+          <td data-label="Type"><span{{ mark(src, 'order_type', pw.player.name) }}>{{ fmt.word(t.order_type) }}</span></td>
+          <td data-label="Time"><span{{ mark(src, 'closing_time', pw.player.name) }}>{% if 'time_unknown' in (t.flags or []) %}<span class="dim" title="The pictures do not show when this position was opened.">not in the pictures</span>{% else %}{{ fmt.stamp(t.closing_time) }}{% endif %}</span></td>
+          <td data-label="Source"><a href="/orders/{{ t.id }}"{% if not t.capture_id %} class="src-human" title="Row added by hand by {{ pw.player.name }}"{% endif %}>{% if t.capture_id %}{{ 'corrected' if t.human_edited else 'picture ' ~ (tv.capture_no or '') }}{% else %}by hand{% endif %}</a></td>
+          {% if why %}<td data-label="Market">{{ 'not known' if tv.aside == 'unsure' else tv.market }}</td>{% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endmacro %}
 {% block content %}
 {% if saved %}
 <div class="notice notice-ok notice-top pc-{{ fmt.player_token(saved.player.accent_color) }}" role="status">
@@ -85,46 +128,21 @@
     {% if pw.trades %}<span class="page-meta">{{ fmt.plural(pw.trades|length, 'fill') }}</span>{% endif %}
   </div>
   {% if pw.trades %}
-  <div class="table-scroll">
-    <table class="table table-stack">
-      <thead>
-        {# Symbol to P&L first: on a phone they head each fill's card. #}
-        <tr>
-          <th scope="col">Symbol</th>
-          <th scope="col">Side</th>
-          <th scope="col" class="num">Qty</th>
-          <th scope="col" class="num">Fill</th>
-          <th scope="col" class="num">P&amp;L</th>
-          <th scope="col" class="num">Entry</th>
-          <th scope="col" class="num">Comm.</th>
-          <th scope="col">Type</th>
-          <th scope="col">Time</th>
-          <th scope="col">Source</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for tv in pw.trades %}
-        {% set t = tv.trade %}
-        {% set src = t.field_sources or {} %}
-        <tr>
-          <td class="who cell-lead"><span{{ mark(src, 'symbol', pw.player.name) }}>{{ t.symbol }}</span></td>
-          <td class="cell-lead">{% if t.side %}{% call side(t.side) %}<span{{ mark(src, 'side', pw.player.name) }}>{{ fmt.word(t.side) }}</span>{% endcall %}{% else %}{{ fmt.DASH }}{% endif %}</td>
-          <td class="num" data-label="Qty"><span{{ mark(src, 'qty', pw.player.name) }}>{{ fmt.number(t.qty) }}</span></td>
-          <td class="num" data-label="Fill"><span{{ mark(src, 'fill_price', pw.player.name) }}>{{ fmt.price(t.fill_price) }}</span></td>
-          <td class="num cell-end">{{ delta(tv.pnl) }}{% if t.needs_review %} <span class="badge badge-gap" title="The P&amp;L column in the capture does not match (exit - entry) x qty - commission within 1%.">check</span>{% endif %}</td>
-          <td class="num" data-label="Entry">{{ fmt.price(t.entry_price) }}</td>
-          <td class="num" data-label="Comm."><span{{ mark(src, 'commission', pw.player.name) }}>{{ fmt.money(t.commission) }}</span></td>
-          <td data-label="Type"><span{{ mark(src, 'order_type', pw.player.name) }}>{{ fmt.word(t.order_type) }}</span></td>
-          <td data-label="Time"><span{{ mark(src, 'closing_time', pw.player.name) }}>{% if 'time_unknown' in (t.flags or []) %}<span class="dim" title="The pictures do not show when this position was opened.">not in the pictures</span>{% else %}{{ fmt.stamp(t.closing_time) }}{% endif %}</span></td>
-          <td data-label="Source"><a href="/orders/{{ t.id }}"{% if not t.capture_id %} class="src-human" title="Row added by hand by {{ pw.player.name }}"{% endif %}>{% if t.capture_id %}{{ 'corrected' if t.human_edited else 'picture ' ~ (tv.capture_no or '') }}{% else %}by hand{% endif %}</a></td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
+  {% if pw.counted %}{{ fills_table(pw.counted, pw) }}{% else %}<p class="dim">No trade of this week is in {{ detail.market.name }}.</p>{% endif %}
   <p class="legend">P&amp;L appears on the fill that closes a position (on a phone, at the right of each fill's first line). <span class="src-human">Dotted underline</span>: typed in by {{ pw.player.name }}.
     <span class="src-confirmed">Dim dotted underline</span>: an uncertain reading {{ pw.player.name }} confirmed.
     Everything else was read identically by two independent passes.</p>
+  {% if pw.left_out %}
+  <div class="set-aside" id="aside-{{ pw.player.id }}">
+    <h3 class="sub-title">Outside {{ detail.market.name }}, not scored</h3>
+    <p class="dim">{{ delta(pw.aside.pnl) }} from {{ fmt.plural(pw.left_out|length, 'fill') }} is kept here and taken out of the week's return.</p>
+    {% if pw.aside.unsure and not me.view_only %}
+    <p>Which market {{ 'is this' if pw.aside.unsure|length == 1 else 'are these' }}? Until someone answers, {{ 'it is' if pw.aside.unsure|length == 1 else 'they are' }} not scored.</p>
+    {% for symbol in pw.aside.unsure %}{{ question({'symbol': symbol, 'week': detail.week, 'players': [], 'guess': shell.data.book.place(symbol, detail.week.week_start).market}, shell.data.book.catalogue, '/week/' ~ detail.week.week_start, pw.player.id) }}{% endfor %}
+    {% endif %}
+    {{ fills_table(pw.left_out, pw, true) }}
+  </div>
+  {% endif %}
   {% else %}
   <p class="dim">No trades this week.</p>
   {% endif %}

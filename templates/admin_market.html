@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% from "_admin.html" import admin_nav, said, record_list with context %}
+{% from "_market.html" import how with context %}
+{% set nav = 'settings' %}{% set back = ('/settings', 'You') %}
+{% macro picker(name, value, label, words) %}
+<label class="field"><span class="label">{{ label }}</span><span class="select"><select name="{{ name }}">{% for key, word in words.items() %}<option value="{{ key }}"{% if key == value %} selected{% endif %}>{{ word }}</option>{% endfor %}</select></span></label>
+{% endmacro %}
+{% macro at(name, value) %}
+<label class="field"><span class="label">at</span><input class="input input-time" type="time" name="{{ name }}" value="{{ value }}" required></label>
+{% endmacro %}
+
+{# One week: what it counts now, and the two things the admin can do about it. #}
+{% macro week_card(v) %}
+<details class="week-edit"{% if v.row and v.row.how == 'tied' %} open{% endif %}>
+  <summary><span class="stone-name">Week {{ v.number }}</span> <span class="page-meta">{{ fmt.week_range(v.week_start, v.week_end) }}</span>
+    <span class="week-edit-now">{% if v.row and v.row.how %}{{ v.market.name if v.market else ('A tie' if v.row.how == 'tied' else 'Every market') }}{% elif v.state == 'open' %}Voting{% elif v.state == 'soon' %}Not open yet{% else %}Every market{% endif %}</span></summary>
+  {% if v.row and v.row.how %}<p class="dim">{{ how(v) }}</p>
+  {% elif v.state != 'closed' %}<p class="dim">Opens {{ fmt.weekday_time(v.opens, zone()) }}, closes {{ fmt.weekday_time(v.closes, zone()) }}. {{ v.votes|length }} of {{ v.voters|length }} voted.</p>{% endif %}
+  <form class="form-line" method="post" action="/admin/market/week">
+    <input type="hidden" name="week" value="{{ v.week_start }}">
+    <span class="select"><select name="market" aria-label="Market of week {{ v.number }}">
+      {% for m in book.catalogue.values() %}<option value="{{ m.id }}"{% if v.market and v.market.id == m.id %} selected{% endif %}>{{ m.name }}</option>{% endfor %}
+      <option value="all"{% if not v.market %} selected{% endif %}>Every market</option></select></span>
+    <input class="input" name="reason" maxlength="300" autocomplete="off" placeholder="{{ 'Why it changes' if v.decided else 'Why, if you like' }}" aria-label="Reason"{% if v.decided %} required{% endif %}>
+    <button class="btn" type="submit">{{ 'Change it' if v.decided else 'Set it' }}</button>
+  </form>
+  {% if v.week_end >= shell.ctx.current.week_start %}
+  <form class="form-line" method="post" action="/admin/market/reopen">
+    <input type="hidden" name="week" value="{{ v.week_start }}">
+    <input class="input input-date" type="date" name="day" value="{{ v.closes.date() }}" max="{{ v.week_end }}" required aria-label="Voting closes on">
+    <input class="input input-time" type="time" name="at" value="{{ v.closes.strftime('%H:%M') }}" required aria-label="at">
+    {% if v.decided %}<input class="input" name="reason" maxlength="300" autocomplete="off" required placeholder="Why it is voted on again" aria-label="Reason">{% endif %}
+    <button class="btn" type="submit">{{ 'Vote again until then' if v.decided else 'Close voting then' }}</button>
+  </form>
+  {% endif %}
+</details>
+{% endmacro %}
+
+{% block content %}
+<div class="page-head"><h1 class="page-title">Market vote</h1><a class="page-link link" href="/market">As players see it</a></div>
+{{ admin_nav('market') }}
+{{ said(note) }}
+
+<section class="section" aria-labelledby="weeks-title">
+  <div class="section-head"><h2 class="label" id="weeks-title">This week and next</h2></div>
+  {% for v in weeks %}{{ week_card(v) }}{% endfor %}
+</section>
+
+<section class="section" aria-labelledby="how-title">
+  <div class="section-head"><h2 class="label" id="how-title">How voting works</h2></div>
+  <form class="form" method="post" action="/admin/market/options">
+    <label class="check"><input type="checkbox" name="on" value="1"{% if options.on %} checked{% endif %}> Vote every week</label>
+    <fieldset class="field"><legend class="label">Markets on the list</legend>
+      <div class="chip-checks">{% for m in book.catalogue.values() %}<label class="chip-check"><input type="checkbox" name="ballot" value="{{ m.id }}"{% if m.id in options.ballot %} checked{% endif %}><span>{{ m.name }}</span></label>{% endfor %}</div>
+    </fieldset>
+    <div class="pair-grid">
+      <div class="field-pair">{{ picker('opens', options.opens, 'Opens', days) }}{{ at('opens_at', options.opens_at) }}</div>
+      <div class="field-pair">{{ picker('closes', options.closes, 'Closes', days) }}{{ at('closes_at', options.closes_at) }}</div>
+      {{ picker('ask', options.ask, 'Asking for a vote', asks) }}
+      {{ picker('tie', options.tie, 'A tie goes to', ties) }}
+    </div>
+    <div><button class="btn btn-primary" type="submit">Save</button></div>
+  </form>
+</section>
+
+<section class="section" id="own" aria-labelledby="own-title">
+  <div class="section-head"><h2 class="label" id="own-title">A market of your own</h2></div>
+  <form class="form" method="post" action="/admin/market/own">
+    <div class="pair-grid">
+      <label class="field"><span class="label">Name</span><input class="input" name="name" maxlength="24" required autocomplete="off"></label>
+      <label class="field"><span class="label">Symbols in it</span><input class="input" name="symbols" maxlength="2000" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="TSLA, NVDA, AMD"></label>
+    </div>
+    <div><button class="btn" type="submit">Add it to the list</button></div>
+  </form>
+  {% for key, m in options.own.items() %}
+  <form class="found-row" method="post" action="/admin/market/own/drop"><input type="hidden" name="market" value="{{ key }}"><span><strong>{{ m.name }}</strong> <span class="dim">{{ m.about }}</span></span><button class="btn-link" type="submit">Remove</button></form>
+  {% endfor %}
+</section>
+
+<section class="section" id="symbols" aria-labelledby="symbols-title">
+  <div class="section-head"><h2 class="label" id="symbols-title">Symbols</h2><span class="page-meta">{{ fmt.plural(placed|length, 'symbol') }} traded</span></div>
+  <form class="form-line" method="post" action="/admin/market/symbol">
+    <input class="input" name="symbol" maxlength="80" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Symbol" aria-label="Symbol" list="known-symbols">
+    <datalist id="known-symbols">{% for key, _ in placed %}<option value="{{ key }}">{% endfor %}</datalist>
+    <span class="select"><select name="market" aria-label="Market">{% for m in book.catalogue.values() %}<option value="{{ m.id }}">{{ m.name }}</option>{% endfor %}</select></span>
+    <label class="check"><input type="checkbox" name="everywhere" value="1"> past weeks too</label>
+    <button class="btn" type="submit">Save</button>
+  </form>
+  {% if placed %}
+  <details class="more"><summary>How each one is sorted</summary>
+    <ul class="stone-list">{% for key, p in placed %}<li class="stone is-reached"><span class="stone-name mono">{{ key }}</span><span class="stone-when">{% if p.sure %}{{ book.catalogue[p.market].name if p.market in book.catalogue else p.market }}{% else %}Not known{% endif %}</span><span class="stone-about">{{ 'said by hand' if p.by == 'answer' else 'from its name' if p.sure else 'asked once it is traded' }}</span></li>{% endfor %}</ul>
+  </details>
+  {% endif %}
+</section>
+
+{% if past %}
+<details class="section more-section">
+  <summary>Weeks that are over ({{ past|length }})</summary>
+  <p class="dim">Changing one moves its result and the standings, so it asks for a reason that everyone can read.</p>
+  {% for v in past %}{{ week_card(v) }}{% endfor %}
+</details>
+{% endif %}
+{% if record %}<details class="section more-section"><summary>Record of changes ({{ record|length }})</summary>{{ record_list(record) }}</details>{% endif %}
+{% endblock %}

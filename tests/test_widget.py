@@ -141,7 +141,7 @@ def week_of(*, closed=False, accepts=True):
 
     players = [entry(ann, Decimal("1.2345"), confirmed=True, winner=True), entry(sam, None), entry(cy, None, draft=7)]
     detail = SimpleNamespace(week=week, number=14, players=players, decided=False, winner=ann,
-                             margin=Decimal("1.2345"), is_current=True, is_closed=closed, accepts_submissions=accepts,
+                             margin=Decimal("1.2345"), is_current=True, is_closed=closed, market=None, accepts_submissions=accepts,
                              missing=[sam, cy])
     base = {"ctx": SimpleNamespace(season=SimpleNamespace(name="Winter"), current=week), "data": None,
             "record": [(ann, 3), (sam, 1), (cy, 0)]}
@@ -154,7 +154,7 @@ def test_the_widget_gets_the_scoreboard_in_plain_json(monkeypatch):
     now = datetime(2026, 12, 13, 4, 30, tzinfo=timezone.utc)  # 06:30 Sunday in Sofia
     body = widget.payload(base, detail, viewer_id=2, status="Ann leads by 1.23 percentage points", now=now)
     assert body["week"] == {"number": 14, "start": "2026-12-07", "end": "2026-12-13",
-                            "closes_at": "2026-12-14T00:00:00+02:00", "closed": False, "left": "17h 30m"}
+                            "closes_at": "2026-12-14T00:00:00+02:00", "closed": False, "market": None, "left": "17h 30m"}
     ann, sam, cy = body["players"]
     assert ann == {"name": "Ann", "color": "p1", "hex": "#E6BB76", "state": "confirmed", "return_pct": 1.23,
                    "return_text": "+1.23%", "sign": "pos", "leading": True, "weeks_won": 3, "you": False}

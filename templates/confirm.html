@@ -116,6 +116,23 @@
 </div>
 {% endif %}
 
+{% if outside and outside.out %}
+<div class="notice">
+  <p class="notice-title">{% if outside.out == outside.all %}{{ 'This order is' if outside.all == 1 else 'These orders are' }}{% else %}{{ outside.out }} of {{ outside.all }} orders {{ 'is' if outside.out == 1 else 'are' }}{% endif %} outside {{ outside.market.name }}</p>
+  <p>Week {{ week_number }} counts {{ outside.market.name }}. {{ 'It is' if outside.out == 1 else 'They are' }} saved like the rest and shown apart, but not scored.</p>
+</div>
+{% endif %}
+{% if outside and outside.asks %}
+<div class="notice">
+  <p class="notice-title">Which market {{ 'is this' if outside.asks|length == 1 else 'are these' }}?</p>
+  <p>Week {{ week_number }} counts {{ outside.market.name }}, and the name does not say. Asked once.</p>
+  {% for symbol in outside.asks %}
+  <div class="form-line which"><label class="which-name mono" for="market-{{ symbol }}">{{ symbol }}</label>
+    <span class="select"><select id="market-{{ symbol }}" name="market.{{ symbol }}" form="confirm-form"><option value="">Not sure</option>{% for m in outside.choices %}<option value="{{ m.id }}"{% if m.id == outside.guess[symbol] %} selected{% endif %}>{{ m.name }}</option>{% endfor %}</select></span></div>
+  {% endfor %}
+</div>
+{% endif %}
+
 {% for note in draft.asks %}
 <div class="notice"><p>{{ note }}</p></div>
 {% endfor %}

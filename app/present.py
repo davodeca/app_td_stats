@@ -124,6 +124,13 @@ def local_stamp(value: Optional[datetime], zone: tzinfo) -> str:
     return f"{local:%a} {local:%b} {local.day}, {local:%H:%M} {local.tzname()}"
 
 
+def weekday_time(value: datetime, zone: tzinfo, now: Optional[datetime] = None) -> str:
+    """A moment within the week ahead or behind: 'Monday 09:00'; further off, with its date."""
+    local = value.astimezone(zone)
+    away = abs((local.date() - (now or datetime.now(timezone.utc)).astimezone(zone).date()).days)
+    return f"{local:%A} {local:%H:%M}" if away < 7 else f"{local:%A} {local.day} {local:%B}, {local:%H:%M}"
+
+
 def word(value: Optional[str]) -> str:
     """A stored lowercase word as TradingView prints it: buy -> Buy, stop limit -> Stop Limit."""
     return DASH if not value else value.title()

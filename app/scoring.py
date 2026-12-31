@@ -11,7 +11,7 @@ from collections import Counter, defaultdict, deque
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
-from typing import Any, Hashable, Mapping, Optional, Sequence
+from typing import Any, Callable, Hashable, Mapping, Optional, Sequence
 
 from .instruments import bare, point_value
 
@@ -39,32 +39,57 @@ class WeekReturn:
     start_equity: Decimal
     end_equity: Optional[Decimal]
     return_pct: Optional[Decimal]
+    # P&L of trades that do not count that week (app/voting.py): in the equity, not in the return.
+    aside: Decimal = ZERO
+
+    @property
+    def change(self) -> Optional[Decimal]:
+        """What the week's return is made of: the change in equity without the trades that do not count."""
+        return None if self.end_equity is None else self.end_equity - self.start_equity - self.aside
 
 
-def equity_chain(start_equity: Decimal, end_equities: Sequence[Optional[Decimal]]) -> list[WeekReturn]:
+def equity_chain(
+    start_equity: Decimal, end_equities: Sequence[Optional[Decimal]], asides: Optional[Sequence[Decimal]] = None,
+) -> list[WeekReturn]:
     """One entry per week, in order. None marks a week with no confirmed submission.
 
     start_of_week_equity is the previous confirmed end_equity, or the player's
     start_equity before their first submission. A skipped week does not reset it.
+    `asides` is, per week, the P&L of trades that do not count: it stays in the
+    account (the next week starts from the real equity) but not in the return.
     """
     chain, current = [], start_equity
-    for end in end_equities:
+    for index, end in enumerate(end_equities):
+        aside = Decimal(asides[index]) if asides else ZERO
         if end is None:
             chain.append(WeekReturn(current, None, None))
         else:
-            chain.append(WeekReturn(current, end, return_pct(current, end)))
+            chain.append(WeekReturn(current, end, return_pct(current, end - aside), aside))
             current = end
     return chain
 
 
-def cumulative_return_pct(start_equity: Decimal, end_equities: Sequence[Optional[Decimal]]) -> Optional[Decimal]:
-    """Compounded season return: latest confirmed equity against starting equity.
+def compounded(chain: Sequence[WeekReturn]) -> Optional[Decimal]:
+    """The weekly returns of a chain multiplied out.
 
-    This is what the weekly chain multiplies out to; it is deliberately not the
-    sum of the weekly percentages, which would overstate a volatile season.
+    When every trade counts that is the latest confirmed equity against the starting equity,
+    and it is worked out that way. It is deliberately not the sum of the weekly percentages,
+    which would overstate a volatile season.
     """
-    confirmed = [e for e in end_equities if e is not None]
-    return return_pct(start_equity, confirmed[-1]) if confirmed else None
+    known = [week for week in chain if week.end_equity is not None]
+    if not known:
+        return None
+    if not any(week.aside for week in known):
+        return return_pct(chain[0].start_equity, known[-1].end_equity)
+    factor = Decimal(1)
+    for week in known:
+        factor *= 1 + week.return_pct / HUNDRED
+    return (factor - 1) * HUNDRED
+
+
+def cumulative_return_pct(start_equity: Decimal, end_equities: Sequence[Optional[Decimal]]) -> Optional[Decimal]:
+    """Compounded season return when every trade counts."""
+    return compounded(equity_chain(start_equity, end_equities))
 
 
 def week_winner(returns: Mapping[Hashable, Optional[Decimal]]) -> Optional[Hashable]:
@@ -98,6 +123,7 @@ def season_summary(
     end_equities: Mapping[Hashable, Sequence[Optional[Decimal]]],
     plays: Optional[Mapping[Hashable, Sequence[bool]]] = None,
     closed: Optional[Sequence[bool]] = None,
+    asides: Optional[Mapping[Hashable, Sequence[Decimal]]] = None,
 ) -> SeasonSummary:
     """Season table for any number of participants. Weeks are positional.
 
@@ -105,10 +131,10 @@ def season_summary(
     player who joins mid-season, or leaves). A week is decided once everyone who
     takes part has a figure; the others neither win, lose nor hold it up. With `closed`
     (per week), a week still open has a leader but no win or loss yet: equity comes in
-    every day, so its figures are only "so far" until it closes.
+    every day, so its figures are only "so far" until it closes. `asides`: see equity_chain.
     """
     ids = list(start_equity)
-    chains = {pid: equity_chain(start_equity[pid], end_equities[pid]) for pid in ids}
+    chains = {pid: equity_chain(start_equity[pid], end_equities[pid], (asides or {}).get(pid)) for pid in ids}
     n_weeks = max((len(c) for c in chains.values()), default=0)
     winners: list[Optional[Hashable]] = []
     decided: list[bool] = []
@@ -143,7 +169,7 @@ def season_summary(
             outcomes=outcomes[pid],
             weeks_won=outcomes[pid].count("won"),
             streak=streak,
-            cumulative_return_pct=cumulative_return_pct(start_equity[pid], end_equities[pid]),
+            cumulative_return_pct=compounded(chains[pid]),
         )
 
     def rank_key(pid: Hashable):
@@ -248,6 +274,8 @@ class WeekStats:
     partial: dict[str, str] = field(default_factory=dict)  # stat -> why it is incomplete
     trade_pnl: dict[int, Decimal] = field(default_factory=dict)  # position in `fills` -> realised P&L
     closures: dict[int, Closure] = field(default_factory=dict)
+    aside_count: int = 0  # filled orders in the week that do not count
+    aside_pnl: Decimal = ZERO  # what they realised, less the commission on those that closed nothing
 
 
 def week_stats(
@@ -255,8 +283,11 @@ def week_stats(
     week_start: date,
     week_end: date,
     reconciled: Optional[bool] = None,
+    counts: Optional[Callable[[Any], bool]] = None,
 ) -> WeekStats:
-    """Statistics for the fills inside [week_start, week_end].
+    """Statistics for the fills inside [week_start, week_end], or for those that count
+    (`counts`, app/voting.py). Pairing always sees every fill: a trade that does not count
+    still opened or closed something.
 
     `fills` should hold the player's fills up to the end of the week, including
     earlier weeks: a position opened last week and closed this week needs last
@@ -270,6 +301,13 @@ def week_stats(
     in_week = [
         i for i, f in enumerate(fills) if week_start <= f.closing_time.date() <= week_end
     ]
+    for i in [i for i in in_week if counts is not None and not counts(fills[i])]:
+        in_week.remove(i)
+        pnl = realised_pnl(fills[i], stats.closures.get(i))
+        stats.aside_count += 1
+        stats.aside_pnl += pnl if pnl is not None else -Decimal(fills[i].commission or 0)
+        if pnl is not None:
+            stats.trade_pnl[i] = pnl
     stats.trade_count = len(in_week)
     if not in_week:
         return stats

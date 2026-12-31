@@ -1198,20 +1198,26 @@
   // A finished challenge, or one the trades already meet, opens as a sheet over the page. Closing
   // it with Esc or a tap outside counts as "seen", so it does not come back on the next page.
   function challengeSheet() {
-    var sheet = document.querySelector("dialog[data-sheet]");
+    var sheet = document.querySelector("dialog.vote-sheet") || document.querySelector("dialog[data-sheet]");
     if (!sheet || !sheet.showModal || sheet.open) return;
-    var away = sheet.getAttribute("data-away"), answered = false;
+    var away = sheet.getAttribute("data-away"), later = sheet.getAttribute("data-later"), answered = false;
+    var must = sheet.hasAttribute("data-must");  // the weekly vote, when the admin wants an answer from everyone
+    try { if (later && Number(localStorage.getItem("tb-later-" + later)) > Date.now()) return; } catch (e) {}
     function putAway() {
       if (answered) return;
       answered = true;
+      if (later) { try { localStorage.setItem("tb-later-" + later, String(Date.now() + 12 * 3600 * 1000)); } catch (e) {} }
+      if (!away) return;
       var body = new URLSearchParams();
       if (/found$/.test(away)) body.set("do", "hide");
       fetch(away, { method: "POST", body: body, credentials: "same-origin", redirect: "manual", keepalive: true }).catch(function () {});
     }
-    sheet.addEventListener("cancel", putAway);
+    sheet.addEventListener("cancel", function (event) { if (must) event.preventDefault(); else putAway(); });
+    var close = sheet.querySelector("[data-close]");
+    if (close) close.addEventListener("click", function () { putAway(); sheet.close(); });
     sheet.addEventListener("submit", function () { answered = true; });
     sheet.addEventListener("click", function (event) {
-      if (event.target !== sheet) return;  // the backdrop belongs to the dialog itself
+      if (event.target !== sheet || must) return;  // the backdrop belongs to the dialog itself
       putAway();
       sheet.close();
     });

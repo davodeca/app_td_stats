@@ -133,6 +133,7 @@ class Print:
     fill: Trade
     player: Player
     money: Optional[Decimal]  # what it realised; None when it only opened
+    out: bool = False  # outside the week's market, so not scored (app/voting.py)
 
     @property
     def symbol(self) -> str:
@@ -284,6 +285,8 @@ class Desk:
         out = []
         for player in self.base["playing"]:
             out += self._prints(player, services.player_fills(self.db, player.id, [week.id]))
+        for p in out:
+            p.out = bool(self.base["data"].book.standing(p.fill.symbol, week.week_start))
         return sorted(out, key=lambda p: (p.fill.closing_time, p.fill.id), reverse=True)
 
     @cached_property
@@ -465,7 +468,7 @@ class Answer:
 
 PAGES = {
     "desk": "/desk", "week": "/", "submit": "/submit", "challenges": "/challenges", "firms": "/challenges/firms", "fit": "/challenges/fit", "breakdown": "/breakdown",
-    "history": "/history", "days": "/days", "pictures": "/pictures", "changes": "/changes", "appearance": "/appearance", "you": "/settings",
+    "history": "/history", "market": "/market", "days": "/days", "pictures": "/pictures", "changes": "/changes", "appearance": "/appearance", "you": "/settings",
 }
 SHORT = {"p": "pos", "positions": "pos", "f": "fills", "tape": "fills", "trades": "trips", "t": "trips", "limits": "risk", "r": "risk",
          "status": "sys", "system": "sys", "diag": "sys", "sessions": "clock", "calendar": "cal", "news": "cal", "standings": "board",
@@ -479,6 +482,7 @@ COMMANDS: dict[str, tuple[str, str]] = {
     "stats": ("stats", "expectancy, payoff, drawdown"),
     "risk": ("risk", "room left in each challenge"),
     "board": ("board", "the battle this week"),
+    "vote": ("vote", "which market counts, and the vote"),
     "firm": ("firm <name>", "a prop firm's plans"),
     "find": ("find <words>", "search your pictures"),
     "order": ("order <id>", "open one order"),
@@ -649,6 +653,22 @@ def _board(desk: Desk, rest: Sequence[str]) -> Answer:
     return _printed(_table(rows, right=(1, 2)), [_tone(p.ret.return_pct) for p in ranked])
 
 
+def _vote(desk: Desk, rest: Sequence[str]) -> Answer:
+    official, vote = desk.base["market"], desk.base["vote"]
+    out = Answer().say(f"Week {desk.base['current_number']} scores {official.name if official else 'every market'}.", "head")
+    if vote is None:
+        return out.say("Voting is off.", "dim")
+    zone = services.app_tz()
+    if vote.state == "soon":
+        return out.say(f"Vote for week {vote.number} opens {present.weekday_time(vote.opens, zone, desk.now)}.", "dim")
+    rows = [("MARKET", "VOTES", "BY")] + [(c.market.name, str(c.count), ", ".join(p.name for p in c.players)) for c in vote.choices]
+    for i, line in enumerate(_table(rows, right=(1,))):
+        out.say(line, "head" if not i else "")
+    if vote.state == "open":
+        out.say(f"Week {vote.number}, open until {present.weekday_time(vote.closes, zone, desk.now)}. {len(vote.votes)} of {len(vote.voters)} voted.", "dim")
+    return out.say("Vote" if vote.owes(desk.viewer.id) else "The market page", "warn" if vote.owes(desk.viewer.id) else "", "/market")
+
+
 def _firm(desk: Desk, rest: Sequence[str]) -> Answer:
     wanted = " ".join(rest).lower()
     if not wanted:
@@ -737,7 +757,7 @@ def _feed(desk: Desk, rest: Sequence[str]) -> Answer:
 
 
 _ANSWERS: dict[str, Callable[[Desk, Sequence[str]], Answer]] = {
-    "help": _help, "pos": _pos, "fills": _fills, "trips": _trips, "pnl": _pnl, "stats": _stats, "risk": _risk, "board": _board,
+    "help": _help, "pos": _pos, "fills": _fills, "trips": _trips, "pnl": _pnl, "stats": _stats, "risk": _risk, "board": _board, "vote": _vote,
     "firm": _firm, "find": _find, "pictures": _find, "order": _order, "clock": _clock, "cal": _cal, "log": _log, "sys": _sys, "feed": _feed,
     "go": lambda desk, rest: Answer().say("Say where: go week", "warn").say("Pages: " + ", ".join(PAGES), "dim"),
     "clear": lambda desk, rest: Answer(),

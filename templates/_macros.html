@@ -71,6 +71,7 @@ No result: {{ fmt.names(detail.missing) }} did not submit
     {% if preview %}<p class="sb-title">Week {{ detail.number }}</p>{% else %}<h1 class="sb-title" id="sb-title">Week {{ detail.number }}</h1>{% endif %}
     <span class="page-meta">{{ fmt.week_range(detail.week.week_start, detail.week.week_end) }}</span>
     <span class="state-chip{% if not detail.is_closed %} is-live{% endif %}">{{ 'Closed' if detail.is_closed else 'Live' }}</span>
+    {% if detail.market %}{% if preview %}<span class="state-chip">{{ detail.market.name }} only</span>{% else %}<a class="state-chip market-chip" href="/market">{{ detail.market.name }} only</a>{% endif %}{% endif %}
     {% if caller and not preview %}<span class="sb-links">{{ caller() }}</span>{% endif %}
   </div>
   <p class="sb-lead">
@@ -176,7 +177,7 @@ No result: {{ fmt.names(detail.missing) }} did not submit
     {% if pw.saved and pw.stats %}
     <dl class="tiles tiles-week tiles-first">
       {% if pw.submission and pw.ret.end_equity is not none %}
-      {% set change = pw.ret.end_equity - pw.ret.start_equity %}
+      {% set change = pw.ret.change %}
       <div class="tile tile-key tile-{{ fmt.sign_class(change) }}"><dt>Net P&amp;L</dt><dd>{{ delta(change) }}</dd></div>
       {% elif pw.partial %}
       <div class="tile tile-key tile-{{ fmt.sign_class(pw.stats.closed_pnl) }}"><dt>Closed P&amp;L so far</dt><dd>{{ delta(pw.stats.closed_pnl) }}</dd></div>
@@ -185,6 +186,9 @@ No result: {{ fmt.names(detail.missing) }} did not submit
         {%- if pw.stats.win_rate is not none %}<svg class="winbar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="winbar-track" width="100" height="4"/><rect class="winbar-fill" width="{{ '%.1f'|format(pw.stats.win_rate) }}" height="4"/></svg>{% endif %}</dd></div>
       <div class="tile"><dt>Trades</dt><dd>{{ pw.stats.trade_count }}{% if pw.stats.closed_count %} <span class="tile-sub">{{ pw.stats.closed_count }} closed</span>{% endif %}</dd></div>
     </dl>
+    {% if pw.left_out %}
+    <p class="aside-line"><a href="/week/{{ detail.week.week_start }}#aside-{{ pw.player.id }}">{{ fmt.signed(pw.aside.pnl) }} outside {{ detail.market.name }}, not scored</a>{% if pw.aside.unsure %} <span class="chip chip-ask">{{ pw.aside.unsure|join(', ') }}: which market?</span>{% endif %}</p>
+    {% endif %}
     {# With three or more players the page gets long on a phone: the rest of each player's figures
        open with a tap (your own, and every card on a wide screen, start open). #}
     <details class="pcard-more"{% if detail.players|length < 3 or (me and pw.player.id == me.id) %} open{% endif %} data-open-wide>

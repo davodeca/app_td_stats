@@ -1,0 +1,15 @@
+{# The admin's pages share one row of tabs and one way of saying what the last action did. #}
+{% macro admin_nav(on) %}
+<nav class="seg admin-seg" aria-label="Admin pages">
+  {% for key, href, label in admin_tabs %}<a class="seg-item" href="{{ href }}"{% if key == on %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+</nav>
+{% endmacro %}
+
+{% macro said(note) %}
+{% if note.error %}<div class="notice notice-error notice-top" role="alert"><p>{{ note.error }}</p></div>{% endif %}
+{% if note.done %}<div class="notice notice-ok notice-top" role="status"><p>{{ note.done }}</p></div>{% endif %}
+{% endmacro %}
+
+{% macro record_list(rows) %}
+<ul class="stone-list">{% for r in rows %}<li class="stone is-reached"><span class="stone-name">{{ r.what }}</span><span class="stone-when">{{ fmt.local_stamp(r.at, zone()) }}</span><span class="stone-about">{{ r.by_name }}{% if r.reason %}: {{ r.reason }}{% endif %}</span></li>{% endfor %}</ul>
+{% endmacro %}

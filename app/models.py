@@ -568,3 +568,85 @@ class Challenge(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     seen_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)  # the result was opened
     player: Mapped[Player] = relationship(foreign_keys=[player_id])
+
+
+class Setting(Base):
+    """What the admin set from the app, one row per area (app/options.py): {"on": true, ...}.
+    Only what differs from the defaults in the code is stored, so a missing row means the defaults."""
+
+    __tablename__ = "settings"
+    key: Mapped[str] = mapped_column(String(40), primary_key=True)
+    value: Mapped[dict] = mapped_column(JSON)
+    changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AdminLog(Base):
+    """What the admin changed: what it was, what it became, and why. Rows are only ever added."""
+
+    __tablename__ = "admin_log"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    by_id: Mapped[Optional[int]] = mapped_column(ForeignKey("players.id", ondelete="SET NULL"), nullable=True)
+    by_name: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    area: Mapped[str] = mapped_column(String(16), index=True)  # market | players | intro | app
+    what: Mapped[str] = mapped_column(String(300))  # one sentence, as people read it
+    before: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    after: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    reason: Mapped[str] = mapped_column(String(300), default="", server_default="")
+
+
+class MarketVote(Base):
+    """One player's vote for the market of one week (app/voting.py). The week is named by its Monday:
+    voting opens before the week has a row of its own. An empty market is "no preference"."""
+
+    __tablename__ = "market_votes"
+    __table_args__ = (UniqueConstraint("season_id", "week_start", "player_id", name="uq_market_votes_one_each"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    season_id: Mapped[int] = mapped_column(ForeignKey("seasons.id", ondelete="CASCADE"))
+    week_start: Mapped[date] = mapped_column(Date, index=True)
+    player_id: Mapped[int] = mapped_column(ForeignKey("players.id", ondelete="CASCADE"), index=True)
+    market: Mapped[str] = mapped_column(String(24), default="", server_default="")
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)  # when they last changed it
+    player: Mapped[Player] = relationship()
+
+
+class MarketWeek(Base):
+    """The official market of one week, once it is known. No row: everything traded that week counts.
+
+    `how` is empty while the vote runs (the row then only holds times the admin set for this week),
+    then vote | first (a tie, settled by whose votes were in first) | tied (waiting for the admin) |
+    none (nobody chose, so every market counts) | admin. `votes` keeps the count as it was.
+    """
+
+    __tablename__ = "market_weeks"
+    __table_args__ = (UniqueConstraint("season_id", "week_start", name="uq_market_weeks_week"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    season_id: Mapped[int] = mapped_column(ForeignKey("seasons.id", ondelete="CASCADE"))
+    week_start: Mapped[date] = mapped_column(Date, index=True)
+    market: Mapped[str] = mapped_column(String(24), default="", server_default="")  # empty: every market counts
+    how: Mapped[str] = mapped_column(String(8), default="", server_default="")
+    votes: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)  # market id -> number of votes
+    opens_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    closes_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    decided_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    by_id: Mapped[Optional[int]] = mapped_column(ForeignKey("players.id", ondelete="SET NULL"), nullable=True)
+    reason: Mapped[str] = mapped_column(String(300), default="", server_default="")
+
+
+class SymbolMarket(Base):
+    """What someone said a symbol belongs to, when its name did not say (app/markets.py).
+
+    It holds from `since` (a Monday) on: a later answer is a new row from its own week, so a
+    correction never moves the results of weeks that are over unless the admin asks for that.
+    """
+
+    __tablename__ = "symbol_markets"
+    __table_args__ = (UniqueConstraint("season_id", "symbol", "since", name="uq_symbol_markets_since"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    season_id: Mapped[int] = mapped_column(ForeignKey("seasons.id", ondelete="CASCADE"))
+    symbol: Mapped[str] = mapped_column(String(40), index=True)  # markets.key(symbol)
+    market: Mapped[str] = mapped_column(String(24))
+    since: Mapped[date] = mapped_column(Date)
+    by_id: Mapped[Optional[int]] = mapped_column(ForeignKey("players.id", ondelete="SET NULL"), nullable=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    by: Mapped[Optional[Player]] = relationship()

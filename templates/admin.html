@@ -1,10 +1,12 @@
 {% extends "base.html" %}
+{% from "_admin.html" import admin_nav with context %}
 {% set nav = 'settings' %}{% set back = ('/settings', 'You') %}
 {% block content %}
 <div class="page-head">
   <h1 class="page-title">Admin</h1>
   <span class="page-meta">Only you see this page</span>
 </div>
+{{ admin_nav('players') }}
 
 {% if note.error %}
 <div class="notice notice-error notice-top" role="alert"><p>{{ note.error }}</p></div>

@@ -56,6 +56,18 @@
   <a href="#insight"><span class="report-letter" aria-hidden="true">E</span>AI read</a>
 </nav>
 
+{% set aside = view.players|selectattr('breakdown')|selectattr('breakdown.aside')|list %}
+{% if aside %}
+<details class="section more-section" id="aside">
+  <summary>Not in this report: {% for pb in aside %}{{ fmt.plural(pb.breakdown.aside|length, 'trip') }} by {{ pb.player.name }}{% if not loop.last %}, {% endif %}{% endfor %}</summary>
+  <p class="dim">Closed outside the week's official <a class="link" href="/market">market</a>, so not scored.</p>
+  {% for pb in aside %}
+  <h3 class="sub-title who-name pc-{{ fmt.player_token(pb.player.accent_color) }}">{{ pb.player.name }}</h3>
+  <ul class="stone-list">{% for t in pb.breakdown.aside %}<li class="stone is-reached"><span class="stone-name mono">{{ t.symbol }} {{ t.side }}</span><span class="stone-when">{{ delta(t.net) }}</span><span class="stone-about">closed {{ fmt.short_stamp(t.closed_at) }}</span></li>{% endfor %}</ul>
+  {% endfor %}
+</details>
+{% endif %}
+
 {# ---- A. Overview: the players side by side, then what the numbers say about each ---- #}
 <section class="section" id="overview" aria-labelledby="overview-title">
   <div class="report-head">

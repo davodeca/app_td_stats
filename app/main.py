@@ -25,7 +25,7 @@ from starlette.background import BackgroundTask
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import (activity, admin, auth, awake, changes, edits, doctor, extraction, feedback, insight, jobs, keys, memory, present, push,
-               services, shared, widget)
+               services, shared, voting, widget)
 from .config import BASE_DIR, ConfigError, get_settings
 from .db import get_db, new_session
 from .gemini import GeminiClient
@@ -103,6 +103,7 @@ templates.env.globals["fmt"] = present
 templates.env.globals["zone"] = services.app_tz  # the battle's timezone, for times the app records
 templates.env.globals["clip_time"] = lambda frame_index: services.clip_time(frame_index / get_settings().video_fps)
 templates.env.globals["breakdown_open"] = services.breakdown_open  # Friday's market close has passed
+templates.env.globals["admin_tabs"] = (("players", "/admin", "Players"), ("market", "/admin/market", "Market"))
 templates.env.globals["quota_reset"] = services.quota_reset  # "10:00 EET (midnight Pacific time)"
 
 
@@ -200,7 +201,9 @@ def shell(db: Session) -> Optional[dict]:
     ctx = services.load_context(db)
     if ctx is None:
         return None
-    data = services.load_season(db, ctx)
+    book, now, zone = voting.load(db, ctx.season), services.now(), services.app_tz()
+    voting.settle(db, ctx, book, now, zone)  # a vote that has closed is decided on the first page after it
+    data = services.load_season(db, ctx, book)
     close = services.week_close(ctx.current)
     playing = ctx.roster(ctx.current)
     return {
@@ -213,6 +216,9 @@ def shell(db: Session) -> Optional[dict]:
         "close_iso": close.isoformat(),
         "countdown": present.countdown(close, datetime.now(close.tzinfo)),
         "current_number": services.week_number(ctx.season, ctx.current),
+        "market": book.official(ctx.current.week_start),  # the one that counts this week; None: every market
+        "vote": voting.current(db, ctx, book, now, zone),
+        "tied": (row := book.weeks.get(ctx.current.week_start)) is not None and row.how == "tied",
     }
 
 
@@ -559,6 +565,7 @@ def history(request: Request, db: Session = Depends(get_db)):
             "winner": next((p for p in ctx.players if p.id == winner_id), None),
             "returns": [(p, data.summary.players[p.id].chain[index].return_pct) for p in columns],
             "gaps": gaps,
+            "market": data.book.official(week.week_start),
             "open": week.id in open_ids,  # still takes submissions (this week, or last week late)
             "running": now < services.week_close(week),  # a lead, not yet a win
         })
@@ -1452,6 +1459,7 @@ def confirm_page(
         "outdated": outdated, "can_read_again": enough_readings(budget, outdated), **budget,
         "start_error": (errors or {}).get("start_equity", ""),
         "other_day": services.day_in_pictures(draft, submission),
+        "outside": market_pages.rows_note(base, submission.week, [row.accepted("symbol") or "" for row in draft.rows]),
         "title": "Check the day",
     }, status_code=status_code)
 
@@ -1537,6 +1545,7 @@ def _confirm_post(request: Request, submission_id: int, form: dict, db: Session)
                             start_value=start_value)
     before = standings_or_empty(db, submission.week)
     services.confirm_submission(db, submission, draft, parsed, evaluation)
+    market_pages.save_answers(db, base, submission.week, submission.player, form)
     alert_others(db, submission, before)
     saved_day = services.upload_day(db, submission, submission.confirmed_batch)
     suffix = f"&day={saved_day}" if saved_day else ""
@@ -1786,12 +1795,18 @@ _admin_notes: dict[str, tuple[float, dict]] = {}
 ADMIN_NOTE_SECONDS = 10 * 60
 
 
-def admin_note(request: Request, **note) -> RedirectResponse:
+def take_admin_note(request: Request) -> dict:
+    """What the last action wants to say, once."""
+    stamp, note = _admin_notes.pop(sign_in_key(request), (0.0, {}))
+    return note if time.monotonic() - stamp <= ADMIN_NOTE_SECONDS else {}
+
+
+def admin_note(request: Request, to: str = "/admin", **note) -> RedirectResponse:
     now = time.monotonic()
     for key in [k for k, (at, _) in _admin_notes.items() if now - at > ADMIN_NOTE_SECONDS]:
         _admin_notes.pop(key, None)
     _admin_notes[sign_in_key(request)] = (now, note)
-    return RedirectResponse("/admin", status_code=303)
+    return RedirectResponse(to, status_code=303)
 
 
 def admin_player(db: Session, ctx: Optional[services.Context], player_id: int) -> Player:
@@ -1807,9 +1822,7 @@ def admin_page(request: Request, db: Session = Depends(get_db)):
     base = shell(db)
     if base is None:
         return not_seeded(request)
-    stamp, note = _admin_notes.pop(sign_in_key(request), (0.0, {}))
-    if time.monotonic() - stamp > ADMIN_NOTE_SECONDS:
-        note = {}
+    note = take_admin_note(request)
     ctx = base["ctx"]
     return render(request, "admin.html", {
         "shell": base, "rows": admin.roster(db, ctx), "note": note,
@@ -2128,8 +2141,9 @@ def http_error(request: Request, exc: StarletteHTTPException):
 
 
 # The Challenge pages use the helpers above, so they come in once everything here exists.
-from . import challenge_pages, desk_pages, picture_pages  # noqa: E402
+from . import challenge_pages, desk_pages, market_pages, picture_pages  # noqa: E402
 
 app.include_router(challenge_pages.router)
+app.include_router(market_pages.router)
 app.include_router(picture_pages.router)
 app.include_router(desk_pages.router)
