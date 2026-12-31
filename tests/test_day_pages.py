@@ -155,3 +155,37 @@ def test_pictures_for_a_day_are_stored_with_that_day(site, monkeypatch, tmp_path
     assert response.status_code == 400 and "stopped here in the test" in response.text
     assert seen["day"] == date(2026, 11, 10) and seen["day_note"] == "Busy open" and seen["notes"] == ""
     assert seen["week"].week_start == date(2026, 11, 9)
+
+
+def test_nobody_chooses_whose_days_an_upload_goes_to(site):
+    """The form is always the signed-in person's own. Only the admin can name someone else, by a link."""
+    client, _, viewer = site
+    own = client.get("/submit?player=1").text  # Sam names Ann: still Sam's form
+    assert 'name="player_id" value="2"' in own and "<select" not in own and "Sending for" not in own
+    viewer["who"] = Viewer(1, "Ann", True, "p1")
+    mine = client.get("/submit").text
+    assert 'name="player_id" value="1"' in mine and "<select" not in mine and "Sending for" not in mine
+    theirs = client.get("/submit?player=2").text
+    assert 'name="player_id" value="2"' in theirs and "Sending for" in theirs and "as the admin" in theirs
+
+
+def test_the_server_refuses_pictures_for_somebody_else(site, monkeypatch):
+    client, _, viewer = site
+    kept = []
+
+    def store(db, storage, gemini, **kwargs):
+        kept.append(kwargs["player"].name)
+        raise services.SubmissionError("stopped here in the test")
+
+    monkeypatch.setattr(main, "get_storage", lambda: object())
+    monkeypatch.setattr(services, "store_submission", store)
+    files = lambda: [("files", ("h.png", b"x", "image/png"))]
+    refused = client.post("/submit", data={"player_id": "1", "day": "2026-11-10"}, files=files())
+    assert refused.status_code == 400 and "You can only upload your own captures." in refused.text and kept == []
+    client.post("/submit", data={"day": "2026-11-10"}, files=files())
+    viewer["who"] = Viewer(1, "Ann", True, "p1")
+    client.post("/submit", data={"day": "2026-11-10"}, files=files())
+    client.post("/submit", data={"player_id": "2", "day": "2026-11-10"}, files=files())
+    assert kept == ["Sam", "Ann", "Sam"]
+    nobody = client.post("/submit", data={"player_id": "99", "day": "2026-11-10"}, files=files())
+    assert nobody.status_code == 400 and "no open week" in nobody.text and len(kept) == 3

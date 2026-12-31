@@ -52,6 +52,7 @@
         </form>
         {% endif %}
         {% if p.id != me.id %}
+        {% if row.playing and not row.viewing %}<a class="btn" href="/submit?player={{ p.id }}">Send pictures for them</a>{% endif %}
         {% if row.playing or row.viewing %}
         <form method="post" action="/admin/players/{{ p.id }}/passcode">
           <button class="btn" type="submit">{{ 'New passcode' if p.passcode_hash else 'Make a passcode' }}</button>

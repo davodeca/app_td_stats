@@ -34,7 +34,7 @@
 {% endif %}
 {% for player, week, submission_id in drafts %}
 <div class="notice pc-{{ fmt.player_token(player.accent_color) }}">
-  <p>{% if players|length > 1 %}{{ player.name }} has{% else %}You have{% endif %} pictures waiting to be checked.
+  <p>{% if player.id != me.id %}{{ player.name }} has{% else %}You have{% endif %} pictures waiting to be checked.
     <a class="link" href="/submit/{{ submission_id }}/confirm">Check and save them</a></p>
 </div>
 {% endfor %}
@@ -47,19 +47,10 @@
 {# The form, and beside it on a wide LARP screen the help and the way to your days (app.css). #}
 <div class="submit-desk">
 <form class="form submit-form" method="post" action="/submit" enctype="multipart/form-data" data-upload>
-  {% if players|length == 1 %}
-  <input type="hidden" name="player_id" value="{{ players[0].id }}">
-  <p class="uploading-as">Uploading as <span class="pc-{{ fmt.player_token(players[0].accent_color) }} who-name">{{ players[0].name }}</span></p>
-  {% else %}
-  <div class="field">
-    <label class="label" for="player_id">Player</label>
-    <span class="select"><select id="player_id" name="player_id" required data-reload="player">
-      {% for player in players %}
-      <option value="{{ player.id }}"{% if chosen_player and chosen_player.id == player.id %} selected{% endif %}>{{ player.name }}{{ ' (you)' if player.id == me.id else '' }}</option>
-      {% endfor %}
-    </select></span>
-    <span class="field-hint">As the admin you can send for anyone, for example when their phone will not.</span>
-  </div>
+  {# Nobody picks whose days these are. The admin comes here for someone else from the Admin page. #}
+  <input type="hidden" name="player_id" value="{{ chosen_player.id }}">
+  {% if chosen_player.id != me.id %}
+  <p class="uploading-as">Sending for <span class="pc-{{ fmt.player_token(chosen_player.accent_color) }} who-name">{{ chosen_player.name }}</span>, as the admin. <a class="link" href="/submit">Send yours instead</a></p>
   {% endif %}
 
   <fieldset class="field day-pick">
@@ -105,7 +96,7 @@
     <ul class="pics" data-reused>
       {% for item in reused %}<li class="pic"><input type="hidden" name="picture" value="{{ item.picture.id }}"><img src="/pictures/{{ item.picture.id }}/small" alt="{{ item.title }}" width="160" height="160" decoding="async"></li>{% endfor %}
     </ul>
-    <span class="field-hint">{{ 'It goes' if reused|length == 1 else 'They go' }} with this form without a new upload. <a class="link" href="/submit">Leave {{ 'it' if reused|length == 1 else 'them' }} out</a></span>
+    <span class="field-hint">{{ 'It goes' if reused|length == 1 else 'They go' }} with this form without a new upload. <a class="link" href="/submit{% if chosen_player.id != me.id %}?player={{ chosen_player.id }}{% endif %}">Leave {{ 'it' if reused|length == 1 else 'them' }} out</a></span>
   </div>
   {% endif %}
 

@@ -834,15 +834,6 @@
   function submitDay() {
     var form = document.querySelector("form[data-upload]");
     if (!form) return;
-    var reload = form.querySelector("[data-reload]");
-    if (reload) {
-      reload.addEventListener("change", function () {
-        var url = new URL(window.location.href);
-        url.search = "";
-        url.searchParams.set(reload.getAttribute("data-reload"), reload.value);
-        window.location.assign(url.href);
-      });
-    }
     var picked = form.querySelector("[data-day-picked]");
     form.querySelectorAll('input[name="day"]').forEach(function (radio) {
       radio.addEventListener("change", function () {

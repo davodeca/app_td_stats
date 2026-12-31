@@ -569,13 +569,17 @@ def history(request: Request, db: Session = Depends(get_db)):
 # Submit and confirm
 # ---------------------------------------------------------------------------
 
-def uploaders(request: Request, ctx: services.Context) -> list[Player]:
-    """Whom this viewer may upload for: themselves, or anyone taking part for the admin."""
+def upload_target(request: Request, ctx: services.Context, wanted: str = "") -> Optional[Player]:
+    """Whose days an upload goes to. Nobody picks: it is always the person signed in. Only the admin can
+    name someone else, from that player's row on the Admin page. None: not theirs to send, or no open week."""
     viewer = viewer_of(request)
     if viewer is None:
-        return []
-    weeks = services.submittable_weeks(ctx)
-    return [p for p in ctx.players if viewer.may_act_for(p.id) and any(ctx.plays(p.id, w) for w in weeks)]
+        return None
+    wanted = wanted or str(viewer.id)
+    person = next((p for p in ctx.players if str(p.id) == wanted), None)
+    if person is None or not viewer.may_act_for(person.id):
+        return None
+    return person if any(ctx.plays(person.id, w) for w in services.submittable_weeks(ctx)) else None
 
 
 def reading_budget(request: Request, db: Session) -> dict:
@@ -612,7 +616,10 @@ def day_weeks(db: Session, base: dict, player: Optional[Player]) -> list[dict]:
 
 def submit_form(request: Request, base: dict, db: Session, *, errors=(), values=None, status_code=200):
     ctx = base["ctx"]
-    players = uploaders(request, ctx)
+    values = dict(values or {})
+    # Someone else's id in the address or the form is ignored here; the upload itself refuses it.
+    chosen_player = upload_target(request, ctx, values.get("player_id", "")) or upload_target(request, ctx)
+    players = [chosen_player] if chosen_player else []
     weeks = [w for w in services.submittable_weeks(ctx) if any(ctx.plays(p.id, w) for p in players)]
     waiting = base["data"].drafts
     drafts = [
@@ -626,13 +633,6 @@ def submit_form(request: Request, base: dict, db: Session, *, errors=(), values=
         for week in weeks for player in players
         if (sub := base["data"].saved(player.id, week.id)) is not None
     ]
-    values = dict(values or {})
-    if len(players) == 1:
-        values["player_id"] = str(players[0].id)
-    viewer = viewer_of(request)
-    chosen_player = (next((p for p in players if str(p.id) == values.get("player_id")), None)
-                     or next((p for p in players if viewer and p.id == viewer.id), None)
-                     or (players[0] if players else None))
     weeks_of_days = day_weeks(db, base, chosen_player)
     today = services.today()
     picked = None
@@ -705,12 +705,9 @@ def submit_upload(
     values = {"player_id": player_id, "week_start": week_start, "day": day, "end_equity": end_equity,
               "notes": notes, "mode": mode, "use": [str(p) for p in picture], "save_when_clean": save_when_clean}
     errors = []
-    players = uploaders(request, ctx)
-    if len(players) == 1 and not player_id:  # a player uploads for themselves; the form has no choice to make
-        player_id = str(players[0].id)
-    player = next((p for p in players if str(p.id) == player_id), None)
+    player = upload_target(request, ctx, player_id)
     if player is None:
-        errors.append("Choose which player you are uploading for." if len(players) > 1
+        errors.append("That player has no open week to send pictures for." if viewer_of(request).is_admin
                       else "You can only upload your own captures.")
     trading_day = picked_day(day)
     if trading_day is not None:
@@ -1652,7 +1649,7 @@ def _day_target(request: Request, db: Session, player_id: str, day: str) -> tupl
     if base is None:
         raise HTTPException(404, "The battle is not set up yet.")
     ctx = base["ctx"]
-    person = next((p for p in uploaders(request, ctx) if str(p.id) == player_id), None)
+    person = upload_target(request, ctx, player_id)
     if person is None:
         raise HTTPException(403, "You can only change your own days.")
     trading_day = picked_day(day)
