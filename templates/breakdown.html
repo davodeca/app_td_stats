@@ -370,7 +370,7 @@
     <article class="insight-card{% if pb %} pc-{{ fmt.player_token(pb.player.accent_color) }}{% endif %}">
       <header class="insight-head">
         <h3 class="who-name">{{ p.name }}</h3>
-        <span class="verdict verdict-{{ p.verdict|replace(' ', '-') }}">{{ {'working': 'Working', 'mixed': 'Mixed', 'not working': 'Not working', 'not enough data': 'Not enough data'}[p.verdict] }}</span>
+        <span class="call call-{{ p.verdict|replace(' ', '-') }}">{{ {'working': 'Working', 'mixed': 'Mixed', 'not working': 'Not working', 'not enough data': 'Not enough data'}[p.verdict] }}</span>
       </header>
       {% if p.verdict_reason %}<p class="insight-reason">{{ p.verdict_reason }}</p>{% endif %}
       {% if p.strategy %}

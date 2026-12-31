@@ -263,7 +263,8 @@ class View:
     def subtitle(self) -> str:
         if self.row.mode == "casual":
             return "Casual rules"
-        return self.row.program_name + ("" if self.row.stage_name == self.row.program_name else f", {self.row.stage_name}")
+        plan, stage = self.row.program_name, self.row.stage_name
+        return stage if stage.lower().startswith(plan.lower()) else f"{plan}, {stage}"
 
     @property
     def funded(self) -> bool:

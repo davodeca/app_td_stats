@@ -1599,6 +1599,12 @@ a.profile { text-decoration: none; }
   box-shadow: inset 0 0 0 2px var(--accent-text);
 }
 .appearance .mode-dot { width: 16px; height: 16px; }
+/* Five or more: rows of three, so a word like Breakdown always has its tile to itself. */
+.appearance .seg-choice:has(> .seg-item:nth-child(5)) { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.appearance .seg-choice .seg-item { min-width: 0; overflow-wrap: anywhere; line-height: 1.25; }
+@container appearance (max-width: 340px) {
+  .appearance .seg-choice:has(> .seg-item:nth-child(5)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 /* Four choices in a narrow column: an even two by two. */
 @container appearance (max-width: 560px) {
   .appearance .seg-choice:has(> .seg-item:nth-child(4):last-child) { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1683,6 +1689,9 @@ a.profile { text-decoration: none; }
 .chal-name { font-size: 1.0625rem; font-weight: 600; min-width: 0; }
 .chal-sub, .chal-line { color: var(--text-dim); font-size: 0.8125rem; }
 .meters { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 14px 20px; margin: 12px 0 4px; }
+.meter-box { display: grid; grid-template-rows: auto auto 1fr; min-width: 0; }   /* the bars of a row line up */
+.meter-box .tile-sub { display: block; line-height: 1.35; }
+.meter-box .gauge { align-self: end; }
 .meter-box dt { color: var(--text-dim); font-size: 0.75rem; }
 .meter-box dd { font-size: 1.125rem; font-weight: 600; font-variant-numeric: tabular-nums; padding-top: 2px; }
 main > .meters { padding: var(--pad-y) var(--pad-x); margin: var(--gap) 0 0; background: var(--surface); border-radius: var(--radius); }
@@ -2087,7 +2096,8 @@ main > .meters { padding: var(--pad-y) var(--pad-x); margin: var(--gap) 0 0; bac
 .insight-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
 .insight-head .who-name { font-size: 0.9375rem; }
 .insight-reason { padding-top: 8px; }
-.verdict, .grade {
+/* How a player's trading reads in one word. (.verdict is a challenge's result: a whole panel.) */
+.call, .grade {
   display: inline-block;
   border-radius: 999px;
   font-size: 0.6875rem;
@@ -2098,10 +2108,10 @@ main > .meters { padding: var(--pad-y) var(--pad-x); margin: var(--gap) 0 0; bac
   background: var(--surface-3);
   color: var(--text);
 }
-.verdict-working, .grade-good { background: var(--pos-soft); color: var(--pos); }
-.verdict-mixed, .grade-fair { background: var(--surface-3); color: var(--text); }
-.verdict-not-working, .grade-poor { background: var(--neg-soft); color: var(--neg); }
-.verdict-not-enough-data { background: var(--surface-3); color: var(--text-dim); }
+.call-working, .grade-good { background: var(--pos-soft); color: var(--pos); }
+.call-mixed, .grade-fair { background: var(--surface-3); color: var(--text); }
+.call-not-working, .grade-poor { background: var(--neg-soft); color: var(--neg); }
+.call-not-enough-data { background: var(--surface-3); color: var(--text-dim); }
 .grade { min-width: 4.4em; text-align: center; }
 .grade[title] { cursor: help; }
 .points { display: grid; gap: 6px; }
@@ -2630,7 +2640,7 @@ html[data-style="larp"], :root[data-style="larp"] body {
 
 /* Figures and labels in the terminal's own face. */
 :root[data-style="larp"] :is(.page-title, .sb-title, .tb-brand, .tb-record, .tb-week, .num, .badge, .chip, .state-chip,
-  .page-meta, dd, .ret-big, .sb-score, .sb-won, .sb-rank, .cmp-value, .side, .verdict, .grade, .btn, .seg-item,
+  .page-meta, dd, .ret-big, .sb-score, .sb-won, .sb-rank, .cmp-value, .side, .call, .grade, .btn, .seg-item,
   .report-letter, .report-nav a, .subnav a, .winner-label, .table) {
   font-family: var(--mono);
   font-variant-numeric: tabular-nums slashed-zero;
@@ -2643,11 +2653,11 @@ html[data-style="larp"], :root[data-style="larp"] body {
 
 /* Small uppercase labels, kept to short codes: badges, chips, states, tabs. Buttons and segments
    stay in sentence case, so a long label ("Use it in the Android app") reads as words. */
-:root[data-style="larp"] :is(.badge, .chip, .state-chip, .side, .verdict, .grade, .winner-label, .subnav a, .report-nav a) {
+:root[data-style="larp"] :is(.badge, .chip, .state-chip, .side, .call, .grade, .winner-label, .subnav a, .report-nav a) {
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
-:root[data-style="larp"] :is(.badge, .chip, .state-chip, .side, .verdict, .grade, .winner-label) { border-radius: var(--radius-xs); font-size: 0.6875rem; }
+:root[data-style="larp"] :is(.badge, .chip, .state-chip, .side, .call, .grade, .winner-label) { border-radius: var(--radius-xs); font-size: 0.6875rem; }
 :root[data-style="larp"] .state-chip.is-live { background: var(--pos-soft); color: var(--pos); }
 :root[data-style="larp"] .state-chip.is-live::before { border-radius: 0; }
 :root[data-style="larp"] .btn { font-size: 0.8125rem; font-weight: 500; min-height: 40px; padding: 6px 16px; letter-spacing: 0; }
