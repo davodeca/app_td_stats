@@ -2,6 +2,7 @@ package com.tradebattle.app
 
 import android.content.Context
 import android.util.Base64
+import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -33,6 +34,12 @@ data class Saved(
 }
 
 private const val REFRESHING_MS = 90_000L
+
+/** Android's own "no widget" number (AppWidgetManager.INVALID_APPWIDGET_ID): the look every widget shares. */
+const val NO_WIDGET = 0
+
+/** The parts of the Desk widget, picked with the buttons along its bottom. */
+enum class Panel { WEEK, ORDERS, HOURS, DAYS }
 
 /**
  * The widget's own small store, private to the app (no backup, see AndroidManifest.xml).
@@ -74,23 +81,54 @@ object WidgetStore {
         prefs(context).edit().putLong("refreshing_since", now).apply()
     }
 
-    fun options(context: Context): Options {
+    private val LOOK = listOf("surface", "glass", "theme", "term", "accent", "countdown", "compact")
+
+    /** Whether this widget has a look of its own ([saveOptions] with its id), not the one every widget shares. */
+    fun hasOwnLook(context: Context, widget: Int): Boolean = prefs(context).contains("surface@$widget")
+
+    /** How a widget looks: its own look if it has one, else the shared one. */
+    fun options(context: Context, widget: Int = NO_WIDGET): Options {
         val p = prefs(context)
+        val at = if (hasOwnLook(context, widget)) "@$widget" else ""
         // "surface" is new in 1.7: every widget turns to glass with the update, whatever card it had;
         // the card's colour ("theme") is kept for whoever goes back to Solid.
         return Options(
-            surface = runCatching { Surface.valueOf(p.getString("surface", null)!!) }.getOrDefault(Surface.GLASS),
-            glass = runCatching { Glass.valueOf(p.getString("glass", null)!!) }.getOrDefault(Glass.WALLPAPER),
-            theme = runCatching { Theme.valueOf(p.getString("theme", null)!!) }.getOrDefault(Theme.GRAPHITE),
-            accent = runCatching { Accent.valueOf(p.getString("accent", null)!!) }.getOrDefault(Accent.BLUE),
-            countdown = p.getBoolean("countdown", true),
+            surface = runCatching { Surface.valueOf(p.getString("surface$at", null)!!) }.getOrDefault(Surface.GLASS),
+            glass = runCatching { Glass.valueOf(p.getString("glass$at", null)!!) }.getOrDefault(Glass.WALLPAPER),
+            theme = runCatching { Theme.valueOf(p.getString("theme$at", null)!!) }.getOrDefault(Theme.GRAPHITE),
+            term = runCatching { Term.valueOf(p.getString("term$at", null)!!) }.getOrDefault(Term.SLATE),
+            accent = runCatching { Accent.valueOf(p.getString("accent$at", null)!!) }.getOrDefault(Accent.BLUE),
+            countdown = p.getBoolean("countdown$at", true),
+            compact = p.getBoolean("compact$at", false),
         )
     }
 
-    fun saveOptions(context: Context, options: Options) {
-        prefs(context).edit().putString("surface", options.surface.name).putString("glass", options.glass.name)
-            .putString("theme", options.theme.name).putString("accent", options.accent.name)
-            .putBoolean("countdown", options.countdown).apply()
+    /** Saves the shared look, or with a widget's id that widget's own. */
+    fun saveOptions(context: Context, options: Options, widget: Int = NO_WIDGET) {
+        val at = if (widget == NO_WIDGET) "" else "@$widget"
+        prefs(context).edit().putString("surface$at", options.surface.name).putString("glass$at", options.glass.name)
+            .putString("theme$at", options.theme.name).putString("term$at", options.term.name)
+            .putString("accent$at", options.accent.name).putBoolean("countdown$at", options.countdown)
+            .putBoolean("compact$at", options.compact).apply()
+    }
+
+    /** Back to the look every widget shares. */
+    fun dropOwnLook(context: Context, widget: Int) {
+        prefs(context).edit().apply { LOOK.forEach { remove("$it@$widget") } }.apply()
+    }
+
+    /** What the Desk widget shows: the part picked on it last, kept for each Desk on the home screen. */
+    fun panel(context: Context, widget: Int): Panel =
+        runCatching { Panel.valueOf(prefs(context).getString("panel@$widget", null)!!) }.getOrDefault(Panel.WEEK)
+
+    fun savePanel(context: Context, widget: Int, panel: Panel) {
+        prefs(context).edit().putString("panel@$widget", panel.name).apply()
+    }
+
+    /** A widget was taken off the home screen: nothing of its own stays behind. */
+    fun forget(context: Context, widget: Int) {
+        dropOwnLook(context, widget)
+        prefs(context).edit().remove("panel@$widget").apply()
     }
 
     private const val PAIRING_LIFETIME_MS = 24 * 60 * 60 * 1000L
@@ -135,12 +173,36 @@ data class PlayerLine(
     val pct: Double? = null, // the return, for picking a rival; null with no confirmed week
 )
 
+/** One day of the week: "Mon", its state (done, busy, open, missing, missed, upcoming, rest) and that in words. */
+data class DayMark(val day: String, val state: String, val label: String)
+
+/** One of the player's last orders. */
+data class OrderLine(val at: String, val side: String, val qty: String, val symbol: String, val price: String)
+
+/** An exchange's regular hours: whether it was open when read, and its next openings and closings in turn. */
+data class Session(val key: String, val name: String, val open: Boolean, val changes: List<Instant>) {
+    /** Open at [now]? Each change passed since the reading flips it, so the answer stays right between readings. */
+    fun openAt(now: Instant): Boolean = open != (changes.count { !it.isAfter(now) } % 2 == 1)
+
+    fun nextAfter(now: Instant): Instant? = changes.firstOrNull { it.isAfter(now) }
+}
+
+/** The player's own desk, for the Desk, Last orders and Market hours widgets. */
+data class DeskPart(
+    val days: List<DayMark>,
+    val trades: Int,
+    val wonPct: Int?,
+    val orders: List<OrderLine>,
+    val sessions: List<Session>,
+)
+
 data class Board(
     val weekNumber: Int,
     val closesAt: Instant?,
     val closed: Boolean,
     val players: List<PlayerLine>,
     val status: String,
+    val desk: DeskPart? = null, // null while the admin has the Desk switched off
 )
 
 fun parseBoard(json: String): Board? = runCatching {
@@ -166,8 +228,25 @@ fun parseBoard(json: String): Board? = runCatching {
             )
         },
         status = root.optString("status", ""),
+        desk = root.optJSONObject("desk")?.let(::parseDesk),
     )
 }.getOrNull()
+
+private fun <T> JSONArray.each(read: (JSONObject) -> T): List<T> = (0 until length()).map { read(getJSONObject(it)) }
+
+fun parseDesk(part: JSONObject): DeskPart = DeskPart(
+    days = part.getJSONArray("days").each { DayMark(it.getString("day"), it.getString("state"), it.getString("label")) },
+    trades = part.getInt("trades"),
+    wonPct = if (part.isNull("won_pct")) null else part.getInt("won_pct"),
+    orders = part.getJSONArray("fills").each {
+        OrderLine(it.getString("at"), it.getString("side"), it.getString("qty"), it.getString("symbol"), it.getString("price"))
+    },
+    sessions = part.getJSONArray("sessions").each {
+        val changes = it.getJSONArray("changes")
+        Session(it.getString("key"), it.getString("name"), it.getBoolean("open"),
+            (0 until changes.length()).map { n -> Instant.parse(changes.getString(n)) })
+    },
+)
 
 /** Time left, in the site's top-bar format ("2d 14h", "14h 03m", "03m"), or null once closed. */
 fun timeLeft(closesAt: Instant?, now: Instant): String? {
@@ -192,6 +271,12 @@ fun youAndRival(board: Board): Pair<PlayerLine, PlayerLine?> {
     val rival = others.maxByOrNull { it.pct ?: Double.NEGATIVE_INFINITY }
     return you to rival
 }
+
+/** When any widget next has something new to draw by itself: the countdown's words, or an exchange opening or closing. */
+fun nextRedrawMs(board: Board?, now: Instant): Long? = listOfNotNull(
+    nextRedrawMs(board?.closesAt, now),
+    board?.desk?.sessions?.mapNotNull { it.nextAfter(now) }?.minOrNull()?.let { Duration.between(now, it).toMillis() + 1_000 },
+).minOrNull()
 
 /**
  * When the countdown's words next change, in milliseconds from now: at each hour while more than a

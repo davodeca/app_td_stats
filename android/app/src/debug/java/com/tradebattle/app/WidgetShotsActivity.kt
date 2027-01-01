@@ -28,11 +28,11 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /**
- * Debug builds only, for the hidden test phone. Lays out the three widgets over a picture as a home screen
+ * Debug builds only, for the hidden test phone. Lays out the widgets over a picture as a home screen
  * would (Glance composes their RemoteViews, applied into views of this window, exactly as a launcher applies
  * them) and saves the screen to files/shots, once per look:
  *   adb shell am broadcast -n com.tradebattle.app/.WallpaperReceiver --es wall 2_dark.png   (then wait)
- *   adb shell am start -n com.tradebattle.app/.WidgetShotsActivity --es wall 2_dark.png [--es tag big]
+ *   adb shell am start -n com.tradebattle.app/.WidgetShotsActivity --es wall 2_dark.png [--es tag big] [--es page desk]
  * The receiver makes the picture the phone's wallpaper first, so "Auto" glass reads it as the widget would
  * (setting a wallpaper restarts activities, so it cannot happen here). Uses made-up scores; the widget's own
  * key, scores and settings are put back afterwards.
@@ -44,6 +44,11 @@ class WidgetShotsActivity : Activity() {
         "dark" to Options(surface = Surface.GLASS, glass = Glass.DARK, accent = Accent.VIOLET),
         "light" to Options(surface = Surface.GLASS, glass = Glass.LIGHT, accent = Accent.VIOLET),
         "solid" to Options(surface = Surface.SOLID, theme = Theme.GRAPHITE, accent = Accent.VIOLET),
+        "slate" to Options(surface = Surface.TERMINAL, term = Term.SLATE),
+        "amber" to Options(surface = Surface.TERMINAL, term = Term.AMBER),
+        "green" to Options(surface = Surface.TERMINAL, term = Term.GREEN, compact = true),
+        "navy" to Options(surface = Surface.TERMINAL, term = Term.NAVY),
+        "compact" to Options(surface = Surface.GLASS, glass = Glass.DARK, compact = true),
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -102,7 +107,39 @@ class WidgetShotsActivity : Activity() {
             "players":[
             {"name":"David","color":"p1","hex":"#E6BB76","return_text":"+0.24%","sign":"pos","leading":true,"you":true,"return_pct":0.24},
             {"name":"Stefch0","color":"p2","hex":"#81C5E8","return_text":"−2.72%","sign":"neg","leading":false,"you":false,"return_pct":-2.72},
-            {"name":"Chatgpt","color":"p3","hex":"#EFA683","return_text":"No return yet","sign":"none","leading":false,"you":false,"return_pct":null}]}"""
+            {"name":"Chatgpt","color":"p3","hex":"#EFA683","return_text":"No return yet","sign":"none","leading":false,"you":false,"return_pct":null}],
+            "desk":{"days":[{"day":"Mon","state":"done","label":"Submitted"},{"day":"Tue","state":"done","label":"No trades"},
+            {"day":"Wed","state":"missing","label":"Missing"},{"day":"Thu","state":"open","label":"Not sent yet"},{"day":"Fri","state":"upcoming","label":"Upcoming"}],
+            "trades":23,"won_pct":61,"fills":[${orders()}],"sessions":[${sessions()}]}}"""
+    }
+
+    private fun orders() = listOf("buy|2|MNQ|21455.25", "sell|2|MNQ|21471.50", "buy|100|AAPL|243.18", "sell|100|AAPL|242.90",
+        "buy|10000|EURUSD|1.03512", "sell|10000|EURUSD|1.03688", "buy|1|MES|5998.75", "sell|1|MES|6004.00").mapIndexed { i, line ->
+        val (side, qty, symbol, price) = line.split("|")
+        """{"at":"${29 - i / 2} Dec ${16 - i / 3}:${42 - i * 3}","side":"$side","qty":"$qty","symbol":"$symbol","price":"$price"}"""
+    }.joinToString()
+
+    private fun sessions() = listOf("NYSE|New York|false|3", "CME|Globex futures|true|9", "LSE|London|true|5", "XETR|Frankfurt|true|6",
+        "TSE|Tokyo|false|11", "HKEX|Hong Kong|false|12", "ASX|Sydney|false|34").joinToString { line ->
+        val (key, name, open, hours) = line.split("|")
+        val first = java.time.Instant.now().plusSeconds(hours.toLong() * 3600 + 600)
+        """{"key":"$key","name":"$name","open":$open,"changes":["$first","${first.plusSeconds(23400)}"]}"""
+    }
+
+    /** The widgets that read the desk, at several sizes, each Desk on another of its parts. */
+    private suspend fun deskScreen(put: suspend (GlanceAppWidget, Float, Float, Float, Float) -> Unit, wide: Float, half: Float) {
+        suspend fun desk(panel: Panel, x: Float, y: Float, w: Float, h: Float) {
+            WidgetStore.prefs(this).edit().putString("panel@$NO_WIDGET", panel.name).commit() // it has no number here (numberOf)
+            put(DeskWidget(), x, y, w, h)
+        }
+        scores(java.time.Duration.ofHours(53))
+        desk(Panel.WEEK, 16f, 36f, wide, 176f)
+        desk(Panel.ORDERS, 16f, 222f, wide, 196f)
+        desk(Panel.HOURS, 16f, 428f, half, 196f)
+        desk(Panel.DAYS, 28f + half, 428f, half, 196f)
+        put(OrdersWidget(), 16f, 634f, wide, 112f)
+        put(HoursWidget(), 16f, 756f, half, 130f)
+        desk(Panel.DAYS, 28f + half, 756f, half, 130f)
     }
 
     private fun scores(closesIn: java.time.Duration) {
@@ -128,6 +165,12 @@ class WidgetShotsActivity : Activity() {
                 leftMargin = (x * d).toInt()
                 topMargin = (y * d).toInt()
             })
+        }
+        if (intent.getStringExtra("page") == "desk") {
+            deskScreen({ widget, x, y, w, h -> put(widget, x, y, w, h) }, wide, half)
+            setContentView(root)
+            delay(700)
+            return capture()
         }
         scores(java.time.Duration.ofHours(53))
         var y = 40f

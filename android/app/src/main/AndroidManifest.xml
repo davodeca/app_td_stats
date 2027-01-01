@@ -220,6 +220,43 @@
                 android:resource="@xml/rival_widget_info" />
         </receiver>
 
+        <!-- The widgets that read the player's own desk (DeskWidget.kt). -->
+        <receiver
+            android:name=".DeskWidgetReceiver"
+            android:exported="true"
+            android:label="@string/desk_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/desk_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".OrdersWidgetReceiver"
+            android:exported="true"
+            android:label="@string/orders_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/orders_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".HoursWidgetReceiver"
+            android:exported="true"
+            android:label="@string/hours_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/hours_widget_info" />
+        </receiver>
+
         <!-- Alerts: Chrome hands the site's notifications to this app (notification delegation),
              so they carry its name and open in it. The activity asks for the permission. -->
         <service

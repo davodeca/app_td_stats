@@ -43,14 +43,33 @@ private val LightPlayers = mapOf(
     "p1" to Color(0xFF8A5D14), "p2" to Color(0xFF1D6A93), "p3" to Color(0xFFA44D27), "p4" to Color(0xFF526C16),
 )
 
-/** What the widget stands on: frosted glass over the wallpaper (the default), or a solid card. */
-enum class Surface { GLASS, SOLID }
+/** What the widget is: frosted glass over the wallpaper (the default), a solid card, or LARP's terminal. */
+enum class Surface { GLASS, SOLID, TERMINAL }
 
 /** Dark or light glass: picked from the wallpaper (the default), or always one of them. */
 enum class Glass { WALLPAPER, DARK, LIGHT }
 
 /** The solid card: Graphite (the site's default), Pure black, or light and dark with the phone. */
 enum class Theme { GRAPHITE, BLACK, PHONE }
+
+/**
+ * LARP's terminals (static/app.css, data-term): the page, words, quiet words, headings and warnings, and the
+ * drawable with the page's colour and frame. Gains, losses and players keep their colours in all of them.
+ */
+enum class Term(bg: Long, text: Long, dim: Long, info: Long, warn: Long, @DrawableRes val plate: Int) {
+    SLATE(0xFF06080B, 0xFFE6EDF3, 0xFF8E9BA9, 0xFF4FC8DD, 0xFFFFB547, R.drawable.term_slate),
+    AMBER(0xFF0B0804, 0xFFFBE3BC, 0xFFB79B70, 0xFFFFB454, 0xFFFF9466, R.drawable.term_amber),
+    GREEN(0xFF040A07, 0xFFD3F5DF, 0xFF7FAA90, 0xFF7FE3A8, 0xFFF0C55A, R.drawable.term_green),
+    NAVY(0xFF050A18, 0xFFE6EDFB, 0xFF94A5C8, 0xFF83B6FF, 0xFFFFC061, R.drawable.term_navy);
+
+    val bg = Color(bg)
+    val text = Color(text)
+    val dim = Color(dim)
+    val info = Color(info)
+    val warn = Color(warn)
+}
+private val TermGain = Color(0xFF2EE6A0) // LARP's --pos
+private val TermLoss = Color(0xFFFF6B80) // LARP's --neg
 
 /** The site's accents (fill, text on dark, text on light). Only things that can be pressed use one. */
 enum class Accent(fill: Long, hi: Long, lo: Long) {
@@ -73,8 +92,10 @@ data class Options(
     val surface: Surface = Surface.GLASS,
     val glass: Glass = Glass.WALLPAPER,
     val theme: Theme = Theme.GRAPHITE,
+    val term: Term = Term.SLATE,
     val accent: Accent = Accent.BLUE,
     val countdown: Boolean = true,
+    val compact: Boolean = false, // rows closer together, so more of them fit
 )
 
 /**
@@ -129,6 +150,9 @@ data class Tone(val day: Color, val night: Color) {
 class Palette(options: Options, behind: Backdrop? = null) {
     private val theme = options.theme
     private val glassy = options.surface == Surface.GLASS
+
+    /** The terminal this widget is drawn as, or null for a card. */
+    val term: Term? = options.term.takeIf { options.surface == Surface.TERMINAL }
     private val darkGlass: Boolean? = when (options.glass) {
         Glass.DARK -> true
         Glass.LIGHT -> false
@@ -137,6 +161,7 @@ class Palette(options: Options, behind: Backdrop? = null) {
     private val clear = darkGlass == false && behind?.evenLight == true
 
     private fun tone(dark: Color, light: Color, black: Color = dark) = when {
+        term != null -> Tone(dark, dark)
         glassy -> when (darkGlass) {
             true -> Tone(dark, dark)
             false -> Tone(light, light)
@@ -147,24 +172,32 @@ class Palette(options: Options, behind: Backdrop? = null) {
         else -> Tone(day = light, night = dark)
     }
 
-    /** The glass plate under the widget, or null for a solid card in [surface]. */
+    /** The glass plate or the terminal's frame under the widget, or null for a solid card in [surface]. */
     @DrawableRes
-    val plate: Int? = if (!glassy) null else when (darkGlass) {
+    val plate: Int? = if (term != null) term.plate else if (!glassy) null else when (darkGlass) {
         true -> R.drawable.glass_dark
         false -> if (clear) R.drawable.glass_light_clear else R.drawable.glass_light
         null -> R.drawable.glass_phone
     }
 
     val surface = tone(DarkSurface, LightSurface, BlackSurface)
-    val ink = if (glassy) tone(GlassDarkInk, GlassLightInk) else tone(DarkInk, LightInk, BlackInk)
-    val dim = if (glassy) tone(GlassDarkDim, GlassLightDim) else tone(DarkDim, LightDim)
+    val ink = term?.let { Tone(it.text, it.text) }
+        ?: if (glassy) tone(GlassDarkInk, GlassLightInk) else tone(DarkInk, LightInk, BlackInk)
+    val dim = term?.let { Tone(it.dim, it.dim) }
+        ?: if (glassy) tone(GlassDarkDim, GlassLightDim) else tone(DarkDim, LightDim)
+
+    /** A widget's title: the prompt's colour in a terminal, else the text's. */
+    val head = term?.let { Tone(it.info, it.info) } ?: ink
 
     /** The week's progress line: its track and the part gone, in the text colour at low strength. */
     val track = ink.faded(0.16f)
     val elapsed = ink.faded(0.62f)
-    val gain = tone(DarkGain, LightGain)
-    val loss = if (glassy) tone(GlassDarkLoss, LightLoss) else tone(DarkLoss, LightLoss)
-    val accent = tone(options.accent.hi, options.accent.lo)
+    val gain = if (term != null) Tone(TermGain, TermGain) else tone(DarkGain, LightGain)
+    val loss = if (term != null) Tone(TermLoss, TermLoss)
+    else if (glassy) tone(GlassDarkLoss, LightLoss) else tone(DarkLoss, LightLoss)
+
+    /** What a tap does, and what needs you: the picked accent, or the terminal's own warning colour. */
+    val accent = term?.let { Tone(it.warn, it.warn) } ?: tone(options.accent.hi, options.accent.lo)
 
     fun player(line: PlayerLine): Tone {
         val dark = DarkPlayers[line.token] ?: Color(line.color)

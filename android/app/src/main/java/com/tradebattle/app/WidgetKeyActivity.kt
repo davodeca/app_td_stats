@@ -44,6 +44,13 @@ class WidgetKeyActivity : Activity() {
     private val surfaces = mutableMapOf<Surface, Button>()
     private val glasses = mutableMapOf<Glass, Button>()
     private val themes = mutableMapOf<Theme, Button>()
+    private val terms = mutableMapOf<Term, Button>()
+    private lateinit var scopeRow: View
+    private lateinit var scopeAll: Button
+    private lateinit var scopeOne: Button
+    private lateinit var termRow: View
+    private lateinit var rowsRoomy: Button
+    private lateinit var rowsCompact: Button
     private lateinit var glassRow: View
     private lateinit var themeRow: View
     private lateinit var backgroundHint: TextView
@@ -74,6 +81,12 @@ class WidgetKeyActivity : Activity() {
         battery = findViewById(R.id.battery)
         glassRow = findViewById(R.id.glass_row)
         themeRow = findViewById(R.id.theme_row)
+        termRow = findViewById(R.id.term_row)
+        scopeRow = findViewById(R.id.scope_row)
+        scopeAll = findViewById(R.id.scope_all)
+        scopeOne = findViewById(R.id.scope_one)
+        rowsRoomy = findViewById(R.id.rows_roomy)
+        rowsCompact = findViewById(R.id.rows_compact)
         backgroundHint = findViewById(R.id.background_hint)
         val field = findViewById<EditText>(R.id.key)
         val problem = findViewById<TextView>(R.id.problem)
@@ -127,7 +140,15 @@ class WidgetKeyActivity : Activity() {
             setResult(RESULT_OK, result())
         }
 
-        mapOf(Surface.GLASS to R.id.surface_glass, Surface.SOLID to R.id.surface_solid).forEach { (surface, id) ->
+        scopeAll.setOnClickListener {
+            WidgetStore.dropOwnLook(this, widgetId)
+            redraw()
+        }
+        scopeOne.setOnClickListener {
+            WidgetStore.saveOptions(this, WidgetStore.options(this, widgetId), widgetId)
+            redraw()
+        }
+        mapOf(Surface.GLASS to R.id.surface_glass, Surface.SOLID to R.id.surface_solid, Surface.TERMINAL to R.id.surface_terminal).forEach { (surface, id) ->
             val button = findViewById<Button>(id)
             surfaces[surface] = button
             button.setOnClickListener { change { it.copy(surface = surface) } }
@@ -145,9 +166,18 @@ class WidgetKeyActivity : Activity() {
                 button.setOnClickListener { change { it.copy(theme = theme) } }
             }
 
+        mapOf(Term.SLATE to R.id.term_slate, Term.AMBER to R.id.term_amber, Term.GREEN to R.id.term_green, Term.NAVY to R.id.term_navy)
+            .forEach { (term, id) ->
+                val button = findViewById<Button>(id)
+                terms[term] = button
+                button.setOnClickListener { change { it.copy(term = term) } }
+            }
+        rowsRoomy.setOnClickListener { change { it.copy(compact = false) } }
+        rowsCompact.setOnClickListener { change { it.copy(compact = true) } }
+
         Accent.entries.forEach { accent -> accents.addView(swatch(accent)) }
 
-        countdown.setOnCheckedChangeListener { _, on -> if (on != WidgetStore.options(this).countdown) change { it.copy(countdown = on) } }
+        countdown.setOnCheckedChangeListener { _, on -> if (on != look().countdown) change { it.copy(countdown = on) } }
 
         findViewById<Button>(R.id.battery_allow).setOnClickListener { askToRunInBackground() }
 
@@ -171,7 +201,7 @@ class WidgetKeyActivity : Activity() {
     /** Draws the screen from what is saved; runs again whenever a refresh writes its answer. */
     private fun show() {
         val saved = WidgetStore.read(this)
-        val options = WidgetStore.options(this)
+        val options = look()
         val connected = saved.key != null
 
         title.setText(if (connected) R.string.key_title_connected else R.string.key_title)
@@ -197,14 +227,26 @@ class WidgetKeyActivity : Activity() {
         done.visibility = View.VISIBLE
         greyButtons.forEach { it.setTextColor(accent.hi.toArgb()) }
 
-        val glassy = options.surface == Surface.GLASS
+        val own = WidgetStore.hasOwnLook(this, widgetId)
+        scopeRow.visibility = if (widgetId == NO_WIDGET) View.GONE else View.VISIBLE
+        segment(scopeAll, !own)
+        segment(scopeOne, own)
         surfaces.forEach { (surface, button) -> segment(button, surface == options.surface) }
         glasses.forEach { (glass, button) -> segment(button, glass == options.glass) }
         themes.forEach { (theme, button) -> segment(button, theme == options.theme) }
-        glassRow.visibility = if (glassy) View.VISIBLE else View.GONE
-        themeRow.visibility = if (glassy) View.GONE else View.VISIBLE
+        terms.forEach { (term, button) -> segment(button, term == options.term) }
+        segment(rowsRoomy, !options.compact)
+        segment(rowsCompact, options.compact)
+        glassRow.visibility = if (options.surface == Surface.GLASS) View.VISIBLE else View.GONE
+        themeRow.visibility = if (options.surface == Surface.SOLID) View.VISIBLE else View.GONE
+        termRow.visibility = if (options.surface == Surface.TERMINAL) View.VISIBLE else View.GONE
+        // a terminal marks what a tap does in its own colour
+        listOf<View>(accents, findViewById(R.id.accent_label)).forEach {
+            it.visibility = if (options.surface == Surface.TERMINAL) View.GONE else View.VISIBLE
+        }
         backgroundHint.setText(when {
-            !glassy -> R.string.hint_solid
+            options.surface == Surface.TERMINAL -> R.string.hint_terminal
+            options.surface == Surface.SOLID -> R.string.hint_solid
             options.glass == Glass.DARK -> R.string.hint_glass_dark
             options.glass == Glass.LIGHT -> R.string.hint_glass_light
             else -> R.string.hint_glass_auto
@@ -244,8 +286,15 @@ class WidgetKeyActivity : Activity() {
         }
     }
 
+    /** The look on this screen: this widget's own if it has one, else the one every widget shares. */
+    private fun look(): Options = WidgetStore.options(this, widgetId)
+
     private fun change(edit: (Options) -> Options) {
-        WidgetStore.saveOptions(this, edit(WidgetStore.options(this)))
+        WidgetStore.saveOptions(this, edit(look()), if (WidgetStore.hasOwnLook(this, widgetId)) widgetId else NO_WIDGET)
+        redraw()
+    }
+
+    private fun redraw() {
         Refresh.redrawNow(this)
         show()
     }

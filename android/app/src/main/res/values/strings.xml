@@ -35,7 +35,7 @@
     <string name="key_intro">TradeBattle opens on its Widget page. One more tap there gives this widget a key of its own.</string>
     <string name="key_connect">Connect with one tap</string>
     <string name="key_or_paste">Or paste a key made on the Widget page</string>
-    <string name="key_safe">The key can only read this week\'s scores. It stays on this phone.</string>
+    <string name="key_safe">The key only reads: this week\'s scores and your own days and orders, never money. It stays on this phone.</string>
     <string name="key_hint">tbw_…</string>
     <string name="key_paste">Paste</string>
     <string name="key_get">Get a key</string>
@@ -51,6 +51,13 @@
     <string name="you_widget_description">Your return this week, where you stand, and the time left.</string>
     <string name="rival_widget_name">You and your rival</string>
     <string name="rival_widget_description">Your return next to the player closest to you, and the time left.</string>
+    <!-- The widgets that read your own desk (DeskWidget.kt) -->
+    <string name="desk_widget_name">Desk</string>
+    <string name="desk_widget_description">The week, your last orders, market hours and your days, with buttons to switch between them.</string>
+    <string name="orders_widget_name">Last orders</string>
+    <string name="orders_widget_description">Your newest orders: time, side, size, market and price.</string>
+    <string name="hours_widget_name">Market hours</string>
+    <string name="hours_widget_description">Which exchanges are open and when each next opens or closes. Regular hours, without holidays.</string>
     <!-- Android's countdown clock fills in %s, for example 5:33:12 -->
     <string name="countdown_format" formatted="false">%s left</string>
 
@@ -68,6 +75,17 @@
     <string name="look_theme">Background</string>
     <string name="surface_glass">Glass</string>
     <string name="surface_solid">Solid</string>
+    <string name="surface_terminal">Terminal</string>
+    <string name="term_slate">Slate</string>
+    <string name="term_amber">Amber</string>
+    <string name="term_green">Phosphor</string>
+    <string name="term_navy">Navy</string>
+    <string name="scope_all">Every widget</string>
+    <string name="scope_one">This one only</string>
+    <string name="look_rows">Rows</string>
+    <string name="rows_roomy">Roomy</string>
+    <string name="rows_compact">Compact</string>
+    <string name="hint_terminal">LARP\'s terminal: monospaced, with a prompt and the time of the last reading.</string>
     <string name="glass_auto">Auto</string>
     <string name="glass_dark">Dark</string>
     <string name="glass_light">Light</string>
@@ -101,4 +119,20 @@
     <string name="preview_p1_return" formatted="false" translatable="false">+0.41%</string>
     <string name="preview_p2_return" formatted="false" translatable="false">−0.11%</string>
     <string name="preview_status" translatable="false">Sam leads by 0.52 percentage points</string>
+    <string name="preview_button_week" translatable="false">Week</string>
+    <string name="preview_button_orders" translatable="false">Orders</string>
+    <string name="preview_button_hours" translatable="false">Hours</string>
+    <string name="preview_button_days" translatable="false">Days</string>
+    <string name="preview_o1_at" translatable="false">8 Jan 16:42</string>
+    <string name="preview_o1_side" translatable="false">Sell</string>
+    <string name="preview_o1_what" translatable="false">2 MNQ</string>
+    <string name="preview_o1_price" translatable="false">21455.25</string>
+    <string name="preview_o2_at" translatable="false">8 Jan 16:31</string>
+    <string name="preview_o2_side" translatable="false">Buy</string>
+    <string name="preview_o2_what" translatable="false">2 MNQ</string>
+    <string name="preview_o2_price" translatable="false">21431.50</string>
+    <string name="preview_h1" translatable="false">London</string>
+    <string name="preview_h1_next" translatable="false">closes 18:30</string>
+    <string name="preview_h2" translatable="false">New York</string>
+    <string name="preview_h2_next" translatable="false">opens 16:30</string>
 </resources>

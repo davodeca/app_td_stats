@@ -63,8 +63,11 @@ class ConnectActivity : Activity() {
 }
 
 /** A page of the site, in the app (the Trusted Web Activity). */
+fun siteIntent(context: Context, path: String): Intent =
+    Intent(Intent.ACTION_VIEW, Uri.parse(SITE + path), context, SiteActivity::class.java)
+
 fun openSite(context: Context, path: String) {
-    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(SITE + path), context, SiteActivity::class.java)
+    val intent = siteIntent(context, path)
     if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     context.startActivity(intent)
 }

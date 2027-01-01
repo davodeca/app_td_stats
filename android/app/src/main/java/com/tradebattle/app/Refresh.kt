@@ -59,9 +59,9 @@ object Refresh {
         WorkManager.getInstance(context).enqueueUniqueWork(NOW, ExistingWorkPolicy.REPLACE, builder.build())
     }
 
-    /** Redraws without fetching, when the countdown's words change (see nextRedrawMs). */
-    fun redrawAt(context: Context, closesAt: Instant?) {
-        val delay = nextRedrawMs(closesAt, Instant.now()) ?: return
+    /** Redraws without fetching, when the countdown's words change or an exchange opens or closes (nextRedrawMs). */
+    fun redrawAt(context: Context, board: Board?) {
+        val delay = nextRedrawMs(board, Instant.now()) ?: return
         val request = OneTimeWorkRequestBuilder<RedrawWorker>().setInitialDelay(delay, TimeUnit.MILLISECONDS).build()
         WorkManager.getInstance(context).enqueueUniqueWork(REDRAW, ExistingWorkPolicy.REPLACE, request)
     }
@@ -75,8 +75,7 @@ object Refresh {
     /** Stops all reads, once the last widget of every kind is gone. */
     fun cancelIfNoWidgets(context: Context) {
         val manager = AppWidgetManager.getInstance(context)
-        val receivers = listOf(TradeBattleWidgetReceiver::class.java, YouWidgetReceiver::class.java, RivalWidgetReceiver::class.java)
-        if (receivers.any { manager.getAppWidgetIds(ComponentName(context, it)).isNotEmpty() }) return
+        if (RECEIVERS.any { manager.getAppWidgetIds(ComponentName(context, it)).isNotEmpty() }) return
         val work = WorkManager.getInstance(context)
         listOf(PERIODIC, NOW, REDRAW).forEach { work.cancelUniqueWork(it) }
     }
@@ -162,7 +161,7 @@ class UpdatedReceiver : BroadcastReceiver() {
     }
 }
 
-/** A tap on a widget that has no scores to show: try again now, and say so while it runs. */
+/** A tap on "↻", or on a widget that has no scores to show: try again now, and say so while it runs. */
 class RefreshAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         WidgetStore.markRefreshing(context, System.currentTimeMillis())

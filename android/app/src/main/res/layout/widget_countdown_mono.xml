@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- widget_countdown.xml in a terminal: monospaced. The last day's countdown (TradeBattleWidget.kt, ticking()): Android's own clock counts down to the close
+     without waking the app. The code sets the base, colour and size. -->
+<Chronometer xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/countdown"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:countDown="true"
+    android:typeface="monospace"
+    android:maxLines="1"
+    android:textColor="@color/tb_text_dim"
+    android:textSize="12sp" />

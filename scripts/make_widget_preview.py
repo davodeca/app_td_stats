@@ -3,7 +3,8 @@
     venv\\Scripts\\python.exe scripts\\make_widget_preview.py [--fonts DIR]
 
 One picture per widget: widget_preview.png (This week, 4 x 2), you_widget_preview.png (Your week,
-2 x 2) and rival_widget_preview.png (You and your rival, 4 x 1), each twice: on light glass in
+2 x 2), rival_widget_preview.png (You and your rival, 4 x 1), desk_widget_preview.png (Desk, 4 x 3),
+orders_widget_preview.png and hours_widget_preview.png (Last orders, Market hours, 4 x 2), each twice: on light glass in
 drawable-nodpi and on dark glass in drawable-night-nodpi, as the widget's glass follows the phone's
 dark mode when it cannot read the wallpaper (drawable/glass_phone). Android 12 and later draw the
 picker preview from the matching layout/*_preview.xml instead. Each picture copies its layout: the
@@ -147,6 +148,13 @@ class Canvas:
     def dot(self, x: float, y: float, colour: str) -> None:
         self.pen.ellipse((x, y - at(4), x + at(8), y + at(4)), fill=self.colour[colour])
 
+    def fill(self, box: tuple[float, float, float, float], radius: float, colour: tuple[int, int, int, int]) -> None:
+        """A see-through rounded box, blended onto the plate (drawing it straight would replace the plate)."""
+        over = Image.new("RGBA", self.image.size, (0, 0, 0, 0))
+        ImageDraw.Draw(over).rounded_rectangle(box, radius=at(radius), fill=colour)
+        self.image = Image.alpha_composite(self.image, over)
+        self.pen = ImageDraw.Draw(self.image)
+
     def done(self) -> Image.Image:
         return self.image.resize((self.w_dp * DP, self.h_dp * DP), Image.LANCZOS)
 
@@ -218,7 +226,65 @@ def draw_rival(folder: Path | None, night: bool) -> Image.Image:
     return c.done()
 
 
-PICTURES = {"widget_preview.png": draw, "you_widget_preview.png": draw_you, "rival_widget_preview.png": draw_rival}
+def titled(c: Canvas, title: str, right: str = "", top: float = 14) -> float:
+    """A title line, 2dp above and below it; the height it ends at."""
+    y = at(top + 9.6)
+    c.pen.text((at(16), y), c.text[title], font=c.font("medium", 13), fill=c.colour["glass_ink"], anchor="lm")
+    if right:
+        c.pen.text((at(c.w_dp - 16), y), c.text[right], font=c.font("sans", 12), fill=c.colour["glass_dim"], anchor="rm")
+    return top + 19.2
+
+
+def draw_desk(folder: Path | None, night: bool) -> Image.Image:
+    """The Desk, 4 x 3: layout/desk_widget_preview.xml."""
+    W_DP, H_DP = 300, 190
+    c = Canvas(W_DP, H_DP, folder, night)
+    left, right = at(16), at(W_DP - 16)
+    top = titled(c, "preview_week", "preview_left", 12)
+    for n, tone in ((1, "glass_pos"), (2, "glass_neg")):
+        y = at(top + 12.95 + 25.9 * (n - 1))
+        c.dot(left, y, f"glass_p{n}")
+        c.pen.text((left + at(16), y), c.text[f"preview_p{n}"], font=c.font("medium", 14), fill=c.colour[f"glass_p{n}"], anchor="lm")
+        c.pen.text((right, y), c.text[f"preview_p{n}_return"], font=c.font("medium", 17), fill=c.colour[tone], anchor="rm")
+    wide = (right - left) / 4
+    middle = at(H_DP - 12 - 18)
+    for n, name in enumerate(("week", "orders", "hours", "days")):
+        x = left + wide * n
+        if n == 0:
+            c.fill((x, middle - at(18), x + wide, middle + at(18)), 9, c.faded("glass_ink", TRACK))
+        c.pen.text((x + wide / 2, middle), c.text[f"preview_button_{name}"], font=c.font("medium", 13),
+                   fill=c.colour["glass_ink" if n == 0 else "glass_dim"], anchor="mm")
+    return c.done()
+
+
+def draw_orders(folder: Path | None, night: bool) -> Image.Image:
+    """Last orders, 4 x 2: layout/orders_widget_preview.xml."""
+    W_DP = 300
+    c = Canvas(W_DP, 96, folder, night)
+    top = titled(c, "orders_widget_name")
+    for n, tone in ((1, "glass_neg"), (2, "glass_pos")):
+        y = at(top + 10.6 + 21.2 * (n - 1))
+        for x, name, kind, colour in ((16, "at", "sans", "glass_dim"), (108, "side", "medium", tone), (148, "what", "medium", "glass_ink")):
+            c.pen.text((at(x), y), c.text[f"preview_o{n}_{name}"], font=c.font(kind, 13), fill=c.colour[colour], anchor="lm")
+        c.pen.text((at(W_DP - 16), y), c.text[f"preview_o{n}_price"], font=c.font("sans", 13), fill=c.colour["glass_ink"], anchor="rm")
+    return c.done()
+
+
+def draw_hours(folder: Path | None, night: bool) -> Image.Image:
+    """Market hours, 4 x 2: layout/hours_widget_preview.xml."""
+    W_DP = 300
+    c = Canvas(W_DP, 96, folder, night)
+    top = titled(c, "hours_widget_name")
+    for n, dot, ink in ((1, "glass_pos", "glass_ink"), (2, "glass_dim", "glass_dim")):
+        y = at(top + 10.6 + 21.2 * (n - 1))
+        c.dot(at(16), y, dot)
+        c.pen.text((at(32), y), c.text[f"preview_h{n}"], font=c.font("medium", 13), fill=c.colour[ink], anchor="lm")
+        c.pen.text((at(W_DP - 16), y), c.text[f"preview_h{n}_next"], font=c.font("sans", 12), fill=c.colour["glass_dim"], anchor="rm")
+    return c.done()
+
+
+PICTURES = {"widget_preview.png": draw, "you_widget_preview.png": draw_you, "rival_widget_preview.png": draw_rival,
+            "desk_widget_preview.png": draw_desk, "orders_widget_preview.png": draw_orders, "hours_widget_preview.png": draw_hours}
 
 
 def main() -> None:

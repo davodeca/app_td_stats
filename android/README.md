@@ -41,6 +41,15 @@ A web app cannot put a widget on a phone's home screen, so this is a small nativ
   worst wallpaper for each glass. Debug builds add `WidgetShotsActivity` and `WallpaperReceiver`
   (pictures of every widget over test wallpapers) and `PinActivity` (adds a widget to the home
   screen). Nothing changed on the server.
+- **Version 11** (1.8). Three widgets read the player's own desk (`DeskWidget.kt`, the `desk` part
+  of `/widget.json`): **Desk** (4 x 3) with buttons for the week, the last orders, market hours and
+  your days, **Last orders** and **Market hours**. Their buttons work on the home screen without
+  opening the app, and the refresh arrow reads the server at once. Market hours are regular hours:
+  holidays are not in them. Every widget can be LARP's **Terminal** (Slate, Amber, Phosphor, Navy,
+  the site's own colours), and its rows **Roomy** or **Compact**; opened from a widget, the setup
+  screen changes every widget or **This one only**. Needs the server's `desk` part: install it
+  after the site has it. Glance draws at most ten children in a row or column and drops the rest
+  without a word, so long lists sit in a column of their own.
 - **Alerts** (1.5). The site's push alerts (Settings, Alerts) show as this app's notifications and
   open in it: Chrome hands them over through the browser helper's `DelegationService`, with the
   small icon `ic_notification`. Android 13 and later ask for the permission when the person taps
@@ -50,12 +59,12 @@ A web app cannot put a widget on a phone's home screen, so this is a small nativ
   signed in); **Connect the widget on this phone** makes a key and hands it to the app through
   an intent link that Chrome gives to this package only (`ConnectActivity.kt`). The app takes
   it only with the random pairing word it put in that page's address, once. Pasting a key made
-  on the Widget page still works, on the widget's setup screen. The key can only read this
-  week's scores. The app keeps it in its private storage, never backed up or copied to a new
+  on the Widget page still works, on the widget's setup screen. The key only reads: this week's
+  scores and the player's own days, orders and market hours, never money. The app keeps it in its private storage, never backed up or copied to a new
   phone; the server keeps only its SHA-256.
 
-There is no iPhone widget: that needs a Mac with Xcode and an Apple developer account
-($99 a year), and cannot be built on Windows.
+The iPhone widget is a script for the free Scriptable app (`app/ios_widget.js`, set up on the
+Widget page): an app of our own there needs a Mac with Xcode and an Apple developer account.
 
 ## Build
 

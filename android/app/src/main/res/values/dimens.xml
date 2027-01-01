@@ -3,4 +3,6 @@
     <!-- The widgets' corners. Android 12 and later: the launcher's own widget radius (Samsung's One UI sets
          its own), so a TradeBattle widget has the same corners as the clock or weather beside it. -->
     <dimen name="widget_radius">20dp</dimen>
+    <!-- LARP is square: a terminal keeps small corners on every launcher that lets a widget choose. -->
+    <dimen name="term_radius">6dp</dimen>
 </resources>

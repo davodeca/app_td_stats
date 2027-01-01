@@ -60,16 +60,23 @@ import java.util.Date
 private const val STALE_AFTER_MS = 75 * 60 * 1000L // more than two missed refreshes
 
 /** Space at the widget's left and right edges. */
-private val SIDE = 16.dp
+internal val SIDE = 16.dp
 
 /** Changed by every redraw. A running Glance session redraws only when its state changes, so this makes it read again. */
 private val TICK = longPreferencesKey("tick")
 
-/** What a widget draws from, read again at every redraw. */
-internal class Look(context: Context) {
+/** Every widget this app has, with the receiver Android knows it by. */
+internal val WIDGETS = listOf(TradeBattleWidget(), YouWidget(), RivalWidget(), DeskWidget(), OrdersWidget(), HoursWidget())
+internal val RECEIVERS = listOf(
+    TradeBattleWidgetReceiver::class.java, YouWidgetReceiver::class.java, RivalWidgetReceiver::class.java,
+    DeskWidgetReceiver::class.java, OrdersWidgetReceiver::class.java, HoursWidgetReceiver::class.java,
+)
+
+/** What a widget draws from, read again at every redraw. [widget] is its number on the home screen, for its own look. */
+internal class Look(val context: Context, val widget: Int = NO_WIDGET) {
     val saved = WidgetStore.read(context)
     val board = saved.json?.let(::parseBoard)
-    val options = WidgetStore.options(context)
+    val options = WidgetStore.options(context, widget)
     val palette = Palette(
         options,
         if (options.surface == Surface.GLASS) backdrop(context) else null,
@@ -78,23 +85,48 @@ internal class Look(context: Context) {
 
     /** The phone's text size (often larger on Samsung): rows are measured with it, so nothing is cut off. */
     val fontScale: Float = context.resources.configuration.fontScale.coerceAtLeast(1f)
+
+    /** Drawn as a terminal: monospaced, a prompt for a title, ranks for dots, and the time of the last reading. */
+    val terminal: Boolean = palette.term != null
+
+    /** Space above and below each row. */
+    val rowPad: Dp = if (options.compact) 1.dp else 3.dp
+
+    /** The height of a player's row, measured on the test phone (the terminal's figures are smaller). */
+    val playerRow: Dp = rowPad * 2 + (if (terminal) 20.dp else 22.dp) * fontScale
+
+    fun style(tone: Tone, size: TextUnit, weight: FontWeight = FontWeight.Normal, align: TextAlign? = null) = TextStyle(
+        color = tone.provider, fontSize = size, textAlign = align,
+        // a phone's monospaced face has one weight; Android thickens it for Bold only
+        fontWeight = if (terminal && weight != FontWeight.Normal) FontWeight.Bold else weight,
+        fontFamily = if (terminal) FontFamily.Monospace else null,
+    )
 }
+
+/** The number Android gave a widget on the home screen, or none for one drawn outside it (WidgetShotsActivity). */
+internal fun numberOf(context: Context, id: GlanceId): Int =
+    runCatching { GlanceAppWidgetManager(context).getAppWidgetId(id) }.getOrDefault(NO_WIDGET).coerceAtLeast(NO_WIDGET)
+
+/** Too narrow for a second word beside a name, at the phone's text size (two cells on most phones). */
+@Composable
+internal fun narrow(look: Look): Boolean = LocalSize.current.width < 230.dp * look.fontScale
 
 /** Every kind of TradeBattle widget, redrawn from what is saved; then the next countdown redraw is booked. */
 suspend fun redrawAll(context: Context) {
     val manager = GlanceAppWidgetManager(context)
-    val tick = System.currentTimeMillis()
-    for (widget in listOf(TradeBattleWidget(), YouWidget(), RivalWidget())) {
-        for (id in manager.getGlanceIds(widget.javaClass)) {
-            updateAppWidgetState(context, id) { it[TICK] = tick }
-            widget.update(context, id)
-        }
+    for (widget in WIDGETS) {
+        for (id in manager.getGlanceIds(widget.javaClass)) redraw(context, widget, id)
     }
-    Refresh.redrawAt(context, WidgetStore.read(context).json?.let(::parseBoard)?.closesAt)
+    Refresh.redrawAt(context, WidgetStore.read(context).json?.let(::parseBoard))
+}
+
+internal suspend fun redraw(context: Context, widget: TradeBattleGlance, id: GlanceId) {
+    updateAppWidgetState(context, id) { it[TICK] = System.currentTimeMillis() }
+    widget.update(context, id)
 }
 
 /**
- * The three widgets share the frame, the states without scores (connect, loading, failed) and the
+ * The widgets share the frame, the states without scores (connect, loading, failed) and the
  * countdown; each draws its own scores.
  */
 abstract class TradeBattleGlance : GlanceAppWidget() {
@@ -103,12 +135,16 @@ abstract class TradeBattleGlance : GlanceAppWidget() {
     /** Space above and below the scores. */
     internal open val vertical: Dp = 14.dp
 
+    /** The page of the site a tap opens. */
+    internal open fun page(look: Look): String = "/start"
+
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        Refresh.redrawAt(context, WidgetStore.read(context).json?.let(::parseBoard)?.closesAt)
+        Refresh.redrawAt(context, WidgetStore.read(context).json?.let(::parseBoard))
+        val number = numberOf(context, id)
         provideContent {
             currentState(TICK) // read, so that redrawAll's new tick redraws this with fresh data
-            val look = Look(LocalContext.current)
-            Face(look, vertical) { board -> Scores(look, board) }
+            val look = Look(LocalContext.current, number)
+            Face(look, page(look), vertical) { board -> Scores(look, board) }
         }
     }
 
@@ -128,6 +164,11 @@ abstract class TradeBattleReceiver : GlanceAppWidgetReceiver() {
         Refresh.now(context)
     }
 
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        appWidgetIds.forEach { WidgetStore.forget(context, it) }
+    }
+
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
         Refresh.cancelIfNoWidgets(context) // the last widget of every kind is gone: no more reads
@@ -135,7 +176,7 @@ abstract class TradeBattleReceiver : GlanceAppWidgetReceiver() {
 }
 
 // ---------------------------------------------------------------------------
-// The three widgets
+// This week, your week, you and your rival (the Desk, Last orders and Market hours are in DeskWidget.kt)
 // ---------------------------------------------------------------------------
 
 /** This week (4 x 2): every player's return, who leads, the time left and the status line. */
@@ -157,18 +198,17 @@ private fun ColumnScope.WeekBoard(look: Look, board: Board, vertical: Dp) {
     val scale = look.fontScale
     // measured on the test phone: a title line is 20dp, a row 28dp (6dp of it padding), the status line 20dp
     // at the normal text size; the text grows with the phone's text size, the padding does not
-    val row = 6.dp + 22.dp * scale
+    val row = look.playerRow
     val footer = 20.dp * scale
     var spare = LocalSize.current.height - vertical * 2 - 20.dp * scale - 4.dp
     val shown = (spare / row).toInt().coerceIn(1, board.players.size)
     spare -= row * shown
     val withFooter = spare >= footer
     if (withFooter) spare -= footer
-    val withBar = spare >= 13.dp && look.options.countdown && board.closesAt != null
+    val withBar = spare >= (if (look.terminal) 20.dp * scale else 13.dp) && look.options.countdown && board.closesAt != null
 
     Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text("Week ${board.weekNumber}", style = style(p.ink, 13.sp, FontWeight.Medium), maxLines = 1,
-            modifier = GlanceModifier.defaultWeight())
+        WeekTitle(look, board, GlanceModifier.defaultWeight())
         Countdown(look, board, 12f, p.dim)
     }
     if (withBar) {
@@ -178,25 +218,50 @@ private fun ColumnScope.WeekBoard(look: Look, board: Board, vertical: Dp) {
     } else {
         Spacer(GlanceModifier.height(4.dp))
     }
-    val rows = board.players.take(shown).toMutableList()
-    val you = board.players.firstOrNull { it.you }
-    if (you != null && you !in rows) rows[rows.lastIndex] = you
-    val closed = closedOf(look, board)
-    rows.forEach { PlayerRow(look, it, closed) }
+    PlayerRows(look, board, shown)
     if (withFooter) {
         Spacer(GlanceModifier.defaultWeight())
         Footer(look, board)
     }
 }
 
+/** The first [shown] players, yours always among them. */
+@Composable
+internal fun PlayerRows(look: Look, board: Board, shown: Int) {
+    val rows = board.players.take(shown).toMutableList()
+    val you = board.players.firstOrNull { it.you }
+    if (you != null && you !in rows) rows[rows.lastIndex] = you
+    val closed = closedOf(look, board)
+    Column { rows.forEach { PlayerRow(look, it, closed, board.players.indexOf(it) + 1) } } // Glance draws ten children at most
+}
+
+/** What the widget shows, in its first line: words on a card, the command that would print it in a terminal. */
+@Composable
+internal fun Title(look: Look, words: String, command: String, modifier: GlanceModifier = GlanceModifier) {
+    val text = if (look.terminal) "> $command" else words
+    Text(text, style = look.style(look.palette.head, 13.sp, FontWeight.Medium), maxLines = 1, modifier = modifier)
+}
+
+@Composable
+internal fun WeekTitle(look: Look, board: Board, modifier: GlanceModifier) =
+    Title(look, "Week ${board.weekNumber}", if (narrow(look)) "week" else "week ${board.weekNumber}", modifier)
+
 /** How much of the week has gone, Monday to Sunday's close: a hairline in the text colour, not a control. */
 @Composable
-private fun WeekBar(look: Look, board: Board) {
+internal fun WeekBar(look: Look, board: Board) {
     val closesAt = board.closesAt ?: return
     val week = Duration.ofDays(7).toMillis().toFloat()
     val gone = if (closedOf(look, board)) 1f
     else ((week - Duration.between(look.now, closesAt).toMillis()) / week).coerceIn(0f, 1f)
     val p = look.palette
+    if (look.terminal) {
+        // [######----] 69%, as wide as the widget: a monospaced character is 0.6 of its size
+        val room = ((LocalSize.current.width - SIDE * 2) / (11.dp * 0.6f * look.fontScale)).toInt() - 8
+        val full = (room * gone).toInt().coerceIn(0, room.coerceAtLeast(0))
+        Text("[" + "#".repeat(full) + "-".repeat((room - full).coerceAtLeast(0)) + "] ${(gone * 100).toInt()}%",
+            style = look.style(p.dim, 11.sp), maxLines = 1)
+        return
+    }
     Box(modifier = GlanceModifier.fillMaxWidth().height(3.dp).cornerRadius(1.5.dp).background(p.track.provider)) {
         if (gone > 0f) {
             val full = LocalSize.current.width - SIDE * 2
@@ -235,7 +300,7 @@ class YouWidget : TradeBattleGlance() {
         if (size.height < 135.dp * scale) {
             Column(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                 Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(you.name, style = style(p.player(you), 12.sp, FontWeight.Medium), maxLines = 1,
+                    Text(you.name, style = look.style(p.player(you), 12.sp, FontWeight.Medium), maxLines = 1,
                         modifier = GlanceModifier.defaultWeight())
                     Countdown(look, board, 12f, p.dim)
                 }
@@ -243,12 +308,13 @@ class YouWidget : TradeBattleGlance() {
             }
             return
         }
-        Text("Week ${board.weekNumber}", style = style(p.dim, 12.sp), maxLines = 1)
+        if (look.terminal) Title(look, "", "me")
+        else Text("Week ${board.weekNumber}", style = look.style(p.dim, 12.sp), maxLines = 1)
         Spacer(GlanceModifier.defaultWeight())
         Row(verticalAlignment = Alignment.CenterVertically) {
             Dot(p.player(you))
             Spacer(GlanceModifier.width(6.dp))
-            Text(you.name, style = style(p.player(you), 14.sp, FontWeight.Medium), maxLines = 1)
+            Text(you.name, style = look.style(p.player(you), 14.sp, FontWeight.Medium), maxLines = 1)
         }
         Figure(look, you, 30.sp)
         val leader = board.players.firstOrNull { it.leading }
@@ -257,7 +323,7 @@ class YouWidget : TradeBattleGlance() {
             leader != null -> "${leader.name} leads"
             else -> ""
         }
-        if (standing.isNotEmpty()) Text(standing, style = style(p.dim, 12.sp), maxLines = 1)
+        if (standing.isNotEmpty()) Text(standing, style = look.style(p.dim, 12.sp), maxLines = 1)
         Spacer(GlanceModifier.defaultWeight())
         Countdown(look, board, 12f, p.dim)
     }
@@ -290,7 +356,7 @@ class RivalWidget : TradeBattleGlance() {
                 if (i > 0) Spacer(GlanceModifier.width(12.dp))
                 Chip(look, player, short = board.players.size > 2, named = chips.named)
             }
-            if (rival == null) Text("No rival yet", style = style(p.dim, 13.sp), maxLines = 1)
+            if (rival == null) Text("No rival yet", style = look.style(p.dim, 13.sp), maxLines = 1)
             Spacer(GlanceModifier.defaultWeight())
             if (chips.spare >= 92.dp * look.fontScale) Countdown(look, board, 12f, p.dim)
         }
@@ -306,7 +372,7 @@ private class Strip(val players: List<PlayerLine>, val named: Boolean, val spare
  * text at the phone's text size, a little generously, so nothing ends in "…".
  */
 private fun strip(look: Look, board: Board, you: PlayerLine, rival: PlayerLine?, room: Dp): Strip {
-    val scale = look.fontScale
+    val scale = look.fontScale * (if (look.terminal) 1.08f else 1f) // monospaced letters are wider
     val short = board.players.size > 2
     fun figure(p: PlayerLine) = if (short && p.sign == "none") "–" else p.text
     fun width(players: List<PlayerLine>, named: Boolean): Dp = players.fold(0.dp) { sum, p ->
@@ -332,7 +398,7 @@ class RivalWidgetReceiver : TradeBattleReceiver() {
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun Face(look: Look, vertical: Dp, scores: @Composable ColumnScope.(Board) -> Unit) {
+private fun Face(look: Look, page: String, vertical: Dp, scores: @Composable ColumnScope.(Board) -> Unit) {
     val context = LocalContext.current
     val saved = look.saved
     val board = look.board
@@ -349,7 +415,7 @@ private fun Face(look: Look, vertical: Dp, scores: @Composable ColumnScope.(Boar
             Message(look, refresh, "Could not reach TradeBattle", failure(saved), "Tap to try again")
         board == null -> Message(look, refresh, "TradeBattle", "Loading this week…", null)
         // Scores: a tap opens the app.
-        else -> Column(modifier = frame(look, actionStartActivity<SiteActivity>())
+        else -> Column(modifier = frame(look, actionStartActivity(siteIntent(context, page)))
             .padding(horizontal = SIDE, vertical = vertical)) { scores(board) }
     }
 }
@@ -362,7 +428,7 @@ private fun frame(look: Look, tap: Action): GlanceModifier {
     val base = GlanceModifier.fillMaxSize().appWidgetBackground()
     val plate = look.palette.plate
     val drawn = if (plate != null) base.background(ImageProvider(plate)) else base.background(look.palette.surface.provider)
-    return drawn.cornerRadius(R.dimen.widget_radius).clickable(tap)
+    return drawn.cornerRadius(if (look.terminal) R.dimen.term_radius else R.dimen.widget_radius).clickable(tap)
 }
 
 /** A short message in the middle of the widget, in the same quiet greys as the scores; what a tap does in the accent. */
@@ -386,13 +452,13 @@ private fun Message(look: Look, tap: Action, title: String, line: String?, actio
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (!low || (line == null && action == null)) {
-            Text(title, style = style(p.ink, 16.sp, FontWeight.Medium, align = TextAlign.Center), maxLines = 1)
+            Text(title, style = look.style(p.ink, 16.sp, FontWeight.Medium, align = TextAlign.Center), maxLines = 1)
             Spacer(GlanceModifier.height(if (low) 2.dp else 6.dp))
         }
-        if (withLine) Text(line!!, style = style(p.dim, 14.sp, align = TextAlign.Center), maxLines = lines)
+        if (withLine) Text(line!!, style = look.style(p.dim, 14.sp, align = TextAlign.Center), maxLines = lines)
         if (action != null) {
             if (withLine) Spacer(GlanceModifier.height(if (low) 0.dp else 4.dp))
-            Text(if (narrow) short ?: action else action, style = style(p.accent, 14.sp, FontWeight.Medium, align = TextAlign.Center), maxLines = 1)
+            Text(if (narrow) short ?: action else action, style = look.style(p.accent, 14.sp, FontWeight.Medium, align = TextAlign.Center), maxLines = 1)
         }
     }
 }
@@ -403,9 +469,9 @@ private fun failure(saved: Saved): String {
     return if (saved.triedAt > 0) "$reason at ${clock(saved.triedAt)}" else reason
 }
 
-private fun clock(millis: Long): String = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(millis))
+internal fun clock(millis: Long): String = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(millis))
 
-private fun closedOf(look: Look, board: Board): Boolean =
+internal fun closedOf(look: Look, board: Board): Boolean =
     board.closed || board.closesAt?.let { !it.isAfter(look.now) } ?: false
 
 /**
@@ -414,23 +480,24 @@ private fun closedOf(look: Look, board: Board): Boolean =
  * waking the app. Then "Closed", redrawn at the close.
  */
 @Composable
-private fun Countdown(look: Look, board: Board, size: Float, tone: Tone) {
+internal fun Countdown(look: Look, board: Board, size: Float, tone: Tone) {
     if (!look.options.countdown) return
     val closesAt = board.closesAt
     if (closesAt == null || closedOf(look, board)) {
-        Text("Closed", style = style(tone, size.sp), maxLines = 1)
+        Text("Closed", style = look.style(tone, size.sp), maxLines = 1)
         return
     }
     if (Duration.between(look.now, closesAt) >= Duration.ofDays(1)) {
-        Text("${timeLeft(closesAt, look.now)} left", style = style(tone, size.sp), maxLines = 1)
+        Text("${timeLeft(closesAt, look.now)} left", style = look.style(tone, size.sp), maxLines = 1)
         return
     }
     // wrapContentSize: without it the clock's frame fills the row (pushing the week out) and the column
-    AndroidRemoteViews(ticking(LocalContext.current, closesAt, size, tone), GlanceModifier.wrapContentSize())
+    AndroidRemoteViews(ticking(look, closesAt, size, tone), GlanceModifier.wrapContentSize())
 }
 
-private fun ticking(context: Context, closesAt: Instant, size: Float, tone: Tone): RemoteViews {
-    val views = RemoteViews(context.packageName, R.layout.widget_countdown)
+private fun ticking(look: Look, closesAt: Instant, size: Float, tone: Tone): RemoteViews {
+    val context = look.context
+    val views = RemoteViews(context.packageName, if (look.terminal) R.layout.widget_countdown_mono else R.layout.widget_countdown)
     val base = SystemClock.elapsedRealtime() + (closesAt.toEpochMilli() - System.currentTimeMillis())
     views.setChronometer(R.id.countdown, base, context.getString(R.string.countdown_format), true)
     views.setChronometerCountDown(R.id.countdown, true)
@@ -443,34 +510,39 @@ private fun ticking(context: Context, closesAt: Instant, size: Float, tone: Tone
     return views
 }
 
-/** Not updated for a while: say since when and why, and let a tap on this line try again. */
+/**
+ * The scoreboard's status line, after the time of the last reading in a terminal. Not updated for a while:
+ * since when and why, and a tap on this line tries again.
+ */
 @Composable
-private fun Footer(look: Look, board: Board) {
+internal fun Footer(look: Look, board: Board) {
     val p = look.palette
     val saved = look.saved
     val stale = saved.problem == Problem.NETWORK && System.currentTimeMillis() - saved.fetchedAt > STALE_AFTER_MS
     if (stale) {
         val why = saved.reason?.let { " ($it)" } ?: ""
-        Text("Not updated since ${clock(saved.fetchedAt)}$why · tap to retry", style = style(p.accent, 12.sp), maxLines = 1,
+        Text("Not updated since ${clock(saved.fetchedAt)}$why · tap to retry", style = look.style(p.accent, 12.sp), maxLines = 1,
             modifier = GlanceModifier.clickable(actionRunCallback<RefreshAction>()))
     } else {
-        Text(board.status, style = style(p.dim, 12.sp), maxLines = 1)
+        val words = if (look.terminal && !narrow(look)) "${clock(saved.fetchedAt)}  ${board.status}" else board.status
+        Text(words, style = look.style(p.dim, if (look.terminal) 11.sp else 12.sp), maxLines = 1)
     }
 }
 
 @Composable
-private fun PlayerRow(look: Look, player: PlayerLine, closed: Boolean) {
+private fun PlayerRow(look: Look, player: PlayerLine, closed: Boolean, place: Int) {
     val p = look.palette
     val own = p.player(player)
-    Row(modifier = GlanceModifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-        Dot(own)
+    Row(modifier = GlanceModifier.fillMaxWidth().padding(vertical = look.rowPad), verticalAlignment = Alignment.CenterVertically) {
+        if (look.terminal) Text("$place", style = look.style(p.dim, 14.sp), maxLines = 1) else Dot(own)
         Spacer(GlanceModifier.width(8.dp))
-        Text(player.name, style = style(own, 14.sp, FontWeight.Medium), maxLines = 1, modifier = GlanceModifier.defaultWeight())
-        if (player.leading) {
-            Text(if (closed) "Won" else "Leading", style = style(p.dim, 12.sp), maxLines = 1)
+        Text(player.name, style = look.style(own, 14.sp, FontWeight.Medium), maxLines = 1, modifier = GlanceModifier.defaultWeight())
+        if (player.leading && !narrow(look)) {
+            Text(if (closed) "Won" else "Leading", style = look.style(p.dim, 12.sp), maxLines = 1)
             Spacer(GlanceModifier.width(8.dp))
         }
-        Figure(look, player, 17.sp)
+        if (player.sign == "none" && narrow(look)) Text("–", style = look.style(p.dim, 13.sp), maxLines = 1)
+        else Figure(look, player, if (look.terminal) 15.sp else 17.sp)
     }
 }
 
@@ -482,10 +554,10 @@ private fun Chip(look: Look, player: PlayerLine, short: Boolean = false, named: 
         Dot(p.player(player))
         Spacer(GlanceModifier.width(6.dp))
         if (named) {
-            Text(player.name, style = style(p.player(player), 13.sp, FontWeight.Medium), maxLines = 1)
+            Text(player.name, style = look.style(p.player(player), 13.sp, FontWeight.Medium), maxLines = 1)
             Spacer(GlanceModifier.width(6.dp))
         }
-        if (short && player.sign == "none") Text("–", style = style(p.dim, 13.sp), maxLines = 1)
+        if (short && player.sign == "none") Text("–", style = look.style(p.dim, 13.sp), maxLines = 1)
         else Figure(look, player, 15.sp)
     }
 }
@@ -498,17 +570,13 @@ private fun Chip(look: Look, player: PlayerLine, short: Boolean = false, named: 
 private fun Figure(look: Look, player: PlayerLine, size: TextUnit) {
     val p = look.palette
     if (player.sign == "none") {
-        Text(player.text, style = style(p.dim, 13.sp), maxLines = 1)
+        Text(player.text, style = look.style(p.dim, 13.sp), maxLines = 1)
     } else {
-        Text(player.text, style = style(p.figure(player), size, FontWeight.Medium), maxLines = 1)
+        Text(player.text, style = look.style(p.figure(player), size, FontWeight.Medium), maxLines = 1)
     }
 }
 
 @Composable
-private fun Dot(tone: Tone) {
+internal fun Dot(tone: Tone) {
     Box(modifier = GlanceModifier.size(8.dp).cornerRadius(4.dp).background(tone.provider)) {}
 }
-
-private fun style(
-    tone: Tone, size: TextUnit, weight: FontWeight = FontWeight.Normal, family: FontFamily? = null, align: TextAlign? = null,
-) = TextStyle(color = tone.provider, fontSize = size, fontWeight = weight, fontFamily = family, textAlign = align)

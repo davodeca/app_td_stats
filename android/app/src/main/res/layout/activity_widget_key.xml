@@ -173,6 +173,28 @@
             android:textSize="18sp"
             android:textStyle="bold" />
 
+        <!-- Shown for a widget on the home screen: change every widget's look, or only this one's. -->
+        <LinearLayout
+            android:id="@+id/scope_row"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/field_bg"
+            android:orientation="horizontal"
+            android:padding="4dp"
+            android:visibility="gone">
+
+            <Button
+                android:id="@+id/scope_all"
+                style="@style/Segment"
+                android:text="@string/scope_all" />
+
+            <Button
+                android:id="@+id/scope_one"
+                style="@style/Segment"
+                android:text="@string/scope_one" />
+        </LinearLayout>
+
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -200,6 +222,11 @@
                 android:id="@+id/surface_solid"
                 style="@style/Segment"
                 android:text="@string/surface_solid" />
+
+            <Button
+                android:id="@+id/surface_terminal"
+                style="@style/Segment"
+                android:text="@string/surface_terminal" />
         </LinearLayout>
 
         <!-- Glass: light or dark picked from the wallpaper (Auto), or always one of them. -->
@@ -254,6 +281,38 @@
                 android:text="@string/theme_phone" />
         </LinearLayout>
 
+        <!-- Terminal: the site's four (Appearance, LARP, Colours). -->
+        <LinearLayout
+            android:id="@+id/term_row"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/field_bg"
+            android:orientation="horizontal"
+            android:padding="4dp"
+            android:visibility="gone">
+
+            <Button
+                android:id="@+id/term_slate"
+                style="@style/Segment"
+                android:text="@string/term_slate" />
+
+            <Button
+                android:id="@+id/term_amber"
+                style="@style/Segment"
+                android:text="@string/term_amber" />
+
+            <Button
+                android:id="@+id/term_green"
+                style="@style/Segment"
+                android:text="@string/term_green" />
+
+            <Button
+                android:id="@+id/term_navy"
+                style="@style/Segment"
+                android:text="@string/term_navy" />
+        </LinearLayout>
+
         <TextView
             android:id="@+id/background_hint"
             android:layout_width="match_parent"
@@ -263,6 +322,7 @@
             android:textSize="14sp" />
 
         <TextView
+            android:id="@+id/accent_label"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
@@ -277,6 +337,35 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:orientation="horizontal" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:text="@string/look_rows"
+            android:textColor="@color/tb_text_dim"
+            android:textSize="14sp" />
+
+        <!-- Compact puts the rows closer together, so more of them fit. -->
+        <LinearLayout
+            android:id="@+id/rows_row"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/field_bg"
+            android:orientation="horizontal"
+            android:padding="4dp">
+
+            <Button
+                android:id="@+id/rows_roomy"
+                style="@style/Segment"
+                android:text="@string/rows_roomy" />
+
+            <Button
+                android:id="@+id/rows_compact"
+                style="@style/Segment"
+                android:text="@string/rows_compact" />
+        </LinearLayout>
 
         <Switch
             android:id="@+id/countdown"

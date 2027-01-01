@@ -142,6 +142,10 @@ def _player_state(pw, accepts_submissions: bool) -> tuple[str, str]:
 FILLS = 8  # as many of the last orders as the largest phone widget has lines
 
 
+def _stamp(when: Optional[datetime]) -> str:
+    return f"{when.day} {when:%b %H:%M}" if when else ""
+
+
 def desk_part(desk) -> dict:
     """What the phone's Desk, Markets and Fills widgets add to the scores, from the same desk as the
     site's own (app/desk.py). Prices, never money made or lost: it lies open on a home screen."""
@@ -158,7 +162,7 @@ def desk_part(desk) -> dict:
                  for d in desk.week_days if d.expected or d.uploads],
         "trades": figures.count if figures else 0,
         "won_pct": round(100 * figures.wins / figures.count) if figures else None,
-        "fills": [{"at": present.short_stamp(p.fill.closing_time), "side": p.fill.side or "", "qty": present.number(p.fill.qty),
+        "fills": [{"at": _stamp(p.fill.closing_time), "side": p.fill.side or "", "qty": present.number(p.fill.qty),
                    "symbol": p.symbol, "price": present.price(p.fill.fill_price)} for p in desk.fills(count=FILLS)],
         "sessions": sessions,
     }

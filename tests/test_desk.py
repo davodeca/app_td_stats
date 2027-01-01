@@ -276,6 +276,12 @@ def test_the_phone_gets_the_players_own_desk_without_money(desked, made, monkeyp
     assert f"{mine['won_pct'] * mine['trades'] // 100} of {mine['trades']}" in said(ask(client, "stats"))  # the same figures
     assert {d["state"] for d in mine["days"]} <= {"done", "busy", "open", "missing", "missed", "upcoming", "rest"} and len(mine["days"]) >= 5
     assert [s["key"] for s in mine["sessions"]] == [e.key for e in desk.EXCHANGES] and all(len(s["changes"]) == 4 for s in mine["sessions"])
+    source = main.BASE_DIR / "android/app/src/main/java/com/tradebattle/app/WidgetStore.kt"
+    if source.exists():  # every field the Android app reads is sent
+        parser = source.read_text(encoding="utf-8").split("fun parseDesk", 1)[1].split("\n)\n", 1)[0]
+        reads = set(re.findall(r'(?:get\w+|isNull)\("(\w+)"', parser))
+        assert {"days", "fills", "sessions", "changes", "won_pct"} <= reads
+        assert reads <= set(mine) | set(mine["days"][0]) | set(mine["fills"][0]) | set(mine["sessions"][0])
     for amount in ("100244", "100,244", "369.00", "244.00", "pnl", "equity"):
         assert amount not in json.dumps(mine)
     assert read("sam")["desk"]["fills"] == [] and read("sam")["desk"]["won_pct"] is None

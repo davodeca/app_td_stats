@@ -184,14 +184,14 @@ def test_the_android_widget_reads_only_fields_the_server_sends(monkeypatch):
     if not source.exists():
         pytest.skip("no Android project")
     kotlin = source.read_text(encoding="utf-8")
-    parser = kotlin.split("fun parseBoard", 1)[1].split("\n}\n", 1)[0]  # not the app's own stored settings
+    parser = kotlin.split("fun parseBoard", 1)[1].split("fun parseDesk", 1)[0].split("\n}\n", 1)[0]  # not the app's own stored settings; the desk part: test_desk.py
     read = set(re.findall(r'\.(?:get|opt)(?:String|Int|Boolean|JSONObject|JSONArray)\("(\w+)"', parser))
     assert {"week", "players", "number", "closes_at", "hex", "return_text", "sign", "leading", "status"} <= read
     monkeypatch.setattr(services, "app_tz", lambda: SOFIA)
     base, detail = week_of()
     body = widget.payload(base, detail, 2, "", datetime(2026, 12, 13, 4, 30, tzinfo=timezone.utc))
     sent = set(body) | set(body["week"]) | set(body["players"][0])
-    assert read <= sent, read - sent
+    assert read - {"desk"} <= sent, read - sent  # left out when the admin switched the Desk off
     # the colours the widgets draw with are the stylesheet's (Palette.kt), on each theme they offer
     palette = (source.parent / "Palette.kt").read_text(encoding="utf-8")
     light = re.search(r':root\[data-theme="light"\]\s*\{(.*?)\}', CSS, re.S).group(1)
@@ -578,6 +578,9 @@ WIDGETS = {  # receiver: (provider info, preview name)
     "TradeBattleWidgetReceiver": ("tradebattle_widget_info", "widget_preview"),
     "YouWidgetReceiver": ("you_widget_info", "you_widget_preview"),
     "RivalWidgetReceiver": ("rival_widget_info", "rival_widget_preview"),
+    "DeskWidgetReceiver": ("desk_widget_info", "desk_widget_preview"),
+    "OrdersWidgetReceiver": ("orders_widget_info", "orders_widget_preview"),
+    "HoursWidgetReceiver": ("hours_widget_info", "hours_widget_preview"),
 }
 
 
@@ -586,7 +589,11 @@ def test_every_widget_is_declared_with_a_real_preview_and_its_setup_screen():
     if not manifest.exists():
         pytest.skip("no android/ folder")
     xml = manifest.read_text(encoding="utf-8")
-    kotlin = (ANDROID / "java" / "com" / "tradebattle" / "app" / "TradeBattleWidget.kt").read_text(encoding="utf-8")
+    folder = ANDROID / "java" / "com" / "tradebattle" / "app"
+    main_kt = (folder / "TradeBattleWidget.kt").read_text(encoding="utf-8")
+    kotlin = main_kt + (folder / "DeskWidget.kt").read_text(encoding="utf-8")
+    # what redraws them and what stops the refresh when none is left both go by these two lists
+    assert set(re.findall(r"(\w+Receiver)::class", main_kt.split("val RECEIVERS", 1)[1].split("\n\n", 1)[0])) == set(WIDGETS)
     for receiver, (info, preview) in WIDGETS.items():
         # TradeBattleWidgetReceiver keeps its first name: widgets already on a home screen are bound to it
         assert f'android:name=".{receiver}"' in xml and f"@xml/{info}" in xml, receiver
@@ -662,7 +669,32 @@ def test_the_widget_glass_colours_are_the_same_in_code_and_in_the_previews():
     for token in ("p1", "p2"):
         assert dark[token] == players("Dark")[token] and light[token] == players("Light")[token], token
     # gains stay the site's emerald; losses on smoked glass are a lighter rose (see the contrast test below)
-    assert "val loss = if (glassy) tone(GlassDarkLoss, LightLoss) else tone(DarkLoss, LightLoss)" in palette_kt()
+    assert "else if (glassy) tone(GlassDarkLoss, LightLoss) else tone(DarkLoss, LightLoss)" in palette_kt()
+
+
+def test_the_widgets_terminals_are_the_sites():
+    """Palette.kt's Term: each LARP terminal's page, words, headings and warnings, its frame, and text that reads on it."""
+    if not (ANDROID / "res" / "drawable" / "term_slate.xml").exists():
+        pytest.skip("no android/ folder")
+
+    def block(selector: str) -> str:
+        return re.search(re.escape(selector) + r"[^{]*\{(.*?)\}", CSS, re.S).group(1)
+
+    def token(name: str, css: str) -> str:
+        return re.search(rf"--{name}:\s*#([0-9A-F]{{6}})", css).group(1)
+
+    larp = block(':root[data-style="larp"] {'.rstrip(" {"))
+    gain, loss = kt_colour("TermGain"), kt_colour("TermLoss")
+    assert (gain, loss) == ("#" + token("pos", larp), "#" + token("neg", larp))
+    for term in ("slate", "amber", "green", "navy"):
+        css = larp if term == "slate" else block(f':root[data-style="larp"][data-term="{term}"]')
+        bg, text, dim, info, warn = (token(n, css) for n in ("bg", "text", "text-dim", "info", "warn"))
+        assert f"{term.upper()}(0xFF{bg}, 0xFF{text}, 0xFF{dim}, 0xFF{info}, 0xFF{warn}, R.drawable.term_{term})" in palette_kt(), term
+        plate_xml = (ANDROID / "res" / "drawable" / f"term_{term}.xml").read_text(encoding="utf-8")
+        assert f'android:color="#{bg}"' in plate_xml and f'android:color="#{token("border-strong", css)}"' in plate_xml, term
+        for colour in (text, dim, info, warn, gain[1:], loss[1:], *(c[1:] for c in players("Dark").values())):
+            assert ratio("#" + colour, rgb(bg)) >= 4.5, (term, colour)
+        assert ratio("#" + bg, rgb(info)) >= 4.5, term  # the chosen button: the page's colour on the heading's
 
 
 def plate(fill: str, monet: bool) -> tuple[str, float]:
@@ -708,19 +740,21 @@ def test_widget_text_reads_on_glass_over_any_wallpaper(fill, glass, wallpaper, m
             assert ratio(text[name], shaded) >= 4.5, (name, angle, round(ratio(text[name], shaded), 2))
 
 
-def test_the_widget_setup_screen_offers_glass_and_solid():
+def test_the_widget_setup_screen_offers_every_look():
     layout_file = ANDROID / "res" / "layout" / "activity_widget_key.xml"
     if not layout_file.exists():
         pytest.skip("no android/ folder")
     layout = layout_file.read_text(encoding="utf-8")
     for view in ("surface_glass", "surface_solid", "glass_auto", "glass_dark", "glass_light",
-                 "theme_graphite", "theme_black", "theme_phone", "background_hint"):
+                 "theme_graphite", "theme_black", "theme_phone", "background_hint",
+                 "surface_terminal", "term_slate", "term_amber", "term_green", "term_navy",
+                 "scope_all", "scope_one", "rows_roomy", "rows_compact"):
         assert f'android:id="@+id/{view}"' in layout, view
     store = (ANDROID / "java" / "com" / "tradebattle" / "app" / "WidgetStore.kt").read_text(encoding="utf-8")
     # every widget turns to glass picked from the wallpaper; an earlier Solid theme is kept under Solid
     assert '"surface"' in store and '"glass"' in store and "Surface.GLASS" in store and "Glass.WALLPAPER" in store
     strings = (ANDROID / "res" / "values" / "strings.xml").read_text(encoding="utf-8")
-    for name in ("surface_glass", "surface_solid", "glass_auto", "hint_glass_auto", "hint_solid"):
+    for name in ("surface_glass", "surface_solid", "glass_auto", "hint_glass_auto", "hint_solid", "surface_terminal", "hint_terminal"):
         assert f'<string name="{name}">' in strings, name
 
 
@@ -735,8 +769,9 @@ def test_the_widget_retries_soon_and_says_why_it_failed():
     widget_kt = (folder / "TradeBattleWidget.kt").read_text(encoding="utf-8")
     assert "actionRunCallback<RefreshAction>()" in widget_kt and "Tap to try again" in widget_kt
     # the last day ticks on the phone's own clock, without waking the app every minute
-    countdown = (ANDROID / "res" / "layout" / "widget_countdown.xml").read_text(encoding="utf-8")
-    assert "<Chronometer" in countdown and 'android:countDown="true"' in countdown
+    for name in ("widget_countdown", "widget_countdown_mono"):
+        countdown = (ANDROID / "res" / "layout" / f"{name}.xml").read_text(encoding="utf-8")
+        assert "<Chronometer" in countdown and 'android:countDown="true"' in countdown, name
     assert "setChronometerCountDown" in widget_kt
 
 
