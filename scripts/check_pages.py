@@ -446,7 +446,8 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     fb_id = int(sent_fb.headers["location"].rsplit("=", 1)[1])
     for _ in range(100):
         with new_session() as db:
-            if db.get(Feedback, fb_id).ai_state != "pending":
+            row = db.get(Feedback, fb_id)
+            if row.ai_state != "pending" and (row.emailed_at or row.email_error):  # the e-mail comes after the read
                 break
         time.sleep(0.05)
     with new_session() as db:
