@@ -142,8 +142,8 @@ def week_of(*, closed=False, accepts=True):
     players = [entry(ann, Decimal("1.2345"), confirmed=True, winner=True), entry(sam, None), entry(cy, None, draft=7)]
     detail = SimpleNamespace(week=week, number=14, players=players, decided=False, winner=ann,
                              margin=Decimal("1.2345"), is_current=True, is_closed=closed, market=None, accepts_submissions=accepts,
-                             missing=[sam, cy])
-    rules = SimpleNamespace(has=lambda part: part != "desk")  # the desk's part is tested in tests/test_desk.py
+                             missing=[sam, cy], void="", named="")
+    rules = SimpleNamespace(has=lambda part, player_id=None: part != "desk", app={"closed": False})  # the desk's part is tested in tests/test_desk.py
     base = {"ctx": SimpleNamespace(season=SimpleNamespace(name="Winter"), current=week, rules=rules), "data": None,
             "record": [(ann, 3), (sam, 1), (cy, 0)]}
     return base, detail

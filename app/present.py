@@ -161,6 +161,30 @@ def names(players: Sequence) -> str:
     return ", ".join(labels[:-1]) + " and " + labels[-1]
 
 
+def result(detail) -> str:
+    """Where a week stands. With a winner, the words after the name ("won by 0.52 percentage points");
+    without one, the whole sentence. A week still open says "leads"."""
+    if detail.void:
+        return f"Does not count: {detail.void}"
+    if detail.winner:
+        if detail.named:
+            return f"won, the admin decided: {detail.named}"
+        verb = "won" if detail.is_closed else "leads"
+        if detail.margin is not None:
+            return f"{verb} by {money(detail.margin)} percentage points"
+        alone = sum(1 for pw in detail.players if pw.ret.return_pct is not None) < 2
+        return f"{verb}, " + ("the only one with a return" if alone else "the best of those who did enough to win")
+    if detail.named:
+        return f"No winner, the admin decided: {detail.named}"
+    if detail.decided:
+        if detail.is_closed and any(pw.lacks for pw in detail.players):
+            return "No winner: nobody at the top did enough to win"
+        return "Level: no winner" if detail.is_closed else "Level so far"
+    if detail.accepts_submissions:
+        return f"Waiting for {names(detail.missing)}"
+    return f"No result: {names(detail.missing)} did not submit"
+
+
 def ordinal(n: int) -> str:
     """1st, 2nd, 3rd, 4th, 11th, 21st: a place this week."""
     suffix = "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")

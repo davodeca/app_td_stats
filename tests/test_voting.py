@@ -500,7 +500,7 @@ def test_the_admin_page_does_what_it_offers(site, made, clock):
     client, who = site
     who["is"] = ANN
     page = client.get("/admin/market").text
-    assert "This week and next" in page and "Vote every week" in page and "/admin/market" in client.get("/settings").text
+    assert "This week and next" in page and "Vote every week" in page and "/admin/market" in client.get("/control").text
 
     def did(path, **data):
         answer = client.post(f"/admin/market/{path}", data=data)

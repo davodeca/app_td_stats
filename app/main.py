@@ -48,8 +48,15 @@ OPEN_PATHS = {"/login", "/install", "/healthz", "/manifest.json", "/sw.js",
               "/.well-known/assetlinks.json"}
 
 
+AS_PLAYER = "tb-as"  # a cookie: the admin looks at the app as a player (honoured for the admin only)
+
+
 class SignInRequired(Exception):
     """Raised by the guard; answered with a trip to the sign-in page."""
+
+
+class AppClosed(Exception):
+    """Raised by the guard for everyone but the admin while the app is closed. Its text is the admin's note."""
 
 
 def _database_answers() -> bool:
@@ -74,7 +81,7 @@ def feature_of(request: Request) -> str:
 
 def has_part(viewer: Optional[auth.Viewer], shell: Optional[dict], feature: str) -> bool:
     """Whether to show this person a part of the app. The admin always has all of it."""
-    return bool(viewer is not None and viewer.is_admin) or not shell or shell["ctx"].rules.has(feature)
+    return bool(viewer is not None and viewer.is_admin) or not shell or shell["ctx"].rules.has(feature, viewer.id if viewer else None)
 
 
 def current_viewer(request: Request) -> Optional[auth.Viewer]:
@@ -92,22 +99,36 @@ def current_viewer(request: Request) -> Optional[auth.Viewer]:
         if path == "/status" and not _database_answers():
             return None
         raise SignInRequired()
+    rules = None
     try:
         with new_session() as db:
             viewer, refreshed = auth.viewer_for(db, token, services.monday_of(services.today()))
-            part = feature_of(request)  # one more question to the database, on those pages only
-            refused = bool(part and viewer and not viewer.is_admin and not control.rules(db).has(part))
+            if viewer is not None and viewer.is_admin and request.cookies.get(AS_PLAYER) == "1":
+                viewer = replace(viewer, is_admin=False)  # the admin looks at the app as a player sees it
+                request.state.as_player = True
+            if viewer is not None and not viewer.is_admin:
+                rules = control.rules(db)
     except (DBAPIError, ConfigError):
         if path == "/status":
             return None
         raise
     if viewer is None:
         raise SignInRequired()
-    if refused:
-        raise HTTPException(403, "The admin has turned this part of the app off for now.")
     request.state.viewer = viewer
     request.state.refresh_sign_in = refreshed
+    if rules is not None and path not in ("/logout", "/control/as-player/stop"):
+        if rules.app["closed"]:
+            raise AppClosed(rules.app["closed_note"])
+        if as_player(request) and request.method not in ("GET", "HEAD") and path != "/pictures/known":
+            raise HTTPException(403, "You are looking as a player, so nothing is sent or changed. Go back to admin first.")
+        if (part := feature_of(request)) and not rules.has(part, viewer.id):
+            raise HTTPException(403, "The admin has turned this part of the app off for now.")
     return viewer
+
+
+def as_player(request: Request) -> bool:
+    """Whether the admin is looking at the app as a player. The cookie does nothing for anyone else."""
+    return getattr(request.state, "as_player", False)
 
 
 @asynccontextmanager
@@ -126,9 +147,10 @@ templates.env.globals["zone"] = services.app_tz  # the battle's timezone, for ti
 templates.env.globals["clip_time"] = lambda frame_index: services.clip_time(frame_index / get_settings().video_fps)
 templates.env.globals["breakdown_open"] = services.breakdown_open  # Friday's market close has passed
 templates.env.globals["has_part"] = has_part
+templates.env.globals["as_player"] = as_player
 templates.env.globals["admin_tabs"] = (
     ("players", "/admin", "Players"), ("weeks", "/admin/weeks", "Weeks"), ("market", "/admin/market", "Market"),
-    ("app", "/admin/app", "App"), ("intro", "/admin/intro", "Intro"), ("record", "/admin/record", "Record"),
+    ("intro", "/admin/intro", "Intro"), ("record", "/admin/record", "Record"),
 )
 templates.env.globals["quota_reset"] = services.quota_reset  # "10:00 EET (midnight Pacific time)"
 
@@ -228,7 +250,7 @@ def shell(db: Session) -> Optional[dict]:
     ctx = services.load_context(db)
     if ctx is None:
         return None
-    _starting_look.update(look=ctx.rules.look)
+    _starting_look.update(look=ctx.rules.look, for_all=ctx.rules.app["look_all"])
     book, now, zone = voting.load(db, ctx.season), services.now(), services.app_tz()
     voting.settle(db, ctx, book, now, zone)  # a vote that has closed is decided on the first page after it
     data = services.load_season(db, ctx, book)
@@ -605,6 +627,7 @@ def history(request: Request, db: Session = Depends(get_db)):
             "gaps": gaps,
             "market": data.book.official(week.week_start),
             "void": ctx.rules.void(week.week_start),
+            "named": ctx.rules.winner(week.week_start) is not None,  # by the admin's word, whoever it is
             "open": week.id in open_ids,  # still takes submissions (this week, or last week late)
             "running": now < services.week_close(week),  # a lead, not yet a win
         })
@@ -697,7 +720,7 @@ def submit_form(request: Request, base: dict, db: Session, *, errors=(), values=
         picked = date.fromisoformat(values.get("day", ""))
     if picked is None or not any(d.day == picked and d.day <= today for wk in weeks_of_days for d in wk["days"]):
         picked = default_day(today, weeks_of_days)
-    settings = get_settings()
+    settings = services.upload_settings(get_settings(), ctx.rules)
     reused = again_from(db, chosen_player, [int(u) for u in values.get("use") or [] if str(u).isdigit()]) if chosen_player else []
     return render(request, "submit.html", {
         "stopped": upload_stop(request, ctx, chosen_player.id) if chosen_player else "",
@@ -710,7 +733,7 @@ def submit_form(request: Request, base: dict, db: Session, *, errors=(), values=
         "drafts": drafts, "so_far": so_far,
         **reading_budget(request, db),
         "max_images": settings.max_images_per_submission,
-        "max_seconds": settings.max_video_frames // settings.video_fps,
+        "max_seconds": settings.max_video_frames // settings.video_fps, "recordings": ctx.rules.app["recordings"],
         "max_upload_mb": settings.max_upload_mb,
         "key_missing": not (settings.gemini_api_key and settings.gemini_model),
         "storage_problem": storage_problem(),
@@ -803,6 +826,8 @@ def submit_upload(
         services.Upload(f.filename or "file", f.file.read(), f.content_type or "")
         for f in files if f.filename
     ]
+    if not ctx.rules.app["recordings"] and any(services.is_recording(u) for u in uploads):
+        errors.append("Recordings are turned off for now. Send pictures of the same screens.")
     if picture and player is not None:  # pictures sent before, taken from the player's memory
         for held in again_from(db, player, picture):
             try:
@@ -817,7 +842,7 @@ def submit_upload(
         return submit_form(request, base, db, errors=errors, values=values, status_code=400)
     try:
         submission = services.store_submission(
-            db, storage, gemini, player=player, week=week, end_equity=equity,
+            db, storage, gemini, player=player, week=week, end_equity=equity, settings=services.upload_settings(get_settings(), ctx.rules),
             notes="" if trading_day else notes.strip()[:500], uploads=uploads, groq=groq, mode=mode,
             day=trading_day, day_note=notes.strip()[:500] if trading_day else "",
             by=db.get(Player, viewer_of(request).id), guess_day=bool(day) and day_as_offered == day, save_when_clean=bool(save_when_clean),
@@ -1161,17 +1186,28 @@ def starting_look() -> dict:
     if "look" not in _starting_look:
         try:
             with new_session() as db:
-                _starting_look["look"] = control.rules(db).look
+                rules = control.rules(db)
+            _starting_look.update(look=rules.look, for_all=rules.app["look_all"])
         except (DBAPIError, ConfigError):
             return {}
     return _starting_look["look"]
 
 
+def one_look(request: Request) -> bool:
+    """Whether the admin gave every player the same style, theme and accent. The admin keeps their own."""
+    starting_look()
+    if not _starting_look.get("for_all"):
+        return False
+    viewer = viewer_of(request)
+    return viewer is None or not viewer.is_admin
+
+
 def appearance_of(request: Request) -> dict:
     """The device's choice, or the defaults. Only known words pass: the value lands in an attribute."""
-    look = {}
+    look, fixed = {}, one_look(request)
     for key, (cookie, allowed) in APPEARANCE.items():
-        value = request.cookies.get(cookie, "") or (starting_look().get(key, "") if key in control.LOOK_KEYS else "")
+        value = "" if fixed and key in control.LOOK_KEYS else request.cookies.get(cookie, "")
+        value = value or (starting_look().get(key, "") if key in control.LOOK_KEYS else "")
         look[key] = value if value in allowed else allowed[0]
     return look
 
@@ -1227,7 +1263,7 @@ def appearance_page(request: Request, saved: int = 0, db: Session = Depends(get_
     # The live preview draws this week's real scoreboard in the chosen look.
     detail = services.week_detail(db, base["data"], base["ctx"].current) if base else None
     return render(request, "appearance.html", {
-        "shell": base, "title": "Appearance", "look": look, "saved": bool(saved), "detail": detail,
+        "shell": base, "title": "Appearance", "look": look, "saved": bool(saved), "detail": detail, "fixed": one_look(request),
         "defaults": {key: allowed[0] for key, (_, allowed) in APPEARANCE.items()},
         "style_about": STYLE_ABOUT,
         "terminal": (("term", "Colours", TERMS), ("face", "Letters", FACES), ("frame", "Frames", FRAMES), ("screen", "Background", SCREENS)),
@@ -1477,8 +1513,10 @@ def widget_json(request: Request):
             base = shell(db)
             if base is None:
                 return widget_answer({"error": "The battle is not set up yet."}, 503)
+            if base["ctx"].rules.app["closed"] and not player.is_admin:
+                return widget_answer({"error": "The app is closed for now."}, 503)
             detail = services.week_detail(db, base["data"], base["ctx"].current)
-            own = Desk(db, base, player) if base["ctx"].rules.has("desk") or player.is_admin else None
+            own = Desk(db, base, player) if base["ctx"].rules.has("desk", player.id) or player.is_admin else None
             body = widget.payload(base, detail, player.id, widget_status(detail), datetime.now(timezone.utc), own)
     except (DBAPIError, ConfigError):
         return widget_answer({"error": "The database did not answer. The widget tries again later."}, 503)
@@ -2082,14 +2120,17 @@ def admin_backup(request: Request, db: Session = Depends(get_db)):
     })
 
 
+RESET_AT = "/control?open=clear#clear"  # where the form is (templates/control.html)
+
+
 @app.post("/admin/reset")
 def admin_reset(request: Request, confirm: str = Form(""), db: Session = Depends(get_db)):
     viewer = require_admin(request)
     if confirm.strip() != admin.RESET_WORD:
-        return admin_note(request, error=f"Nothing was cleared: type {admin.RESET_WORD} in capitals to confirm.")
+        return admin_note(request, to=RESET_AT, error=f"Nothing was cleared: type {admin.RESET_WORD} in capitals to confirm.")
     if jobs.busy():
-        return admin_note(request, error="Nothing was cleared: pictures are being read or a review is being "
-                                         "written. Try again in a minute.")
+        return admin_note(request, to=RESET_AT, error="Nothing was cleared: pictures are being read or a review is being "
+                                                      "written. Try again in a minute.")
     ctx = services.load_context(db)
     if ctx is None:
         return not_seeded(request)
@@ -2104,7 +2145,7 @@ def admin_reset(request: Request, confirm: str = Form(""), db: Session = Depends
             "The season starts again this week, as week 1.")
     if result.files_left:
         done += f" {present.plural(result.files_left, 'picture file')} could not be deleted from storage."
-    return admin_note(request, done=done)
+    return admin_note(request, to=RESET_AT, done=done)
 
 
 # Form targets that a bookmark or a typed address may open with GET: go to the page instead.
@@ -2186,6 +2227,13 @@ def sign_in_required(request: Request, exc: SignInRequired):
     return response
 
 
+@app.exception_handler(AppClosed)
+def app_closed(request: Request, exc: AppClosed):
+    return render(request, "closed.html", {
+        "shell": None, "me": None, "title": "Back soon", "message": str(exc) or "The admin is working on the app. Everything you saved is safe.",
+    }, status_code=503)
+
+
 @app.exception_handler(DBAPIError)
 def database_unavailable(request: Request, exc: DBAPIError):
     """The database did not answer: say so plainly instead of a bare 500."""
@@ -2263,10 +2311,11 @@ def http_error(request: Request, exc: StarletteHTTPException):
 
 
 # The Challenge pages use the helpers above, so they come in once everything here exists.
-from . import challenge_pages, control_pages, desk_pages, film_pages, market_pages, picture_pages  # noqa: E402
+from . import challenge_pages, control_pages, control_room, desk_pages, film_pages, market_pages, picture_pages  # noqa: E402
 
 app.include_router(challenge_pages.router)
 app.include_router(control_pages.router)
+app.include_router(control_room.router)
 app.include_router(market_pages.router)
 app.include_router(picture_pages.router)
 app.include_router(desk_pages.router)

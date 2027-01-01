@@ -1,5 +1,5 @@
-"""The admin's pages for the app itself, the weeks, one player and the record, and the message
-everyone sees on top of the pages.
+"""The admin's pages for the weeks, one player and the record, and the message everyone sees on top
+of the pages. The decisions about the app itself are on Control (control_room.py).
 
 What each decision means is in control.py; these routes check who is asking, read the form, log
 the action and send the browser back with one sentence. main.py includes this router at its end.
@@ -29,7 +29,7 @@ FAR = 90  # the furthest a message can be set to end, in days
 
 def banner(request: Request, shell: Optional[dict]) -> Optional[dict]:
     """The admin's message for this page, unless this device closed it. The page it is written on shows it itself."""
-    if request.url.path == "/admin/app":
+    if request.url.path == "/control":
         return None
     return shell["ctx"].rules.banner(services.now(), request.cookies.get(SEEN_COOKIE, "")) if shell else None
 
@@ -67,95 +67,12 @@ def _number(form, name: str) -> int:
         raise ControlError("Type a whole number.") from exc
 
 
-# ---------------------------------------------------------------------------
-# The app
-# ---------------------------------------------------------------------------
-
 def looks() -> dict[str, tuple[str, ...]]:
     return {key: web.APPEARANCE[key][1] for key in control.LOOK_KEYS}
 
 
-@router.get("/admin/app", response_class=HTMLResponse)
-def app_page(request: Request, db: Session = Depends(web.get_db)):
-    _, base = _admin(request, db)
-    settings, rules = get_settings(), base["ctx"].rules
-    return web.render(request, "admin_app.html", {
-        "shell": base, "title": "The app", "note": web.take_admin_note(request), "rules": rules, "set": rules.app,
-        "up": (up := rules.banner(services.now())), "up_until": datetime.fromisoformat(up["until"]) if up and up["until"] else None,
-        "tones": control.TONES, "features": control.FEATURES,
-        "late": control.LATE_DAYS, "corrections": control.CORRECTIONS, "opens": control.BREAKDOWN,
-        "readers": [(p, services.READER_NAMES[p], services.server_cap(p, settings), services.calls_used(db, p))
-                    for p in web.shared_providers()],
-        "looks": [("style", "Style", web.STYLE_NAMES), ("theme", "Theme", web.THEME_NAMES), ("accent", "Accent", web.ACCENT_NAMES)],
-        "last_day": services.today() + timedelta(days=FAR), "today": services.today(), "max_notice": control.MAX_NOTICE,
-        "max_reading": control.MAX_READINGS,
-    })
-
-
-@router.post("/admin/app/options")
-async def app_options(request: Request, db: Session = Depends(web.get_db)):
-    form = await request.form()
-    person, _ = _admin(request, db)
-    try:
-        control.set_app(db, person, {
-            "uploads": str(form.get("uploads", "")), "uploads_note": str(form.get("uploads_note", "")),
-            "late_days": _number(form, "late_days"), "corrections": str(form.get("corrections", "")),
-            "breakdown": str(form.get("breakdown", "")),
-            "off": [key for key in control.FEATURES if key not in form.getlist("on")],
-            "readings": {p: _number(form, f"readings_{p}") for p in web.shared_providers() if str(form.get(f"readings_{p}", "")).strip()},
-            "alerts_from": _number(form, "alerts_from"), "alerts_to": _number(form, "alerts_to"),
-            "look": {key: str(form.get(key, "")) for key in control.LOOK_KEYS},
-        }, looks())
-    except ControlError as exc:
-        return _back(request, "/admin/app", error=str(exc))
-    activity.record("admin-app", request, by=person.name)
-    return _back(request, "/admin/app", "Saved. It applies from the next page anyone opens.")
-
-
-@router.post("/admin/app/names")
-def app_names(request: Request, battle: str = Form(""), season: str = Form(""), db: Session = Depends(web.get_db)):
-    person, base = _admin(request, db)
-    try:
-        changed = control.rename(db, person, base["ctx"].battle, base["ctx"].season, battle, season)
-    except ControlError as exc:
-        return _back(request, "/admin/app#names", error=str(exc))
-    if changed:
-        activity.record("admin-names", request, by=person.name, battle=battle[:60], season=season[:60])
-    return _back(request, "/admin/app#names", "The new names are on every page." if changed else "Nothing changed.")
-
-
-@router.post("/admin/app/notice")
-def app_notice(request: Request, text: str = Form(""), tone: str = Form("note"), day: str = Form(""), at: str = Form(""),
-               alert: str = Form(""), db: Session = Depends(web.get_db)):
-    person, base = _admin(request, db)
-    try:
-        until = _moment(day, at) if day else None
-        if until is not None and until > services.now() + timedelta(days=FAR + 1):
-            raise ControlError(f"A message can stay up for {FAR} days at most.")
-        notice = control.post_notice(db, person, text[:1000], tone, until, services.now())
-    except ControlError as exc:
-        return _back(request, "/admin/app", error=str(exc))
-    done = "The message is up" + (f" until {_said(until)}." if until else " until you take it down.")
-    if alert == "1":
-        others = [p for p in base["ctx"].players if p.id != person.id]
-        done += f" {_reached(push.message(db, others, 'A message from ' + person.name, notice['text']))}"
-    activity.record("admin-notice", request, by=person.name, notice=notice["id"], alert=alert == "1")
-    return _back(request, "/admin/app", done)
-
-
 def _reached(count: int) -> str:
     return f"It went to {present.plural(count, 'device')} as an alert." if count else "No device takes these alerts, so nobody got one."
-
-
-@router.post("/admin/app/notice/end")
-def app_notice_end(request: Request, db: Session = Depends(web.get_db)):
-    person, _ = _admin(request, db)
-    try:
-        control.end_notice(db, person)
-    except ControlError as exc:
-        return _back(request, "/admin/app", error=str(exc))
-    activity.record("admin-notice-end", request, by=person.name)
-    return _back(request, "/admin/app", "The message is down.")
 
 
 @router.post("/notice/seen")
@@ -200,6 +117,8 @@ def weeks_page(request: Request, db: Session = Depends(web.get_db)):
             "open": week.id in taking, "void": ctx.rules.void(week.week_start), "own": ctx.rules.own_time(week.week_start),
             "entries": [_entry(base, p, week, index) for p in ctx.roster(week)],
             "winner": next((p for p in ctx.players if p.id == data.summary.winners[index]), None),
+            "over": services.now() >= services.week_close(week), "named": ctx.rules.winner(week.week_start),
+            "points": [(p, *ctx.rules.points(week.week_start, p.id)) for p in ctx.roster(week) if ctx.rules.points(week.week_start, p.id)[0]],
         })
     now = services.now().astimezone(services.app_tz())
     return web.render(request, "admin_weeks.html", {
@@ -233,6 +152,55 @@ def week_count(request: Request, week: str = Form(""), db: Session = Depends(web
     return _back(request, f"/admin/weeks#w-{row.week_start}", f"Week {number} counts again.")
 
 
+@router.post("/admin/weeks/winner")
+def week_name_winner(request: Request, week: str = Form(""), player: str = Form(""), reason: str = Form(""), db: Session = Depends(web.get_db)):
+    """Say who won a week that is over: a player of it, or nobody. Empty: the scores decide again."""
+    person, base = _admin(request, db)
+    row, number = _week(base, week)
+    to = f"/admin/weeks#w-{row.week_start}"
+    try:
+        if not player:
+            control.unname_winner(db, person, row.week_start, number)
+            activity.record("admin-week-winner", request, by=person.name, week=number, winner="the scores")
+            return _back(request, to, f"Week {number} goes by the scores again.")
+        if services.now() < services.week_close(row):
+            raise ControlError("The week is still running. Say who won once it is over.")
+        who = next((p for p in base["ctx"].roster(row) if str(p.id) == player), None)
+        if who is None and player != "0":
+            raise ControlError("Pick someone who played that week, or nobody.")
+        control.name_winner(db, person, row.week_start, number, who, reason)
+    except ControlError as exc:
+        return _back(request, to, error=str(exc))
+    name = who.name if who else "Nobody"
+    activity.record("admin-week-winner", request, by=person.name, week=number, winner=name)
+    return _back(request, to, f"{name} won week {number}. Everyone can read why.")
+
+
+@router.post("/admin/weeks/points")
+def week_points(request: Request, week: str = Form(""), player: int = Form(0), points: str = Form(""), reason: str = Form(""),
+                db: Session = Depends(web.get_db)):
+    """Add points to a player's return, or take some. An empty field takes back what was given."""
+    person, base = _admin(request, db)
+    row, number = _week(base, week)
+    to = f"/admin/weeks#w-{row.week_start}"
+    try:
+        who = next((p for p in base["ctx"].roster(row) if p.id == player), None)
+        if who is None:
+            raise ControlError("Pick someone who plays that week.")
+        typed = None
+        if points.strip():
+            try:
+                typed = extraction.parse_typed_number(points)
+            except extraction.Unparseable as exc:
+                raise ControlError("Type points like 1.5 or \u22122.") from exc
+        value = control.give_points(db, person, row.week_start, number, who, typed, reason)
+    except ControlError as exc:
+        return _back(request, to, error=str(exc))
+    activity.record("admin-week-points", request, by=person.name, player=who.id, name=who.name, week=number, points=str(value))
+    return _back(request, to, f"{who.name} has {present.signed(value)} points from you in week {number}." if value
+                 else f"{who.name} has no points from you in week {number} any more.")
+
+
 @router.post("/admin/weeks/open")
 def week_open(request: Request, week: str = Form(""), day: str = Form(""), at: str = Form(""), db: Session = Depends(web.get_db)):
     person, base = _admin(request, db)
@@ -261,11 +229,12 @@ def week_shut(request: Request, week: str = Form(""), db: Session = Depends(web.
 
 
 @router.post("/admin/weeks/remind")
-def week_remind(request: Request, week: str = Form(""), player: int = Form(0), db: Session = Depends(web.get_db)):
+def week_remind(request: Request, week: str = Form(""), player: int = Form(0), came: str = Form("", alias="from"),
+                db: Session = Depends(web.get_db)):
     """An alert to whoever has no return in yet: one player, or everyone who is missing."""
     person, base = _admin(request, db)
     row, number = _week(base, week)
-    to = f"/admin/weeks#w-{row.week_start}"
+    to = "/control" if came == "control" else f"/admin/weeks#w-{row.week_start}"
     ctx = base["ctx"]
     if row not in services.submittable_weeks(ctx):
         return _back(request, to, error=f"Week {number} is closed, so there is nothing they could send.")
@@ -323,6 +292,7 @@ def player_page(request: Request, player_id: int, db: Session = Depends(web.get_
         "paused": str(who.id) in ctx.rules.paused, "pause_reason": ctx.rules.paused.get(str(who.id), ""),
         "weeks": [{"number": services.week_number(ctx.season, w), "week": w, **_entry(base, who, w, i)}
                   for i, w in reversed(list(enumerate(ctx.weeks))) if ctx.plays(who.id, w)],
+        "parts": control.PARTS, "parts_off": ctx.rules.people["off"].get(str(who.id), []), "off_for_all": ctx.rules.app["off"],
         "colours": [(token, taken.get(token, "")) for token in present.PLAYER_TOKENS],
         "record": [line for line in options.history(db, "players", 200)
                    if who.id in ((line.before or {}).get("player"), (line.after or {}).get("player"))],
@@ -354,6 +324,20 @@ def player_resume(request: Request, player_id: int, db: Session = Depends(web.ge
         return _back(request, to, error=str(exc))
     activity.record("admin-resume", request, by=person.name, player=who.id, name=who.name)
     return _back(request, to, f"{who.name} can send again.")
+
+
+@router.post("/admin/players/{player_id:int}/parts")
+async def player_parts(request: Request, player_id: int, db: Session = Depends(web.get_db)):
+    """Which parts of the app this player has. What is off for everyone stays off."""
+    form = await request.form()
+    person, who, to = _one(request, db, player_id)
+    try:
+        changed = [part for part in control.PARTS if control.set_part(db, person, who, part, part in form.getlist("on"))]
+    except ControlError as exc:
+        return _back(request, to, error=str(exc))
+    if changed:
+        activity.record("admin-parts", request, by=person.name, player=who.id, name=who.name, parts=", ".join(changed))
+    return _back(request, to, f"Saved. {who.name} sees it from the next page." if changed else "Nothing changed.")
 
 
 @router.post("/admin/players/{player_id:int}/start")
@@ -441,17 +425,16 @@ def player_disconnect(request: Request, player_id: int, what: str = Form(""), db
 def record_page(request: Request, area: str = "", db: Session = Depends(web.get_db)):
     _, base = _admin(request, db)
     area = area if area in AREAS else ""
+    record, now = options.history(db, area, 300), base["ctx"].rules.app
     return web.render(request, "admin_record.html", {
-        "shell": base, "title": "Record", "note": {}, "area": area, "areas": AREAS,
-        "record": options.history(db, area, 300), "recent": list(reversed(activity.recent)),
+        "shell": base, "title": "Record", "note": web.take_admin_note(request), "area": area, "areas": AREAS, "record": record,
+        "can_undo": {line.id for line in record if control.undoable(line) and all(now[key] == value for key, value in line.after.items())}, "recent": list(reversed(activity.recent)),
     })
 
 
-for _path in ("app/options", "app/names", "app/notice", "app/notice/end"):
-    router.get(f"/admin/{_path}")(lambda: RedirectResponse("/admin/app", status_code=303))
-for _path in ("void", "count", "open", "shut", "remind", "clear"):
+for _path in ("void", "count", "winner", "points", "open", "shut", "remind", "clear"):
     router.get(f"/admin/weeks/{_path}")(lambda: RedirectResponse("/admin/weeks", status_code=303))
-for _path in ("pause", "resume", "start", "colour", "message", "sign-out", "disconnect"):
+for _path in ("pause", "resume", "parts", "start", "colour", "message", "sign-out", "disconnect"):
     router.get(f"/admin/players/{{player_id:int}}/{_path}")(
         lambda player_id: RedirectResponse(f"/admin/players/{int(player_id)}", status_code=303))
 router.get("/notice/seen")(lambda: RedirectResponse("/", status_code=303))

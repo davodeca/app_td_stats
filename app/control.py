@@ -1,15 +1,19 @@
 """What the admin decides about the app itself, beyond players and the market vote.
 
-Four areas of `settings` (app/options.py), read together once per page into `Rules`:
+Five areas of `settings` (app/options.py), read together once per page into `Rules`:
 
-- app: whether uploads are open, how long a finished week still takes late days, who corrects saved
-  orders, when the breakdown opens, which parts of the app players have, the hours alerts may
-  arrive, and the look a new device starts with
+- app: whether the app and its uploads are open, what an upload may hold, how long a finished week
+  still takes late days, who corrects saved orders, what winning a week takes, when the breakdown
+  opens, which parts of the app players have, which alerts go out and when, which readers read, and
+  the look devices start with or all have
 - notice: one message shown on top of every page until it is closed or runs out
 - paused: players who cannot send anything for now, each with the reason they read
-- weeks: weeks that do not count, and finished weeks opened again for late days
+- weeks: weeks that do not count, finished weeks opened again for late days, winners the admin
+  named, and points added or taken
+- people: parts of the app one player does not have
 
-Every change is a line in admin_log, with what it was before. No web here: control_pages.py asks.
+Every change is a line in admin_log, with what it was before, so a change to `app` can be undone.
+No web here: control_pages.py asks.
 """
 from __future__ import annotations
 
@@ -22,7 +26,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from . import options
-from .models import Battle, Player, Season, Setting
+from .models import AdminLog, Battle, Player, Season, Setting
 
 # Parts of the app players can be without: key -> (name, what goes). The admin always has them all.
 FEATURES: dict[str, tuple[str, str]] = {
@@ -32,11 +36,25 @@ FEATURES: dict[str, tuple[str, str]] = {
     "desk": ("Desk", "The board of widgets, and the command line in LARP."),
     "feedback": ("Feedback", "Sending you feedback from the app."),
 }
+# What one player can be without: the same parts, and the vote.
+PARTS: dict[str, tuple[str, str]] = {**FEATURES, "vote": ("Market vote", "A say in which market counts.")}
+# What winning a week takes. A change holds from the week it is made in, so finished weeks keep their winners.
+NEEDS = {"trades": 0, "days": 0, "missing": "nobody"}
+MISSING = {"nobody": "Nobody wins it", "rest": "The best of the others wins"}
+RANK = {"return": "Total return", "wins": "Weeks won"}
+CLOSING_HOURS = {3: "Three hours", 6: "Six hours", 9: "Nine hours", 12: "Twelve hours"}
+# The alerts that go out by themselves (app/push.py says when).
+ALERTS = {"closing": "Week closing soon", "overtaken": "You were overtaken", "submitted": "Someone submitted",
+          "results": "Week results", "market": "Market vote"}
+MAX_PICTURES = 12  # in one upload: more would not fit the free server's memory
+MAX_TRADES, MAX_DAYS = 50, 5
+MAX_POINTS = Decimal("100")
 CORRECTIONS = {"open": "Players, while the week is open", "admin": "Only you"}
 BREAKDOWN = {"friday": "Friday, when New York closes", "always": "Any time"}
 LATE_DAYS = {7: "A week", 3: "Three days", 1: "One day", 0: "Not at all"}
 TONES = {"note": "Note", "warn": "Important"}
 LOOK_KEYS = ("style", "theme", "accent")
+READERS = {"gemini": "Gemini", "groq": "Groq"}
 MAX_NOTICE = 280
 MAX_REASON = 200
 MAX_NAME = 40
@@ -54,9 +72,25 @@ class Rules:
     notice: Mapping[str, Any] = field(default_factory=dict)
     paused: Mapping[str, str] = field(default_factory=dict)  # player id (as text) -> the reason
     weeks: Mapping[str, Any] = field(default_factory=lambda: options.DEFAULTS["weeks"])
+    people: Mapping[str, Any] = field(default_factory=lambda: options.DEFAULTS["people"])
 
-    def has(self, feature: str) -> bool:
-        return feature not in self.app["off"]
+    def has(self, feature: str, player_id: Optional[int] = None) -> bool:
+        """Whether players have this part of the app; for one player, whether that player does."""
+        return feature not in self.app["off"] and feature not in self.people["off"].get(str(player_id), ())
+
+    def winner(self, week_start: date) -> Optional[Mapping[str, Any]]:
+        """Who won a week by the admin's word: {"player": id, or 0 for nobody, "reason"}."""
+        return self.weeks["winner"].get(week_start.isoformat())
+
+    def points(self, week_start: date, player_id: int) -> tuple[Decimal, str]:
+        """Points the admin added to a player's return in a week, or took from it, and why."""
+        given = self.weeks["points"].get(week_start.isoformat(), {}).get(str(player_id))
+        return (Decimal(given["points"]), given["reason"]) if given else (Decimal(0), "")
+
+    def needs(self, week_start: date) -> dict[str, Any]:
+        """What winning this week takes: the last rule made in it or before it."""
+        since = max((key for key in self.app["needs"] if key <= week_start.isoformat()), default="")
+        return {**NEEDS, **self.app["needs"].get(since, {})}
 
     def upload_stop(self, player_id: int) -> str:
         """Why this player cannot send anything right now, or nothing when they can."""
@@ -96,7 +130,7 @@ class Rules:
 
 
 def rules(db: Session) -> Rules:
-    keys = ("app", "notice", "paused", "weeks")
+    keys = ("app", "notice", "paused", "weeks", "people")
     kept = {row.key: row.value for row in db.scalars(select(Setting).where(Setting.key.in_(keys)))}
     return Rules(**{key: {**options.DEFAULTS.get(key, {}), **kept.get(key, {})} for key in keys})
 
@@ -109,15 +143,24 @@ def clean(text: str, most: int) -> str:
 # The app
 # ---------------------------------------------------------------------------
 
-def set_app(db: Session, admin: Player, values: Mapping[str, Any], looks: Mapping[str, tuple[str, ...]]) -> dict:
+def set_app(db: Session, admin: Player, values: Mapping[str, Any], looks: Mapping[str, tuple[str, ...]],
+            undoing: bool = False) -> dict:
     """Change how the app works. `looks` are the words the appearance knows, per key."""
     old = options.read(db, "app")
     new = {**old, **values}
     if new["uploads"] not in ("open", "paused") or new["corrections"] not in CORRECTIONS or new["breakdown"] not in BREAKDOWN \
-            or new["late_days"] not in LATE_DAYS:
+            or new["late_days"] not in LATE_DAYS or new["rank"] not in RANK or new["closing_hours"] not in CLOSING_HOURS:
         raise ControlError("That choice is not on the list.")
     new["uploads_note"] = clean(new["uploads_note"], MAX_REASON)
+    new["closed_note"] = clean(new["closed_note"], MAX_REASON)
     new["off"] = [key for key in FEATURES if key in set(new["off"])]
+    new["alerts_off"] = [key for key in ALERTS if key in set(new["alerts_off"])]
+    new["readers_off"] = [key for key in READERS if key in set(new["readers_off"])]
+    if not 0 <= new["pictures_max"] <= MAX_PICTURES:
+        raise ControlError(f"One upload takes 1 to {MAX_PICTURES} pictures.")
+    for need in new["needs"].values():
+        if not (0 <= need["trades"] <= MAX_TRADES and 0 <= need["days"] <= MAX_DAYS and need["missing"] in MISSING):
+            raise ControlError(f"A win can take up to {MAX_TRADES} trades on up to {MAX_DAYS} days.")
     if any(not 0 <= number <= MAX_READINGS for number in new["readings"].values()):
         raise ControlError(f"Readings a day go from 0 to {MAX_READINGS}.")
     new["look"] = {key: value for key in LOOK_KEYS if (value := new["look"].get(key)) in looks[key]}
@@ -128,13 +171,62 @@ def set_app(db: Session, admin: Player, values: Mapping[str, Any], looks: Mappin
     if not changed:
         return old
     options.write(db, "app", changed)
-    options.log(db, admin, "app", "; ".join(_said(changed)), {key: old[key] for key in changed}, changed)
+    options.log(db, admin, "app", ("Undone. " if undoing else "") + "; ".join(_said(changed, old)),
+                {key: old[key] for key in changed}, changed)
     db.commit()
     return new
 
 
-def _said(changed: Mapping[str, Any]) -> list[str]:
+def undoable(line: AdminLog) -> bool:
+    """Whether a line of the record is a change of the options here, which can be put back as it was."""
+    keys = set(line.before or {})
+    return line.area == "app" and bool(keys) and keys == set(line.after or {}) and keys <= set(options.DEFAULTS["app"])
+
+
+def undo(db: Session, admin: Player, line_id: int, looks: Mapping[str, tuple[str, ...]]) -> str:
+    """Put the options of one line back to what they were before it, unless they moved on since."""
+    line = db.get(AdminLog, line_id)
+    if line is None or not undoable(line):
+        raise ControlError("That line of the record cannot be undone.")
+    now = rules(db).app
+    if any(now[key] != value for key, value in line.after.items()):
+        raise ControlError("It was changed again since, so there is nothing to undo.")
+    set_app(db, admin, line.before, looks, undoing=True)
+    return line.what
+
+
+def set_needs(db: Session, admin: Player, week_start: date, trades: int, days: int, missing: str,
+              looks: Mapping[str, tuple[str, ...]]) -> dict:
+    """What winning a week takes, from this week on. Weeks before it keep the rule they had."""
+    known = dict(options.read(db, "app")["needs"])
+    known[week_start.isoformat()] = {"trades": trades, "days": days, "missing": missing}
+    if all(rule == NEEDS for rule in known.values()):
+        known = {}
+    return set_app(db, admin, {"needs": known}, looks)
+
+
+def _said(changed: Mapping[str, Any], old: Mapping[str, Any]) -> list[str]:
     out = []
+    if "closed" in changed:
+        out.append("The app is closed to players" if changed["closed"] else "The app is open again")
+    if "recordings" in changed:
+        out.append("Recordings are taken" if changed["recordings"] else "No recordings, only pictures")
+    if "pictures_max" in changed:
+        out.append(f"Pictures in one upload: {changed['pictures_max'] or 'as many as the server allows'}")
+    if "readers_off" in changed:
+        out += _moved(changed["readers_off"], old["readers_off"], READERS, "reads for everyone")
+    if "alerts_off" in changed:
+        out += _moved(changed["alerts_off"], old["alerts_off"],
+                      {key: f"The alert {name[:1].lower()}{name[1:]}" for key, name in ALERTS.items()}, "goes out")
+    if "closing_hours" in changed:
+        out.append(f"Last call before a week closes: {CLOSING_HOURS[changed['closing_hours']].lower()}")
+    if "rank" in changed:
+        out.append(f"The season table goes by {RANK[changed['rank']].lower()}")
+    if "needs" in changed:
+        latest = {**NEEDS, **(changed["needs"][max(changed["needs"])] if changed["needs"] else {})}
+        out.append(f"Winning a week takes {needs_words(latest)}")
+    if "look_all" in changed:
+        out.append("Every player has the same look" if changed["look_all"] else "Players choose their own look")
     if "uploads" in changed:
         out.append("Uploads are paused" if changed["uploads"] == "paused" else "Uploads are open")
     if "late_days" in changed:
@@ -152,7 +244,22 @@ def _said(changed: Mapping[str, Any]) -> list[str]:
         out.append("New hours for alerts")
     if "look" in changed:
         out.append("A new starting look")
+    if "closed_note" in changed:
+        out.append("A new note for the closed app")
     return out or ["A new note for paused uploads"]
+
+
+def _moved(now: list[str], before: list[str], names: Mapping[str, str], does: str) -> list[str]:
+    """"Gemini is off", "Groq reads for everyone": what left or joined a list of things that are off."""
+    return ([f"{names[key]} is off" for key in now if key not in before]
+            + [f"{names[key]} {does} again" for key in before if key not in now])
+
+
+def needs_words(need: Mapping[str, Any]) -> str:
+    """"5 trades on 3 days; if someone never sends, the best of the others wins"."""
+    parts = [f"{need[key]} {key if need[key] != 1 else key[:-1]}" for key in ("trades", "days") if need[key]]
+    words = " on ".join(parts) or "the best return"
+    return words + ("; if someone never sends, the best of the others wins" if need["missing"] == "rest" else "")
 
 
 def rename(db: Session, admin: Player, battle: Battle, season: Season, battle_name: str, season_name: str) -> bool:
@@ -208,8 +315,7 @@ def end_notice(db: Session, admin: Player) -> None:
 # ---------------------------------------------------------------------------
 
 def _weeks(db: Session) -> dict:
-    kept = options.read(db, "weeks")
-    return {"void": dict(kept["void"]), "open": dict(kept["open"])}
+    return {name: dict(kept) for name, kept in options.read(db, "weeks").items()}
 
 
 def void_week(db: Session, admin: Player, week_start: date, number: int, reason: str) -> None:
@@ -259,6 +365,60 @@ def shut_week(db: Session, admin: Player, week_start: date, number: int) -> None
     db.commit()
 
 
+def name_winner(db: Session, admin: Player, week_start: date, number: int, winner: Optional[Player], reason: str) -> None:
+    """The admin's word on a week that is over: this player won it, or nobody did. The returns stay."""
+    reason = clean(reason, MAX_REASON)
+    if not reason:
+        raise ControlError("Say why. Everyone can read it.")
+    weeks, key = _weeks(db), week_start.isoformat()
+    if key in weeks["void"]:
+        raise ControlError(f"Week {number} does not count. Count it again first.")
+    before = weeks["winner"].get(key)
+    weeks["winner"][key] = {"player": winner.id if winner else 0, "reason": reason}
+    options.write(db, "weeks", weeks)
+    options.log(db, admin, "weeks", f"{winner.name if winner else 'Nobody'} won week {number}, by your word",
+                {"winner": before}, {"winner": weeks["winner"][key]}, reason)
+    db.commit()
+
+
+def unname_winner(db: Session, admin: Player, week_start: date, number: int) -> None:
+    weeks = _weeks(db)
+    before = weeks["winner"].pop(week_start.isoformat(), None)
+    if before is None:
+        raise ControlError(f"Week {number} already goes by the scores.")
+    options.write(db, "weeks", weeks)
+    options.log(db, admin, "weeks", f"Week {number} goes by the scores again", {"winner": before})
+    db.commit()
+
+
+def give_points(db: Session, admin: Player, week_start: date, number: int, player: Player, typed: Optional[Decimal], reason: str) -> Decimal:
+    """Add points to one player's return in a week, or take some. None takes earlier ones back."""
+    weeks, key, who = _weeks(db), week_start.isoformat(), str(player.id)
+    given = dict(weeks["points"].get(key, {}))
+    before = given.pop(who, None)
+    if typed is None:
+        if before is None:
+            raise ControlError(f"{player.name} has no points from you in week {number}.")
+        value = Decimal(0)
+    else:
+        value, reason = typed.quantize(Decimal("0.01")), clean(reason, MAX_REASON)
+        if not value or abs(value) > MAX_POINTS:
+            raise ControlError(f"Type points like 1.5 or \u22122, up to {MAX_POINTS}.")
+        if not reason:
+            raise ControlError("Say why. Everyone can read it.")
+        given[who] = {"points": str(value), "reason": reason}
+    weeks["points"][key] = given
+    if not given:
+        del weeks["points"][key]
+    options.write(db, "weeks", weeks)
+    what = (f"{player.name} gets {value} points in week {number}" if value > 0 else
+            f"{player.name} loses {-value} points in week {number}" if value else
+            f"{player.name}'s points in week {number} are taken back")
+    options.log(db, admin, "weeks", what, {"player": player.id, "points": before}, {"points": given.get(who)}, reason if value else "")
+    db.commit()
+    return value
+
+
 # ---------------------------------------------------------------------------
 # One player
 # ---------------------------------------------------------------------------
@@ -280,6 +440,40 @@ def resume_player(db: Session, admin: Player, player: Player) -> None:
     row.value = {key: value for key, value in row.value.items() if key != str(player.id)}
     options.log(db, admin, "players", f"{player.name} can send again", {"player": player.id})
     db.commit()
+
+
+def set_part(db: Session, admin: Player, player: Player, part: str, on: bool) -> bool:
+    """Give one player a part of the app, or take it away. What is off for everyone stays off."""
+    if part not in PARTS:
+        raise ControlError("That choice is not on the list.")
+    if player.is_admin:
+        raise ControlError("You always have every part.")
+    off = dict(options.read(db, "people")["off"])
+    before = set(off.get(str(player.id), ()))
+    after = before - {part} if on else before | {part}
+    if after == before:
+        return False
+    off[str(player.id)] = [key for key in PARTS if key in after]
+    options.write(db, "people", {"off": {key: parts for key, parts in off.items() if parts}})
+    name = options.lower_first(PARTS[part][0])
+    options.log(db, admin, "players", f"{player.name} has {name} again" if on else f"{player.name} is without {name}",
+                {"player": player.id, "part": part}, {"on": on})
+    db.commit()
+    return True
+
+
+def forget_player(db: Session, player_id: int) -> None:
+    """A deleted player leaves the admin's decisions too. The caller commits."""
+    who = str(player_id)
+    if (row := db.get(Setting, "paused")) is not None:
+        row.value = {key: value for key, value in row.value.items() if key != who}
+    if (row := db.get(Setting, "people")) is not None:
+        row.value = {"off": {key: value for key, value in row.value.get("off", {}).items() if key != who}}
+    weeks = _weeks(db)
+    weeks["winner"] = {key: named for key, named in weeks["winner"].items() if named["player"] != player_id}
+    weeks["points"] = {key: kept for key, given in weeks["points"].items()
+                       if (kept := {pid: value for pid, value in given.items() if pid != who})}
+    options.write(db, "weeks", weeks)
 
 
 def set_start(db: Session, admin: Player, player: Player, typed: Decimal, reason: str) -> Decimal:

@@ -203,10 +203,14 @@ def test_settings_holds_everything_that_is_not_a_week():
     for href in ("/profile", "/history", "/appearance", "/widget", "/install", "/keys", "/feedback"):
         assert f"row('{href}'" in settings, href
     admin_part = settings.split("{% if me.is_admin %}\n<section", 1)[1].split("{% endif %}", 1)[0]
-    for href in ("/admin", "/admin#feedback", "/status"):
-        assert f"row('{href}'" in admin_part, href
-    for name in ("appearance", "widget", "install", "keys", "feedback", "admin", "status"):
+    assert "row('/control'" in admin_part and admin_part.count("row(") == 1  # the rest is on Control, the admin's own tab
+    assert "{% if me.is_admin %}{% set tabs = tabs + [('control', '/control', 'Control'" in base
+    for name in ("appearance", "widget", "install", "keys", "feedback"):
         assert "{% set nav = 'settings' %}{% set back = ('/settings', 'You') %}" in TEMPLATES[f"{name}.html"], name
+    for name in ("admin", "admin_weeks", "admin_market", "admin_intro", "admin_record", "status"):
+        assert "{% set nav = 'control' %}{% set back = ('/control', 'Control') %}" in TEMPLATES[f"{name}.html"], name
+    for href in ("/admin", "/admin#feedback", "/admin/weeks", "/admin/market", "/admin/intro", "/admin/record", "/status", "/days"):
+        assert f"go('{href}'" in TEMPLATES["control.html"], href
     assert '{% if back and me %}<a class="back-link" href="{{ back[0] }}">' in base
 
 

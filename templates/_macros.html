@@ -41,17 +41,7 @@
 
 {# One line on where a week stands. A week still open says "leads"; a closed one "won". #}
 {% macro week_status(detail) -%}
-{%- if detail.void -%}
-Does not count: {{ detail.void }}
-{%- elif detail.winner -%}
-{{ detail.winner.name }} {{ 'won' if detail.is_closed else 'leads' }} by {{ fmt.money(detail.margin) }} percentage points
-{%- elif detail.decided -%}
-{{ 'Level: no winner' if detail.is_closed else 'Level so far' }}
-{%- elif detail.accepts_submissions -%}
-Waiting for {{ fmt.names(detail.missing) }}
-{%- else -%}
-No result: {{ fmt.names(detail.missing) }} did not submit
-{%- endif -%}
+{%- if detail.winner and not detail.void %}{{ detail.winner.name }} {% endif %}{{ fmt.result(detail) -}}
 {%- endmacro %}
 
 {# Long / short (a round trip) or buy / sell (a fill) as a small badge. #}
@@ -77,8 +67,7 @@ No result: {{ fmt.names(detail.missing) }} did not submit
     {% if caller and not preview %}<span class="sb-links">{{ caller() }}</span>{% endif %}
   </div>
   <p class="sb-lead">
-    {%- if detail.winner %}<span class="who-name pc-{{ fmt.player_token(detail.winner.accent_color) }}">{{ detail.winner.name }}</span> {{ 'won' if detail.is_closed else 'leads' }} by {{ fmt.money(detail.margin) }} percentage points
-    {%- else %}{{ week_status(detail) }}{% endif -%}
+    {%- if detail.winner and not detail.void %}<span class="who-name pc-{{ fmt.player_token(detail.winner.accent_color) }}">{{ detail.winner.name }}</span> {% endif %}{{ fmt.result(detail) -}}
   </p>
   <div class="sb-grid{% if two %} is-versus{% elif many %} is-many{% elif detail.players|length == 1 %} is-solo{% endif %}">
     {% for pw in detail.players %}
@@ -111,6 +100,8 @@ No result: {{ fmt.names(detail.missing) }} did not submit
       </p>
       {% if pw.partial %}<p class="sb-days">The return comes with a day saved with its equity</p>{% endif %}
       {% endif %}
+      {% if pw.ret.points and pw.submission %}<p class="sb-days">{{ fmt.signed(pw.ret.points) }} points from the admin: {{ pw.points_why }}</p>{% endif %}
+      {% if pw.lacks and not preview %}<p class="sb-days">{{ 'Not enough to win' if detail.is_closed else 'To win the week' }}: {{ pw.lacks }}</p>{% endif %}
       {% set strip = (week_days or {}).get(pw.player.id) if not preview else none %}
       {% if strip %}
       {% set weekdays = strip|selectattr('expected')|list %}

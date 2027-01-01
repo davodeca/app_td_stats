@@ -110,7 +110,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     from app.config import get_settings
     from app.models import (
         ApiUsage, Extraction, Feedback, Film, Insight, Participant, Player, PlayerKey, Season, SignIn, StoredPicture,
-        Submission, Trade, TradeChange,
+        Submission, Week, Trade, TradeChange,
     )
     from tests import sample
 
@@ -211,22 +211,21 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     # 1. Nothing submitted yet, and the error pages
     snap("home_empty", "/", expect=["Waiting for {p1} and {p2}", "{p2} have not sent a day of this week yet", "Submit a day", "No return yet",
                                     "No confirmed weeks yet", "You"])
-    must('href="/admin"' not in pages[-1][3], "the admin's pages live in Settings, not in a tab")
+    must('href="/control"' in pages[-1][3] and 'href="/admin"' not in pages[-1][3], "the admin has one tab of their own, Control")
     snap("settings_admin", "/settings", expect=["You", "Profile and records", "{p1}", "Signed in on this device", "runs the battle",
                                                 "This device", "Appearance", "Graphite, Ocean", "Home-screen widget",
-                                                "Install the app", "Your AI keys", "Running the battle",
-                                                "Players and season", "Daily submissions", "Feedback from players", "Status",
+                                                "Install the app", "Your AI keys", "Running the battle", "Everything about the app",
                                                 "Send feedback", "Sign out"])
     must('aria-current="page"' in pages[-1][3] and 'href="/settings" aria-current="page"' in pages[-1][3],
          "the Settings tab should be the current one")
     snap("home_empty_player", "/", by=rival, expect=["{p2} have not sent a day of this week yet", "You"])
     snap("settings_player", "/settings", by=rival, expect=["{p2}", "Signed in on this device", "Appearance",
                                                            "Your AI keys", "Send feedback", "Sign out"])
-    must('href="/admin"' not in pages[-1][3] and "Running the battle" not in pages[-1][3],
+    must('href="/control"' not in pages[-1][3] and "Running the battle" not in pages[-1][3],
          "a player should not see the admin's pages")
     snap("admin_back", "/admin", expect=["Players"])
-    must('<a class="back-link" href="/settings">' in pages[-1][3] and 'href="/settings" aria-current="page"' in pages[-1][3],
-         "a page under Settings should lead back to it and keep its tab lit")
+    must('<a class="back-link" href="/control">' in pages[-1][3] and 'href="/control" aria-current="page"' in pages[-1][3],
+         "a page under Control should lead back to it and keep its tab lit")
     snap("submit_player", "/submit", by=rival, expect=["Submit a day", "Trading day", "No trades this day",
                                                        "Send pictures", "Balance History"])
     must('name="player_id" value="' in pages[-1][3] and "<select id=\"player_id\"" not in pages[-1][3],
@@ -782,8 +781,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     #    before the season. The late notice for week 9 still names only {p2}.
     third_name = "Bartholomew" if long_names else "Cleo"
     snap("admin", "/admin", expect=["Players", "(you, the admin)", "Plays from week 1", "passcode set",
-                                    "1 device signed in", "Add a player", "Download a backup", "Clear all weeks",
-                                    "Type RESET to confirm"])
+                                    "1 device signed in", "Add a player"])
     snap("admin_player", "/admin", by=rival, status=403, expect=["Only the admin can open this page."])
     must(rival.post("/admin/players", data={"name": "Mallory"}).status_code == 403, "a player should not add players")
     client.post("/admin/players", data={"name": "  "})
@@ -909,25 +907,48 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
 
     # 9d. The admin's own pages: the app, the weeks, one player and the record, and what a player sees of them
     this_week = str(weeks[-1])
-    everything = {"uploads": "open", "uploads_note": "", "late_days": "7", "corrections": "open", "breakdown": "friday",
-                  "on": ["challenge", "reviews", "pictures", "desk", "feedback"], "alerts_from": "8", "alerts_to": "22"}
-    for path in ("/admin/app", "/admin/weeks", "/admin/record", f"/admin/players/{second.id}"):
+    put = lambda what, **fields: client.post("/control/set", data={"what": what, **fields})
+    every_part = ["challenge", "reviews", "pictures", "desk", "feedback"]
+    for path in ("/control", "/control/trades.csv", "/admin/weeks", "/admin/record", f"/admin/players/{second.id}"):
         must(rival.get(path).status_code == 403, f"a player should not open {path}")
-    must(rival.post("/admin/app/options", data=everything).status_code == 403, "a player should not change the app")
-    snap("admin_app", "/admin/app", expect=["Message to everyone", "How it works", "Parts of the app players have", "Names"])
-    client.post("/admin/app/notice", data={"text": "Send your Friday by Sunday evening, please.", "tone": "warn"})
-    snap("admin_app_message", "/admin/app", expect=["The message is up until you take it down.", "Take it down"])
+    must(rival.post("/control/set", data={"what": "open", "state": "closed"}).status_code == 403, "a player should not change the app")
+    snap("control", "/control", expect=["Only you see this page", "{p1}", "{p2}", "Feedback", "Readings left today", "Open to players",
+                                        "Message to everyone", "Parts players have", "See it as a player", "In one upload", "What a win takes",
+                                        "Season table goes by", "Picture readers", "Automatic alerts", "Record of changes", "Clear all weeks"])
+    for what in ("open", "message", "parts", "look", "names", "as-player", "uploads", "limits", "late", "corrections", "needs", "rank", "readers",
+                 "breakdown", "alerts", "download", "clear"):
+        snap(f"control_{what.replace('-', '_')}", f"/control?open={what}", expect=["Control"])
+        must(f'<details class="ctl" id="{what}" open>' in pages[-1][3], f"{what} should be open on Control")
+    table = client.get("/control/trades.csv")
+    must(table.status_code == 200 and table.text.startswith("\ufeffplayer,week,closed,symbol"), "the table of trades should download")
+    client.post("/control/notice", data={"text": "Send your Friday by Sunday evening, please.", "tone": "warn"})
+    snap("control_message_up", "/control?open=message", expect=["The message is up until you take it down.", "Take it down"])
     snap("notice_home", "/", by=rival, expect=["Send your Friday by Sunday evening, please.", "Got it"])
     rival.post("/notice/seen", data={"notice": "1", "back": "/"})
     must("app-notice" not in rival.get("/").text, "a closed message should not come back")
-    client.post("/admin/app/notice/end")
-    client.post("/admin/app/options", data={**everything, "uploads": "paused", "uploads_note": "Back on Monday.", "on": ["pictures"]})
-    snap("admin_app_saved", "/admin/app", expect=["Saved. It applies from the next page anyone opens."])
+    client.post("/control/notice/end")
+    put("parts", on=["pictures"])
+    put("uploads", uploads="paused", uploads_note="Back on Monday.")
+    snap("control_saved", "/control?open=uploads", expect=["Saved. It applies from the next page anyone opens.", "1 of 5 on"])
     snap("submit_paused", "/submit", by=rival, expect=["Uploads are paused", "Back on Monday."])
     snap("part_off", "/challenges", by=rival, status=403, expect=["turned this part of the app off"])
     must('href="/challenges"' not in rival.get("/").text, "a part that is off should leave the tabs")
-    client.post("/admin/app/options", data=everything)
-    client.get("/admin/app")
+    put("parts", on=every_part)
+    put("uploads", uploads="open", uploads_note="")
+    put("look", style="", theme="", accent="", look_all="1")
+    snap("appearance_fixed", "/appearance", by=rival, expect=["The admin chose one style, theme and accent for everyone."])
+    put("look", style="", theme="", accent="")
+    put("open", state="closed", closed_note="Back on Monday.")
+    snap("closed", "/", by=rival, status=503, expect=["Back on Monday.", "Try again"])
+    client.post("/control/as-player")
+    snap("closed_as_player", "/", status=503, expect=["You see the app as a player.", "Back to admin"])
+    client.post("/control/as-player/stop")
+    put("open", state="open", closed_note="")
+    client.post("/control/as-player")
+    snap("home_as_player", "/", expect=["You see the app as a player."])
+    must('href="/control"' not in pages[-1][3], "a player's tabs have no Control")
+    client.post("/control/as-player/stop")
+    client.get("/control")
     snap("admin_weeks", "/admin/weeks", expect=["This week", "Leave it out of the scores", "Clear a player's week", "Send for them"])
     client.post("/admin/weeks/void", data={"week": this_week, "reason": "The markets were shut"})
     snap("admin_weeks_void", "/admin/weeks", expect=["Left out: The markets were shut", "Count it again"])
@@ -935,13 +956,34 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     snap("history_void", "/history", expect=["Does not count"])
     client.post("/admin/weeks/count", data={"week": this_week})
     client.get("/admin/weeks")
+    last_week = str(weeks[-2])
+    client.post("/admin/weeks/winner", data={"week": last_week, "player": second.id, "reason": "{first} used the wrong account".format(first=first.name)})
+    snap("admin_weeks_winner", "/admin/weeks", expect=["{p2} won week", "You decided who won", "Go by the scores again", "Add or take points"])
+    snap("week_named", f"/week/{last_week}", by=rival, expect=["won, the admin decided", "used the wrong account"])
+    snap("history_named", "/history", by=rival, expect=["{p2}"])
+    client.post("/admin/weeks/winner", data={"week": last_week, "player": ""})
+    with new_session() as db:  # points count once there is a return to add them to
+        last_week = str(db.scalar(select(func.max(Week.week_start)).join(Submission, Submission.week_id == Week.id).where(
+            Submission.player_id == second.id, Submission.end_equity.is_not(None), Submission.confirmed_at.is_not(None), Week.week_start < weeks[-1])))
+    client.post("/admin/weeks/points", data={"week": last_week, "player": second.id, "points": "-1.5", "reason": "Sent it three days late"})
+    snap("admin_weeks_points", "/admin/weeks", expect=["points from you in week", "Sent it three days late"])
+    snap("week_points", f"/week/{last_week}", by=rival, expect=["Sent it three days late"])
+    client.post("/admin/weeks/points", data={"week": last_week, "player": second.id, "points": ""})
+    client.get("/admin/weeks")
+    put("needs", trades="50", days="5", missing="rest")
+    snap("home_needs", "/", by=rival, expect=["To win the week", "of 50 trades"])
+    put("needs", trades="0", days="0", missing="nobody")
+    client.get("/control")
     client.post(f"/admin/players/{second.id}/pause", data={"reason": "Wrong account this week"})
     snap("admin_one_player", f"/admin/players/{second.id}", expect=["{p2}", "Their uploads are paused: Wrong account this week", "Their weeks",
                                                                     "Let them send again", "Starting balance"])
     client.post(f"/admin/players/{second.id}/resume")
+    client.post(f"/admin/players/{second.id}/parts", data={"on": ["desk", "vote"]})
+    snap("admin_one_parts", f"/admin/players/{second.id}", expect=["What {p2} has", "sees it from the next page"])
+    client.post(f"/admin/players/{second.id}/parts", data={"on": [*every_part, "vote"]})
     client.get("/admin")
     snap("admin_one_self", f"/admin/players/{first.id}", expect=["{p1}", "Their weeks"])
-    snap("admin_record", "/admin/record", expect=["What you changed", "does not count", "What happened lately", "admin pause"])
+    snap("admin_record", "/admin/record", expect=["What you changed", "Undo", "does not count", "What happened lately", "admin pause"])
 
     # 9e. The films: the admin's desk for them, a short film as a card, the introduction over a new player's page
     with new_session() as db:
@@ -997,12 +1039,12 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     must(len(tables["submissions"]) > 0 and len(tables["trades"]) > 0 and "sign_ins" not in tables
          and all("passcode_hash" not in row for row in tables["players"]), "the backup should hold the weeks, no passcodes")
     client.post("/admin/reset", data={"confirm": "reset"})
-    snap("admin_reset_refused", "/admin", expect=["Nothing was cleared: type RESET in capitals to confirm."])
+    snap("admin_reset_refused", "/control?open=clear", expect=["Nothing was cleared: type RESET in capitals to confirm."])
     must(rival.post("/admin/reset", data={"confirm": "RESET"}).status_code == 403, "a player should not clear weeks")
     with new_session() as db:
         must(db.scalar(select(func.count()).select_from(Submission)) > 0, "a refused reset should clear nothing")
     client.post("/admin/reset", data={"confirm": "RESET"})
-    snap("admin_reset", "/admin", expect=["Cleared 10 weeks and", "The season starts again this week, as week 1."])
+    snap("admin_reset", "/control?open=clear", expect=["Cleared 10 weeks and", "The season starts again this week, as week 1."])
     snap("home_after_reset", "/", expect=["Week 1", "Waiting for {p1} and {p2}"])
     with new_session() as db:
         must(db.scalar(select(func.count()).select_from(Submission)) == 0

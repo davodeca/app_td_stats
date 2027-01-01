@@ -14,6 +14,6 @@
 {% if note.done %}<div class="notice notice-ok notice-top" role="status"><p>{{ note.done }}</p></div>{% endif %}
 {% endmacro %}
 
-{% macro record_list(rows) %}
-<ul class="stone-list change-list">{% for r in rows %}<li class="stone"><span class="stone-name">{{ r.what }}</span><span class="stone-when">{{ fmt.local_stamp(r.at, zone()) }}</span><span class="stone-about">{{ r.by_name }}{% if r.reason %}: {{ r.reason }}{% endif %}</span></li>{% endfor %}</ul>
+{% macro record_list(rows, can_undo=()) %}
+<ul class="stone-list change-list">{% for r in rows %}<li class="stone"><span class="stone-name">{{ r.what }}</span><span class="stone-when">{{ fmt.local_stamp(r.at, zone()) }}</span><span class="stone-about">{{ r.by_name }}{% if r.reason %}: {{ r.reason }}{% endif %}</span>{% if r.id in can_undo %}<form class="stone-act" method="post" action="/admin/record/undo"><input type="hidden" name="line" value="{{ r.id }}"><button class="btn-link" type="submit">Undo</button></form>{% endif %}</li>{% endfor %}</ul>
 {% endmacro %}

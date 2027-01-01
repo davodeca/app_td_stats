@@ -42,6 +42,7 @@ class WeekReturn:
     # P&L of trades that do not count that week (app/voting.py): in the equity, not in the return.
     aside: Decimal = ZERO
     void: bool = False  # the admin said this week does not count: the equity moves on, the return is not scored
+    points: Decimal = ZERO  # percentage points the admin added to the return, or took from it
 
     @property
     def change(self) -> Optional[Decimal]:
@@ -51,7 +52,7 @@ class WeekReturn:
 
 def equity_chain(
     start_equity: Decimal, end_equities: Sequence[Optional[Decimal]], asides: Optional[Sequence[Decimal]] = None,
-    void: Optional[Sequence[bool]] = None,
+    void: Optional[Sequence[bool]] = None, points: Optional[Sequence[Decimal]] = None,
 ) -> list[WeekReturn]:
     """One entry per week, in order. None marks a week with no confirmed submission.
 
@@ -59,7 +60,8 @@ def equity_chain(
     start_equity before their first submission. A skipped week does not reset it.
     `asides` is, per week, the P&L of trades that do not count: it stays in the
     account (the next week starts from the real equity) but not in the return. A `void`
-    week has no return at all; the next one starts from the equity it ended with.
+    week has no return at all; the next one starts from the equity it ended with. `points`
+    move a week's return without touching the account.
     """
     chain, current = [], start_equity
     for index, end in enumerate(end_equities):
@@ -70,7 +72,8 @@ def equity_chain(
             chain.append(WeekReturn(current, end, None, void=True))
             current = end
         else:
-            chain.append(WeekReturn(current, end, return_pct(current, end - aside), aside))
+            extra = Decimal(points[index]) if points else ZERO
+            chain.append(WeekReturn(current, end, return_pct(current, end - aside) + extra, aside, points=extra))
             current = end
     return chain
 
@@ -85,7 +88,7 @@ def compounded(chain: Sequence[WeekReturn]) -> Optional[Decimal]:
     known = [week for week in chain if week.end_equity is not None]
     if not any(not week.void for week in known):
         return None
-    if not any(week.aside or week.void for week in known):
+    if not any(week.aside or week.void or week.points for week in known):
         return return_pct(chain[0].start_equity, known[-1].end_equity)
     factor = Decimal(1)
     for week in known:
@@ -102,9 +105,24 @@ def week_winner(returns: Mapping[Hashable, Optional[Decimal]]) -> Optional[Hasha
     """The participant with the strictly highest return, once everyone has one."""
     if len(returns) < 2 or any(value is None for value in returns.values()):
         return None
-    best = max(returns.values())
+    return best_of(returns)
+
+
+def best_of(returns: Mapping[Hashable, Decimal]) -> Optional[Hashable]:
+    """Whoever has the highest return, if only one does."""
+    best = max(returns.values(), default=None)
     leaders = [who for who, value in returns.items() if value == best]
     return leaders[0] if len(leaders) == 1 else None
+
+
+@dataclass(frozen=True)
+class Decisions:
+    """What the admin decided about the results, per week (app/control.py). Empty: the returns decide alone."""
+    named: Mapping[int, Optional[Hashable]] = field(default_factory=dict)  # week -> who won it by the admin's word; None: nobody
+    points: Mapping[Hashable, Sequence[Decimal]] = field(default_factory=dict)  # participant -> points per week
+    short: frozenset = frozenset()  # (participant, week): did not do what a win takes, so cannot win it
+    without: frozenset = frozenset()  # weeks that go to the best of those who sent, once nothing more can come in
+    by_wins: bool = False  # the season table goes by weeks won instead of the total return
 
 
 @dataclass
@@ -122,6 +140,7 @@ class SeasonSummary:
     decided: list[bool]  # per week: every participant has a confirmed figure
     players: dict[Hashable, PlayerSeason]
     ranking: list[Hashable]
+    final: list[bool] = field(default_factory=list)  # per week: over, and won, drawn or named
 
 
 def season_summary(
@@ -131,6 +150,7 @@ def season_summary(
     closed: Optional[Sequence[bool]] = None,
     asides: Optional[Mapping[Hashable, Sequence[Decimal]]] = None,
     void: Optional[Sequence[bool]] = None,
+    decisions: Decisions = Decisions(),
 ) -> SeasonSummary:
     """Season table for any number of participants. Weeks are positional.
 
@@ -139,22 +159,34 @@ def season_summary(
     takes part has a figure; the others neither win, lose nor hold it up. With `closed`
     (per week), a week still open has a leader but no win or loss yet: equity comes in
     every day, so its figures are only "so far" until it closes. `asides` and `void`: see equity_chain; a void week is
-    never decided, so nobody wins it.
+    never decided, so nobody wins it. `decided` always means that everyone has a figure; a week the
+    admin named a winner for, or one that goes to the best of those who sent, is won without it.
     """
     ids = list(start_equity)
-    chains = {pid: equity_chain(start_equity[pid], end_equities[pid], (asides or {}).get(pid), void) for pid in ids}
+    chains = {pid: equity_chain(start_equity[pid], end_equities[pid], (asides or {}).get(pid), void, decisions.points.get(pid))
+              for pid in ids}
     n_weeks = max((len(c) for c in chains.values()), default=0)
     winners: list[Optional[Hashable]] = []
     decided: list[bool] = []
+    final: list[bool] = []
     outcomes: dict[Hashable, list[Optional[str]]] = {pid: [] for pid in ids}
     for index in range(n_weeks):
         playing = [pid for pid in ids if plays is None or plays[pid][index]]
         returns = {pid: chains[pid][index].return_pct for pid in playing}
         is_decided = len(playing) >= 2 and all(value is not None for value in returns.values())
-        is_final = is_decided and (closed is None or closed[index])
-        winner = week_winner(returns)
+        over = closed is None or closed[index]
+        named = over and index in decisions.named and not (void and void[index])
+        partly = over and not is_decided and len(playing) >= 2 and index in decisions.without and any(value is not None for value in returns.values())
+        is_final = named or partly or (is_decided and over)
+        if named:
+            winner = decisions.named[index]
+        elif partly or (is_decided and over):
+            winner = best_of({pid: value for pid, value in returns.items() if value is not None and (pid, index) not in decisions.short})
+        else:
+            winner = week_winner(returns)
         winners.append(winner)
         decided.append(is_decided)
+        final.append(is_final)
         for pid in ids:
             if not is_final or pid not in returns:
                 outcomes[pid].append(None)
@@ -182,9 +214,10 @@ def season_summary(
 
     def rank_key(pid: Hashable):
         cumulative = players[pid].cumulative_return_pct
-        return (cumulative is None, -(cumulative or ZERO), -players[pid].weeks_won)
+        by_return = (cumulative is None, -(cumulative or ZERO))
+        return (-players[pid].weeks_won, *by_return) if decisions.by_wins else (*by_return, -players[pid].weeks_won)
 
-    return SeasonSummary(winners, decided, players, sorted(ids, key=rank_key))
+    return SeasonSummary(winners, decided, players, sorted(ids, key=rank_key), final)
 
 
 # ---------------------------------------------------------------------------

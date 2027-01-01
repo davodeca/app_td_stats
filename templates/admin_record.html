@@ -1,13 +1,14 @@
 {% extends "base.html" %}
-{% from "_admin.html" import admin_nav, record_list with context %}
-{% set nav = 'settings' %}{% set back = ('/settings', 'You') %}
+{% from "_admin.html" import admin_nav, said, record_list with context %}
+{% set nav = 'control' %}{% set back = ('/control', 'Control') %}
 {% block content %}
-<div class="page-head"><h1 class="page-title">Record</h1><span class="page-meta">Nothing here can be edited</span></div>
+<div class="page-head"><h1 class="page-title">Record</h1><span class="page-meta">Lines are only ever added</span></div>
 {{ admin_nav('record') }}
+{{ said(note) }}
 <section class="section" aria-labelledby="changes-title">
   <div class="section-head"><h2 class="label" id="changes-title">What you changed</h2></div>
   <nav class="chip-checks" aria-label="Show">{% for key, name in areas.items() %}<a class="filter-chip" href="/admin/record{% if key %}?area={{ key }}{% endif %}"{% if key == area %} aria-current="true"{% endif %}>{{ name }}</a>{% endfor %}</nav>
-  {% if record %}{{ record_list(record) }}{% else %}<p class="dim">Nothing yet.</p>{% endif %}
+  {% if record %}{{ record_list(record, can_undo) }}{% else %}<p class="dim">Nothing yet.</p>{% endif %}
 </section>
 <section class="section" aria-labelledby="recent-title">
   <div class="section-head"><h2 class="label" id="recent-title">What happened lately</h2><span class="page-meta">Since the server last started</span></div>

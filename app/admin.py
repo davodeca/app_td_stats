@@ -15,11 +15,11 @@ from typing import Any, Optional
 from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.orm import Session
 
-from . import auth, options, present
+from . import auth, control, options, present
 from .db import Base
 from .models import (
     Capture, Challenge, DayRecord, Extraction, Feedback, Insight, Participant, Player, PlayerKey, Review,
-    MarketVote, MarketWeek, Setting, SignIn, StoredPicture, Submission, Trade, TradeChange, UnfilledOrder, Week, WidgetKey,
+    MarketVote, MarketWeek, SignIn, StoredPicture, Submission, Trade, TradeChange, UnfilledOrder, Week, WidgetKey,
 )
 from .services import Context, monday_of, today
 from .storage import Storage, StorageError
@@ -239,8 +239,7 @@ def delete_player(db: Session, ctx: Context, player: Player, confirm: str,
     for model in (Feedback, SignIn, WidgetKey, PlayerKey, Participant, DayRecord, Challenge, MarketVote):
         db.execute(delete(model).where(model.player_id == pid))
     db.execute(delete(Player).where(Player.id == pid))
-    if (paused := db.get(Setting, "paused")) is not None:
-        paused.value = {key: value for key, value in paused.value.items() if key != str(pid)}
+    control.forget_player(db, pid)
     db.commit()
     still_used = set(db.scalars(select(Capture.stored_path).where(Capture.stored_path.in_(paths))))
     files_left = 0
@@ -319,7 +318,8 @@ def reset_season(db: Session, ctx: Context, storage: Optional[Storage]) -> Reset
         player.prop_notes = None
     for model in (Week, MarketVote, MarketWeek):
         db.execute(delete(model).where(model.season_id == ctx.season.id))
-    options.write(db, "weeks", {"void": {}, "open": {}})  # they name weeks that are gone
+    options.write(db, "weeks", options.DEFAULTS["weeks"])  # they name weeks that are gone
+    options.write(db, "app", {"needs": {}})
     this_week = monday_of(today())
     ctx.season.started_on = this_week
     for span in ctx.spans.values():  # a player who joined later now plays from the start

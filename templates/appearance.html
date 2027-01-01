@@ -51,6 +51,7 @@
 
   {# Works without JavaScript (the form posts); with it, each tap applies at once and Save hides. #}
   <form class="appearance" method="post" action="/appearance" data-appearance>
+    {% if fixed %}<p class="setting dim">The admin chose one style, theme and accent for everyone. The rest is yours.</p>{% else %}
     <fieldset class="setting">
       <legend class="setting-title">Style</legend>
       <div class="style-grid">
@@ -65,6 +66,7 @@
       </div>
     </fieldset>
 
+    {% endif %}
     {# Only LARP has these. Choosing the style draws the page again, so they come and go with it. #}
     {% if look.style == 'larp' %}
     <div class="setting-group">
@@ -81,6 +83,7 @@
     </div>
     {% endif %}
 
+    {% if not fixed %}
     <fieldset class="setting">
       <legend class="setting-title">Theme</legend>
       <div class="seg seg-choice">
@@ -104,6 +107,7 @@
       </div>
       <p class="list-foot">For what you can press. Gains stay green and losses red.</p>
     </fieldset>
+    {% endif %}
 
     <fieldset class="setting">
       <legend class="setting-title">Icons</legend>
@@ -114,6 +118,7 @@
       </div>
     </fieldset>
 
+    {% if not fixed %}
     <fieldset class="setting">
       <legend class="setting-title">Ready-made looks</legend>
       <div class="look-grid">
@@ -127,6 +132,7 @@
       </div>
       <p class="list-foot">Style, theme and spacing in one tap. Your accent, icons and text size stay.</p>
     </fieldset>
+    {% endif %}
 
     <details class="more advanced"{% if changed.any %} open{% endif %}>
       <summary>More choices</summary>

@@ -451,7 +451,7 @@ def test_only_the_admin_reaches_the_desk(made, enter, storage):
         assert "/admin/intro" not in client.get("/settings").text
     with made() as db:
         assert the(db, "main").state == "live" and len(db.scalars(select(AdminLog)).all()) == before
-    assert "/admin/intro" in enter(ANN).get("/settings").text
+    assert "/admin/intro" in enter(ANN).get("/control").text
 
 
 def fields(page):

@@ -1,10 +1,9 @@
 {% extends "base.html" %}
 {% from "_admin.html" import admin_nav with context %}
-{% set nav = 'settings' %}{% set back = ('/settings', 'You') %}
+{% set nav = 'control' %}{% set back = ('/control', 'Control') %}
 {% block content %}
 <div class="page-head">
-  <h1 class="page-title">Admin</h1>
-  <span class="page-meta">Only you see this page</span>
+  <h1 class="page-title">Players</h1>
 </div>
 {{ admin_nav('players') }}
 
@@ -165,31 +164,5 @@
   {% else %}
   <p class="prose dim">Nothing yet. Players send it from You, Feedback.</p>
   {% endif %}
-</section>
-
-<section class="section" aria-labelledby="status-title">
-  <div class="section-head"><h2 class="label" id="status-title">Status</h2></div>
-  <p class="prose">The database, the storage, the readers and today's readings. <a class="link" href="/status">Open the Status page</a></p>
-</section>
-
-<section class="section" aria-labelledby="dev-title">
-  <div class="section-head"><h2 class="label" id="dev-title">Dev options</h2></div>
-  <div class="dev-option">
-    <h3 class="dev-title">Backup</h3>
-    <p class="dim">Everything as one JSON file, without passcodes and pictures.</p>
-    <p><a class="btn" href="/admin/backup" download>Download a backup</a></p>
-  </div>
-  <div class="dev-option">
-    <h3 class="dev-title">Clear all weeks</h3>
-    <p class="dim">Deletes {{ fmt.plural(submissions, 'upload') }} across {{ fmt.plural(week_number, 'week') }} with everything made from them. Players and passcodes stay, and this week becomes week 1. This cannot be undone: download a backup first.</p>
-    <form class="form" method="post" action="/admin/reset">
-      <div class="field">
-        <label class="label" for="confirm">Type {{ reset_word }} to confirm</label>
-        <input class="input" id="confirm" name="confirm" required autocomplete="off" autocapitalize="characters"
-               spellcheck="false">
-      </div>
-      <div><button class="btn btn-danger" type="submit">Clear all weeks</button></div>
-    </form>
-  </div>
 </section>
 {% endblock %}

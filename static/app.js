@@ -638,7 +638,7 @@
          reaching the server. Forms are never swapped: sending one is an ordinary page load. */
   var soft = { on: false, cache: {}, inflight: {}, token: 0 };
   var FRESH_MS = 30 * 1000;
-  var NOT_PAGES = /^\/(static\/|capture\/|admin\/backup|sw\.js|manifest\.json|favicon|widget\.json|apple-touch-icon|challenges\/\d+\/proof|pictures\/\d+\/(file|small)|films\/\d+\/(voice|video))/;
+  var NOT_PAGES = /^\/(static\/|capture\/|admin\/backup|control\/trades\.csv|sw\.js|manifest\.json|favicon|widget\.json|apple-touch-icon|challenges\/\d+\/proof|pictures\/\d+\/(file|small)|films\/\d+\/(voice|video))/;
 
   function pageKey(url) { return url.pathname + url.search; }
 
@@ -1426,6 +1426,40 @@
     settle();
   }
 
+  /* 18. Control (templates/control.html): the box that finds a control by name. Every word typed has
+         to be in a control's name, its state or its other names; a list with none left steps aside.
+         Enter opens the first one. Without this script the box stays hidden and the page is whole. */
+  function controlFinder() {
+    var find = document.querySelector("[data-control-find]");
+    if (!find) return;
+    var box = find.querySelector("input"), none = document.querySelector("[data-control-none]");
+    var lists = Array.prototype.slice.call(document.querySelectorAll(".ctl-grid .list-group"));
+    find.hidden = false;
+    function left(list) { return list.querySelectorAll("li[data-find]:not([hidden])"); }
+    box.addEventListener("input", function () {
+      var words = box.value.toLowerCase().split(/\s+/).filter(Boolean), any = false;
+      lists.forEach(function (list) {
+        list.querySelectorAll("li[data-find]").forEach(function (row) {
+          var names = row.getAttribute("data-find");
+          row.hidden = !words.every(function (word) { return names.indexOf(word) >= 0; });
+        });
+        list.hidden = !left(list).length;
+        any = any || !list.hidden;
+      });
+      none.hidden = any;
+    });
+    box.addEventListener("keydown", function (event) {
+      if (event.key !== "Enter" || !box.value.trim()) return;
+      var list = lists.filter(function (one) { return !one.hidden; })[0], row = list && left(list)[0];
+      if (!row) return;
+      event.preventDefault();
+      var part = row.querySelector("details");
+      if (!part) { row.querySelector("a").click(); return; }
+      part.open = true;
+      part.querySelector("summary").focus();
+    });
+  }
+
   // A choice that is the whole form (Compare's pickers): it goes at once, no button to press.
   function autoForms() {
     document.querySelectorAll("form[data-auto]").forEach(function (form) {
@@ -1473,6 +1507,7 @@
     firmFinder();
     compareBar();
     reportParts();
+    controlFinder();
     autoForms();
     if (soft.on) warmTabs();
     deskScript();

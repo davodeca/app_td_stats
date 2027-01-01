@@ -27,7 +27,7 @@ ASKED_ON = ("/", "/submit", "/challenges", "/breakdown", "/history", "/days")  #
 def ask_vote(request: Request, shell: Optional[dict], me) -> Optional[voting.Vote]:
     """The vote to open over this page: one the reader still owes, unless the admin wants it quiet."""
     vote = (shell or {}).get("vote")
-    if vote is None or me is None or not vote.owes(me.id) or request.url.path not in ASKED_ON:
+    if vote is None or me is None or not vote.owes(me.id) or web.as_player(request) or request.url.path not in ASKED_ON:
         return None
     return vote if shell["data"].book.options["ask"] != "quiet" else None
 

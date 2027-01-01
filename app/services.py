@@ -204,6 +204,7 @@ class SeasonData:
     partial: dict[tuple[int, int], Submission] = field(default_factory=dict)
     book: Optional[voting.Book] = None  # which market counts in which week
     aside: dict[tuple[int, int], voting.Aside] = field(default_factory=dict)  # what is kept but not scored
+    lacking: dict[tuple[int, int], str] = field(default_factory=dict)  # what a player still lacks to win a week
 
     def saved(self, player_id: int, week_id: int) -> Optional[Submission]:
         """The week's confirmed submission, finished or still collecting days."""
@@ -241,8 +242,39 @@ def load_season(db: Session, ctx: Context, book: Optional[voting.Book] = None) -
     aside = set_aside(db, ctx, book)
     asides = {p.id: [aside[p.id, w.id].pnl if (p.id, w.id) in aside else scoring.ZERO for w in ctx.weeks] for p in ctx.players}
     void = [bool(ctx.rules.void(w.week_start)) for w in ctx.weeks]
-    summary = scoring.season_summary(start, ends, plays, closed, asides, void)
-    return SeasonData(ctx, confirmed, drafts, summary, partial, book, aside)
+    lacking = what_wins_lack(db, ctx, book)
+    summary = scoring.season_summary(start, ends, plays, closed, asides, void, scoring.Decisions(
+        named={i: named["player"] or None for i, w in enumerate(ctx.weeks) if (named := ctx.rules.winner(w.week_start)) is not None},
+        points={p.id: [ctx.rules.points(w.week_start, p.id)[0] for w in ctx.weeks] for p in ctx.players} if ctx.rules.weeks["points"] else {},
+        short=frozenset((pid, i) for i, w in enumerate(ctx.weeks) for pid in start if (pid, w.id) in lacking),
+        without=frozenset(i for i, w in enumerate(ctx.weeks) if ctx.rules.needs(w.week_start)["missing"] == "rest" and not takes_days(ctx, w)),
+        by_wins=ctx.rules.app["rank"] == "wins",
+    ))
+    return SeasonData(ctx, confirmed, drafts, summary, partial, book, aside, lacking)
+
+
+def takes_days(ctx: Context, week: Week) -> bool:
+    return any(w.id == week.id for w in submittable_weeks(ctx))
+
+
+def what_wins_lack(db: Session, ctx: Context, book: voting.Book) -> dict[tuple[int, int], str]:
+    """Who has not done what winning a week takes (the admin's rule), in words: "3 of 5 trades". (player_id, week_id)."""
+    asked = {w.id: (w, need) for w in ctx.weeks if (need := ctx.rules.needs(w.week_start))["trades"] or need["days"]}
+    if not asked:
+        return {}
+    done: dict[tuple[int, int], list[date]] = {}
+    for trade in db.scalars(select(Trade).where(Trade.week_id.in_(asked))):
+        counts = counter(book, asked[trade.week_id][0])
+        if counts is None or counts(trade):
+            done.setdefault((trade.player_id, trade.week_id), []).append(trade.closing_time.date())
+    out: dict[tuple[int, int], str] = {}
+    for week_id, (week, need) in asked.items():
+        for player in ctx.roster(week):
+            days = done.get((player.id, week_id), [])
+            left = [f"{have} of {fmt_count(need[key], key[:-1])}" for key, have in (("trades", len(days)), ("days", len(set(days)))) if have < need[key]]
+            if left:
+                out[player.id, week_id] = " and ".join(left)
+    return out
 
 
 def set_aside(db: Session, ctx: Context, book: voting.Book) -> dict[tuple[int, int], voting.Aside]:
@@ -294,6 +326,8 @@ class PlayerWeek:
     is_winner: bool
     partial: Optional[Submission] = None  # days confirmed, none of them with an equity yet
     aside: Optional[voting.Aside] = None  # traded outside the week's market: kept, not scored
+    lacks: str = ""  # what winning the week still takes of this player, as the admin set it: "3 of 5 trades"
+    points_why: str = ""  # why the admin added points to the return, or took some (ret.points)
 
     @property
     def saved(self) -> Optional[Submission]:
@@ -329,6 +363,7 @@ class WeekDetail:
     accepts_submissions: bool  # this week or last week: the submit form still offers it
     market: Optional[markets.Market] = None  # the one that counts this week; None: every market does
     void: str = ""  # why the admin said this week does not count
+    named: str = ""  # why the admin said who won it
 
     @property
     def missing(self) -> list[Player]:
@@ -385,12 +420,16 @@ def week_detail(db: Session, data: SeasonData, week: Week) -> WeekDetail:
             outcomes=season.outcomes[:index],
             is_winner=winner_id == player.id,
             aside=data.aside.get((player.id, week.id)),
+            lacks=data.lacking.get((player.id, week.id), "") if not ctx.rules.void(week.week_start) else "",
+            points_why=ctx.rules.points(week.week_start, player.id)[1],
         ))
     winner = next((p for p in ctx.players if p.id == winner_id), None)
+    named = ctx.rules.winner(week.week_start) if not ctx.rules.void(week.week_start) else None
     margin = None
-    if winner is not None:
-        returns = sorted((pw.ret.return_pct for pw in players), reverse=True)
-        margin = returns[0] - returns[1]
+    if winner is not None and named is None:  # over the best of the others; with nobody else in, there is none
+        others = [pw.ret.return_pct for pw in players if pw.player.id != winner.id and pw.ret.return_pct is not None]
+        own = next((pw.ret.return_pct for pw in players if pw.player.id == winner.id), None)
+        margin = own - max(others) if others and own is not None and own >= max(others) else None
     return WeekDetail(
         week=week,
         number=week_number(ctx.season, week),
@@ -403,6 +442,7 @@ def week_detail(db: Session, data: SeasonData, week: Week) -> WeekDetail:
         accepts_submissions=any(w.id == week.id for w in submittable_weeks(ctx)),
         market=data.book.official(week.week_start) if data.book else None,
         void=ctx.rules.void(week.week_start),
+        named=named["reason"] if named else "",
     )
 
 
@@ -509,6 +549,8 @@ def insight_blocked(db: Session, gemini: Optional[GeminiClient], view: Breakdown
         return "There are no closed trips in this period yet."
     if gemini is None or not gemini.ready:
         return "The server's Gemini settings are incomplete. The Status page shows what is missing."
+    if "gemini" in control.rules(db).app["readers_off"]:
+        return GEMINI_OFF
     if calls_remaining(db) < 1:
         return f"Today's model budget is used up. It resets at {quota_reset()}."
     return ""
@@ -576,8 +618,9 @@ def server_cap(provider: str, settings: Settings) -> int:
 
 
 def daily_cap(db: Session, provider: str, settings: Settings) -> int:
-    """Shared readings a day: the admin's number from the app, or the server's own setting."""
-    return int(control.rules(db).app["readings"].get(provider, server_cap(provider, settings)))
+    """Shared readings a day: the admin's number from the app, or the server's own setting; 0 while the reader is off."""
+    app = control.rules(db).app
+    return 0 if provider in app["readers_off"] else int(app["readings"].get(provider, server_cap(provider, settings)))
 
 
 def calls_used(db: Session, provider: str = "gemini") -> int:
@@ -604,7 +647,8 @@ def record_call(db: Session, provider: str = "gemini") -> None:
 # Readers: who reads each pass of a capture
 # ---------------------------------------------------------------------------
 
-READER_NAMES = {"gemini": "Gemini", "groq": "Groq"}
+READER_NAMES = control.READERS
+GEMINI_OFF = "The admin has turned Gemini off for now."
 # How a player's own key becomes a client; tests replace it with a recorded one.
 own_client = keys.client
 
@@ -629,7 +673,8 @@ class Reader:
 
 def readers_for(db: Session, player_id: int, gemini: Any, groq: Any, settings: Settings) -> list[Reader]:
     """Everyone who may read this player's captures: the server's readers, then the player's own keys."""
-    readers = [Reader(c) for c in (gemini, groq) if c is not None and c.ready]
+    off = control.rules(db).app["readers_off"]
+    readers = [Reader(c) for c in (gemini, groq) if c is not None and c.ready and c.provider not in off]
     for own in keys.usable(db, player_id, settings):
         readers.append(Reader(own_client(own.provider, own.key, settings), own.row_id))
     return readers
@@ -648,8 +693,9 @@ def shared_left(db: Session, settings: Settings, readers: Sequence[Reader]) -> i
 
 
 def shared_budget(db: Session, settings: Settings, providers: Sequence[str]) -> list[tuple[str, int, int]]:
-    """(name, calls left today, daily cap) for each of the server's readers that is set up."""
-    return [(READER_NAMES[p], calls_remaining(db, settings, p), daily_cap(db, p, settings)) for p in providers]
+    """(name, calls left today, daily cap) for each of the server's readers that is set up and on."""
+    off = control.rules(db).app["readers_off"]
+    return [(READER_NAMES[p], calls_remaining(db, settings, p), daily_cap(db, p, settings)) for p in providers if p not in off]
 
 
 def out_of_readers(db: Session, settings: Settings, readers: Sequence[Reader], stopped: dict[int, GeminiError]) -> GeminiError:
@@ -666,7 +712,7 @@ def out_of_readers(db: Session, settings: Settings, readers: Sequence[Reader], s
             message += " Add your own free Gemini or Groq key under Your keys to go on now."
         message += f" More at {quota_reset()}."
         return GeminiError("quota_exhausted", message)
-    return errors[-1] if errors else GeminiError("not_configured", "No reader is set up on the server.")
+    return errors[-1] if errors else GeminiError("not_configured", "No shared reader is on. Add your own free key under Your keys, or ask the admin.")
 
 
 # ---------------------------------------------------------------------------
@@ -766,6 +812,16 @@ def fmt_count(count: int, noun: str) -> str:
     return f"{count} {noun}" + ("" if count == 1 else "s")
 
 
+def upload_settings(settings: Settings, rules: control.Rules) -> Settings:
+    """The server's limits with the admin's own number of pictures in them, when there is one."""
+    most = rules.app["pictures_max"]
+    return replace(settings, max_images_per_submission=most) if most else settings
+
+
+def is_recording(upload: Upload) -> bool:
+    return Path(upload.filename).suffix.lower() in VIDEO_EXTS or upload.content_type.startswith("video/")
+
+
 def prepare_uploads(uploads: Sequence[Upload], settings: Settings) -> tuple[list[Prepared], list[str]]:
     """Run every file through the quality gate.
 
@@ -785,7 +841,7 @@ def prepare_uploads(uploads: Sequence[Upload], settings: Settings) -> tuple[list
             problems.append(f"{label} is empty. Choose the file again.")
         elif len(upload.data) > limit:
             problems.append(f"{label} is larger than {settings.max_upload_mb} MB. Upload a shorter recording or screenshots.")
-        elif suffix in VIDEO_EXTS or upload.content_type.startswith("video/"):
+        elif is_recording(upload):
             try:
                 frames, notes = _prepare_video(upload, label, settings)
                 prepared.extend(frames)
@@ -3230,6 +3286,8 @@ def review_blocked(db: Session, gemini: Optional[GeminiClient], detail: WeekDeta
         return "Every player has to confirm this week first."
     if gemini is None or not gemini.ready:
         return "The server's Gemini settings are incomplete. The Status page shows what is missing."
+    if "gemini" in control.rules(db).app["readers_off"]:
+        return GEMINI_OFF
     if calls_remaining(db) < 1:
         return f"Today's model budget is used up. It resets at {quota_reset()}."
     return ""

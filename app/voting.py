@@ -188,8 +188,8 @@ def times(book: Book, week_start: date, zone: ZoneInfo) -> tuple[datetime, datet
 
 
 def voters(ctx: Any, week_start: date) -> list[Player]:
-    """Everyone who plays that week and is not view only."""
-    return [p for p in ctx.players if not p.view_only
+    """Everyone who plays that week, is not view only and has a say (the admin can take one player's away)."""
+    return [p for p in ctx.players if not p.view_only and ctx.rules.has("vote", p.id)
             and ((span := ctx.spans.get(p.id)) is None or span.plays(week_start))]
 
 
@@ -199,7 +199,8 @@ def vote_of(db: Session, ctx: Any, book: Book, week_start: date, now: datetime, 
     state = "closed" if (row is not None and row.how) or now >= closes else "open" if now >= opens else "soon"
     people = voters(ctx, week_start)
     votes = {v.player_id: v for v in db.scalars(select(MarketVote).where(
-        MarketVote.season_id == book.season.id, MarketVote.week_start == week_start))}
+        MarketVote.season_id == book.season.id, MarketVote.week_start == week_start))
+        if any(v.player_id == p.id for p in people)}  # one cast before the player left, or lost their say, is set aside
     shown = {m.id: m for m in book.ballot}
     if row is not None:  # a week decided with other markets on the ballot shows those too
         shown.update({key: known for key in (row.votes or {}) if (known := book.get(key))})

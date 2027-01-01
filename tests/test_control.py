@@ -1,5 +1,6 @@
 """What the admin controls from the app (app/control.py, app/control_pages.py): the rules for
-everyone, the message, the weeks, one player and the record. The battle and its clock are the
+everyone, the message, the weeks, one player and the record. The Control page and the newer
+decisions are in tests/test_control_room.py. The battle and its clock are the
 ones of tests/test_voting.py: Ann runs it, Sam and Eve play, Lou only looks; it is Saturday 14
 November 2026, and week 1 (from the 9th) is the current one.
 """
@@ -20,8 +21,6 @@ from tests.test_voting import ANN, LOOKER, NEXT, SAM, SATURDAY, ZONE, by_name, c
 D = Decimal
 LOOKS = {"style": ("glass", "clean", "larp"), "theme": ("dark", "light"), "accent": ("blue", "teal")}
 IN_WEEK_2 = datetime.combine(NEXT + timedelta(days=1), time(12), tzinfo=ZONE)  # Tuesday of week 2
-OPTIONS = {"uploads": "open", "uploads_note": "", "late_days": "7", "corrections": "open", "breakdown": "friday",
-           "on": list(control.FEATURES), "alerts_from": "8", "alerts_to": "22", "style": "", "theme": "", "accent": ""}
 
 
 @pytest.fixture(autouse=True)
@@ -278,8 +277,11 @@ def test_alerts_keep_to_the_hours_the_admin_set(db, clock):
 # ---------------------------------------------------------------------------
 
 POSTS = {
-    "/admin/app/options": OPTIONS, "/admin/app/names": {"battle": "A", "season": "B"}, "/admin/app/notice": {"text": "Hi"},
-    "/admin/app/notice/end": {}, "/admin/weeks/void": {"week": str(WEEK_START), "reason": "x"}, "/admin/weeks/count": {"week": str(WEEK_START)},
+    "/control/set": {"what": "uploads", "uploads": "paused"}, "/control/names": {"battle": "A", "season": "B"}, "/control/notice": {"text": "Hi"},
+    "/control/notice/end": {}, "/control/as-player": {}, "/admin/record/undo": {"line": "1"},
+    "/admin/weeks/winner": {"week": str(WEEK_START), "player": "2", "reason": "x"},
+    "/admin/weeks/points": {"week": str(WEEK_START), "player": "2", "points": "1", "reason": "x"},
+    "/admin/players/2/parts": {"on": ["desk"]}, "/admin/weeks/void": {"week": str(WEEK_START), "reason": "x"}, "/admin/weeks/count": {"week": str(WEEK_START)},
     "/admin/weeks/open": {"week": str(WEEK_START), "day": "2026-12-01"}, "/admin/weeks/shut": {"week": str(WEEK_START)},
     "/admin/weeks/remind": {"week": str(WEEK_START)}, "/admin/weeks/clear": {"week": str(WEEK_START), "player": "2", "confirm": "Sam"},
     "/admin/players/2/pause": {}, "/admin/players/2/resume": {}, "/admin/players/2/start": {"balance": "1", "reason": "x"},
@@ -292,7 +294,7 @@ def test_only_the_admin_gets_in(site, made):
     client, who = site
     for viewer in (SAM, LOOKER):
         who["is"] = viewer
-        for page in ("/admin/app", "/admin/weeks", "/admin/record", "/admin/players/2"):
+        for page in ("/control", "/control/trades.csv", "/admin/weeks", "/admin/record", "/admin/players/2"):
             assert client.get(page).status_code == 403, page
         for path, form in POSTS.items():
             assert client.post(path, data=form).status_code == 403, path
@@ -304,26 +306,15 @@ def test_only_the_admin_gets_in(site, made):
         assert back.status_code == 303 and path.startswith(back.headers["location"]), path
 
 
-def test_the_app_page_does_what_it_offers(site, made, clock):
+def test_names_and_the_message_to_everyone(site, made, clock):
     client, who = site
     who["is"] = ANN
-    said = lambda: client.get("/admin/app").text
-    form = {**OPTIONS, "late_days": "3", "readings_gemini": "12", "on": ["reviews", "desk"], "accent": "teal"}
-    assert client.post("/admin/app/options", data=form).headers["location"] == "/admin/app"
-    page = said()
-    assert "Saved. It applies" in page and 'value="12"' in page
-    with made() as db:
-        rules = control.rules(db)
-        assert rules.app["off"] == ["challenge", "pictures", "feedback"] and rules.look == {"accent": "teal"}
-        assert rules.app["readings"] == {"gemini": 12}
-    client.post("/admin/app/options", data={**OPTIONS, "alerts_from": "x"})
-    assert "Type a whole number" in said()
-    client.post("/admin/app/names", data={"battle": "The Pit", "season": "Winter"})
+    client.post("/control/names", data={"battle": "The Pit", "season": "Winter"})
     assert "The Pit" in client.get("/").text
-    client.post("/admin/app/names", data={"battle": "x" * 41, "season": "Winter"})
-    assert "40 characters" in said()
+    client.post("/control/names", data={"battle": "x" * 41, "season": "Winter"})
+    assert "40 characters" in client.get("/control?open=names").text
 
-    client.post("/admin/app/notice", data={"text": "Vote & <b>send</b>", "tone": "warn", "day": "2026-11-20", "at": "18:00"})
+    client.post("/control/notice", data={"text": "Vote & <b>send</b>", "tone": "warn", "day": "2026-11-20", "at": "18:00"})
     who["is"] = SAM
     home = client.get("/").text
     assert "Vote &amp; &lt;b&gt;send&lt;/b&gt;" in home and "app-notice is-warn" in home
@@ -332,7 +323,7 @@ def test_the_app_page_does_what_it_offers(site, made, clock):
     assert client.post("/notice/seen", data={"notice": "1", "back": "https://elsewhere.example"}).headers["location"] == "/"
     who["is"] = ANN
     client.cookies.clear()
-    client.post("/admin/app/notice/end")
+    client.post("/control/notice/end")
     assert "app-notice" not in client.get("/").text
 
 
@@ -424,7 +415,7 @@ def test_the_record_shows_every_change_and_what_happened_lately(site, made):
     who["is"] = ANN
     activity.recent.clear()
     client.post("/admin/weeks/void", data={"week": str(WEEK_START), "reason": "Holiday <i>"})
-    client.post("/admin/app/names", data={"battle": "The Pit", "season": "Winter"})
+    client.post("/control/names", data={"battle": "The Pit", "season": "Winter"})
     page = client.get("/admin/record").text
     assert "Week 1 does not count" in page and "Holiday &lt;i&gt;" in page and "admin week void" in page
     assert "Week 1 does not count" not in client.get("/admin/record?area=app").text.split("What happened lately")[0]
@@ -439,4 +430,4 @@ def test_deleting_a_player_or_the_season_takes_its_rules_along(db, clock):
     admin.delete_player(db, services.load_context(db), sam, "Sam", None)
     assert control.rules(db).paused == {}
     admin.reset_season(db, services.load_context(db), None)
-    assert control.rules(db).weeks == {"void": {}, "open": {}}
+    assert control.rules(db).weeks == {"void": {}, "open": {}, "winner": {}, "points": {}}

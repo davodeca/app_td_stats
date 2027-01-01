@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% set nav = 'settings' %}
 {# The person: their record first, then everything that is not a week lives here, grouped the way a phone's own settings are:
-   this device, reading your trades, running the battle (the admin only), help, then sign out. #}
+   this device, reading your trades, the way to Control (the admin only), help, then sign out. #}
 {% macro row(href, label, symbol, value='', row_class='') %}
 <li{% if row_class %} class="{{ row_class }}"{% endif %}><a class="list-row" href="{{ href }}">
   {{ icon(symbol) }}
@@ -58,17 +58,7 @@
 {% if me.is_admin %}
 <section class="list-group" aria-labelledby="admin-title">
   <h2 class="list-title" id="admin-title">Running the battle</h2>
-  <ul class="list">
-    {{ row('/admin', 'Players and season', 'players') }}
-    {{ row('/admin/market', 'Market vote settings', 'ballot', 'A tie to settle' if shell and shell.tied else '') }}
-    {{ row('/admin/weeks', 'Weeks and reminders', 'clock') }}
-    {{ row('/admin/app', 'The app: messages and rules', 'sliders') }}
-    {{ row('/admin/intro', 'Intro and feature films', 'screen') }}
-    {{ row('/admin/record', 'Record of changes', 'record') }}
-    {{ row('/days', 'Daily submissions', 'calendar') }}
-    {{ row('/admin#feedback', 'Feedback from players', 'message') }}
-    {{ row('/status', 'Status', 'pulse') }}
-  </ul>
+  <ul class="list">{{ row('/control', 'Control', 'sliders', 'Everything about the app') }}</ul>
 </section>
 {% endif %}
 

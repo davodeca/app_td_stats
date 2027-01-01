@@ -109,12 +109,12 @@
     <label class="label" for="files">{{ 'More pictures (optional)' if have_some else 'Pictures' }}</label>
     <div class="pick-files">
       <input id="files" name="files" type="file" multiple{% if not have_some %} required{% endif %}
-             accept="image/*,video/mp4,video/quicktime,.mp4,.mov"
+             accept="image/*{% if recordings %},video/mp4,video/quicktime,.mp4,.mov{% endif %}"
              aria-describedby="files-hint" data-pictures data-max-images="{{ max_images }}" data-max-mb="{{ max_upload_mb }}">
     </div>
     <ul class="pics" data-pics hidden></ul>
     <p class="field-error" data-pics-error role="alert" hidden></p>
-    <span class="field-hint" id="files-hint">The day's orders (History tab). Up to {{ max_images }} pictures, or a recording under {{ max_seconds }} seconds.<span data-drop-hint hidden> Paste or drop them here too.</span></span>
+    <span class="field-hint" id="files-hint">The day's orders (History tab). Up to {{ fmt.plural(max_images, 'picture') }}{% if recordings %}, or a recording under {{ max_seconds }} seconds{% endif %}.<span data-drop-hint hidden> Paste or drop them here too.</span></span>
     <details class="more"><summary>What else helps</summary><p class="dim">The Balance History gives exact P&amp;L. A chart with your position gives its stop and target.</p></details>
     {% if aside %}<span class="field-hint"><a class="link" href="/pictures?state=aside">{{ fmt.plural(aside, 'picture') }} set aside</a> can be used again without uploading.</span>{% endif %}
   </div>

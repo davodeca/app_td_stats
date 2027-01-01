@@ -2055,6 +2055,25 @@ td.is-out { color: var(--text-dim); text-decoration: line-through; }
 .admin-seg { display: flex; width: fit-content; max-width: 100%; margin: 2px 0 18px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; }
 .admin-seg::-webkit-scrollbar { display: none; }
 .admin-seg > .seg-item { flex: none; scroll-snap-align: center; }
+/* Control: what is going on now, a box that finds a control by name, then every control as a row
+   that says what it is set to and opens in place. From a computer's width up, in two columns. */
+.now-rows { max-width: 680px; }
+.now-rows + .now-rows { margin-top: 6px; border-top: 1px solid var(--border); }
+.now-rows .who-name { color: var(--pc); font-weight: 600; text-decoration: none; }
+.ctl-find { display: block; max-width: 680px; margin-top: 24px; }
+.ctl-none { padding: 14px 16px 0; }
+.ctl { scroll-margin-top: calc(var(--bar-h) + var(--nav-h, 0px) + env(safe-area-inset-top) + 12px); }
+.ctl > summary { list-style: none; }
+.ctl > summary::-webkit-details-marker { display: none; }
+.list > li + li > .ctl > .list-row::before { content: ""; position: absolute; top: 0; left: 52px; right: 0; border-top: 1px solid var(--border); }
+.ctl .list-chevron { transition: transform 180ms var(--ease); }
+.ctl[open] > summary .list-chevron { transform: rotate(90deg); }
+.ctl-body { display: grid; gap: 14px; padding: 4px 16px 18px 52px; }
+.ctl-body > :is(p, form, .notice) { margin: 0; }
+.ctl-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 12rem); align-items: start; gap: 6px 14px; }
+.ctl-pair > .check { min-height: 44px; margin-top: 20px; color: var(--text); font-size: var(--fs-body); }
+.input-points { max-width: 8rem; }
+.stone-act { grid-column: 1 / -1; }
 /* The admin's message, on top of every page until it is closed. */
 .app-notice { display: flex; align-items: center; justify-content: space-between; gap: 6px 14px; margin: 14px 0 16px; padding: 10px 10px 10px var(--pad-x); border-radius: var(--radius); background: var(--accent-soft); }
 .app-notice > p { margin: 0; min-width: 0; overflow-wrap: anywhere; text-wrap: pretty; }
@@ -2509,6 +2528,7 @@ tr.is-deleted .cell.is-flagged { box-shadow: none; }
   .sb-lead { font-size: var(--fs-sub); }
   .appearance-layout { grid-template-columns: minmax(0, 1fr) minmax(340px, 400px); align-items: start; gap: 40px; }
   .appearance-layout .preview { position: sticky; top: calc(var(--bar-h) + var(--nav-h) + env(safe-area-inset-top) + 16px); order: 2; }
+  .ctl-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--gap); align-items: start; }
 }
 /* A large screen: wider still, so a breakdown's panels and tables get the room, not empty margins. */
 @media (min-width: 1441px) {
@@ -2544,6 +2564,7 @@ tr.is-deleted .cell.is-flagged { box-shadow: none; }
   .page-title { font-size: var(--fs-page); }
   .scoreboard { margin-top: 14px; padding: 14px 14px 16px; border-radius: var(--radius); }
   .notice-top { margin-top: 14px; }
+  .ctl-body { padding-left: 16px; }
 
   /* The tabs become a bar along the bottom, where a thumb reaches: icon over label,
      the current one on a pill that holds both. */

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import delta %}
 {% from "_admin.html" import said, record_list with context %}
-{% set nav = 'settings' %}{% set back = ('/admin', 'Players') %}
+{% set nav = 'control' %}{% set back = ('/admin', 'Players') %}
 {% set words = {'done': 'Saved', 'part': 'No equity yet', 'draft': 'Waiting to be checked', 'none': 'Nothing sent'} %}
 {% set own_page = who.id == me.id %}
 {% macro off(what, label) %}<form method="post" action="/admin/players/{{ who.id }}/disconnect"><input type="hidden" name="what" value="{{ what }}"><button class="btn-link" type="submit">{{ label }}</button></form>{% endmacro %}
@@ -44,6 +44,16 @@
   </details>
 </section>
 </div>
+
+{% if not own_page %}
+<form class="section form is-wide" method="post" action="/admin/players/{{ who.id }}/parts" aria-labelledby="parts-title">
+  <div class="section-head"><h2 class="label" id="parts-title">What {{ who.name }} has</h2></div>
+  <div class="chip-checks">{% for key, words in parts.items() %}<label class="chip-check" title="{{ words[1] }}"><input type="checkbox" name="on" value="{{ key }}"{% if key not in parts_off %} checked{% endif %}><span>{{ words[0] }}</span></label>{% endfor %}</div>
+  {% set gone = [] %}{% for key in off_for_all %}{% set _ = gone.append(parts[key][0]) %}{% endfor %}
+  {% if gone %}<p class="field-hint">Off for everyone: {{ gone|join(', ') }}. <a class="link" href="/control?open=parts#parts">Change that</a></p>{% endif %}
+  <div><button class="btn" type="submit">Save</button></div>
+</form>
+{% endif %}
 
 <section class="section" aria-labelledby="their-weeks">
   <div class="section-head"><h2 class="label" id="their-weeks">Their weeks</h2><a class="page-link link" href="/admin/weeks">All weeks</a></div>

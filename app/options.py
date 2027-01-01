@@ -35,11 +35,23 @@ DEFAULTS: dict[str, dict] = {
         "off": [],  # control.FEATURES players do not have
         "alerts_from": 8, "alerts_to": 22,  # the clock's alerts arrive between these hours
         "look": {},  # style, theme and accent a new device starts with
+        "look_all": False,  # the same look on every player's device, whatever they chose
+        "closed": False, "closed_note": "",  # nobody but the admin gets in, and what they read meanwhile
+        "pictures_max": 0,  # pictures in one upload; 0 is the server's own limit
+        "recordings": True,  # screen recordings are taken too
+        "readers_off": [],  # the server's own readers that are off
+        "alerts_off": [],  # automatic alerts nobody gets (push.KINDS)
+        "closing_hours": 6,  # how long before a week closes the last call goes out
+        "rank": "return",  # the season table: return | wins
+        "needs": {},  # a Monday -> what winning a week takes from that week on (control.NEEDS)
     },
     # Films that came with the app and were deleted, so a restart does not bring them back; and the music of
     # the films that do not play what they came with (films.sound_of).
     "intro": {"gone": [], "sound": {}},
-    "weeks": {"void": {}, "open": {}},  # a week's Monday -> why it does not count, or until when it takes late days
+    # Per week, by its Monday: why it does not count; until when it takes late days; who won it by the admin's
+    # word; and the points the admin added or took, per player.
+    "weeks": {"void": {}, "open": {}, "winner": {}, "points": {}},
+    "people": {"off": {}},  # a player's id -> the parts of the app that player does not have (control.PARTS)
 }
 
 

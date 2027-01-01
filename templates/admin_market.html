@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_admin.html" import admin_nav, said, record_list, picker with context %}
 {% from "_market.html" import how with context %}
-{% set nav = 'settings' %}{% set back = ('/settings', 'You') %}
+{% set nav = 'control' %}{% set back = ('/control', 'Control') %}
 {% macro at(name, value) %}
 <label class="field"><span class="label">at</span><input class="input input-time" type="time" name="{{ name }}" value="{{ value }}" required></label>
 {% endmacro %}

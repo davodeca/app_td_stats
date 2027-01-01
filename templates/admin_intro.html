@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_admin.html" import admin_nav, said, picker, record_list with context %}
 {% from "_film.html" import length with context %}
-{% set nav = 'settings' %}{% set back = ('/settings', 'You') %}
+{% set nav = 'control' %}{% set back = ('/control', 'Control') %}
 {% set states = {'draft': 'Draft', 'scheduled': 'Scheduled', 'live': 'Up', 'ended': 'Over', 'off': 'Stopped'} %}
 {% macro card(c) %}
 <li class="film-card">

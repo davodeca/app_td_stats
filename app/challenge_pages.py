@@ -138,7 +138,7 @@ def pop_ups(db: Session, player: Player) -> dict:
 
 def summary(db: Session, viewer, tasks: BackgroundTasks) -> dict:
     """For the week page: the running challenge nearest its target, and anything to say once."""
-    if viewer is None or viewer.view_only or not (viewer.is_admin or control.rules(db).has("challenge")):
+    if viewer is None or viewer.view_only or not (viewer.is_admin or control.rules(db).has("challenge", viewer.id)):
         return {}
     player = db.get(Player, viewer.id)
     if player is None:

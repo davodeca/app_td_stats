@@ -49,7 +49,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import present, services, voting
+from . import control, present, services, voting
 from .models import AppSecret, Player, PushSent, PushSubscription, Submission, Week
 
 log = logging.getLogger("tradebattle.push")
@@ -75,7 +75,6 @@ PUSH_HOSTS = ("fcm.googleapis.com", "android.googleapis.com", "push.apple.com",
               "push.services.mozilla.com", "notify.windows.com")
 MAX_DEVICES = 8  # per player; the oldest goes when a ninth subscribes
 RECORD_SIZE = 4096
-CLOSING_BEFORE = timedelta(hours=6)  # Sunday 18:00 when the week closes at midnight
 RESULTS_WITHIN = timedelta(days=8)  # an older week is never announced
 LAST_CALL = timedelta(hours=15)  # before voting closes: Sunday evening for a Monday morning
 CLOCK_SECONDS = 5 * 60
@@ -276,6 +275,9 @@ class Delivery:
 
 
 def deliveries(db: Session, players: Iterable[Player], alert: Alert) -> list[Delivery]:
+    app = control.rules(db).app
+    if alert.kind in app["alerts_off"] or app["closed"] and alert.kind in control.ALERTS:
+        return []  # the admin turned this one off, or the whole app is closed; the admin's own messages still go
     ids = [p.id for p in players if wants(p, alert.kind)]
     if not ids:
         return []
@@ -438,7 +440,7 @@ def due(db: Session, now: datetime) -> list[Delivery]:
 
     week = ctx.current
     close = services.week_close(week)
-    if close - CLOSING_BEFORE <= now < close and claim(db, f"closing:{week.id}"):
+    if close - timedelta(hours=ctx.rules.app["closing_hours"]) <= now < close and claim(db, f"closing:{week.id}"):
         waiting = [p for p in ctx.roster(week) if not p.view_only and (p.id, week.id) not in data.confirmed]
         number = services.week_number(ctx.season, week)
         hours = max(1, round((close - now).total_seconds() / 3600))
@@ -450,18 +452,22 @@ def due(db: Session, now: datetime) -> list[Delivery]:
     closed = [(i, w) for i, w in enumerate(ctx.weeks) if services.week_close(w) <= now]
     if closed and awake(ctx, local):
         index, last = closed[-1]
-        if (now - services.week_close(last) < RESULTS_WITHIN and data.summary.decided[index]
+        if (now - services.week_close(last) < RESULTS_WITHIN and data.summary.final[index]
                 and claim(db, f"results:{last.id}")):
             detail = services.week_detail(db, data, last)
             number = services.week_number(ctx.season, last)
-            if detail.winner is not None:
+            if detail.named:
+                who = f"{detail.winner.name} won" if detail.winner else "no winner"
+                alert = Alert("results", f"Week {number}: {who}", f"The admin decided: {detail.named}", week_url(last), f"results-{last.id}")
+            elif detail.winner is not None:
                 best = next(pw for pw in detail.players if pw.player.id == detail.winner.id)
                 margin = present.signed(detail.margin).lstrip("+")
-                body = f"{present.pct(best.ret.return_pct)}, {margin} points ahead of the next best."
+                body = f"{present.pct(best.ret.return_pct)}, " + (
+                    f"{margin} points ahead of the next best." if detail.margin is not None else present.result(detail).split(", ", 1)[1] + ".")
                 alert = Alert("results", f"Week {number}: {detail.winner.name} won", body, week_url(last),
                               f"results-{last.id}")
             else:
-                alert = Alert("results", f"Week {number}: a draw", "The best returns finished level.",
+                alert = Alert("results", f"Week {number}: no winner", present.result(detail) + ".",
                               week_url(last), f"results-{last.id}")
             items.extend(deliveries(db, ctx.roster(last), alert))
     items.extend(market_due(db, ctx, now))

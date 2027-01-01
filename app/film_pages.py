@@ -63,7 +63,7 @@ def pack(film: Film) -> dict:
 
 def due_film(request: Request, shell: Optional[dict], me) -> Optional[Film]:
     """The film to open over this page, if this player owes one."""
-    if shell is None or me is None or me.is_admin or request.url.path not in ASKED_ON:
+    if shell is None or me is None or me.is_admin or web.as_player(request) or request.url.path not in ASKED_ON:
         return None
     player = shell["db"].get(Player, me.id)
     return films.due(shell["db"], player, services.now()) if player is not None else None

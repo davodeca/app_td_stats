@@ -1,14 +1,16 @@
 {% extends "base.html" %}
 {% from "_macros.html" import delta %}
 {% from "_admin.html" import admin_nav, said, record_list with context %}
-{% set nav = 'settings' %}{% set back = ('/settings', 'You') %}
+{% set nav = 'control' %}{% set back = ('/control', 'Control') %}
 {% set words = {'done': 'Saved', 'part': 'No equity yet', 'draft': 'Waiting to be checked', 'none': 'Nothing yet'} %}
 {% macro week_card(r) %}
 {% set missing = r.entries|rejectattr('state', 'equalto', 'done')|rejectattr('player.view_only')|list %}
 <details class="week-edit" id="w-{{ r.week.week_start }}"{% if r.current or r.own %} open{% endif %}>
   <summary><span class="stone-name">Week {{ r.number }}</span> <span class="page-meta">{{ fmt.week_range(r.week.week_start, r.week.week_end) }}</span>
-    <span class="week-edit-now">{% if r.void %}Does not count{% elif r.current %}This week{% elif r.own %}Open again{% elif r.open %}Takes late days{% elif r.winner %}{{ r.winner.name }} won{% else %}Closed{% endif %}</span></summary>
+    <span class="week-edit-now">{% if r.void %}Does not count{% elif r.current %}This week{% elif r.own %}Open again{% elif r.open %}Takes late days{% elif r.winner %}{{ r.winner.name }} won{% elif r.named %}No winner{% else %}Closed{% endif %}</span></summary>
   {% if r.void %}<p class="dim">Left out: {{ r.void }}</p>{% endif %}
+  {% if r.named and not r.void %}<p class="dim">You decided who won: {{ r.named.reason }}</p>{% endif %}
+  {% for who, points, why in r.points %}<p class="dim">{{ who.name }}: {{ fmt.signed(points) }} points from you, {{ why }}</p>{% endfor %}
   <ul class="who-rows">
     {% for e in r.entries %}
     <li class="who-row pc-{{ fmt.player_token(e.player.accent_color) }}">
@@ -35,6 +37,23 @@
         <input class="input input-date" type="date" name="day" value="{{ tomorrow }}" min="{{ today }}" max="{{ last_day }}" required aria-label="Take days until">
         <input class="input input-time" type="time" name="at" value="18:00" required aria-label="at">
         <button class="btn" type="submit">Take days until then</button></form>
+    </details>
+    {% endif %}
+    {% if r.over and not r.void and r.entries %}
+    <details class="more"><summary>Say who won</summary>
+      {% if r.named %}<form class="found-row" method="post" action="/admin/weeks/winner"><input type="hidden" name="week" value="{{ r.week.week_start }}"><input type="hidden" name="player" value=""><span>{{ r.winner.name if r.winner else 'Nobody' }}, by your word</span><button class="btn-link" type="submit">Go by the scores again</button></form>{% endif %}
+      <form class="form-line" method="post" action="/admin/weeks/winner"><input type="hidden" name="week" value="{{ r.week.week_start }}">
+        <span class="select"><select name="player" aria-label="Who won">{% for e in r.entries %}<option value="{{ e.player.id }}">{{ e.player.name }}</option>{% endfor %}<option value="0">Nobody</option></select></span>
+        <input class="input" name="reason" maxlength="200" required autocomplete="off" placeholder="Why, for everyone to read" aria-label="Reason"><button class="btn" type="submit">Decide it</button></form>
+    </details>
+    {% endif %}
+    {% if not r.void and r.entries %}
+    <details class="more"><summary>Add or take points</summary>
+      <p class="dim">Percentage points on their return. Leave the points empty to take yours back.</p>
+      <form class="form-line" method="post" action="/admin/weeks/points"><input type="hidden" name="week" value="{{ r.week.week_start }}">
+        <span class="select"><select name="player" aria-label="Whose return">{% for e in r.entries %}<option value="{{ e.player.id }}">{{ e.player.name }}</option>{% endfor %}</select></span>
+        <input class="input input-points" name="points" maxlength="8" autocomplete="off" placeholder="1.5 or -2" aria-label="Points">
+        <input class="input" name="reason" maxlength="200" autocomplete="off" placeholder="Why, for everyone to read" aria-label="Reason"><button class="btn" type="submit">Save</button></form>
     </details>
     {% endif %}
     <details class="more"><summary>{{ 'Count it again' if r.void else 'Leave it out of the scores' }}</summary>
