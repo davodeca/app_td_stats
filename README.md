@@ -24,7 +24,7 @@ latest figures by themselves when you come back to the app after a minute or
 more.
 
 The icon it gets is the one picked under Appearance, Home Screen icon
-(Graphite, Glass, Light or Mono) at the moment of adding. An iPhone keeps that
+(eight of them, Graphite first) at the moment of adding. An iPhone keeps that
 icon: to change it, pick another in Safari, add the app again and remove the
 old one. The Android app switches its own icon (`android/README.md`).
 
@@ -146,14 +146,20 @@ checked every 5 minutes by the server while it is awake, and only on Render
    win rate, profit factor, drawdown, by symbol and by side, and plain
    statements about what the numbers show (a loss above 2% of the account,
    bigger size straight after a loss, losers held longer than winners, ...).
-   When the captures show a trip's stop (a Stop Loss on the order that opened
+   When the pictures show a trip's stop (a Stop Loss on the order that opened
    it, or a stop order, often one cancelled when the trade closed another
    way), the page also gives its planned risk: entry to stop times size, as a
    share of the account, the result in R (net ÷ planned risk, so −1R is a
    loss of exactly what was planned) and the planned reward / risk when a
    take-profit shows too. Cancelled and rejected orders are kept for this,
    with only the values both readings agreed on, and never scored. A trip
-   with no stop in the captures is called that, not "no stop used".
+   with no stop in the pictures is called that, not "no stop used".
+   The page opens on the key figures. The other comparisons, further notes,
+   averages, the tables by symbol, side and day, the full AI read and its
+   grades unfold, and three ticks add keywords, stop and risk, or size and time
+   to each trip. What is open is the same on every player's panel and is kept on
+   the device (cookie `tb-report`, `main.report_parts`); **Key figures /
+   Everything** sets all of it at once.
    **Write the deep breakdown** asks the model, in one call, for each player's
    strategy, what worked, the risks and a good / fair / poor read on the
    notable trades. It runs in the background because a busy model can take a
@@ -577,8 +583,8 @@ parts pulled in different directions, this is what was done and why.
   Francisco on an iPhone, Roboto on Android, nothing downloaded), Graphite greys
   in even steps, grouped cards with no outline, large page titles and an iPhone
   segmented control. Appearance keeps four choices on the device in cookies:
-  theme (Graphite, Pure black, Light, Match phone), accent colour (now nine;
-  see Three styles below), text size (every size is in rem) and motion.
+  theme (now seven) and accent colour (now twelve; see One type scale, icon
+  families below), text size (every size is in rem) and motion.
   The tabs are This week, Submit, Breakdown, History and Settings; everything
   that is not a week (Appearance, the widget, installing, your AI keys,
   feedback, signing out, and for the admin the players, feedback and Status)
@@ -622,6 +628,18 @@ parts pulled in different directions, this is what was done and why.
   every theme and accent (`test_text_stays_readable_on_the_glass_itself`).
   Apple's bending of the picture behind the glass is left out: only Chrome can
   draw it on a web page, and it is slow there.
+- **One type scale, icon families, more themes** (2027-01-01, asked for). Every
+  size, line height and letter spacing is a token (`--fs-*`, `--lh-*`, `--ls-*`
+  in `static/app.css`), and a test refuses any other. Icons come from
+  `app/icons.py` in five families (Line, Bold, Two-tone, Solid, Sharp; the style
+  picks one by itself). Themes are Graphite, Midnight, Espresso, Pure black,
+  Light, Sand and Match phone: the tinted ones are light or dark underneath
+  (`data-tint`, `main.TINTS`). Accents add Indigo, Crimson and Olive. Every pair
+  of theme and accent passes 4.5:1 in `tests/test_design.py`.
+- **Text is short, detail unfolds** (2027-01-01, asked for): a page says what you
+  need to decide in one line, and the explanation sits in a fold under it. The
+  app says "picture" throughout. The instruction to the models still says
+  "captures", because breakdowns already written are matched by that text.
 - **The tabs are Week, Submit, Challenge, Breakdown and You.** History sits under
   Week; You holds the profile, pictures and everything Settings did.
 - **Pages change in place** (asked for: smoother, less like a website): a tap on
