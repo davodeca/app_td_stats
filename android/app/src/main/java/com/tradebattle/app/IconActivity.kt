@@ -10,7 +10,7 @@ import android.widget.Toast
  * Changes the launcher icon. The site's Appearance page links here (tradebattle://icon?style=...,
  * an intent link naming this package) once a style is picked under Home Screen icon. Exported so
  * Chrome can reach it; any page could open it, so it changes nothing until the person taps Change
- * icon, and takes only the four known styles.
+ * icon, and takes only the styles Icons.kt knows.
  */
 class IconActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {

@@ -2,12 +2,12 @@
 {% set nav = 'settings' %}
 {# The person: their record first, then everything that is not a week lives here, grouped the way a phone's own settings are:
    this device, reading your trades, running the battle (the admin only), help, then sign out. #}
-{% macro row(href, label, icon, value='', row_class='') %}
+{% macro row(href, label, symbol, value='', row_class='') %}
 <li{% if row_class %} class="{{ row_class }}"{% endif %}><a class="list-row" href="{{ href }}">
-  <svg class="list-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="{{ icon }}"/></svg>
+  {{ icon(symbol) }}
   <span class="list-label">{{ label }}</span>
   {% if value %}<span class="list-value">{{ value }}</span>{% endif %}
-  <svg class="list-chevron" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M9 5l7 7-7 7"/></svg>
+  {{ icon('forward', 'list-chevron', 16) }}
 </a></li>
 {% endmacro %}
 {% block content %}
@@ -21,27 +21,27 @@
     <span class="profile-name">{{ me.name }}</span>
     <span class="profile-meta">Signed in on this device{% if me.is_admin %} &middot; runs the battle{% elif me.view_only %} &middot; view only{% endif %}</span>
   </span>
-  <svg class="list-chevron" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M9 5l7 7-7 7"/></svg>
+  {{ icon('forward', 'list-chevron', 16) }}
 </a>
 
 <section class="list-group" aria-labelledby="record-title">
   <h2 class="list-title" id="record-title">Your record</h2>
   <ul class="list">
-    {{ row('/profile', 'Profile and records', 'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM17 6h2.5a.5.5 0 0 1 .5.5V8a3 3 0 0 1-3 3M7 6H4.5a.5.5 0 0 0-.5.5V8a3 3 0 0 0 3 3') }}
-    {% if has_part(me, shell, 'desk') %}{{ row('/desk', 'Desk', 'M4 5h16v11H4zM8 20h8M12 16v4M7.5 8.5l2 2-2 2M12 12.5h3.5', 'Your widgets') }}{% endif %}
-    {% if has_part(me, shell, 'pictures') %}{{ row('/pictures', 'Your pictures', 'M5 5h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM4.5 16.5l4.5-5 4 4 2.5-2.5 4 4M15.5 10.2a1.4 1.4 0 1 0 0-2.8 1.4 1.4 0 0 0 0 2.8') }}{% endif %}
-    {{ row('/market', 'Market vote', 'M4 20h16M6 16l4-5 3.5 3L19 7M19 7h-4M19 7v4', shell.market.name ~ ' this week' if shell and shell.market else '') }}
-    {{ row('/history', 'Weeks and days', 'M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17zM12 7.5V12l3 2') }}
+    {{ row('/profile', 'Profile and records', 'week') }}
+    {% if has_part(me, shell, 'desk') %}{{ row('/desk', 'Desk', 'desk', 'Your widgets') }}{% endif %}
+    {% if has_part(me, shell, 'pictures') %}{{ row('/pictures', 'Your pictures', 'pictures') }}{% endif %}
+    {{ row('/market', 'Market vote', 'market', shell.market.name ~ ' this week' if shell and shell.market else '') }}
+    {{ row('/history', 'Weeks and days', 'clock') }}
   </ul>
 </section>
 
 <section class="list-group" aria-labelledby="device-title">
   <h2 class="list-title" id="device-title">This device</h2>
   <ul class="list">
-    {{ row('/appearance', 'Appearance', 'M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17zM12 3.5v17M12 8l5-3.4M12 12.5l7.6-4.4M12 17l8-4.6', summary) }}
-    {{ row('/alerts', 'Alerts', 'M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 2h-14l1.5-2zM10 20.5a2.2 2.2 0 0 0 4 0') }}
-    {{ row('/widget', 'Home-screen widget', 'M5 4h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM14 4h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM5 13h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1zM14 13h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1z') }}
-    {{ row('/install', 'Install the app', 'M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM12 7.5v6.5M9.5 11.5 12 14l2.5-2.5M10.5 18h3', '', 'list-install') }}
+    {{ row('/appearance', 'Appearance', 'drop', summary) }}
+    {{ row('/alerts', 'Alerts', 'bell') }}
+    {{ row('/widget', 'Home-screen widget', 'widget') }}
+    {{ row('/install', 'Install the app', 'phone', '', 'list-install') }}
   </ul>
 </section>
 
@@ -49,7 +49,7 @@
 <section class="list-group" aria-labelledby="reading-title">
   <h2 class="list-title" id="reading-title">Reading your trades</h2>
   <ul class="list">
-    {{ row('/keys', 'Your AI keys', 'M8 15a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7zM11.5 11.5H20.5M18 11.5v3M15 11.5v2') }}
+    {{ row('/keys', 'Your AI keys', 'key') }}
   </ul>
   <p class="list-foot">A Gemini or Groq key of your own, for when the shared readings run out.</p>
 </section>
@@ -59,15 +59,15 @@
 <section class="list-group" aria-labelledby="admin-title">
   <h2 class="list-title" id="admin-title">Running the battle</h2>
   <ul class="list">
-    {{ row('/admin', 'Players and season', 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M15.5 5.3a3 3 0 0 1 0 5.4M17 14.2a5.5 5.5 0 0 1 3.5 4.8') }}
-    {{ row('/admin/market', 'Market vote settings', 'M5 5h14v14H5zM8.5 12l2.5 2.5 4.5-5', 'A tie to settle' if shell and shell.tied else '') }}
-    {{ row('/admin/weeks', 'Weeks and reminders', 'M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17zM12 7.5V12l3 2') }}
-    {{ row('/admin/app', 'The app: messages and rules', 'M4 7h9M17 7h3M4 17h3M11 17h9M15 9.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM9 19.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z') }}
-    {{ row('/admin/intro', 'Intro and feature films', 'M4.5 5h15a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM10 9l5 3-5 3z') }}
-    {{ row('/admin/record', 'Record of changes', 'M6 3.5h9l3.5 3.5v13H6zM9 10h6M9 13.5h6M9 17h4') }}
-    {{ row('/days', 'Daily submissions', 'M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM4 9.5h16M8.5 3v4M15.5 3v4M8 13.5l2 2 4-4') }}
-    {{ row('/admin#feedback', 'Feedback from players', 'M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-7l-4 3.5V16H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z') }}
-    {{ row('/status', 'Status', 'M3 12h4l2.5-6 5 12 2.5-6h4') }}
+    {{ row('/admin', 'Players and season', 'players') }}
+    {{ row('/admin/market', 'Market vote settings', 'ballot', 'A tie to settle' if shell and shell.tied else '') }}
+    {{ row('/admin/weeks', 'Weeks and reminders', 'clock') }}
+    {{ row('/admin/app', 'The app: messages and rules', 'sliders') }}
+    {{ row('/admin/intro', 'Intro and feature films', 'screen') }}
+    {{ row('/admin/record', 'Record of changes', 'record') }}
+    {{ row('/days', 'Daily submissions', 'calendar') }}
+    {{ row('/admin#feedback', 'Feedback from players', 'message') }}
+    {{ row('/status', 'Status', 'pulse') }}
   </ul>
 </section>
 {% endif %}
@@ -75,8 +75,8 @@
 <section class="list-group" aria-labelledby="help-title">
   <h2 class="list-title" id="help-title">Help</h2>
   <ul class="list">
-    {{ row('/films', 'Films', 'M8 5.5l10.5 6.5L8 18.5z') }}
-    {% if has_part(me, shell, 'feedback') %}{{ row('/feedback', 'Send feedback', 'M4 12l16-8-6 16-2.5-6.5L4 12zM11.5 13.5 20 4') }}{% endif %}
+    {{ row('/films', 'Films', 'play') }}
+    {% if has_part(me, shell, 'feedback') %}{{ row('/feedback', 'Send feedback', 'send') }}{% endif %}
   </ul>
 </section>
 

@@ -365,7 +365,8 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
                                                          "Match phone", "Accent colour", "Ocean", "Violet", "Emerald",
                                                          "Teal", "Sky", "Amber", "Coral", "Rose", "More choices",
                                                          "Text size", "Standard", "Larger", "Motion", "Less motion",
-                                                         "Reset to default", "Kept on this device"])
+                                                         "Reset to default", "For this device only", "Midnight", "Espresso", "Sand",
+                                                         "Two-tone", "Solid", "Indigo", "Crimson", "Olive", "How to change it on a phone"])
     must('data-theme="dark" data-accent="blue" data-text="standard" data-motion="system"' in pages[-1][3],
          "with no choice made, a page should be Graphite and blue at the standard size, following the phone's motion")
     chosen = rival.post("/appearance", data={"theme": "light", "accent": "green", "text": "larger", "motion": "reduced"})
@@ -382,6 +383,11 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     must('data-theme="black" data-accent="violet" data-text="large"' in pages[-1][3]
          and '<meta name="theme-color" content="#000000">' in pages[-1][3]
          and 'content="black-translucent"' in pages[-1][3], "Pure black should reach the status bar too")
+    rival.post("/appearance", data={"theme": "sand", "accent": "crimson", "icons": "duo"})
+    snap("home_sand", "/", by=rival, expect=["Season standings"])
+    must('data-theme="light" data-accent="crimson"' in pages[-1][3] and 'data-tint="sand" data-icons="duo"' in pages[-1][3]
+         and '<meta name="theme-color" content="#F5EEE2">' in pages[-1][3], "a tinted theme is light underneath and colours the status bar")
+    rival.post("/appearance", data={"icons": "auto"})
     must('data-theme="dark" data-accent="blue"' in client.get("/").text, "the choice belongs to the device that made it")
     rival.post("/appearance", data={"theme": "dark", "accent": "blue", "text": "standard", "motion": "system"})
 

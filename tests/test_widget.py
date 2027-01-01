@@ -213,7 +213,7 @@ def test_the_android_widget_reads_only_fields_the_server_sends(monkeypatch):
     # the accents (fill, text on dark, text on light), as on the site's Appearance page
     blocks = {"blue": re.search(r":root\s*\{(.*?)\}", CSS, re.S).group(1)}
     blocks |= {m.group(1): m.group(2) for m in re.finditer(r':root\[data-accent="(\w+)"\]\s*\{(.*?)\}', CSS)}
-    assert len(blocks) == 9
+    assert set(blocks) == set(main.ACCENTS)
     for accent, block in blocks.items():
         fill, hi, lo = (hex_of(f"a-{part}", block) for part in ("fill", "hi", "lo"))
         assert f"{accent.upper()}(0xFF{fill}, 0xFF{hi}, 0xFF{lo})" in palette, accent
@@ -698,7 +698,7 @@ def test_the_widgets_terminals_are_the_sites():
     def token(name: str, css: str) -> str:
         return re.search(rf"--{name}:\s*#([0-9A-F]{{6}})", css).group(1)
 
-    larp = block(':root[data-style="larp"] {'.rstrip(" {"))
+    larp = re.search(r'^:root\[data-style="larp"\] \{(.*?)\}', CSS, re.S | re.M).group(1)
     gain, loss = kt_colour("TermGain"), kt_colour("TermLoss")
     assert (gain, loss) == ("#" + token("pos", larp), "#" + token("neg", larp))
     for term in ("slate", "amber", "green", "navy"):
@@ -850,9 +850,9 @@ def test_the_app_switches_its_icon_from_the_sites_link():
     manifest = (ANDROID / "AndroidManifest.xml").read_text(encoding="utf-8")
     aliases = re.findall(r'<activity-alias\s+android:name="([^"]+)"\s+android:enabled="(\w+)"', manifest)
     assert aliases == [("com.google.androidbrowserhelper.trusted.LauncherActivity", "true"),
-                       (".IconGlass", "false"), (".IconLight", "false"), (".IconMono", "false")]
-    assert manifest.count('android:targetActivity=".SiteActivity"') == 4
-    assert manifest.count("android.intent.category.LAUNCHER") == 4  # only the entries, not SiteActivity
+                       *((f".Icon{style.capitalize()}", "false") for style in main.ICONS[1:])]
+    assert manifest.count('android:targetActivity=".SiteActivity"') == len(main.ICONS)
+    assert manifest.count("android.intent.category.LAUNCHER") == len(main.ICONS)  # only the entries, not SiteActivity
     for name, _ in aliases[1:]:
         assert f'"com.tradebattle.app{name}"' in icons, name
     for style in main.ICONS:

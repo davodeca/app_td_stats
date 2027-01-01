@@ -1,13 +1,13 @@
 {% set device_look = appearance(request) %}{% set desk = desk_of(request, shell) if me else none %}<!doctype html>
-<html lang="en" data-theme="{{ device_look.theme }}" data-accent="{{ device_look.accent }}" data-text="{{ device_look.text }}" data-motion="{{ device_look.motion }}" data-style="{{ device_look.style }}" data-glass="{{ device_look.glass }}" data-density="{{ device_look.density }}" data-start="{{ device_look.start }}" data-icon="{{ device_look.icon }}" data-term="{{ device_look.term }}" data-face="{{ device_look.face }}" data-frame="{{ device_look.frame }}" data-screen="{{ device_look.screen }}"{% for side, token in glass_light(shell, me) %} data-{{ side }}="{{ token }}"{% endfor %}>
+<html lang="en" data-theme="{{ theme_base(device_look.theme) }}" data-accent="{{ device_look.accent }}" data-text="{{ device_look.text }}" data-motion="{{ device_look.motion }}" data-style="{{ device_look.style }}" data-glass="{{ device_look.glass }}" data-density="{{ device_look.density }}" data-start="{{ device_look.start }}" data-icon="{{ device_look.icon }}" data-term="{{ device_look.term }}" data-face="{{ device_look.face }}" data-frame="{{ device_look.frame }}" data-screen="{{ device_look.screen }}" data-tint="{{ device_look.theme }}" data-icons="{{ device_look.icons }}"{% for side, token in glass_light(shell, me) %} data-{{ side }}="{{ token }}"{% endfor %}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>{{ title }} · TradeBattle</title>
 {# Appearance (Graphite is the app's own look). The browser's own controls and the status bar follow it. #}
-{% if device_look.theme == 'light' %}
+{% if theme_base(device_look.theme) == 'light' %}
 <meta name="color-scheme" content="light">
-{% elif device_look.theme == 'system' %}
+{% elif theme_base(device_look.theme) == 'system' %}
 <meta name="color-scheme" content="light dark">
 {% else %}
 <meta name="color-scheme" content="dark">
@@ -15,19 +15,19 @@
 <meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
 {# The status bar takes the page's own colour in each style (app/main.py BAR_COLOURS). app.js keeps it in step. #}
 {% set light_bar, dark_bar = bar_colours(device_look) %}
-{% if device_look.theme == 'light' %}
+{% if theme_base(device_look.theme) == 'light' %}
 <meta name="theme-color" content="{{ light_bar }}">
-{% elif device_look.theme == 'system' %}
+{% elif theme_base(device_look.theme) == 'system' %}
 <meta name="theme-color" content="{{ light_bar }}" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="{{ dark_bar }}" media="(prefers-color-scheme: dark)">
-{% elif device_look.theme == 'black' %}
+{% elif theme_base(device_look.theme) == 'black' %}
 <meta name="theme-color" content="#000000">
 {% else %}
 <meta name="theme-color" content="{{ dark_bar }}">
 {% endif %}
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="{{ 'black-translucent' if device_look.theme in ('dark', 'black') else 'default' }}">
+<meta name="apple-mobile-web-app-status-bar-style" content="{{ 'black-translucent' if theme_base(device_look.theme) in ('dark', 'black') else 'default' }}">
 <meta name="apple-mobile-web-app-title" content="TradeBattle">
 {# The card a chat app shows for a shared link. Crawlers follow the redirect to /login, so every page carries it. #}
 <meta name="description" content="A weekly trading competition among friends. Upload your trades, check what the AI read, and see who leads.">
@@ -98,18 +98,18 @@
   {% if me %}
   <nav class="subnav" aria-label="Pages">
     {% set tabs = [
-      ('week', '/', 'Week', 'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM17 6h2.5a.5.5 0 0 1 .5.5V8a3 3 0 0 1-3 3M7 6H4.5a.5.5 0 0 0-.5.5V8a3 3 0 0 0 3 3'),
-      ('submit', '/submit', 'Submit', 'M12 15V4M7.5 8.5 12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3'),
-      ('challenge', '/challenges', 'Challenge', 'M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17zM12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM12 11.9v.2'),
-      ('breakdown', '/breakdown', 'Breakdown', 'M4 20h16M7 16v-4M12 16V7M17 16v-7'),
+      ('week', '/', 'Week', 'week'),
+      ('submit', '/submit', 'Submit', 'submit'),
+      ('challenge', '/challenges', 'Challenge', 'challenge'),
+      ('breakdown', '/breakdown', 'Breakdown', 'breakdown'),
     ] %}
-    {% set tabs = tabs + [('settings', '/settings', 'You', 'M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4.5 20a7.5 7.5 0 0 1 15 0')] %}
+    {% set tabs = tabs + [('settings', '/settings', 'You', 'you')] %}
     {# The desk is a tab where the tabs have the room. A phone opens it from This week, or from the strip in LARP. #}
-    {% if has_part(me, shell, 'desk') %}{% set tabs = [('desk', '/desk', 'Desk', 'M4 5h16v11H4zM8 20h8M12 16v4M7.5 8.5l2 2-2 2M12 12.5h3.5')] + tabs %}{% endif %}
-    {% for key, href, label, icon in tabs if not (key == 'submit' and me.view_only) and (key != 'challenge' or has_part(me, shell, 'challenge')) %}
+    {% if has_part(me, shell, 'desk') %}{% set tabs = [('desk', '/desk', 'Desk', 'desk')] + tabs %}{% endif %}
+    {% for key, href, label, symbol in tabs if not (key == 'submit' and me.view_only) and (key != 'challenge' or has_part(me, shell, 'challenge')) %}
     <a href="{{ href }}"{% if key == 'desk' %} class="tab-desk"{% endif %}{% if nav == key %} aria-current="page"{% endif %}>
       <span class="tab-ink" aria-hidden="true"></span>
-      <svg class="tab-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="{{ icon }}"/></svg>
+      {{ icon(symbol, 'tab-icon') }}
       <span class="tab-label">{{ label }}</span>
     </a>
     {% endfor %}
@@ -124,7 +124,7 @@
   </form>
   {% endif %}
   {# A page under a tab leads back to it, the way a phone's own settings do. #}
-  {% if back and me %}<a class="back-link" href="{{ back[0] }}"><svg class="back-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M15 5l-7 7 7 7"/></svg>{{ back[1] }}</a>{% endif %}
+  {% if back and me %}<a class="back-link" href="{{ back[0] }}">{{ icon('back', 'back-icon') }}{{ back[1] }}</a>{% endif %}
   {% block content %}{% endblock %}
   {% if desk and not desk_page and not no_module %}{{ module(desk, nav) }}{% endif %}
   </main>

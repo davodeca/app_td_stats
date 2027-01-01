@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from app import main, present
+from app import icons, main, present
 
 ROOT = Path(__file__).resolve().parent.parent
 CSS = (ROOT / "static" / "app.css").read_text(encoding="utf-8")
@@ -32,6 +32,7 @@ SPEC_TOKENS = {
     "--sw-graphite": "#0B0B0D", "--sw-black": "#000000", "--sw-light": "#F2F2F7",
     "--sw-card-dark": "#1C1C1E", "--sw-card-light": "#FFFFFF", "--sw-line-light": "#D1D1D6", "--sw-mono": "#636366",
     "--sw-pos": "#30D158", "--sw-neg": "#FF6961", "--sw-pos-light": "#187232", "--sw-neg-light": "#C42B2B",
+    "--sw-indigo": "#4B4FC4", "--sw-crimson": "#BE2945", "--sw-olive": "#5C6B0E",
     "--sw-blue": "#0066CC", "--sw-violet": "#7559D1", "--sw-green": "#1E7B3C", "--sw-teal": "#0F766E",
     "--sw-sky": "#0369A1", "--sw-amber": "#9A5A00", "--sw-orange": "#C0392B", "--sw-pink": "#C8255E",
     "--sw-larp": "#06080B", "--sw-larp-card": "#0C1116", "--sw-larp-edge": "#2A3540", "--sw-larp-grid": "#161D25",
@@ -64,7 +65,22 @@ ACCENT_TOKENS = {
     "amber": ("#9A5A00", "#844C00", "#F7C25E", "#7E4A00", "#30230A", "#FBEFD8"),
     "orange": ("#C0392B", "#A83224", "#FF9E8A", "#A83224", "#3A1712", "#FCE7E2"),
     "pink": ("#C8255E", "#AE1F51", "#FF8DB3", "#AE1F51", "#3A1525", "#FBE6EE"),
+    "indigo": ("#4B4FC4", "#3E41AC", "#B3B8FF", "#3E41AC", "#1C1E3D", "#E8E9FB"),
+    "crimson": ("#BE2945", "#A21E38", "#FF96A6", "#A21E38", "#35131B", "#FAE5E8"),
+    "olive": ("#5C6B0E", "#4D5A0A", "#CFDD6E", "#4D5A0A", "#23280C", "#EFF3D8"),
     "graphite": ("#636366", "#545458", "#C7C7CC", "#545458", "#333336", "#E8E8ED"),
+}
+# The tinted themes, for Clean and Glass: what they change on top of dark or light.
+TINT_TOKENS = {
+    "midnight": {"--bg": "#0A1020", "--surface": "#141C31", "--surface-2": "#1A233B", "--surface-3": "#232D49", "--raised": "#3F4B70", "--cover": "#161F36",
+                 "--border": "#243050", "--border-strong": "#34426A", "--text": "#EEF2FB", "--text-dim": "#ABB6D2", "--text-faint": "#3F4B70",
+                 "--neg": "#FF8F87", "--lit-none": "#7C93D6"},
+    "espresso": {"--bg": "#15100D", "--surface": "#221B17", "--surface-2": "#2A221D", "--surface-3": "#342A24", "--raised": "#57483E", "--cover": "#251E19",
+                 "--border": "#33291F", "--border-strong": "#4A3C31", "--text": "#F7F1EA", "--text-dim": "#BBAD9E", "--text-faint": "#57483E",
+                 "--neg": "#FF8F87", "--lit-none": "#C9A27C"},
+    "sand": {"--bg": "#F5EEE2", "--surface": "#FCF8F0", "--surface-2": "#F6F0E4", "--surface-3": "#EAE1D0", "--raised": "#FFFDF8", "--cover": "#FFFCF6",
+             "--border": "#E2D8C5", "--border-strong": "#CDBFA6", "--text": "#221C12", "--text-dim": "#574C3B", "--text-faint": "#CDBFA6",
+             "--pos": "#0F5E26", "--neg": "#A81E1E", "--lit-none": "#E3CFA4", "--p1": "#704608", "--p2": "#13557A", "--p3": "#863A1B", "--p4": "#42570F"},
 }
 # LARP, the trading-terminal style (app.css section 9): blue-black greys, a faint grid, cyan for
 # neutral information and amber for warnings. The players keep their own colours (Clean's), so a
@@ -131,6 +147,7 @@ GLASS_OCEAN = "#6BB3FF"  # the one accent whose words are lighter on glass than 
 STYLES = ("glass", "clean", "larp")
 ACCENT_PARTS = ("--a-fill", "--a-press", "--a-hi", "--a-lo", "--a-tint-d", "--a-tint-l")
 THEMES = ("graphite", "black", "light")
+TINTED = (*THEMES, *TINT_TOKENS)  # for the two styles the tinted themes are for
 ACCENTS = ("blue",) + tuple(ACCENT_TOKENS)
 
 
@@ -149,6 +166,14 @@ def black_block() -> str:
 
 def accent_blocks() -> dict[str, str]:
     return dict(re.findall(r':root\[data-accent="(\w+)"\]\s*\{(.*?)\}', CSS, re.S))
+
+
+def tint_block(name: str) -> str:
+    return re.search(rf':root\[data-tint="{name}"\]:not\(\[data-style="larp"\]\)\s*\{{(.*?)\}}', CSS, re.S).group(1)
+
+
+def is_light(theme: str) -> bool:
+    return main.theme_base(theme) == "light"
 
 
 def larp_blocks() -> tuple[str, str, list[str]]:
@@ -204,7 +229,10 @@ def tokens(block: str | None = None) -> dict[str, str]:
 def palette(theme: str, accent: str, style: str = "clean", term: str = "slate") -> dict[str, str]:
     """The colours a page is drawn with in one theme, accent and style, the way the stylesheet maps them."""
     colours = dict(SPEC_TOKENS)
+    tint, theme = TINT_TOKENS.get(theme, {}), main.theme_base(theme)
     colours.update({"black": BLACK_TOKENS, "light": LIGHT_TOKENS}.get(theme, {}))
+    if style == "clean":
+        colours.update(tint)
     # --info and --warn follow the dim text and the loss colour, unless a style sets its own
     colours.update({"--info": colours["--text-dim"], "--warn": colours["--neg"], "--warn-soft": colours["--neg-soft"]})
     if style == "larp":
@@ -217,7 +245,8 @@ def palette(theme: str, accent: str, style: str = "clean", term: str = "slate") 
     if style == "glass":
         colours.update(GLASS_TOKENS)
         colours.update({"black": GLASS_BLACK_TOKENS, "light": GLASS_LIGHT_TOKENS}.get(theme, {}))
-        colours.update({"--info": colours["--text-dim"]})
+        colours.update(tint)
+        colours.update({"--info": colours["--text-dim"], "--warn": colours["--neg"]})
     if accent != "blue":
         colours.update(zip(ACCENT_PARTS, ACCENT_TOKENS[accent]))
     elif style == "glass":
@@ -292,6 +321,16 @@ def test_each_theme_and_accent_is_exactly_its_palette():
     assert len(light) == 2 and all(tokens(block) == GLASS_LIGHT_TOKENS for block in light)
     assert ':root[data-style="glass"][data-accent="blue"] { --a-hi: ' + GLASS_OCEAN + "; }" in CSS
     assert '@media (prefers-color-scheme: light) {\n  :root[data-style="glass"][data-theme="system"]' in CSS
+    # the tinted themes: after every block they outrank by order alone, and the same page colour in the
+    # status bar (main and app.js) and in the picture on Appearance
+    app_js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+    assert set(TINT_TOKENS) == set(main.TINTS) and set(main.TINTS) < set(main.THEMES)
+    for name, (base, page) in main.TINTS.items():
+        assert tokens(tint_block(name)) == TINT_TOKENS[name] and page == TINT_TOKENS[name]["--bg"], name
+        assert CSS.index(f':root[data-tint="{name}"]:not(') > CSS.index(':root[data-style="glass"][data-theme="system"] {')
+        assert f'{name}: ["{base}", "{page}"]' in app_js, name
+        art = tokens(re.search(rf"\.art-in-{name} \{{(.*?)\}}", CSS).group(1))
+        assert art["--sw-light" if base == "light" else "--sw-graphite"] == page and page in (art.get("--sw-glass"), art.get("--sw-glass-light")), name
     assert ':root[data-text="large"] { font-size: 112.5%; }' in CSS
     assert ':root[data-text="larger"] { font-size: 125%; }' in CSS
 
@@ -308,6 +347,7 @@ def test_no_colour_outside_the_token_set():
     for name in TERM_TOKENS:
         blocks += [term_blocks(name)[0], *term_blocks(name)[1]]
     blocks.append(lying_terminal())
+    blocks += [tint_block(name) for name in TINT_TOKENS]
     for block in sorted(blocks + light_blocks() + list(accent_blocks().values()) + light + glass_light, key=len, reverse=True):
         rest = rest.replace(block, "")
     assert re.findall(r"#[0-9A-Fa-f]{3,8}\b", rest) == []
@@ -343,9 +383,10 @@ def test_grid_and_glass_only_where_a_person_chose_them():
     assert "@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)))" in chosen_section()
 
 
-@pytest.mark.parametrize("theme", THEMES)
 @pytest.mark.parametrize("accent", ACCENTS)
-@pytest.mark.parametrize("style", (*STYLES, *(f"larp {name}" for name in TERM_TOKENS)))
+@pytest.mark.parametrize("theme, style", [
+    *((theme, style) for theme in THEMES for style in (*STYLES, *(f"larp {name}" for name in TERM_TOKENS))),
+    *((theme, style) for theme in TINT_TOKENS for style in ("glass", "clean"))])
 def test_all_text_colours_pass_4_5_to_1(theme, accent, style):
     style, _, term = style.partition(" ")
     palette_ = palette(theme, accent, style, term or "slate")
@@ -386,13 +427,13 @@ def over(top: str, share: float, below: str) -> str:
     return "#" + "".join(f"{channel:02X}" for channel in mix)
 
 
-@pytest.mark.parametrize("theme", THEMES)
+@pytest.mark.parametrize("theme", TINTED)
 @pytest.mark.parametrize("accent", ACCENTS)
 def test_text_stays_readable_on_the_glass_itself(theme, accent):
     """The colours above are the solid fallback. This lays the real veils over the light where it is
     strongest, in every player's colour, and measures the text on what comes out."""
     colours = palette(theme, accent, "glass")
-    mixes = veils(theme == "light")
+    mixes = veils(is_light(theme))
     def veil(name: str, below: str) -> str:
         var, share = mixes[name]
         return over(colours[var], share, below)
@@ -415,7 +456,7 @@ def test_text_stays_readable_on_the_glass_itself(theme, accent):
                 assert ratio >= 4.5, f"{text} on {tint} over {light} is {ratio:.2f}:1"
 
 
-@pytest.mark.parametrize("theme", THEMES)
+@pytest.mark.parametrize("theme", TINTED)
 @pytest.mark.parametrize("accent", ACCENTS)
 def test_the_frosted_bars_stay_readable_over_a_coloured_button(theme, accent):
     """The hardest thing to scroll under the tabs is a filled button or a bright figure."""
@@ -500,6 +541,29 @@ def test_every_size_and_spacing_of_type_is_one_of_the_scale():
         assert named <= set(re.findall(rf"(--{name}-[\w-]+):", root)), prop
     shorthand = re.findall(r"(?<![\w-])font:\s*([^;}]+)", rest)
     assert all(re.match(r"inherit$|\d{3} (var\(--fs-|max\(16px)", v.strip()) for v in shorthand), shorthand
+
+
+def test_every_icon_comes_from_one_drawing_and_every_family_inks_it():
+    """No icon is drawn in a template, so a family can never lack one or meet another on a page."""
+    for page in (ROOT / "templates").glob("*.html"):
+        text = page.read_text(encoding="utf-8")
+        assert not re.search(r'class="(?:tab|list|back)-icon|class="list-chevron', text), page.name
+        for name in re.findall(r"\bicon\('(\w+)'", text):
+            assert name in icons.ICONS, (page.name, name)
+    for name, (outline, area, marks) in icons.ICONS.items():
+        for path in filter(None, (outline, area, marks)):
+            assert re.fullmatch(r"[MmLlHhVvAaCcZz0-9. ,-]+", path), name
+        assert not marks or area, f"{name} has marks with nothing under them"
+        assert all(len(part) < 2 or part[-1] in "zZ" for part in re.findall(r"M[^M]+", area)), f"{name}: an area is a closed shape"
+    parts = {"--icon-pen", "--icon-cap", "--icon-join", "--icon-area", "--icon-mark"}
+    for family in icons.FAMILIES:
+        if family != "auto":  # auto is the style's own: round in Glass and Clean, square in LARP
+            body = re.search(rf"[^\n]*\.icons-{family} \{{(.*?)\}}", CSS).group(1)
+            assert set(re.findall(r"(--icon-[\w]+):", body)) == parts, family
+    assert ':root[data-style="larp"][data-icons="auto"], .icons-sharp' in CSS
+    assert re.search(r"\.icon, \.tool-icon \{[^}]*stroke-width: calc\(var\(--icon-pen\) \* 24 / var\(--icon-size, 20\)\)", CSS)
+    drawn = str(icons.icon("desk", "tab-icon"))
+    assert drawn.count("<path") == 3 and 'aria-hidden="true"' in drawn
 
 
 def test_viewport_and_safe_areas():

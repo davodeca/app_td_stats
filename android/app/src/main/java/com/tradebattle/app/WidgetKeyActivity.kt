@@ -175,7 +175,10 @@ class WidgetKeyActivity : Activity() {
         rowsRoomy.setOnClickListener { change { it.copy(compact = false) } }
         rowsCompact.setOnClickListener { change { it.copy(compact = true) } }
 
-        Accent.entries.forEach { accent -> accents.addView(swatch(accent)) }
+        // two rows of six, so each has a full target on a narrow phone
+        Accent.entries.chunked(6).forEach { half ->
+            accents.addView(LinearLayout(this).apply { half.forEach { accent -> addView(swatch(accent)) } })
+        }
 
         countdown.setOnCheckedChangeListener { _, on -> if (on != look().countdown) change { it.copy(countdown = on) } }
 
@@ -251,8 +254,9 @@ class WidgetKeyActivity : Activity() {
             options.glass == Glass.LIGHT -> R.string.hint_glass_light
             else -> R.string.hint_glass_auto
         })
-        for (i in 0 until accents.childCount) {
-            val holder = accents.getChildAt(i)
+        val swatches = (0 until accents.childCount).map { accents.getChildAt(it) as LinearLayout }
+            .flatMap { row -> (0 until row.childCount).map { row.getChildAt(it) } }
+        for (holder in swatches) {
             val chosen = holder.tag == accent
             holder.isSelected = chosen
             ((holder as FrameLayout).getChildAt(0).background as GradientDrawable)
@@ -314,7 +318,6 @@ class WidgetKeyActivity : Activity() {
             isFocusable = true
             setOnClickListener { change { it.copy(accent = accent) } }
             addView(dot, FrameLayout.LayoutParams(dp(28), dp(28)).apply { gravity = android.view.Gravity.CENTER })
-            // nine accents share the row's width, so all of them fit a narrow phone
             layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f)
         }
     }
@@ -328,6 +331,9 @@ class WidgetKeyActivity : Activity() {
         Accent.AMBER -> R.string.accent_amber
         Accent.ORANGE -> R.string.accent_orange
         Accent.PINK -> R.string.accent_pink
+        Accent.INDIGO -> R.string.accent_indigo
+        Accent.CRIMSON -> R.string.accent_crimson
+        Accent.OLIVE -> R.string.accent_olive
         Accent.GRAPHITE -> R.string.accent_graphite
     }
 

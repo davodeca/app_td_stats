@@ -25,6 +25,10 @@
     <string name="icon_glass">Glass</string>
     <string name="icon_light">Light</string>
     <string name="icon_mono">Mono</string>
+    <string name="icon_midnight">Midnight</string>
+    <string name="icon_sand">Sand</string>
+    <string name="icon_line">Line</string>
+    <string name="icon_terminal">Terminal</string>
     <string name="icon_title">Use the %1$s icon?</string>
     <string name="icon_message">TradeBattle closes for a moment while its icon changes. Open it again from the new icon. If your home screen still shows the old one, remove it there and add the new one from the app list.</string>
     <string name="icon_change">Change icon</string>
@@ -105,6 +109,9 @@
     <string name="accent_amber">Amber</string>
     <string name="accent_orange">Coral</string>
     <string name="accent_pink">Rose</string>
+    <string name="accent_indigo">Indigo</string>
+    <string name="accent_crimson">Crimson</string>
+    <string name="accent_olive">Olive</string>
     <string name="accent_graphite">Graphite</string>
     <string name="look_countdown">Show the time left</string>
     <string name="battery_text">Samsung and some other phones pause apps in the background, and the widget then stops updating. Let TradeBattle refresh in the background:</string>

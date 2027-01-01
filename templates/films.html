@@ -7,7 +7,7 @@
 <ul class="list">
   {% for film in films %}
   <li><a class="list-row film-row" href="/films/{{ film.id }}">
-    <svg class="list-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M8 5.5l10.5 6.5L8 18.5z"/></svg>
+    {{ icon('play') }}
     <span class="list-label">{{ film.title }}{% if film.line %}<span class="film-about">{{ film.line }}</span>{% endif %}</span>
     <span class="list-value">{{ length(film) }}</span>
   </a></li>

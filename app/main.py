@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session, object_session as sa_object_session
 from starlette.background import BackgroundTask
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import (activity, admin, auth, awake, changes, control, edits, doctor, extraction, feedback, insight, jobs, keys, memory, present, push,
+from . import (activity, admin, auth, awake, changes, control, edits, doctor, extraction, feedback, icons, insight, jobs, keys, memory, present, push,
                services, shared, voting, widget)
 from .config import BASE_DIR, ConfigError, get_settings
 from .db import get_db, new_session
@@ -1030,13 +1030,24 @@ def install_page(request: Request):
 # Appearance, kept on the device in cookies. Each choice is a whitelist: the value is written
 # into an attribute of <html>, so nothing else may pass. The first word of each is the default.
 # "dark" is Graphite (the word predates the name, and devices already carry it).
-THEMES = ("dark", "black", "light", "system")
-THEME_NAMES = {"dark": "Graphite", "black": "Pure black", "light": "Light", "system": "Match phone"}
+THEME_NAMES = {"dark": "Graphite", "midnight": "Midnight", "espresso": "Espresso", "black": "Pure black", "light": "Light", "sand": "Sand", "system": "Match phone"}
+THEMES = tuple(THEME_NAMES)
+# A tinted theme is light or dark underneath: that word goes into data-theme, where every rule for
+# light and dark already looks, and its own into data-tint. The colour is its page's (app.css), which
+# the phone's status bar takes too.
+TINTS = {"midnight": ("dark", "#0A1020"), "espresso": ("dark", "#15100D"), "sand": ("light", "#F5EEE2")}
+
+
+def theme_base(theme: str) -> str:
+    """dark, black, light or system."""
+    return TINTS[theme][0] if theme in TINTS else theme
+
+
 # The words stay as devices already carry them; the names are what Appearance shows (2026-12-20:
 # blue is Ocean, green Emerald, orange became a coral, pink is Rose; teal, sky and amber are new).
-ACCENTS = ("blue", "violet", "green", "teal", "sky", "amber", "orange", "pink", "graphite")
-ACCENT_NAMES = {"blue": "Ocean", "violet": "Violet", "green": "Emerald", "teal": "Teal", "sky": "Sky",
-                "amber": "Amber", "orange": "Coral", "pink": "Rose", "graphite": "Graphite"}
+ACCENT_NAMES = {"blue": "Ocean", "sky": "Sky", "teal": "Teal", "green": "Emerald", "olive": "Olive", "amber": "Amber",
+                "orange": "Coral", "crimson": "Crimson", "pink": "Rose", "violet": "Violet", "indigo": "Indigo", "graphite": "Graphite"}
+ACCENTS = tuple(ACCENT_NAMES)
 TEXT_SIZES = ("standard", "large", "larger")
 TEXT_NAMES = {"standard": "Standard", "large": "Large", "larger": "Larger"}
 MOTIONS = ("system", "reduced")           # system follows the phone's "reduce motion"
@@ -1056,13 +1067,15 @@ FACES = {"mono": "Monospaced", "mixed": "Mixed"}
 FRAMES = {"panes": "Panes", "boxes": "Boxes", "rules": "Lines"}
 SCREENS = {"grid": "Grid", "plain": "Plain", "scan": "Scan lines"}
 START_PATHS = {"week": "/", "submit": "/submit", "challenge": "/challenges", "breakdown": "/breakdown", "history": "/history", "desk": "/desk"}
-ICONS = ("graphite", "glass", "light", "mono")   # the Home Screen icon (scripts/make_icons.py)
-ICON_NAMES = {"graphite": "Graphite", "glass": "Glass", "light": "Light", "mono": "Mono"}
+# The Home Screen icon (scripts/make_icons.py): six colourings of the two bars, and two other marks.
+ICON_NAMES = {"graphite": "Graphite", "glass": "Glass", "light": "Light", "mono": "Mono",
+              "midnight": "Midnight", "sand": "Sand", "line": "Line", "terminal": "Terminal"}
+ICONS = tuple(ICON_NAMES)
 APPEARANCE = {"theme": ("tb-theme", THEMES), "accent": ("tb-accent", ACCENTS),
               "text": ("tb-text", TEXT_SIZES), "motion": ("tb-motion", MOTIONS),
               "style": ("tb-style", STYLES), "glass": ("tb-glass", BARS),
               "density": ("tb-density", DENSITIES), "start": ("tb-start", STARTS),
-              "icon": ("tb-icon", ICONS),
+              "icon": ("tb-icon", ICONS), "icons": ("tb-icons", tuple(icons.FAMILIES)),
               "term": ("tb-term", tuple(TERMS)), "face": ("tb-face", tuple(FACES)),
               "frame": ("tb-frame", tuple(FRAMES)), "screen": ("tb-screen", tuple(SCREENS))}
 
@@ -1085,10 +1098,16 @@ PRESETS = {
                  "look": {"theme": "dark", "style": "glass", "glass": "solid", "density": "comfortable"}},
     "mist": {"label": "Mist", "about": "Glass on light",
              "look": {"theme": "light", "style": "glass", "glass": "solid", "density": "comfortable"}},
+    "midnight": {"label": "Midnight", "about": "Glass on deep blue",
+                 "look": {"theme": "midnight", "style": "glass", "glass": "solid", "density": "comfortable"}},
     "paper": {"label": "Paper", "about": "Clean on light",
               "look": {"theme": "light", "style": "clean", "glass": "solid", "density": "comfortable"}},
     "solid": {"label": "Solid", "about": "Clean on Graphite",
               "look": {"theme": "dark", "style": "clean", "glass": "solid", "density": "comfortable"}},
+    "espresso": {"label": "Espresso", "about": "Clean on dark roast",
+                 "look": {"theme": "espresso", "style": "clean", "glass": "solid", "density": "comfortable"}},
+    "sand": {"label": "Sand", "about": "Clean on warm paper",
+             "look": {"theme": "sand", "style": "clean", "glass": "solid", "density": "comfortable"}},
     "terminal": {"label": "Terminal", "about": "LARP on pure black",
                  "look": {"theme": "black", "style": "larp", "glass": "solid", "density": "compact",
                           "term": "slate", "face": "mixed", "frame": "panes", "screen": "grid"}},
@@ -1113,12 +1132,14 @@ BAR_COLOURS = {"clean": ("#F2F2F7", "#0B0B0D"), "larp": ("#EEF1F4", "#06080B"), 
 
 def bar_colours(look: dict) -> tuple[str, str]:
     """(on a light page, on a dark one)."""
+    if look["style"] != "larp" and look["theme"] in TINTS:
+        return (TINTS[look["theme"]][1],) * 2
     return BAR_COLOURS[look["term"] if look["style"] == "larp" and look["term"] in BAR_COLOURS else look["style"]]
 
 
 
 # Reset to default on Appearance: the look. Where the app opens and its Home Screen icon are left alone.
-RESET_KEYS = ("theme", "accent", "text", "motion", "style", "glass", "density", "term", "face", "frame", "screen")
+RESET_KEYS = ("theme", "accent", "icons", "text", "motion", "style", "glass", "density", "term", "face", "frame", "screen")
 APPEARANCE_MAX_AGE = 400 * 24 * 3600      # the longest a browser keeps a cookie
 
 
@@ -1161,6 +1182,8 @@ def appearance_summary(look: dict) -> str:
 
 templates.env.globals["appearance"] = appearance_of
 templates.env.globals["icon_file"] = icon_file
+templates.env.globals["icon"] = icons.icon
+templates.env.globals["theme_base"] = theme_base
 templates.env.globals["bar_colours"] = bar_colours
 
 
@@ -1201,7 +1224,7 @@ def appearance_page(request: Request, saved: int = 0, db: Session = Depends(get_
         "terminal": (("term", "Colours", TERMS), ("face", "Letters", FACES), ("frame", "Frames", FRAMES), ("screen", "Background", SCREENS)),
         "reset_keys": RESET_KEYS, "themes": THEME_NAMES, "accents": ACCENT_NAMES, "text_sizes": TEXT_NAMES, "styles": STYLE_NAMES,
         "bars": BAR_NAMES, "densities": DENSITY_NAMES, "starts": START_NAMES, "presets": PRESETS, "preset": preset,
-        "icons": {key: (name, icon_file(key)) for key, name in ICON_NAMES.items()},
+        "app_icons": {key: (name, icon_file(key)) for key, name in ICON_NAMES.items()}, "families": icons.FAMILIES,
         "android_icon": android_icon_link(look["icon"]),
     })
 
@@ -1209,13 +1232,13 @@ def appearance_page(request: Request, saved: int = 0, db: Session = Depends(get_
 @app.post("/appearance")
 def appearance_save(request: Request, theme: str = Form(""), accent: str = Form(""), text: str = Form(""),
                     motion: str = Form(""), style: str = Form(""), glass: str = Form(""),
-                    density: str = Form(""), start: str = Form(""), icon: str = Form(""),
+                    density: str = Form(""), start: str = Form(""), icon: str = Form(""), family: str = Form("", alias="icons"),
                     term: str = Form(""), face: str = Form(""), frame: str = Form(""), screen: str = Form(""),
                     preset: str = Form(""), reset: str = Form("")):
     # Without JavaScript the form posts here; with it, app.js sets the same cookies as you tap.
     response = RedirectResponse("/appearance?saved=1", status_code=303)
     chosen = {"theme": theme, "accent": accent, "text": text, "motion": motion, "style": style, "glass": glass,
-              "density": density, "start": start, "icon": icon, "term": term, "face": face, "frame": frame, "screen": screen}
+              "density": density, "start": start, "icon": icon, "icons": family, "term": term, "face": face, "frame": frame, "screen": screen}
     if reset == "1":  # Reset to default: the look goes back to its first words; the first tab and icon stay
         chosen.update({key: APPEARANCE[key][1][0] for key in RESET_KEYS})
     elif preset in PRESETS:  # a preset button sends its name; its look wins over the radios sent with it

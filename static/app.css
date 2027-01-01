@@ -70,6 +70,9 @@
   --sw-blue:       #0066CC;
   --sw-violet:     #7559D1;
   --sw-green:      #1E7B3C;
+  --sw-indigo:     #4B4FC4;
+  --sw-crimson:    #BE2945;
+  --sw-olive:      #5C6B0E;
   --sw-teal:       #0F766E;
   --sw-sky:        #0369A1;
   --sw-amber:      #9A5A00;
@@ -129,6 +132,13 @@
   --ls-caps:    0.06em;    /* LARP's small capitals */
   --ls-mono:    0.02em;    /* LARP's quiet labels, a passcode */
   /* One radius family: a hero card, a card, what sits inside a card, a badge. */
+  /* The interface's icons (app/icons.py). One pen for every size they are drawn at: its width on the
+     screen, its ends, how far the area is inked, and the colour of the marks that lie on it. */
+  --icon-pen: 1.5;
+  --icon-cap: round;
+  --icon-join: round;
+  --icon-area: 0;
+  --icon-mark: currentColor;
   --radius-lg: 20px;
   --radius: 16px;
   --radius-sm: 10px;
@@ -185,6 +195,9 @@
 :root[data-accent="amber"] { --a-fill: #9A5A00; --a-press: #844C00; --a-hi: #F7C25E; --a-lo: #7E4A00; --a-tint-d: #30230A; --a-tint-l: #FBEFD8; }
 :root[data-accent="orange"] { --a-fill: #C0392B; --a-press: #A83224; --a-hi: #FF9E8A; --a-lo: #A83224; --a-tint-d: #3A1712; --a-tint-l: #FCE7E2; }
 :root[data-accent="pink"] { --a-fill: #C8255E; --a-press: #AE1F51; --a-hi: #FF8DB3; --a-lo: #AE1F51; --a-tint-d: #3A1525; --a-tint-l: #FBE6EE; }
+:root[data-accent="indigo"] { --a-fill: #4B4FC4; --a-press: #3E41AC; --a-hi: #B3B8FF; --a-lo: #3E41AC; --a-tint-d: #1C1E3D; --a-tint-l: #E8E9FB; }
+:root[data-accent="crimson"] { --a-fill: #BE2945; --a-press: #A21E38; --a-hi: #FF96A6; --a-lo: #A21E38; --a-tint-d: #35131B; --a-tint-l: #FAE5E8; }
+:root[data-accent="olive"] { --a-fill: #5C6B0E; --a-press: #4D5A0A; --a-hi: #CFDD6E; --a-lo: #4D5A0A; --a-tint-d: #23280C; --a-tint-l: #EFF3D8; }
 :root[data-accent="graphite"] { --a-fill: #636366; --a-press: #545458; --a-hi: #C7C7CC; --a-lo: #545458; --a-tint-d: #333336; --a-tint-l: #E8E8ED; }
 
 /* Text size, chosen in Appearance: every size below is in rem, so the whole app follows. */
@@ -374,13 +387,19 @@ body {
   flex: none;
   width: 16px;
   height: 16px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  --icon-size: 16;
 }
 .tab-label { position: relative; }
+/* Every icon: the same pen on the screen, whatever size the 24-unit drawing is shown at. */
+.icon, .tool-icon { fill: none; stroke: currentColor; stroke-width: calc(var(--icon-pen) * 24 / var(--icon-size, 20)); stroke-linecap: var(--icon-cap); stroke-linejoin: var(--icon-join); }
+.i-area { fill: currentColor; fill-opacity: var(--icon-area); stroke: none; }
+.i-mark { stroke: var(--icon-mark); }
+/* The icon families, picked on Appearance. The class is for the samples there. */
+.icons-line { --icon-pen: 1.5; --icon-cap: round; --icon-join: round; --icon-area: 0; --icon-mark: currentColor; }
+:root[data-icons="bold"], .icons-bold { --icon-pen: 2.1; --icon-cap: round; --icon-join: round; --icon-area: 0; --icon-mark: currentColor; }
+:root[data-icons="duo"], .icons-duo { --icon-pen: 1.5; --icon-cap: round; --icon-join: round; --icon-area: 0.26; --icon-mark: currentColor; }
+:root[data-icons="solid"], .icons-solid { --icon-pen: 1.5; --icon-cap: round; --icon-join: round; --icon-area: 1; --icon-mark: var(--cover); }
+:root[data-icons="sharp"], :root[data-style="larp"][data-icons="auto"], .icons-sharp { --icon-pen: 1.5; --icon-cap: butt; --icon-join: miter; --icon-area: 0; --icon-mark: currentColor; }
 .subnav a[aria-current="page"] { color: var(--accent-text); }
 .subnav a[aria-current="page"] .tab-ink { opacity: 1; view-transition-name: tab-ink; }
 
@@ -1171,7 +1190,7 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
   font-size: var(--fs-head);
   text-decoration: none;
 }
-.back-icon { flex: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.back-icon { flex: none; width: 22px; height: 22px; --icon-size: 18; }   /* arrows are drawn a touch heavier: they stand alone */
 
 /* Settings: grouped lists like a phone's own settings. One row per place; the chevron says it
    opens a page, the grey word on the right says what is set there now. */
@@ -1232,11 +1251,11 @@ a.profile { text-decoration: none; }
   right: 0;
   border-top: 1px solid var(--border);
 }
-.list-icon { flex: none; width: 22px; height: 22px; fill: none; stroke: var(--text-dim); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.list-icon { flex: none; width: 22px; height: 22px; color: var(--text-dim); --icon-size: 22; }
 /* The row's name never breaks inside a word ("Appeara / nce"): the value beside it gives way first. */
 .list-label { flex: 1 0 auto; max-width: 100%; overflow-wrap: break-word; }
 .list-value { flex: 0 1 auto; min-width: 0; max-width: 55%; overflow: hidden; color: var(--text-dim); font-size: var(--fs-row); text-align: right; text-overflow: ellipsis; white-space: nowrap; }
-.list-chevron { flex: none; width: 14px; height: 14px; fill: none; stroke: var(--text-dim); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.list-chevron { flex: none; width: 14px; height: 14px; color: var(--text-dim); --icon-size: 14; }
 .list-danger { justify-content: center; color: var(--neg); }
 .list-foot { color: var(--text-dim); font-size: var(--fs-small); max-width: 66ch; padding: 7px 16px 0; }
 /* Inside the installed app (the Android app or a home-screen PWA) there is nothing left to install. */
@@ -1453,7 +1472,9 @@ a.profile { text-decoration: none; }
 .pv-brand::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 3px; background: var(--accent); }
 .pv-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .pv-row .btn { min-height: 36px; padding: 6px 14px; font-size: var(--fs-row); }
-.pv-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pv-tabs { display: flex; justify-content: space-around; padding: 8px 4px; border-radius: var(--radius-pill); background: var(--surface); color: var(--text-dim); }
+.pv-tabs .tab-icon { display: block; width: 20px; height: 20px; --icon-size: 20; }
+.pv-tabs .is-on { color: var(--accent-text); }
 
 /* Looks (presets) and styles as pictures of the app in them, drawn with fixed colours so every
    choice shows at once; the chosen one gets a ring with a gap, like a phone's own picker. */
@@ -1550,6 +1571,10 @@ a.profile { text-decoration: none; }
 .art-in-amber { --sw-larp: #0B0804; --sw-larp-card: #130E07; --sw-larp-edge: #40301D; --sw-larp-grid: #21190F; --sw-larp-cyan: #FFB454; }
 .art-in-green { --sw-larp: #040A07; --sw-larp-card: #09120D; --sw-larp-edge: #22392B; --sw-larp-grid: #122018; --sw-larp-cyan: #7FE3A8; }
 .art-in-navy { --sw-larp: #050A18; --sw-larp-card: #0A1124; --sw-larp-edge: #273A62; --sw-larp-grid: #14203D; --sw-larp-cyan: #83B6FF; }
+/* And in the tinted themes. */
+.art-in-midnight { --sw-graphite: #0A1020; --sw-card-dark: #141C31; --sw-glass: #0A1020; --sw-glass-card: #1F2944; --sw-glass-edge: #34426A; }
+.art-in-espresso { --sw-graphite: #15100D; --sw-card-dark: #221B17; --sw-glass: #15100D; --sw-glass-card: #2E2520; --sw-glass-edge: #4A3C31; }
+.art-in-sand { --sw-light: #F5EEE2; --sw-card-light: #FCF8F0; --sw-line-light: #CDBFA6; --sw-glass-light: #F5EEE2; --sw-glass-edge-light: #CDBFA6; }
 .art-glass-dark { background: var(--sw-glass); }
 .art-glass-light { background: var(--sw-glass-light); }
 .art-glass-dark .art-bar, .art-glass-light .art-bar { background: none; border: 0; }
@@ -1565,7 +1590,11 @@ a.profile { text-decoration: none; }
 .mode-dot-term { border-radius: 3px; background: var(--sw-larp); box-shadow: inset 0 0 0 1px var(--sw-larp-edge), inset 0 -5px 0 var(--sw-larp-cyan); }
 .mode-dot-black { background: var(--sw-black); }
 .mode-dot-light { background: var(--sw-light); }
-.mode-dot-system::after { content: ""; position: absolute; inset: 0 0 0 50%; background: var(--sw-light); }
+/* Each theme's dot: its page, then its hairline, so the three dark ones can be told apart. */
+:is(.mode-dot-graphite, .mode-dot-black, .mode-dot-light, .mode-dot-system)::after { content: ""; position: absolute; inset: 0 0 0 50%; background: var(--sw-glass-edge); }
+.mode-dot-black::after { background: var(--sw-black); }
+.mode-dot-light::after { background: var(--sw-line-light); }
+.mode-dot-system::after { background: var(--sw-light); }
 
 /* Accent colours: a dot of each. */
 .accent-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 14px 8px; width: 100%; }
@@ -1578,6 +1607,9 @@ a.profile { text-decoration: none; }
 .accent-swatch-amber { background: var(--sw-amber); }
 .accent-swatch-orange { background: var(--sw-orange); }
 .accent-swatch-pink { background: var(--sw-pink); }
+.accent-swatch-indigo { background: var(--sw-indigo); }
+.accent-swatch-crimson { background: var(--sw-crimson); }
+.accent-swatch-olive { background: var(--sw-olive); }
 .accent-swatch-graphite { background: var(--sw-mono); }
 .accent-pick:has(input:checked) .accent-swatch { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--text); }
 .accent-pick:has(input:focus-visible) .accent-swatch { outline: 2px solid var(--accent-text); outline-offset: 7px; }
@@ -1633,6 +1665,11 @@ a.profile { text-decoration: none; }
 /* Five or more: rows of three, so a word like Breakdown always has its tile to itself. */
 .appearance .seg-choice:has(> .seg-item:nth-child(5)) { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .appearance .seg-choice .seg-item { min-width: 0; overflow-wrap: anywhere; line-height: var(--lh-title); }
+.appearance .seg-choice > .seg-item:nth-child(3n + 1):last-child:nth-child(n + 5) { grid-column: 1 / -1; }   /* one left over takes its row */
+/* An icon family: three of its icons, then its name. */
+.appearance .seg-choice .family { flex-direction: column; gap: 6px; padding-block: 12px 10px; }
+.family-row { display: flex; gap: 8px; color: var(--text); }
+.family-row .icon { width: 20px; height: 20px; }
 @container appearance (max-width: 340px) {
   .appearance .seg-choice:has(> .seg-item:nth-child(5)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -1641,7 +1678,7 @@ a.profile { text-decoration: none; }
   .appearance .seg-choice:has(> .seg-item:nth-child(4):last-child) { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-/* Accents: an even three by three, each a dot and its name. The chosen dot carries a tick. */
+/* Accents: an even three by four, each a dot and its name. The chosen dot carries a tick. */
 .accent-picks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; width: 100%; }
 .accent-pick { display: flex; align-items: center; justify-items: start; gap: 10px; min-height: 48px; padding: 8px 12px; }
 .accent-swatch { position: relative; flex: none; width: 24px; height: 24px; margin: 0; }
@@ -1681,7 +1718,9 @@ a.profile { text-decoration: none; }
   .style-card .art { grid-row: 1 / span 2; }
   .style-card .look-name { align-self: end; padding-top: 4px; font-size: var(--fs-body); }
   .style-card .look-about { display: block; font-size: var(--fs-small); }
-  .appearance .look-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .appearance .look-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .appearance .look-grid .look-about { display: none; }
+  .appearance .look-grid .look-name { font-size: var(--fs-small); }
 }
 /* A phone: each accent a dot over its name, so "Emerald" and "Graphite" are never cut. */
 @container appearance (max-width: 440px) {
@@ -2525,7 +2564,7 @@ tr.is-deleted .cell.is-flagged { box-shadow: none; }
   }
   .subnav a[href] { min-height: var(--tabbar-h); }   /* outranks the 44px touch minimum below */
   .tab-ink { inset: 5px 2px; border-radius: 999px; }
-  .tab-icon { width: 20px; height: 20px; }
+  .tab-icon { width: 20px; height: 20px; --icon-size: 20; }
   .tab-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* Five labels share a 320px phone: never more than 3vw, whatever the text size. */
   .subnav a { font-size: min(var(--fs-micro), 3.4vw); }
@@ -2561,7 +2600,6 @@ tr.is-deleted .cell.is-flagged { box-shadow: none; }
   .look-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .style-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .report-head .page-meta { margin-left: 0; flex-basis: 100%; }
-  .pv-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 /* A phone: a long trade table becomes a list of cards. Each card leads with the symbol,
@@ -3370,7 +3408,6 @@ html[data-style="larp"][data-screen="grid"], :root[data-style="larp"][data-scree
 .tool:disabled { color: var(--border-strong); cursor: default; }
 .tool:active:not(:disabled) { background: var(--surface-3); }
 .tool-remove { margin-right: -12px; }
-.tool-icon { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .widget-sizes .seg { display: flex; }
 .widget-sizes .seg-item { flex: 1; min-height: 36px; border: 0; background: none; cursor: pointer; font-family: var(--sans); }
 .widget-sizes .seg-item[aria-pressed="true"] { background: var(--raised); color: var(--text); box-shadow: 0 1px 3px var(--shadow); }
@@ -3512,6 +3549,7 @@ html[data-style="larp"][data-screen="grid"], :root[data-style="larp"][data-scree
 }
 :root[data-style="larp"] :is(.chal-strip-figs, .chal-name, .firm-name, .firm-mark, .rank-name, .rank-row, .fit-name, .verdict-title, .shot-name, .stat-list dd, .limits dd) { font-family: var(--mono); font-variant-numeric: tabular-nums slashed-zero; }
 :root[data-style="larp"] .gauge { border-radius: 0; }
+:root[data-style="larp"] .pv-tabs { border-radius: var(--radius-xs); box-shadow: inset 0 0 0 1px var(--border); }
 
 /* ---- Glass: one material for the whole app. Behind the page lies a still light in the two
    rivals' own colours, theirs on the left and on the right as on the scoreboard. On it, panes:
@@ -3547,6 +3585,25 @@ html[data-style="larp"][data-screen="grid"], :root[data-style="larp"][data-scree
     --pos: #0F5E26; --neg: #A81E1E; --lit-none: #C3CDE6;
     --p1: #704608; --p2: #13557A; --p3: #863A1B; --p4: #42570F;
   }
+}
+/* ---- Tinted themes: the page, the cards and the hairlines in a colour of their own, for Glass and
+   Clean. Midnight and Espresso are dark (data-theme says so), Sand is light; LARP has its terminals
+   instead. Gains, losses and the players stay what they are. ---- */
+:root[data-tint="midnight"]:not([data-style="larp"]) {
+  --bg: #0A1020; --surface: #141C31; --surface-2: #1A233B; --surface-3: #232D49; --raised: #3F4B70; --cover: #161F36;
+  --border: #243050; --border-strong: #34426A;
+  --text: #EEF2FB; --text-dim: #ABB6D2; --text-faint: #3F4B70; --neg: #FF8F87; --lit-none: #7C93D6;
+}
+:root[data-tint="espresso"]:not([data-style="larp"]) {
+  --bg: #15100D; --surface: #221B17; --surface-2: #2A221D; --surface-3: #342A24; --raised: #57483E; --cover: #251E19;
+  --border: #33291F; --border-strong: #4A3C31;
+  --text: #F7F1EA; --text-dim: #BBAD9E; --text-faint: #57483E; --neg: #FF8F87; --lit-none: #C9A27C;
+}
+:root[data-tint="sand"]:not([data-style="larp"]) {
+  --bg: #F5EEE2; --surface: #FCF8F0; --surface-2: #F6F0E4; --surface-3: #EAE1D0; --raised: #FFFDF8; --cover: #FFFCF6;
+  --border: #E2D8C5; --border-strong: #CDBFA6;
+  --text: #221C12; --text-dim: #574C3B; --text-faint: #CDBFA6; --pos: #0F5E26; --neg: #A81E1E; --lit-none: #E3CFA4;
+  --p1: #704608; --p2: #13557A; --p3: #863A1B; --p4: #42570F;
 }
 /* Ocean's own words are the one accent too dark for a pane that catches the light. */
 :root[data-style="glass"][data-accent="blue"] { --a-hi: #6BB3FF; }

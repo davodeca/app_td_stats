@@ -518,6 +518,8 @@
       document.cookie = name + "=" + value + "; Max-Age=" + YEAR + "; Path=/; SameSite=Lax" +
         (window.location.protocol === "https:" ? "; Secure" : "");
     }
+    // A tinted theme is light or dark underneath, and brings its own page colour (app/main.py TINTS).
+    var TINTS = { midnight: ["dark", "#0A1020"], espresso: ["dark", "#15100D"], sand: ["light", "#F5EEE2"] };
     function themeMetas() {
       // The status bar takes the page's own colour in each style (app/main.py BAR_COLOURS agrees).
       var root = document.documentElement;
@@ -526,6 +528,8 @@
         amber: ["#F4EDE0", "#0B0804"], green: ["#ECF3EE", "#040A07"], navy: ["#EBF0F9", "#050A18"] };
       var style = root.getAttribute("data-style");
       var bar = (style === "larp" && BARS[root.getAttribute("data-term")]) || BARS[style] || BARS.glass;
+      var tint = style !== "larp" && TINTS[root.getAttribute("data-tint")];
+      if (tint) bar = [tint[1], tint[1]];
       var lightBar = bar[0], darkBar = bar[1];
       var head = document.head;
       head.querySelectorAll('meta[name="theme-color"]').forEach(function (m) { m.remove(); });
@@ -542,13 +546,14 @@
         head.appendChild(meta);
       });
     }
-    var CHOICES = ["theme", "accent", "text", "motion", "style", "glass", "density", "start", "icon", "term", "face", "frame", "screen"];
+    var CHOICES = ["theme", "accent", "text", "motion", "style", "glass", "density", "start", "icon", "icons", "term", "face", "frame", "screen"];
     // LARP is more than colours: its command line, strip and panes come with the page (and
     // static/desk.js with its head), so going to it or from it loads the page once more.
     var drawnFor = document.documentElement.getAttribute("data-style");
     function sameKind(style) { return (style === "larp") === (drawnFor === "larp"); }
     function choose(name, value) {
-      document.documentElement.setAttribute("data-" + name, value);
+      document.documentElement.setAttribute(name === "theme" ? "data-tint" : "data-" + name, value);
+      if (name === "theme") document.documentElement.setAttribute("data-theme", TINTS[value] ? TINTS[value][0] : value);
       setCookie("tb-" + name, value);
       // An iPhone reads this link when the app is added to the Home Screen (app/main.py icon_file).
       var touch = name === "icon" && document.head.querySelector('link[rel="apple-touch-icon"]');
@@ -561,7 +566,7 @@
       form.querySelectorAll("[data-preset]").forEach(function (button) {
         var matches = button.getAttribute("data-look").split(" ").every(function (pair) {
           var part = pair.split(":");
-          return document.documentElement.getAttribute("data-" + part[0]) === part[1];
+          return document.documentElement.getAttribute(part[0] === "theme" ? "data-tint" : "data-" + part[0]) === part[1];
         });
         button.setAttribute("aria-pressed", matches ? "true" : "false");
       });

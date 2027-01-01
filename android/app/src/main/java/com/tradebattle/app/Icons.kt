@@ -5,18 +5,22 @@ import android.content.Context
 import android.content.pm.PackageManager
 
 /**
- * The launcher icon styles: the same four as the site's Home Screen icon (app/main.py ICONS,
+ * The launcher icon styles: the same eight as the site's Home Screen icon (app/main.py ICONS,
  * scripts/make_icons.py). Each is a launcher entry in AndroidManifest.xml pointing at
  * SiteActivity; exactly one is switched on.
  */
 object Icons {
-    val STYLES = listOf("graphite", "glass", "light", "mono")
+    val STYLES = listOf("graphite", "glass", "light", "mono", "midnight", "sand", "line", "terminal")
 
     private val ENTRIES = mapOf(
         "graphite" to "com.google.androidbrowserhelper.trusted.LauncherActivity", // the entry's name up to 1.4
         "glass" to "com.tradebattle.app.IconGlass",
         "light" to "com.tradebattle.app.IconLight",
         "mono" to "com.tradebattle.app.IconMono",
+        "midnight" to "com.tradebattle.app.IconMidnight",
+        "sand" to "com.tradebattle.app.IconSand",
+        "line" to "com.tradebattle.app.IconLine",
+        "terminal" to "com.tradebattle.app.IconTerminal",
     )
 
     fun current(context: Context): String = STYLES.firstOrNull { isOn(context, it) } ?: STYLES[0]
@@ -50,6 +54,10 @@ object Icons {
         "glass" -> R.mipmap.ic_launcher_glass
         "light" -> R.mipmap.ic_launcher_light
         "mono" -> R.mipmap.ic_launcher_mono
+        "midnight" -> R.mipmap.ic_launcher_midnight
+        "sand" -> R.mipmap.ic_launcher_sand
+        "line" -> R.mipmap.ic_launcher_line
+        "terminal" -> R.mipmap.ic_launcher_terminal
         else -> R.mipmap.ic_launcher
     }
 
@@ -57,6 +65,10 @@ object Icons {
         "glass" -> R.string.icon_glass
         "light" -> R.string.icon_light
         "mono" -> R.string.icon_mono
+        "midnight" -> R.string.icon_midnight
+        "sand" -> R.string.icon_sand
+        "line" -> R.string.icon_line
+        "terminal" -> R.string.icon_terminal
         else -> R.string.icon_graphite
     }
 
