@@ -250,5 +250,66 @@ function payload(minutesLeft, extra) {
   const open = await run({ parameter: "countdown", status: 200, body: JSON.stringify(nobody) });
   check("countdown with nobody ahead says so", open.texts.includes("Nobody leads yet"));
 
+  // 9. The designs that read the player's own desk, and the terminal look
+  const hour = (h) => new Date(Date.now() + h * 3600000 + 60000).toISOString();
+  const states = [["Mon", "done", "Submitted"], ["Tue", "done", "No trades"], ["Wed", "missing", "Missing"],
+                  ["Thu", "open", "Not sent yet"], ["Fri", "upcoming", "Upcoming"]];
+  const withDesk = payload(2 * 1440 + 14 * 60 + 20, { desk: {
+    days: states.map(([day, state, label]) => ({ day, state, label })), trades: 23, won_pct: 61,
+    fills: Array.from({ length: 8 }, (_, i) => ({ at: (29 - i) + " Dec 16:42", side: i % 2 ? "sell" : "buy", qty: "2",
+                                                 symbol: i ? "MNQ" : "AAPL", price: "2145" + i + ".25" })),
+    sessions: [
+      { key: "NYSE", name: "New York", open: false, changes: [hour(3), hour(9)] },
+      { key: "LSE", name: "London", open: true, changes: [hour(-1), hour(20)] },   // shut since the server answered
+      { key: "XETR", name: "Frankfurt", open: true, changes: [hour(0.1), hour(20)] },
+    ] } });
+  const deskBody = JSON.stringify(withDesk);
+  const fills = await run({ parameter: "fills", family: "medium", status: 200, body: deskBody });
+  check("fills: time, side in its colour, size, symbol and price, the newest first",
+    ["29 Dec 16:42", "Buy", " 2 ", "AAPL", "21450.25"].every((t) => fills.texts.includes(t))
+    && fills.items.find((t) => t.text === "Buy").textColor.dark === "#30D158"
+    && fills.texts.filter((t) => t === "MNQ").length === 3 && fills.widget.url === SITE + "desk");
+  check("fills medium says how many trades closed, and no money", fills.texts.includes("23 closed trades, 61% won"));
+  const fillsLarge = await run({ parameter: "orders", family: "large", status: 200, body: deskBody });
+  check("fills large shows all eight", fillsLarge.texts.filter((t) => t === "MNQ").length === 7);
+  const hours = await run({ parameter: "hours", family: "medium", status: 200, body: deskBody });
+  const london = hours.items.find((t) => t.text === "London"), frankfurt = hours.items.find((t) => t.text === "Frankfurt");
+  check("hours: an exchange that shut since the answer reads as shut",
+    london.textColor.dark === "#98989F" && frankfurt.textColor.dark === "#F5F5F7"
+    && hours.texts.filter((t) => t.indexOf("opens ") === 0).length === 2 && hours.texts.filter((t) => t.indexOf("closes ") === 0).length === 1);
+  check("hours: says they are regular hours, and reads again when one changes",
+    hours.texts.includes("Regular hours") && hours.widget.refreshAfterDate - Date.now() <= 8 * 60000);
+  const week = await run({ parameter: "days", status: 200, body: deskBody });
+  check("days: a mark for each, and what the first open one waits for",
+    week.texts.filter((t) => t === "✓").length === 2 && week.texts.includes("!") && week.texts.includes("Wed: Missing")
+    && week.widget.url === SITE + "submit");
+  const whole = await run({ parameter: "desk", family: "large", status: 200, body: deskBody });
+  check("desk large: the week, the days, the orders and the exchanges",
+    ["Week 10", "David", "✓", "Last orders", "AAPL", "Market hours", "New York"].every((t) => whole.texts.includes(t)));
+  check("desk large: each part opens its own page",
+    whole.widget.children.filter((c) => c.kind === "stack").map((c) => c.url.replace(SITE, "")).join() === "start,submit,desk,desk");
+  const pair = await run({ parameter: "desk", family: "medium", status: 200, body: deskBody });
+  check("desk medium: the week beside the exchanges", ["Week 10", "Sam", "Market hours", "NYSE"].every((t) => pair.texts.includes(t)));
+  const off = await run({ parameter: "desk", status: 200, body: JSON.stringify(payload(300)) });
+  check("with the Desk switched off it says so", off.texts.includes("The Desk is switched off in TradeBattle."));
+  const termed = await run({ parameter: "fills amber compact", family: "medium", status: 200, body: deskBody });
+  const command = termed.items.find((t) => t.text === "> fills");
+  check("a terminal: the command, its colours and a monospaced face throughout",
+    command && command.textColor.hex === "#FFB454" && termed.widget.backgroundColor.hex === "#0B0804"
+    && termed.items.every((t) => t.font.font.indexOf("Monospaced") !== -1));
+  check("compact fits one more row", termed.texts.filter((t) => t === "MNQ").length === 4);
+  const plainTerm = await run({ parameter: "terminal", family: "medium", status: 200, body: deskBody });
+  check("terminal alone is this week in Slate",
+    plainTerm.texts.includes("> week 10") && plainTerm.widget.backgroundColor.hex === "#06080B" && plainTerm.texts.includes("+3.20%"));
+  for (const family of ["small", "medium", "large", "accessoryRectangular"]) {
+    for (const design of ["", "standings", "me", "countdown", "desk", "fills", "hours", "days"]) {
+      const seen = await run({ parameter: design + " navy", family: family, status: 200, body: deskBody });
+      if (!seen.texts.length || seen.texts.some((t) => /undefined|null|NaN/.test(t))) {
+        check("every design at every size: " + design + " " + family, false);
+      }
+    }
+  }
+  check("every design draws at every size", true);
+
   process.exit(failures ? 1 : 0);
 })().catch((error) => { console.log("FAIL threw " + (error && error.stack || error)); process.exit(1); });

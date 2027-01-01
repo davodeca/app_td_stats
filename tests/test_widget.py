@@ -387,14 +387,29 @@ def test_the_iphone_script_gets_this_site_and_the_key_and_nothing_else():
 @pytest.mark.skipif(shutil.which("node") is None, reason="Node is not installed")
 def test_the_iphone_widget_draws_every_case_against_scriptable_stand_ins():
     """app/ios_widget.js against stand-ins for the documented Scriptable API: the Bearer key,
-    sizes, the live countdown, colours, a refused key, no signal, the lock screen, and the three other
-    designs chosen in the widget's Parameter field (standings, me, countdown)."""
+    sizes, the live countdown, colours, a refused key, no signal, the lock screen, and the other
+    designs and looks chosen in the widget's Parameter field."""
     done = subprocess.run(
         ["node", str(ROOT / "tests" / "js" / "ios_widget.js"), str(widget.IOS_SCRIPT)],
         capture_output=True, text=True, timeout=60, encoding="utf-8",
     )
     assert done.returncode == 0 and "FAIL" not in done.stdout, done.stdout + done.stderr
-    assert done.stdout.count("ok ") == 39
+    assert done.stdout.count("ok ") == 53
+
+
+def test_the_iphone_scripts_terminals_are_the_sites():
+    source = widget.IOS_SCRIPT.read_text(encoding="utf-8")
+    larp = re.search(r':root\[data-style="larp"\]\s*\{(.*?)\}', CSS, re.S).group(1)
+    for term in ("slate", "amber", "green", "navy"):
+        css = larp if term == "slate" else re.search(
+            rf':root\[data-style="larp"\]\[data-term="{term}"\],.*?\{{(.*?)\}}', CSS, re.S).group(1)
+        want = {"bg": "bg", "text": "text", "dim": "text-dim", "head": "info", "mark": "warn"}
+        line = re.search(rf"  {term}: \{{(.*?)\}}", source).group(1)
+        for name, token in want.items():
+            colour = re.search(rf"--{token}:\s*(#[0-9A-F]{{6}})", css).group(1)
+            assert f'{name}: "{colour}"' in line, (term, name)
+    for name in ("pos", "neg"):
+        assert f'{name}: "{re.search(rf"--{name}:{chr(92)}s*(#[0-9A-F]{{6}})", larp).group(1)}"' in source.split("TERMINAL_SIGNS", 1)[1].split("\n", 1)[0]
 
 
 def test_the_widget_page_leads_with_the_phone_it_is_open_on(page):

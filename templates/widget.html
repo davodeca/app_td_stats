@@ -10,17 +10,27 @@
 <section class="section" id="iphone" aria-labelledby="iphone-title">
   <div class="section-head"><h2 class="label" id="iphone-title">iPhone</h2></div>
   <ol class="checklist is-steps">
-    <li><span>Install <a class="link" href="{{ scriptable_url }}" rel="noopener"><strong>Scriptable</strong></a> from the
-      App Store. It is free, and it draws widgets from a short script.</span></li>
+    <li><span>Install <a class="link" href="{{ scriptable_url }}" rel="noopener"><strong>Scriptable</strong></a> (free, App
+      Store).</span></li>
     <li><span>Tap <strong>Make the iPhone widget</strong> below, then <strong>Copy</strong>.</span></li>
-    <li><span>In Scriptable, tap <strong>+</strong>, paste, and tap the play button once to see it.</span></li>
-    <li><span>Long-press your home screen, tap <strong>Edit</strong>, then <strong>Add Widget</strong>, and choose
-      <strong>Scriptable</strong>. Add a size, tap the new widget and set <strong>Script</strong> to the one you
-      pasted.</span></li>
-    <li><span>Four designs: leave <strong>Parameter</strong> empty for this week, or type <strong>standings</strong>
-      (weeks won), <strong>me</strong> (your week in big figures) or <strong>countdown</strong>. Add the widget again
-      for another one.</span></li>
+    <li><span>In Scriptable, tap <strong>+</strong>, paste, and tap play.</span></li>
+    <li><span>On your home screen: <strong>Edit</strong>, <strong>Add Widget</strong>, <strong>Scriptable</strong>. Tap the
+      new widget and set <strong>Script</strong> to the one you pasted.</span></li>
   </ol>
+  <details class="more">
+    <summary>Designs and looks</summary>
+    <p class="field-hint">Type one in the widget's <strong>Parameter</strong>. Empty is this week.</p>
+    <dl class="about-list">
+      {% for word, what in (('standings', 'Weeks won this season'), ('me', 'Your week, in big figures'),
+          ('countdown', 'The time left'), ('desk', 'Week, days, orders and market hours'), ('fills', 'Your last orders'),
+          ('hours', 'Which exchanges are open'), ('days', 'Your days this week')) %}
+      <div><dt>{{ word }}</dt><dd>{{ what }}</dd></div>
+      {% endfor %}
+    </dl>
+    <p class="field-hint">Add <strong>terminal</strong>, <strong>amber</strong>, <strong>green</strong> or
+      <strong>navy</strong> for the LARP look, and <strong>compact</strong> for more rows: <span class="mono">fills amber
+      compact</span>.</p>
+  </details>
   <form class="key-form" method="post" action="/widget/iphone">
     <button class="btn{% if iphone_primary %} btn-primary{% endif %}" type="submit">Make the iPhone widget</button>
   </form>
@@ -32,8 +42,8 @@
 {% macro android_section() %}
 <section class="section" id="android" aria-labelledby="android-title">
   <div class="section-head"><h2 class="label" id="android-title">Android</h2></div>
-  <p class="prose">Install the TradeBattle app, add its widget, and tap the widget: it connects in one step. To
-    connect it by hand, make a key here and paste it into the widget.</p>
+  <p class="prose">In the TradeBattle app, add a widget and tap it: it connects in one step. By hand, make a key here
+    and paste it into the widget.</p>
   <form class="key-form" method="post" action="/widget/key">
     <button class="btn{% if android_primary %} btn-primary{% endif %}" type="submit">{{ 'Make a new key' if key else 'Make a widget key' }}</button>
   </form>
@@ -93,13 +103,15 @@
 <section class="section" aria-labelledby="what-title">
   <div class="section-head"><h2 class="label" id="what-title">What it shows</h2></div>
   <div class="prose">
-    <p>This week on your home screen: each player's return in their colour, who leads, and the time left until
-      Sunday's close. On Android it updates about every half hour and a tap opens the app. On iPhone it updates about
-      every quarter of an hour, when the phone allows, and a tap opens TradeBattle in Safari.</p>
-    <p class="dim">The widget reads the scores with a key of its own. The key can only read this week's scores: it
-      cannot upload, confirm or change anything, and it is not your passcode. One key at a time: a new one stops the
-      old. A new passcode removes it.</p>
+    <p>The week's returns and time left, your last orders, market hours and your days.</p>
+    <p class="dim">Updates about every half hour on Android, and every quarter of an hour on iPhone when the phone
+      allows.</p>
   </div>
+  <details class="more">
+    <summary>About the key</summary>
+    <p class="field-hint">A widget reads with a key of its own: this week's scores and your own days and orders, never
+      money. It cannot change anything and is not your passcode. A new key, or a new passcode, stops the old one.</p>
+  </details>
 </section>
 
 {% if on_iphone %}{{ iphone_section() }}{{ android_section() }}{% else %}{{ android_section() }}{{ iphone_section() }}{% endif %}

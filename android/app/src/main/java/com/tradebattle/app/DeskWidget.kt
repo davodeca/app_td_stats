@@ -290,7 +290,7 @@ private fun mark(day: DayMark) = when (day.state) {
 
 private fun tone(p: Palette, day: DayMark): Tone = when (day.state) {
     "done" -> p.gain
-    "missing", "busy" -> p.accent
+    "missing", "busy" -> if (p.term != null) p.accent else p.loss // as on the site: amber only in a terminal
     "missed" -> p.loss
     else -> p.dim
 }
