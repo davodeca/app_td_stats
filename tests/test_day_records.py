@@ -12,8 +12,8 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import select
 
-from app import services
-from app.models import DayRecord, Player, Week
+from app import edits, services
+from app.models import DayRecord, Player, StoredPicture, TradeChange, Week
 from tests.conftest import FIXTURES, WEEK_START
 from tests.test_daily import FixtureReader, confirm, db, storage  # noqa: F401  (fixtures)
 
@@ -154,3 +154,36 @@ def test_the_weekly_result_is_unchanged_by_day_records(db, storage):
     pw = next(p for p in detail.players if p.player.name == "Ann")
     # The same return as test_daily's two uploads without day records.
     assert pw.ret.return_pct == Decimal("0.244") and pw.days == 2
+
+
+def test_the_admin_takes_one_day_out_and_the_rest_stays(db, storage):
+    monday = send(db, storage, "history_1", day=MONDAY, equity=Decimal("100500"))
+    confirm(db, monday)
+    kept = {t.order_id for t in monday.trades}
+    tuesday = send(db, storage, "history_2", day=TUESDAY, equity=Decimal("101000"))
+    confirm(db, tuesday)
+    db.scalar(select(DayRecord).where(DayRecord.day == MONDAY)).equity = Decimal("100500")
+    both, week = {t.order_id for t in tuesday.trades}, db.scalar(select(Week))
+    assert kept < both
+    gone = services.clear_day(db, ann(db), week, TUESDAY, ann(db))
+    db.expire_all()
+    assert gone == len(both - kept) and {t.order_id for t in tuesday.trades} == kept
+    assert tuesday.end_equity == Decimal("100500") and [r.day for r in db.scalars(select(DayRecord))] == [MONDAY]
+    assert len(tuesday.captures) == 1 and len(db.scalars(select(StoredPicture)).all()) == 2  # the picture is in the library still
+    lines = list(db.scalars(select(TradeChange)))
+    assert {line.kind for line in lines} == {"removed"} and len(lines) == gone
+    assert days_of(db, tuesday)[TUESDAY].state == "missing"
+    edits.undo(db, lines[0], ann(db))  # an order can be put back, without its picture
+    assert len(tuesday.trades) == len(kept) + 1
+
+
+def test_taking_out_the_only_day_leaves_the_week_empty(db, storage):
+    monday = send(db, storage, "history_1", day=MONDAY)
+    week = db.scalar(select(Week))
+    with pytest.raises(services.SubmissionError, match="nothing saved"):
+        services.clear_day(db, ann(db), week, TUESDAY, ann(db))
+    with pytest.raises(services.SubmissionError):  # it waits to be checked: saved or discarded first
+        services.clear_day(db, ann(db), week, MONDAY, ann(db))
+    confirm(db, monday)
+    assert services.clear_day(db, ann(db), week, MONDAY, ann(db)) == 4
+    assert db.scalar(select(DayRecord)) is None and days_of(db, None)[MONDAY].state == "missing"

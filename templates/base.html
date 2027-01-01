@@ -103,12 +103,15 @@
       ('challenge', '/challenges', 'Challenge', 'challenge'),
       ('breakdown', '/breakdown', 'Breakdown', 'breakdown'),
     ] %}
-    {% if me.is_admin %}{% set tabs = tabs + [('control', '/control', 'Control', 'sliders')] %}{% endif %}
+    {% set ways = shell.ctx.rules.admin if shell else {'mode': 'admin', 'tab': true} %}
+    {# The Admin tab can be hidden; the page is then a row under You, and You is lit while it is open. #}
+    {% if me.is_admin and ways.tab %}{% set tabs = tabs + [('admin', '/admin', 'Admin', 'sliders')] %}{% endif %}
+    {% set lit = 'settings' if nav == 'admin' and not ways.tab else nav %}
     {% set tabs = tabs + [('settings', '/settings', 'You', 'you')] %}
     {# The desk is a tab where the tabs have the room. A phone opens it from This week, or from the strip in LARP. #}
     {% if has_part(me, shell, 'desk') %}{% set tabs = [('desk', '/desk', 'Desk', 'desk')] + tabs %}{% endif %}
-    {% for key, href, label, symbol in tabs if not (key == 'submit' and me.view_only) and (key != 'challenge' or has_part(me, shell, 'challenge')) %}
-    <a href="{{ href }}"{% if key == 'desk' %} class="tab-desk"{% endif %}{% if nav == key %} aria-current="page"{% endif %}>
+    {% for key, href, label, symbol in tabs if not (key == 'submit' and (me.view_only or me.is_admin and ways.mode == 'spectator')) and (key != 'challenge' or has_part(me, shell, 'challenge')) %}
+    <a href="{{ href }}"{% if key == 'desk' %} class="tab-desk"{% endif %}{% if lit == key %} aria-current="page"{% endif %}>
       <span class="tab-ink" aria-hidden="true"></span>
       {{ icon(symbol, 'tab-icon') }}
       <span class="tab-label">{{ label }}</span>
@@ -117,11 +120,6 @@
   </nav>
   {% endif %}
   <main>
-  {% if as_player(request) %}
-  <form class="app-notice" method="post" action="/control/as-player/stop" role="status">
-    <p><strong>You see the app as a player.</strong> Nothing you press is sent.</p><button class="btn btn-quiet" type="submit">Back to admin</button>
-  </form>
-  {% endif %}
   {% set notice = banner(request, shell) if me else none %}
   {% if notice %}
   <form class="app-notice{% if notice.tone == 'warn' %} is-warn{% endif %}" method="post" action="/notice/seen" role="{{ 'alert' if notice.tone == 'warn' else 'status' }}">

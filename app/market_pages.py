@@ -15,7 +15,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import activity, auth, markets, options, services, voting
+from . import activity, auth, markets, options, push, services, voting
 from . import main as web
 from .models import Player, Trade
 from .voting import VoteError
@@ -27,7 +27,7 @@ ASKED_ON = ("/", "/submit", "/challenges", "/breakdown", "/history", "/days")  #
 def ask_vote(request: Request, shell: Optional[dict], me) -> Optional[voting.Vote]:
     """The vote to open over this page: one the reader still owes, unless the admin wants it quiet."""
     vote = (shell or {}).get("vote")
-    if vote is None or me is None or not vote.owes(me.id) or web.as_player(request) or request.url.path not in ASKED_ON:
+    if vote is None or me is None or not vote.owes(me.id) or request.url.path not in ASKED_ON:
         return None
     return vote if shell["data"].book.options["ask"] != "quiet" else None
 
@@ -44,8 +44,7 @@ def week_vote(db: Session, base: dict, week: str) -> voting.Vote:
         start = date.fromisoformat(week)
     except ValueError as exc:
         raise HTTPException(404, "That week does not exist.") from exc
-    first = services.monday_of(base["ctx"].season.started_on)
-    if start.weekday() or not first <= start <= base["ctx"].current.week_start + timedelta(days=7):
+    if start.weekday() or not base["ctx"].first <= start <= base["ctx"].current.week_start + timedelta(days=7):
         raise HTTPException(404, "That week is not part of this season.")
     return voting.vote_of(db, base["ctx"], base["data"].book, start, services.now(), services.app_tz())
 
@@ -124,7 +123,25 @@ def market_symbol(request: Request, symbol: str = Form(""), market: str = Form("
     return RedirectResponse(auth.safe_next(back), status_code=303)
 
 
+@router.post("/market/idea")
+def market_idea(request: Request, name: str = Form(""), db: Session = Depends(web.get_db)):
+    """A player asks for a market that is not on the list. Only the admin puts it there."""
+    base = web.shell(db)
+    if base is None:
+        return web.not_seeded(request)
+    player = signed_in(request, db)
+    if player.view_only:
+        raise HTTPException(403, "You are view only.")
+    try:
+        name = voting.suggest(db, base["data"].book, player, name[:80])
+    except VoteError as exc:
+        return went_wrong(request, exc)
+    activity.record("market-idea", request, player=player.id, name=player.name, market=name)
+    return RedirectResponse("/market#ideas", status_code=303)
+
+
 @router.get("/market/vote")
+@router.get("/market/idea")
 @router.get("/market/symbol")
 def market_get():
     return RedirectResponse("/market", status_code=303)
@@ -164,7 +181,7 @@ def save_answers(db: Session, base: dict, week, player: Player, form: dict) -> N
 # ---------------------------------------------------------------------------
 
 @router.get("/admin/market", response_class=HTMLResponse)
-def admin_market(request: Request, db: Session = Depends(web.get_db)):
+def admin_market(request: Request, idea: str = "", db: Session = Depends(web.get_db)):
     web.require_admin(request)
     base = web.shell(db)
     if base is None:
@@ -178,17 +195,45 @@ def admin_market(request: Request, db: Session = Depends(web.get_db)):
         "shell": base, "title": "Market vote", "note": web.take_admin_note(request), "book": book, "options": book.options,
         "weeks": [voting.vote_of(db, ctx, book, start, now, zone) for start in (this, following)],
         "past": [v for w in reversed(ctx.weeks[:-1]) for v in [voting.vote_of(db, ctx, book, w.week_start, now, zone)]],
-        "days": voting.DAYS, "asks": voting.ASKS, "ties": voting.TIES, "placed": placed,
+        "days": voting.DAYS, "asks": voting.ASKS, "ties": voting.TIES, "senders": voting.SENDERS, "placed": placed,
+        "vote": base["vote"], "vote_days": vote_days(base["vote"]) if base["vote"] is not None else None,
+        "max_least": voting.MAX_LEAST, "max_note": voting.MAX_NOTE, "names": {p.id: p.name for p in ctx.players},
+        "known": {m.name.casefold() for m in book.catalogue.values()}, "idea": idea[:24],
         "record": options.history(db, "market", 60),
     })
 
 
-def _done(request: Request, message: str, anchor: str = "") -> RedirectResponse:
-    return web.admin_note(request, to=f"/admin/market{anchor}", done=message)
+def _done(request: Request, message: str, anchor: str = "", to: str = "/admin/market") -> RedirectResponse:
+    return web.admin_note(request, to=f"{to}{anchor}", done=message)
 
 
-def _failed(request: Request, exc: Exception, anchor: str = "") -> RedirectResponse:
-    return web.admin_note(request, to=f"/admin/market{anchor}", error=str(exc))
+def _failed(request: Request, exc: Exception, anchor: str = "", to: str = "/admin/market") -> RedirectResponse:
+    return web.admin_note(request, to=f"{to}{anchor}", error=str(exc))
+
+
+def vote_days(vote: voting.Vote) -> dict:
+    """What the two date boxes of a vote that is not out yet start with and allow."""
+    opens = max(vote.opens, services.now().astimezone(services.app_tz()) + timedelta(hours=1)).replace(second=0, microsecond=0)
+    return {"opens": opens, "today": services.today(), "last": vote.week_end}
+
+
+def _from(came: str) -> str:
+    """The page a form was on: the Admin page has the vote's buttons too."""
+    return "/admin" if came == "admin" else "/admin/market"
+
+
+def _when(day: str, at: str) -> datetime:
+    try:
+        return datetime.combine(date.fromisoformat(day), voting.clock(at), tzinfo=services.app_tz())
+    except ValueError as exc:
+        raise VoteError("Pick a day and a time like 09:00.") from exc
+
+
+def _told(count: int, people: int) -> str:
+    if not people:
+        return "Everyone has voted already."
+    return f"The alert went to {count} device{'' if count == 1 else 's'}." if count else \
+        "No device takes alerts yet, so they see it when they open the app."
 
 
 def _admin(request: Request, db: Session) -> tuple[Player, dict]:
@@ -208,12 +253,14 @@ async def admin_market_options(request: Request, db: Session = Depends(web.get_d
             "on": form.get("on") == "1", "ballot": [str(v) for v in form.getlist("ballot")],
             "opens": int(str(form.get("opens"))), "opens_at": str(form.get("opens_at", "")),
             "closes": int(str(form.get("closes"))), "closes_at": str(form.get("closes_at", "")),
-            "ask": str(form.get("ask", "")), "tie": str(form.get("tie", "")),
+            "ask": str(form.get("ask", "")), "tie": str(form.get("tie", "")), "by": str(form.get("by", "clock")),
+            "secret": form.get("secret") == "1", "rest": form.get("rest") == "1", "least": int(str(form.get("least") or 0)),
+            "note": str(form.get("note", "")),
         }, person, services.now(), services.app_tz())
     except VoteError as exc:
         return _failed(request, exc)
     except ValueError:
-        return _failed(request, VoteError("Pick a day from the list."))
+        return _failed(request, VoteError("Pick a day from the list, and a whole number of votes."))
     activity.record("admin-market-options", request, by=person.name)
     return _done(request, "Saved. Weeks already decided keep their market.")
 
@@ -236,18 +283,95 @@ def admin_market_week(request: Request, week: str = Form(""), market: str = Form
 def admin_market_reopen(request: Request, week: str = Form(""), day: str = Form(""), at: str = Form(""),
                         reason: str = Form(""), db: Session = Depends(web.get_db)):
     person, base = _admin(request, db)
-    zone = services.app_tz()
     try:
         vote = week_vote(db, base, week)
-        try:
-            closes = datetime.combine(date.fromisoformat(day), voting.clock(at), tzinfo=zone)
-        except ValueError as exc:
-            raise VoteError("Pick a day and a time like 09:00.") from exc
+        closes = _when(day, at)
         voting.reopen(db, base["data"].book, vote, closes, person, reason, services.now())
     except VoteError as exc:
         return _failed(request, exc)
     activity.record("admin-market-reopen", request, by=person.name, week=vote.number, closes=closes.isoformat())
     return _done(request, f"Voting for week {vote.number} is open until {closes:%A} {closes:%H:%M}.")
+
+
+@router.post("/admin/market/send")
+def admin_market_send(request: Request, week: str = Form(""), when: str = Form("now"), day: str = Form(""), at: str = Form(""),
+                      end_day: str = Form(""), end_at: str = Form(""), alert: str = Form(""), came: str = Form("", alias="from"),
+                      db: Session = Depends(web.get_db)):
+    """Send the week's vote now, with an alert to everyone who votes, or set when it opens."""
+    person, base = _admin(request, db)
+    to, now = _from(came), services.now()
+    try:
+        vote = week_vote(db, base, week)
+        opens = _when(day, at) if when == "later" else None
+        closes = _when(end_day, end_at) if end_day else vote.closes
+        voting.send(db, base["data"].book, vote, opens, closes, person, now)
+    except VoteError as exc:
+        return _failed(request, exc, to=to)
+    activity.record("admin-market-send", request, by=person.name, week=vote.number, opens=opens.isoformat() if opens else "now")
+    if opens is not None:
+        return _done(request, f"The vote for week {vote.number} opens {opens:%A} {opens:%H:%M}. Everyone gets an alert then.", to=to)
+    said = f"The vote for week {vote.number} is out, until {closes:%A} {closes:%H:%M}."
+    vote = week_vote(db, base, week)
+    if alert != "1":
+        push.hush(db, base["ctx"], vote, now)
+    else:
+        said += " " + _told(push.ask_to_vote(db, base["ctx"], vote, now), len(vote.waiting))
+    return _done(request, said, to=to)
+
+
+@router.post("/admin/market/close")
+def admin_market_close(request: Request, week: str = Form(""), came: str = Form("", alias="from"), db: Session = Depends(web.get_db)):
+    person, base = _admin(request, db)
+    to, ctx, book = _from(came), base["ctx"], base["data"].book
+    try:
+        vote = week_vote(db, base, week)
+        voting.close(db, book, vote, person, services.now())
+        voting.settle(db, ctx, book, services.now(), services.app_tz())
+    except VoteError as exc:
+        return _failed(request, exc, to=to)
+    activity.record("admin-market-close", request, by=person.name, week=vote.number)
+    row = book.weeks[vote.week_start]
+    what = "It is a tie: pick the market below." if row.how == "tied" else \
+        f"Week {vote.number} counts {book.get(row.market).name if row.market else 'every market'}."
+    return _done(request, f"The vote is closed. {what}", to=to)
+
+
+@router.post("/admin/market/remind")
+def admin_market_remind(request: Request, week: str = Form(""), came: str = Form("", alias="from"), db: Session = Depends(web.get_db)):
+    person, base = _admin(request, db)
+    vote = week_vote(db, base, week)
+    if vote.state != "open":
+        return _failed(request, VoteError("There is no open vote to remind anyone of."), to=_from(came))
+    count = push.ask_to_vote(db, base["ctx"], vote, services.now(), again=True)
+    activity.record("admin-market-remind", request, by=person.name, week=vote.number, devices=count)
+    return _done(request, _told(count, len(vote.waiting)), to=_from(came))
+
+
+@router.post("/admin/market/enter")
+def admin_market_enter(request: Request, week: str = Form(""), player: int = Form(0), market: str = Form(""), db: Session = Depends(web.get_db)):
+    """Someone told the admin their vote: it is entered for them, and the record says so."""
+    person, base = _admin(request, db)
+    who = web.admin_player(db, base["ctx"], player)
+    try:
+        vote = week_vote(db, base, week)
+        voting.enter(db, base["data"].book, vote, who, {"none": "", "back": None}.get(market, market), person, services.now())
+    except VoteError as exc:
+        return _failed(request, exc)
+    activity.record("admin-market-enter", request, by=person.name, player=who.id, week=vote.number)
+    return _done(request, f"{who.name}'s vote is {'taken back' if market == 'back' else 'in'}.")
+
+
+@router.post("/admin/market/idea")
+def admin_market_idea(request: Request, name: str = Form(""), do: str = Form(""), db: Session = Depends(web.get_db)):
+    person, base = _admin(request, db)
+    try:
+        taken = voting.answer_idea(db, base["data"].book, name, do == "add", person)
+    except VoteError as exc:
+        return _failed(request, exc, "#ideas")
+    if not taken:  # the app does not know which symbols it holds
+        return RedirectResponse(f"/admin/market?idea={quote(name)}#own", status_code=303)
+    activity.record("admin-market-idea", request, by=person.name, market=name[:24], added=do == "add")
+    return _done(request, f"{name} is on the list." if do == "add" else "The suggestion is gone.", "#ideas")
 
 
 @router.post("/admin/market/symbol")
@@ -286,5 +410,5 @@ def admin_market_drop(request: Request, market: str = Form(""), db: Session = De
     return _done(request, "The market is gone.", "#own")
 
 
-for _path in ("options", "week", "reopen", "symbol", "own", "own/drop"):
+for _path in ("options", "week", "reopen", "send", "close", "remind", "enter", "idea", "symbol", "own", "own/drop"):
     router.get(f"/admin/market/{_path}")(lambda: RedirectResponse("/admin/market", status_code=303))

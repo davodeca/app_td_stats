@@ -6,7 +6,7 @@ uploads stop at the storage step, which is replaced.
 from __future__ import annotations
 
 import re
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal
 
 import pytest
@@ -189,3 +189,35 @@ def test_the_server_refuses_pictures_for_somebody_else(site, monkeypatch):
     assert kept == ["Sam", "Ann", "Sam"]
     nobody = client.post("/submit", data={"player_id": "99", "day": "2026-11-10"}, files=files())
     assert nobody.status_code == 400 and "no open week" in nobody.text and len(kept) == 3
+
+
+def test_the_admin_changes_days_of_a_week_that_is_closed_and_a_player_does_not(site):
+    client, Made, viewer = site
+    with Made() as db:
+        db.scalar(select(Season)).started_on = date(2026, 10, 19)
+        for person in db.scalars(select(Player)):
+            person.created_at = datetime(2026, 10, 19, tzinfo=timezone.utc)
+        db.commit()
+    old = {"player_id": "2", "day": "2026-10-27"}
+    assert client.post("/days/no-trades", data=old).status_code == 409
+    assert 'action="/days/no-trades"' not in client.get("/days?week=2026-10-26&player=2").text
+    viewer["who"] = Viewer(1, "Ann", True, "p1")
+    assert 'action="/days/no-trades"' in client.get("/days?week=2026-10-26&player=2").text
+    assert client.post("/days/no-trades", data=old).status_code == 200
+    with Made() as db:
+        assert db.scalar(select(DayRecord)).day == date(2026, 10, 27)
+    taken = client.post("/admin/days/remove", data=old)
+    assert "is taken out" in taken.text
+    with Made() as db:
+        assert db.scalar(select(DayRecord)) is None
+    assert "nothing saved on that day" in client.post("/admin/days/remove", data=old).text
+    viewer["who"] = Viewer(2, "Sam", False, "p2")
+    assert client.post("/admin/days/remove", data=old).status_code == 403
+
+
+def test_a_players_admin_page_lists_their_week_to_change(site):
+    client, _, viewer = site
+    viewer["who"] = Viewer(1, "Ann", True, "p1")
+    page = client.get("/admin/players/2?week=2026-11-02").text
+    assert "Week 1, to change" in page and "/days?week=2026-11-02&amp;player=2#d-2026-11-03" in page
+    assert "Week 2, to change" in client.get("/admin/players/2?week=nonsense").text

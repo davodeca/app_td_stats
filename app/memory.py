@@ -444,8 +444,15 @@ class Page:
 PAGE = 48
 
 
-def search(db: Session, player_id: int, want: Search, *, private: bool, page: int = 1) -> Page:
-    """A player's pictures, newest first. `private`: also what is not saved (only its owner sees those)."""
+def in_view(item: Item, first: Optional[date]) -> bool:
+    """Whether the app shows a picture: not one of a week before `first`, the first week it shows."""
+    day = item.week.week_start if item.week else item.picture.day or (item.picture.last_at.date() if item.picture.last_at else None)
+    return first is None or day is None or day >= first
+
+
+def search(db: Session, player_id: int, want: Search, *, private: bool, page: int = 1, first: Optional[date] = None) -> Page:
+    """A player's pictures, newest first. `private`: also what is not saved (only its owner sees those).
+    `first`: the first week the app shows, when earlier ones are put away."""
     whole = select(StoredPicture).where(StoredPicture.player_id == player_id, StoredPicture.frame_index == -1)
     rows = whole
     for word in want.q.casefold().split()[:8]:
@@ -455,8 +462,7 @@ def search(db: Session, player_id: int, want: Search, *, private: bool, page: in
     if want.until:
         rows = rows.where(StoredPicture.day <= want.until)
     everything = items(db, list(db.scalars(whole.order_by(StoredPicture.day.desc(), StoredPicture.last_at.desc(), StoredPicture.id.desc()))))
-    if not private:
-        everything = [i for i in everything if i.state == "saved"]
+    everything = [i for i in everything if in_view(i, first) and (private or i.state == "saved")]
     if want.q or want.since or want.until:
         ids = set(db.scalars(rows.with_only_columns(StoredPicture.id)))
         matching = [i for i in everything if i.picture.id in ids]
@@ -475,9 +481,11 @@ def search(db: Session, player_id: int, want: Search, *, private: bool, page: in
     return Page(shown, len(matching), len(everything), symbols, len(matching) > len(shown))
 
 
-def said_about(item: Item, today: date) -> str:
+def said_about(item: Item, first: Optional[date] = None) -> str:
     """'Already saved with Tuesday 23 Dec: 4 orders. Nothing is counted twice.' for the Submit page."""
     day = item.picture.day
+    if not in_view(item, first):
+        return "Already sent in an earlier week. Nothing is counted twice."
     when = f"{day:%A} {day.day} {day:%b}" if day else "an earlier day"
     if item.state == "saved":
         orders = f": {present.plural(item.orders, 'order')}" if item.orders else ""

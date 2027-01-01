@@ -48,7 +48,6 @@ OPEN_PATHS = {"/login", "/install", "/healthz", "/manifest.json", "/sw.js",
               "/.well-known/assetlinks.json"}
 
 
-AS_PLAYER = "tb-as"  # a cookie: the admin looks at the app as a player (honoured for the admin only)
 
 
 class SignInRequired(Exception):
@@ -103,11 +102,11 @@ def current_viewer(request: Request) -> Optional[auth.Viewer]:
     try:
         with new_session() as db:
             viewer, refreshed = auth.viewer_for(db, token, services.monday_of(services.today()))
-            if viewer is not None and viewer.is_admin and request.cookies.get(AS_PLAYER) == "1":
-                viewer = replace(viewer, is_admin=False)  # the admin looks at the app as a player sees it
-                request.state.as_player = True
-            if viewer is not None and not viewer.is_admin:
+            if viewer is not None:
                 rules = control.rules(db)
+                if viewer.is_admin and rules.admin["mode"] == "player":
+                    viewer = replace(viewer, is_admin=False)  # the admin uses the app the way a player has it
+                    request.state.as_player = True
     except (DBAPIError, ConfigError):
         if path == "/status":
             return None
@@ -116,18 +115,16 @@ def current_viewer(request: Request) -> Optional[auth.Viewer]:
         raise SignInRequired()
     request.state.viewer = viewer
     request.state.refresh_sign_in = refreshed
-    if rules is not None and path not in ("/logout", "/control/as-player/stop"):
+    if not viewer.is_admin and path not in ("/logout", "/admin/mode"):
         if rules.app["closed"]:
             raise AppClosed(rules.app["closed_note"])
-        if as_player(request) and request.method not in ("GET", "HEAD") and path != "/pictures/known":
-            raise HTTPException(403, "You are looking as a player, so nothing is sent or changed. Go back to admin first.")
         if (part := feature_of(request)) and not rules.has(part, viewer.id):
             raise HTTPException(403, "The admin has turned this part of the app off for now.")
     return viewer
 
 
 def as_player(request: Request) -> bool:
-    """Whether the admin is looking at the app as a player. The cookie does nothing for anyone else."""
+    """Whether this is the admin in Player mode (control.MODES): no admin pages, but the way back to them."""
     return getattr(request.state, "as_player", False)
 
 
@@ -148,9 +145,10 @@ templates.env.globals["clip_time"] = lambda frame_index: services.clip_time(fram
 templates.env.globals["breakdown_open"] = services.breakdown_open  # Friday's market close has passed
 templates.env.globals["has_part"] = has_part
 templates.env.globals["as_player"] = as_player
+templates.env.globals["admin_modes"] = control.MODES
 templates.env.globals["admin_tabs"] = (
-    ("players", "/admin", "Players"), ("weeks", "/admin/weeks", "Weeks"), ("market", "/admin/market", "Market"),
-    ("intro", "/admin/intro", "Intro"), ("record", "/admin/record", "Record"),
+    ("players", "/admin/players", "Players"), ("weeks", "/admin/weeks", "Weeks"), ("market", "/admin/market", "Vote"),
+    ("intro", "/admin/intro", "Films"), ("record", "/admin/record", "Record"),
 )
 templates.env.globals["quota_reset"] = services.quota_reset  # "10:00 EET (midnight Pacific time)"
 
@@ -265,7 +263,7 @@ def shell(db: Session) -> Optional[dict]:
         "confirmed_now": {p.id: (p.id, ctx.current.id) in data.confirmed for p in playing},
         "close_iso": close.isoformat(),
         "countdown": present.countdown(close, datetime.now(close.tzinfo)),
-        "current_number": services.week_number(ctx.season, ctx.current),
+        "current_number": ctx.number(ctx.current),
         "market": book.official(ctx.current.week_start),  # the one that counts this week; None: every market
         "vote": voting.current(db, ctx, book, now, zone),
         "tied": (row := book.weeks.get(ctx.current.week_start)) is not None and row.how == "tied",
@@ -303,6 +301,15 @@ def standings(base: dict) -> list[dict]:
         {"rank": rank, "player": players[pid], "season": data.summary.players[pid]}
         for rank, pid in enumerate(ranked, 1)
     ]
+
+
+PUT_AWAY = "That is from a week the admin put away. It is kept, but not shown."
+
+
+def must_show(db: Session, week: Week) -> None:
+    """Nothing from a week the admin put away opens, whatever its address."""
+    if not control.rules(db).shown(week.week_start):
+        raise HTTPException(404, PUT_AWAY)
 
 
 def find_week(base: dict, week_start: str) -> Week:
@@ -441,7 +448,7 @@ def late_week(base: dict) -> Optional[dict]:
     if not missing:
         return None
     entries = [(p, data.drafts.get((p.id, week.id))) for p in missing]  # (player, unconfirmed upload or None)
-    return {"week": week, "number": services.week_number(ctx.season, week), "missing": missing, "entries": entries}
+    return {"week": week, "number": ctx.number(week), "missing": missing, "entries": entries}
 
 
 @app.get("/week/{week_start}", response_class=HTMLResponse)
@@ -535,10 +542,12 @@ def _breakdown(request: Request, week_start: str, scope: str, db: Session):
             "shell": base, "view": view, "detail": view.detail, "paths": paths, "title": title,
             "locked": True, "opens": opens, "countdown": present.countdown(opens, services.now()),
             "previous": {"path": breakdown_path(previous, scope),
-                         "number": services.week_number(ctx.season, previous)} if previous else None,
+                         "number": ctx.number(previous)} if previous else None,
         })
     stored = services.latest_insight(db, week, scope)
     stale = bool(stored and stored.input_hash != insight.payload_hash(services.insight_payload(view)))
+    if stale and scope == "season" and base["ctx"].earlier:
+        stored, stale = None, False  # it was written about weeks that no page shows any more
     if not stale:
         services.attach_grades(view, stored)  # trip numbers may have moved if the trades changed
     key = (week.id, scope)
@@ -620,7 +629,7 @@ def history(request: Request, db: Session = Depends(get_db)):
         ]
         rows.append({
             "week": week,
-            "number": services.week_number(ctx.season, week),
+            "number": ctx.number(week),
             "decided": data.summary.decided[index],
             "winner": next((p for p in ctx.players if p.id == winner_id), None),
             "returns": [(p, data.summary.players[p.id].chain[index].return_pct) for p in columns],
@@ -648,6 +657,8 @@ def upload_target(request: Request, ctx: services.Context, wanted: str = "") -> 
     person = next((p for p in ctx.players if str(p.id) == wanted), None)
     if person is None or not viewer.may_act_for(person.id):
         return None
+    if viewer.is_admin and person.id != viewer.id:
+        return person if any(ctx.plays(person.id, w) for w in ctx.weeks) else None
     return person if any(ctx.plays(person.id, w) for w in services.submittable_weeks(ctx)) else None
 
 
@@ -687,7 +698,7 @@ def day_weeks(db: Session, base: dict, player: Optional[Player]) -> list[dict]:
         return []
     ctx = base["ctx"]
     return [
-        {"week": week, "number": services.week_number(ctx.season, week), "late": week.id != ctx.current.id,
+        {"week": week, "number": ctx.number(week), "late": week.id != ctx.current.id,
          "days": services.player_days(db, player, week, db.scalar(select(Submission).where(
              Submission.player_id == player.id, Submission.week_id == week.id)), open_for_late=True)}
         for week in services.submittable_weeks(ctx, player)
@@ -725,11 +736,11 @@ def submit_form(request: Request, base: dict, db: Session, *, errors=(), values=
     return render(request, "submit.html", {
         "stopped": upload_stop(request, ctx, chosen_player.id) if chosen_player else "",
         "reused": memory.items(db, reused), "day_offered": not values.get("day"),
-        "aside": memory.search(db, chosen_player.id, memory.Search(state="aside"), private=True).total if chosen_player else 0,
+        "aside": memory.search(db, chosen_player.id, memory.Search(state="aside"), private=True, first=ctx.rules.first).total if chosen_player else 0,
         "chosen_player": chosen_player, "day_weeks": weeks_of_days, "picked_day": picked, "today": today,
         "shared": shared.held(sign_in_key(request)),
         "shell": base, "players": players, "weeks": weeks, "errors": list(errors), "values": values,
-        "week_numbers": {w.id: services.week_number(ctx.season, w) for w in weeks},
+        "week_numbers": {w.id: ctx.number(w) for w in weeks},
         "drafts": drafts, "so_far": so_far,
         **reading_budget(request, db),
         "max_images": settings.max_images_per_submission,
@@ -1027,7 +1038,7 @@ def admin_feedback_handled(request: Request, entry_id: int, db: Session = Depend
     entry = admin_feedback(db, entry_id)
     entry.handled_at = None if entry.handled_at else utcnow()
     db.commit()
-    return RedirectResponse(f"/admin#feedback-{entry_id}", status_code=303)
+    return RedirectResponse(f"/admin/players#feedback-{entry_id}", status_code=303)
 
 
 @app.post("/admin/feedback/{entry_id}/email")
@@ -1047,7 +1058,7 @@ def admin_feedback_email(request: Request, entry_id: int, db: Session = Depends(
 @app.get("/admin/feedback/{entry_id}/handled")
 @app.get("/admin/feedback/{entry_id}/email")
 def admin_feedback_get(entry_id: int):
-    return RedirectResponse("/admin#feedback", status_code=303)
+    return RedirectResponse("/admin/players#feedback", status_code=303)
 
 
 @app.get("/install", response_class=HTMLResponse)
@@ -1251,6 +1262,7 @@ def settings_page(request: Request, db: Session = Depends(get_db)):
     """One place for everything that is not a week: this device, your account, the admin's pages, help."""
     return render(request, "settings.html", {
         "shell": shell(db), "title": "You", "summary": appearance_summary(appearance_of(request)),
+        "note": take_admin_note(request) if viewer_of(request).is_admin or as_player(request) else {},
     })
 
 
@@ -1538,6 +1550,7 @@ def load_submission(db: Session, submission_id: int) -> Submission:
     submission = db.get(Submission, submission_id)
     if submission is None:
         raise HTTPException(404, "That submission does not exist.")
+    must_show(db, submission.week)
     return submission
 
 
@@ -1550,7 +1563,7 @@ def reading_page(request: Request, base: dict, submission: Submission, progress:
     return render(request, "reading.html", {
         "shell": base, "submission": submission, "progress": progress,
         "refresh": 3 if progress.state == "running" else None,
-        "week_number": services.week_number(base["ctx"].season, submission.week),
+        "week_number": base["ctx"].number(submission.week),
         "upload_day": services.upload_day(db_of(submission), submission, submission.latest_batch or 1),
         "title": "Reading pictures",
     })
@@ -1610,7 +1623,7 @@ def confirm_page(
         "has_errors": bool(errors), "form_error": (errors or {}).get("_form", ""),
         "labels": services.FIELD_LABELS,
         "upload_notes": (submission.checks or {}).get("upload_warnings", []),
-        "week_number": services.week_number(base["ctx"].season, submission.week),
+        "week_number": base["ctx"].number(submission.week),
         "upload_day": services.upload_day(db, submission, submission.latest_batch or 1),
         "plans": [(plan, services.plan_checks(plan, account)) for plan in draft.plans],
         "start_value": start_value, "start_worked_out": start_worked_out, "start_suggested": start_suggested,
@@ -1745,6 +1758,7 @@ def capture_file(
     capture = db.get(Capture, capture_id)
     if capture is None:
         raise HTTPException(404, "That picture does not exist.")
+    must_show(db, capture.submission.week)
     if (capture.batch or 1) > (capture.submission.confirmed_batch or 0):  # confirmed captures back up the week page, for everyone
         require_owner(request, capture.submission.player_id)
     try:
@@ -1799,14 +1813,14 @@ def days_page(
         focus = next((b for b in boards if viewer and b["player"].id == viewer.id), None)
     index = next(i for i, w in enumerate(ctx.weeks) if w.id == shown.id)
     return render(request, "days.html", {
-        "shell": base, "week": shown, "number": services.week_number(ctx.season, shown),
+        "shell": base, "week": shown, "number": ctx.number(shown),
         "is_current": shown.id == ctx.current.id, "is_open": shown.id in open_ids,
         "earlier": ctx.weeks[index - 1] if index > 0 else None,
         "later": ctx.weeks[index + 1] if index + 1 < len(ctx.weeks) else None,
         "boards": boards, "focus": focus, "saved_day": picked_day(saved), "note_saved": note == "1",
         "corrected": picked_day(corrected), "problem": edits.EQUITY_PROBLEMS.get(problem, ""), "changes": len(changes.of_week(db, focus["player"].id, shown.id)) if focus else 0,
         "may_act": bool(focus and viewer and viewer.may_act_for(focus["player"].id)),
-        "zone": services.app_tz(), "today": services.today(),
+        "zone": services.app_tz(), "today": services.today(), "note": take_admin_note(request) if viewer and viewer.is_admin else {},
         "title": "Days",
     })
 
@@ -1825,7 +1839,7 @@ def _day_target(request: Request, db: Session, player_id: str, day: str) -> tupl
     if trading_day is None or trading_day > services.today():
         raise HTTPException(409, "Choose today or an earlier day.")
     week = services.week_of_day(ctx, trading_day)
-    if week is None or week not in services.submittable_weeks(ctx, person):
+    if week is None or week not in services.submittable_weeks(ctx, person) and not (viewer_of(request).is_admin and ctx.plays(person.id, week)):
         raise HTTPException(409, "That day's week is closed, so its days stay as they are.")
     return person, week, trading_day
 
@@ -1852,6 +1866,22 @@ def day_no_trades_clear(request: Request, player_id: str = Form(""), day: str = 
     person, week, trading_day = _day_target(request, db, player_id, day)
     services.clear_no_trades(db, person, week, trading_day)
     return RedirectResponse(f"/days?week={week.week_start}&player={person.id}", status_code=303)
+
+
+@app.post("/admin/days/remove")
+def day_remove(request: Request, tasks: BackgroundTasks, player_id: str = Form(""), day: str = Form(""), db: Session = Depends(get_db)):
+    """The admin takes a saved day out again: its orders go to the list of changes, its pictures to the library."""
+    viewer = require_admin(request)
+    person, week, trading_day = _day_target(request, db, player_id, day)
+    here = f"/days?week={week.week_start}&player={person.id}"
+    try:
+        count = services.clear_day(db, person, week, trading_day, db.get(Player, viewer.id))
+    except services.SubmissionError as exc:
+        db.rollback()
+        return admin_note(request, to=f"{here}#d-{trading_day}", error=" ".join(exc.messages))
+    activity.record("admin-day-remove", request, by=viewer.name, player=person.id, name=person.name, day=str(trading_day), orders=count)
+    tasks.add_task(challenge_pages.study_work(db, person.id))
+    return admin_note(request, to=f"{here}#d-{trading_day}", done=f"{present.long_day(trading_day)} is taken out, with {present.plural(count, 'order')}.")
 
 
 @app.get("/days/no-trades")
@@ -1961,7 +1991,7 @@ def take_admin_note(request: Request) -> dict:
     return note if time.monotonic() - stamp <= ADMIN_NOTE_SECONDS else {}
 
 
-def admin_note(request: Request, to: str = "/admin", **note) -> RedirectResponse:
+def admin_note(request: Request, to: str = "/admin/players", **note) -> RedirectResponse:
     now = time.monotonic()
     for key in [k for k, (at, _) in _admin_notes.items() if now - at > ADMIN_NOTE_SECONDS]:
         _admin_notes.pop(key, None)
@@ -1976,7 +2006,7 @@ def admin_player(db: Session, ctx: Optional[services.Context], player_id: int) -
     return player
 
 
-@app.get("/admin", response_class=HTMLResponse)
+@app.get("/admin/players", response_class=HTMLResponse)
 def admin_page(request: Request, db: Session = Depends(get_db)):
     require_admin(request)
     base = shell(db)
@@ -1984,16 +2014,16 @@ def admin_page(request: Request, db: Session = Depends(get_db)):
         return not_seeded(request)
     note = take_admin_note(request)
     ctx = base["ctx"]
-    return render(request, "admin.html", {
+    return render(request, "admin_players.html", {
         "shell": base, "rows": admin.roster(db, ctx), "note": note,
         "own_keys": admin.own_keys(db),
         "inbox": feedback.inbox(db), "kinds": feedback.KINDS, "unhandled": feedback.unhandled(db),
         "can_email": feedback.can_email(get_settings()),
-        "week_number": services.week_number(ctx.season, ctx.current),
+        "week_number": ctx.number(ctx.current),
         "submissions": sum(1 for _ in base["data"].confirmed) + len(base["data"].drafts),
         "reset_word": admin.RESET_WORD, "name_max": admin.NAME_MAX,
         "install_url": str(request.base_url) + "install",
-        "title": "Admin",
+        "title": "Players",
     })
 
 
@@ -2120,7 +2150,7 @@ def admin_backup(request: Request, db: Session = Depends(get_db)):
     })
 
 
-RESET_AT = "/control?open=clear#clear"  # where the form is (templates/control.html)
+RESET_AT = "/admin?open=clear#clear"  # where the form is (templates/admin.html)
 
 
 @app.post("/admin/reset")
@@ -2149,7 +2179,6 @@ def admin_reset(request: Request, confirm: str = Form(""), db: Session = Depends
 
 
 # Form targets that a bookmark or a typed address may open with GET: go to the page instead.
-@app.get("/admin/players")
 @app.get("/admin/players/{player_id}/rename")
 @app.get("/admin/players/{player_id}/passcode")
 @app.get("/admin/players/{player_id}/remove")
@@ -2157,8 +2186,9 @@ def admin_reset(request: Request, confirm: str = Form(""), db: Session = Depends
 @app.get("/admin/players/{player_id}/stop-viewing")
 @app.get("/admin/players/{player_id}/delete")
 @app.get("/admin/reset")
+@app.get("/admin/days/remove")
 def admin_form_get():
-    return RedirectResponse("/admin", status_code=303)
+    return RedirectResponse("/admin/players", status_code=303)
 
 
 @app.get("/status/model-test")
@@ -2229,7 +2259,7 @@ def sign_in_required(request: Request, exc: SignInRequired):
 
 @app.exception_handler(AppClosed)
 def app_closed(request: Request, exc: AppClosed):
-    return render(request, "closed.html", {
+    return render(request, "closed.html", {  # in Player mode the admin is shut out too, with a button back
         "shell": None, "me": None, "title": "Back soon", "message": str(exc) or "The admin is working on the app. Everything you saved is safe.",
     }, status_code=503)
 

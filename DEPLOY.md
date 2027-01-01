@@ -368,8 +368,9 @@ not know a migration added after it: deployed over a newer database, it stops
 at that step ("Can't locate revision"). To roll back past a commit that added a
 migration, first run `alembic downgrade <the older commit's last revision>`
 with `DATABASE_URL` set to the live database, then deploy the older commit.
-The admin's Control page added no migration: its choices are rows of `settings`
-that an older commit ignores. `0017_boards`, `0016_films` and `0015_market_votes` downgrade cleanly: the
+The admin's page (Admin, `/admin`) added no migration: its choices are rows of `settings`
+that an older commit ignores (so the weeks before week 1 show again there, and a player who sits out plays).
+`0017_boards`, `0016_films` and `0015_market_votes` downgrade cleanly: the
 players' boards, the films and who saw them, and the votes, the admin's settings
 and their log go; weeks, trades and scores stay.
 `0011_day_records` downgrades cleanly (each upload's chosen day, the day

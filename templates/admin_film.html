@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_admin.html" import said as told, picker with context %}
 {% from "_film.html" import length with context %}
-{% set nav = 'settings' %}{% set back = ('/admin/intro', 'Intro') %}
+{% set nav = 'admin' %}{% set back = ('/admin/intro', 'Films') %}
 {% set states = {'draft': 'Draft', 'scheduled': 'Scheduled', 'live': 'Up', 'ended': 'Over', 'off': 'Stopped'} %}
 {% macro act(name, words, look='btn') %}<form method="post" action="/admin/intro/{{ film.id }}/{{ name }}"><button class="{{ look }}" type="submit">{{ words }}</button></form>{% endmacro %}
 {% macro choice(name, value, label, words) %}<label class="field"><span class="label">{{ label }}</span><span class="select"><select name="{{ name }}">{% for key, word in words.items() %}<option value="{{ key }}"{% if key == value %} selected{% endif %}>{{ word }}</option>{% endfor %}</select></span></label>{% endmacro %}
@@ -37,10 +37,10 @@
 </section>
 
 <section class="section" aria-labelledby="voice-title">
-  <div class="section-head"><h2 class="label" id="voice-title">Narrator</h2><span class="page-meta">{{ {'none': 'Captions only', 'ready': 'Recorded', 'old': 'The words changed since'}[voice] }}</span></div>
+  <div class="section-head"><h2 class="label" id="voice-title">Narrator</h2><span class="page-meta">{{ {'none': 'None', 'ready': 'Recorded', 'old': 'The words changed since'}[voice] }}</span></div>
   <div class="film-card-acts">
     {% if may_speak and said %}{{ act('voice', 'Record again' if voice != 'none' else 'Record', 'btn' if voice == 'ready' else 'btn btn-primary') }}{% endif %}
-    {% if voice != 'none' %}{{ act('voice-off', 'Captions only') }}{% endif %}
+    {% if voice != 'none' %}{{ act('voice-off', 'Without the narrator') }}{% endif %}
   </div>
   <p class="dim">{% if may_speak %}{{ fmt.plural(said, 'word') }} for the voice to read. It takes up to a minute and one request of the free daily limit.{% else %}The server has no Gemini key, so it cannot record.{% endif %}</p>
 </section>
@@ -69,7 +69,7 @@
 <section class="section" aria-labelledby="video-title">
   <div class="section-head"><h2 class="label" id="video-title">Your own video</h2>{% if film.video %}<span class="page-meta">{{ film.video.name or 'Uploaded' }}</span>{% endif %}</div>
   <form class="form-line" method="post" action="/admin/intro/{{ film.id }}/files/video" enctype="multipart/form-data">
-    <input class="input" type="file" name="video" accept="video/mp4" required aria-label="MP4 video"><button class="btn" type="submit">{{ 'Replace' if film.video else 'Use it instead of the scenes' }}</button>
+    <input class="input" type="file" name="video" accept="video/mp4" required aria-label="MP4 video"><button class="btn" type="submit">{{ 'Replace' if film.video else 'Use this video' }}</button>
   </form>
   {% if film.video %}{{ act('video-off', 'Take it out', 'btn-link') }}{% endif %}
   <p class="dim">MP4, at most {{ max_video }} MB and five minutes. Use only music and voices you have the rights to.</p>

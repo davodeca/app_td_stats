@@ -92,9 +92,10 @@ def best_part(song: np.ndarray, long: float) -> float:
     return max(0.0, onset(song, int(np.argmax(score)) * STEP))
 
 
-def plan(first: np.ndarray, second: np.ndarray, film: float, cuts: list[float], start: tuple[Optional[float], Optional[float]] = (None, None)) -> Plan:
-    """The change falls on the film's cut nearest to its middle. `start` is where the admin says a best part begins."""
-    change = min((c for c in cuts if 0.3 * film <= c <= 0.7 * film), key=lambda c: abs(c - film / 2), default=film / 2)
+def plan(first: np.ndarray, second: np.ndarray, film: float, cuts: list[float], start: tuple[Optional[float], Optional[float]] = (None, None),
+         turn: Optional[float] = None) -> Plan:
+    """The change falls on `turn`, or on the film's cut nearest to its middle. `start` is where the admin says a best part begins."""
+    change = turn or min((c for c in cuts if 0.3 * film <= c <= 0.7 * film), key=lambda c: abs(c - film / 2), default=film / 2)
     pieces = []
     for song, long, said in ((first, change, start[0]), (second, film - change + TAIL, start[1])):
         most = len(song) / EAR

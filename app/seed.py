@@ -29,7 +29,7 @@ from typing import Optional
 
 from sqlalchemy import select
 
-from . import auth, films
+from . import auth, films, launch
 from .config import get_settings
 from .db import new_session
 from .models import Battle, Participant, Player, Ruleset, Season
@@ -110,6 +110,7 @@ def main() -> None:
             note = apply_admin_passcode(db, players)
             db.commit()
             films.install(db, now())
+            launch.mark(db)
             print(f"created: battle '{values['battle']}', season '{values['season']}', "
                   f"players {' and '.join(names)}, start equity {equity}")
             if note:
@@ -144,6 +145,7 @@ def main() -> None:
         db.commit()
         if new := films.install(db, now()):
             changed.append("films added: " + ", ".join(new))
+        changed += launch.begin(db, now())
         names = ", ".join(player.name for player in players)
         print(f"{'updated: ' + ', '.join(changed) if changed else 'already set up; nothing changed'} "
               f"(battle '{battle.name}', players {names})")

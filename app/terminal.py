@@ -423,7 +423,7 @@ def _order(desk: Desk, rest: Sequence[str]) -> Answer:
 
 def _find(desk: Desk, rest: Sequence[str]) -> Answer:
     wanted = " ".join(rest)
-    page = memory.search(desk.db, desk.player.id, memory.Search(q=wanted), private=True)
+    page = memory.search(desk.db, desk.player.id, memory.Search(q=wanted), private=True, first=desk.base["ctx"].rules.first)
     if not page.items:
         return nothing(f"No picture matches {wanted[:60]}." if wanted else "No pictures yet.")
     out = Answer().say(present.plural(page.total, "picture"), "head")
@@ -471,8 +471,9 @@ def _vote(desk: Desk, rest: Sequence[str]) -> Answer:
         return out.say("Voting is off.", "dim")
     zone = services.app_tz()
     if vote.state == "soon":
-        return out.say(f"Vote for week {vote.number} opens {present.weekday_time(vote.opens, zone, desk.now)}.", "dim")
-    rows = [("MARKET", "VOTES", "BY")] + [(c.market.name, str(c.count), ", ".join(p.name for p in c.players)) for c in vote.choices]
+        return out.say(f"Vote for week {vote.number} opens {'when the admin sends it' if vote.held else present.weekday_time(vote.opens, zone, desk.now)}.", "dim")
+    rows = [("MARKET",)] + [(c.market.name,) for c in vote.choices] if vote.hidden else \
+        [("MARKET", "VOTES", "BY")] + [(c.market.name, str(c.count), ", ".join(p.name for p in c.players)) for c in vote.choices]
     for i, line in enumerate(_table(rows, right=(1,))):
         out.say(line, "head" if not i else "")
     if vote.state == "open":

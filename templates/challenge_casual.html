@@ -28,7 +28,7 @@
   </div>
   <div class="field">
     <label class="label" for="size">Account size</label>
-    <input class="input" id="size" name="size" inputmode="decimal" autocomplete="off" value="{{ values.size or fmt.money(player.start_equity) }}">
+    <input class="input" id="size" name="size" inputmode="decimal" autocomplete="off" value="{{ values.size or fmt.money(shell.ctx.start_of(player)) }}">
     <span class="field-hint">Another size scales your results to it.</span>
   </div>
   {{ start_day(today) }}

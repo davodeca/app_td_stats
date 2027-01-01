@@ -55,6 +55,12 @@ LATE_DAYS = {7: "A week", 3: "Three days", 1: "One day", 0: "Not at all"}
 TONES = {"note": "Note", "warn": "Important"}
 LOOK_KEYS = ("style", "theme", "accent")
 READERS = {"gemini": "Gemini", "groq": "Groq"}
+# How the admin uses the app: key -> (name, what it means).
+MODES = {
+    "admin": ("Admin", "You play, and you run the battle."),
+    "player": ("Player", "The app exactly as your friends have it. What you send counts. Your admin pages wait here."),
+    "spectator": ("Spectator", "You run the battle and watch. You are off the scoreboard and out of the vote, and nothing of yours is deleted."),
+}
 MAX_NOTICE = 280
 MAX_REASON = 200
 MAX_NAME = 40
@@ -73,10 +79,16 @@ class Rules:
     paused: Mapping[str, str] = field(default_factory=dict)  # player id (as text) -> the reason
     weeks: Mapping[str, Any] = field(default_factory=lambda: options.DEFAULTS["weeks"])
     people: Mapping[str, Any] = field(default_factory=lambda: options.DEFAULTS["people"])
+    admin: Mapping[str, Any] = field(default_factory=lambda: options.DEFAULTS["admin"])
 
     def has(self, feature: str, player_id: Optional[int] = None) -> bool:
         """Whether players have this part of the app; for one player, whether that player does."""
         return feature not in self.app["off"] and feature not in self.people["off"].get(str(player_id), ())
+
+    def sits_out(self, player_id: int, week_start: date) -> bool:
+        """Whether a player rests in this week: in the battle, but on no scoreboard and without a vote."""
+        day = week_start.isoformat()
+        return any(first <= day and (back is None or day < back) for first, back in self.people["out"].get(str(player_id), ()))
 
     def winner(self, week_start: date) -> Optional[Mapping[str, Any]]:
         """Who won a week by the admin's word: {"player": id, or 0 for nobody, "reason"}."""
@@ -91,6 +103,20 @@ class Rules:
         """What winning this week takes: the last rule made in it or before it."""
         since = max((key for key in self.app["needs"] if key <= week_start.isoformat()), default="")
         return {**NEEDS, **self.app["needs"].get(since, {})}
+
+    @property
+    def first(self) -> Optional[date]:
+        """The Monday of the first week the app shows, when the ones before it are put away."""
+        kept = self.weeks.get("shown_from")
+        return date.fromisoformat(kept) if kept else None
+
+    def shown(self, week_start: date) -> bool:
+        return self.first is None or week_start >= self.first
+
+    def start(self, player_id: int) -> Optional[Decimal]:
+        """The balance the admin says a player begins the shown weeks with."""
+        kept = self.weeks.get("starts", {}).get(str(player_id)) if self.first else None
+        return Decimal(kept) if kept else None
 
     def upload_stop(self, player_id: int) -> str:
         """Why this player cannot send anything right now, or nothing when they can."""
@@ -130,7 +156,7 @@ class Rules:
 
 
 def rules(db: Session) -> Rules:
-    keys = ("app", "notice", "paused", "weeks", "people")
+    keys = ("app", "notice", "paused", "weeks", "people", "admin")
     kept = {row.key: row.value for row in db.scalars(select(Setting).where(Setting.key.in_(keys)))}
     return Rules(**{key: {**options.DEFAULTS.get(key, {}), **kept.get(key, {})} for key in keys})
 
@@ -316,7 +342,21 @@ def end_notice(db: Session, admin: Player) -> None:
 # ---------------------------------------------------------------------------
 
 def _weeks(db: Session) -> dict:
-    return {name: dict(kept) for name, kept in options.read(db, "weeks").items()}
+    return {name: dict(kept) if isinstance(kept, dict) else kept for name, kept in options.read(db, "weeks").items()}
+
+
+def put_away(db: Session, admin: Optional[Player], first: Optional[date], weeks: int) -> None:
+    """Make `first` week 1: the `weeks` before it leave every page but stay in the database, where new trades
+    are still paired with them and a picture sent twice is still known. None shows every week again."""
+    kept = _weeks(db)
+    before = kept["shown_from"]
+    after = first.isoformat() if first else None
+    if after == before:
+        raise ControlError("That is how it is already.")
+    options.write(db, "weeks", {**kept, "shown_from": after, "starts": {}})
+    options.log(db, admin, "weeks", f"Week 1 is the week of {first:%d %b}. {weeks} earlier {'week is' if weeks == 1 else 'weeks are'} kept, not shown"
+                if first else "Every week is shown again", {"shown_from": before}, {"shown_from": after})
+    db.commit()
 
 
 def void_week(db: Session, admin: Player, week_start: date, number: int, reason: str) -> None:
@@ -421,6 +461,70 @@ def give_points(db: Session, admin: Player, week_start: date, number: int, playe
 
 
 # ---------------------------------------------------------------------------
+# The admin's own place, and who sits out
+# ---------------------------------------------------------------------------
+
+def _rest(db: Session, player: Player, week_start: date, rests: bool) -> bool:
+    """Start or end a rest in this week. False when that is how it is already. The caller logs and commits."""
+    people = options.read(db, "people")
+    spans = [list(span) for span in people["out"].get(str(player.id), [])]
+    resting = bool(spans) and spans[-1][1] is None
+    if rests == resting:
+        return False
+    day = week_start.isoformat()
+    if rests:
+        spans.append([day, None])
+    elif spans[-1][0] >= day:
+        spans.pop()  # back in the same week: as if they never left
+    else:
+        spans[-1][1] = day
+    out = {**people["out"], str(player.id): spans}
+    options.write(db, "people", {"out": {key: value for key, value in out.items() if value}})
+    return True
+
+
+def sit_out(db: Session, admin: Player, player: Player, week_start: date, number: int) -> None:
+    """They keep their sign-in, their pages and everything they sent, but no week is between them and the others until they are back."""
+    if player.is_admin:
+        raise ControlError("For yourself, pick Spectator on the Admin page.")
+    if not _rest(db, player, week_start, True):
+        raise ControlError(f"{player.name} sits out already.")
+    options.log(db, admin, "players", f"{player.name} sits out from week {number}", None, {"player": player.id})
+    db.commit()
+
+
+def play_again(db: Session, admin: Player, player: Player, week_start: date, number: int) -> None:
+    if player.is_admin or not _rest(db, player, week_start, False):
+        raise ControlError(f"{player.name} plays already.")
+    options.log(db, admin, "players", f"{player.name} plays again from week {number}", {"player": player.id})
+    db.commit()
+
+
+def set_mode(db: Session, admin: Player, mode: str, week_start: date, number: int) -> bool:
+    """Admin, Player or Spectator. Only Spectator changes a score: it takes the admin out of this week and the next ones."""
+    if mode not in MODES:
+        raise ControlError("That choice is not on the list.")
+    before = options.read(db, "admin")["mode"]
+    if mode == before:
+        return False
+    options.write(db, "admin", {"mode": mode})
+    _rest(db, admin, week_start, mode == "spectator")
+    what = {"admin": "plays and runs the battle", "player": "uses the app as a player", "spectator": f"only watches from week {number}"}
+    options.log(db, admin, "app", f"{admin.name} {what[mode]}", {"mode": before}, {"mode": mode})
+    db.commit()
+    return True
+
+
+def show_tab(db: Session, on: bool) -> bool:
+    """Whether the admin has the Admin tab. Without it the page is still a row under You."""
+    if options.read(db, "admin")["tab"] == on:
+        return False
+    options.write(db, "admin", {"tab": on})
+    db.commit()
+    return True
+
+
+# ---------------------------------------------------------------------------
 # One player
 # ---------------------------------------------------------------------------
 
@@ -469,16 +573,20 @@ def forget_player(db: Session, player_id: int) -> None:
     if (row := db.get(Setting, "paused")) is not None:
         row.value = {key: value for key, value in row.value.items() if key != who}
     if (row := db.get(Setting, "people")) is not None:
-        row.value = {"off": {key: value for key, value in row.value.get("off", {}).items() if key != who}}
+        row.value = {part: {key: value for key, value in row.value.get(part, {}).items() if key != who} for part in ("off", "out")}
     weeks = _weeks(db)
     weeks["winner"] = {key: named for key, named in weeks["winner"].items() if named["player"] != player_id}
     weeks["points"] = {key: kept for key, given in weeks["points"].items()
                        if (kept := {pid: value for pid, value in given.items() if pid != who})}
+    weeks["starts"] = {pid: value for pid, value in weeks["starts"].items() if pid != who}
     options.write(db, "weeks", weeks)
 
 
-def set_start(db: Session, admin: Player, player: Player, typed: Decimal, reason: str) -> Decimal:
-    """The balance a player started the season with. Their first week's return follows it."""
+def set_start(db: Session, admin: Player, player: Player, typed: Decimal, reason: str, now: Optional[Decimal] = None) -> Decimal:
+    """The balance a player started the season with. Their first week's return follows it.
+
+    `now` is what the first shown week begins with when earlier ones are put away: then the new balance
+    holds from that week, and what those weeks were counted from stays as it was."""
     try:
         value = typed.quantize(Decimal("0.01"))
     except InvalidOperation as exc:
@@ -488,10 +596,15 @@ def set_start(db: Session, admin: Player, player: Player, typed: Decimal, reason
     reason = clean(reason, MAX_REASON)
     if not reason:
         raise ControlError("Say why the starting balance changes. It moves their first week's return.")
-    before = Decimal(player.start_equity)
+    before = Decimal(player.start_equity) if now is None else now
     if value == before:
         raise ControlError("That is already their starting balance.")
-    player.start_equity = value
+    if now is None:
+        player.start_equity = value
+    else:
+        weeks = _weeks(db)
+        weeks["starts"][str(player.id)] = str(value)
+        options.write(db, "weeks", weeks)
     options.log(db, admin, "players", f"{player.name}'s starting balance is {value:,.2f}, not {before:,.2f}",
                 {"player": player.id, "start_equity": str(before)}, {"start_equity": str(value)}, reason)
     db.commit()

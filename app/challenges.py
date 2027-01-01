@@ -18,7 +18,7 @@ from zoneinfo import ZoneInfo, available_timezones
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import advice, analysis, challenge, present, rulebook, services
+from . import advice, analysis, challenge, present, rulebook, scoring, services
 from .challenge import HUNDRED, ONE, ZERO, Check, Ledger, Report
 from .config import get_settings
 from .extraction import Unparseable, parse_typed_number
@@ -91,6 +91,9 @@ class Records:
     weeks: dict[int, Week]
     subs: dict[int, Submission]
     playing: list[Week]  # the weeks they take part in
+    whole: Ledger  # the book with the weeks the admin put away: a challenge counts from its own first day
+    paired: list[Trade]  # every fill, those weeks too, so a position carried over keeps its entry
+    since: Optional[date] = None  # the first day the app shows, when weeks are put away
 
     @property
     def key(self) -> str:
@@ -105,6 +108,8 @@ class Records:
 
 
 def records(db: Session, player: Player, ctx: Optional[services.Context] = None) -> Records:
+    """What the app shows of a player. Weeks the admin put away stay out of every list and figure; only a
+    challenge that began in them still counts their trades."""
     fills = list(db.scalars(select(Trade).where(Trade.player_id == player.id).order_by(Trade.closing_time, Trade.id)))
     orders = list(db.scalars(
         select(UnfilledOrder).where(UnfilledOrder.player_id == player.id).order_by(UnfilledOrder.closing_time, UnfilledOrder.id)
@@ -114,10 +119,23 @@ def records(db: Session, player: Player, ctx: Optional[services.Context] = None)
     weeks = {w.id: w for w in (ctx.weeks if ctx else [])}
     playing = [w for w in weeks.values() if ctx.plays(player.id, w)] if ctx else []
     zone = zone_of(player)
+    whole = book = challenge.ledger(fills, orders, zone)
+    shown, since = fills, None
+    if ctx and ctx.earlier:
+        since, shown = ctx.first, [f for f in fills if f.week_id in weeks]
+        orders = [o for o in orders if o.week_id in weeks]
+        subs = {week_id: sub for week_id, sub in subs.items() if week_id in weeks}
+        book = challenge.Ledger([leg for leg in whole.legs if leg.closed is None or leg.closed.date() >= since], zone,
+                                sum(1 for f in shown if scoring.marked(f, scoring.OPENED_EARLIER)))
     return Records(
-        player, fills, orders, challenge.ledger(fills, orders, zone), Decimal(player.start_equity),
-        utcnow().astimezone(ZoneInfo(zone)).date(), weeks, subs, sorted(playing, key=lambda w: w.week_start),
+        player, shown, orders, book, ctx.start_of(player) if ctx else Decimal(player.start_equity),
+        utcnow().astimezone(ZoneInfo(zone)).date(), weeks, subs, sorted(playing, key=lambda w: w.week_start), whole, fills, since,
     )
+
+
+def over_before(row: Challenge, since: Optional[date]) -> bool:
+    """Whether a challenge was over before the first week the app shows. Its row stays as it was written down."""
+    return since is not None and row.status not in ("running", "met") and (row.finished_on or row.started_on) < since
 
 
 def gaps(rec: Records, started: date, until: Optional[date] = None) -> list[str]:
@@ -308,16 +326,16 @@ def evaluate(rec: Records, row: Challenge, with_odds: bool = False) -> View:
     snap = row.rules
     simple = bool(snap.get("simple"))
     settings = dict(scale=Decimal(row.scale), markets=snap.get("markets") or (), today=rec.today, simple=simple)
-    report = challenge.run(rec.book, snap["rules"], snap["clock"], Decimal(row.size), row.started_on, **settings)
+    report = challenge.run(rec.whole, snap["rules"], snap["clock"], Decimal(row.size), row.started_on, **settings)
     until = report.finished.date() if report.finished else None
     missing = [] if simple else gaps(rec, row.started_on, until)
-    yes, no = _covered(row, report, rec.book)
+    yes, no = _covered(row, report, rec.whole)
     if missing or yes or no:
-        report = challenge.run(rec.book, snap["rules"], snap["clock"], Decimal(row.size), row.started_on,
+        report = challenge.run(rec.whole, snap["rules"], snap["clock"], Decimal(row.size), row.started_on,
                                gaps=missing, said=yes, denied=no, **settings)
     view = _dress(View(row, report, result_of(report)))
     if with_odds and row.status in ("running", "met") and report.verdict == "running":
-        view.odds = advice.odds(rec.book, snap["rules"], snap["clock"], Decimal(row.scale), snap.get("markets") or (), report)
+        view.odds = advice.odds(rec.whole, snap["rules"], snap["clock"], Decimal(row.scale), snap.get("markets") or (), report)
     return view
 
 
@@ -366,6 +384,8 @@ def refresh(db: Session, player: Player, rec: Optional[Records] = None) -> list[
     rec = rec or records(db, player)
     changed = []
     for row in rows:
+        if over_before(row, rec.since):
+            continue
         view = evaluate(rec, row)
         if view.report is None:
             continue
@@ -395,6 +415,8 @@ def views(db: Session, rec: Records, with_odds: bool = False) -> list[View]:
     """All of a player's challenges as they stand now, newest first. Statuses are kept in step."""
     out = []
     for row in db.scalars(select(Challenge).where(Challenge.player_id == rec.player.id).order_by(Challenge.id.desc())):
+        if over_before(row, rec.since):
+            continue
         view = evaluate(rec, row, with_odds)
         if view.report is not None and row.status != "stopped":
             _write(row, view)
@@ -417,7 +439,7 @@ def answer(db: Session, rec: Records, row: Challenge, answers: dict[str, bool]) 
     if view.report is None or row.status == "stopped":
         raise ChallengeError("This challenge is over.")
     asked = {c.kind for c in view.report.checks if c.state in ("ask", "said", "open", "failed")}
-    last = view.report.finished or max((leg.closed or leg.opened for leg in rec.book.legs), default=datetime.min)
+    last = view.report.finished or max((leg.closed or leg.opened for leg in rec.whole.legs), default=datetime.min)
     said = dict(row.said or {})
     for kind, ok in answers.items():
         if kind in asked:
@@ -664,8 +686,8 @@ class Profile:
 def profile(db: Session, player: Player, season: services.SeasonData) -> Profile:
     rec = records(db, player, season.ctx)
     legs = [leg for leg in rec.book.legs if leg.closed is not None]
-    first = min((leg.opened.date() for leg in legs), default=rec.today)
-    b = analysis.analyse(rec.fills, first, max(rec.today, max((f.closing_time.date() for f in rec.fills), default=rec.today)),
+    first = max(min((leg.opened.date() for leg in legs), default=rec.today), rec.since or date.min)
+    b = analysis.analyse(rec.paired, first, max(rec.today, max((f.closing_time.date() for f in rec.fills), default=rec.today)),
                          rec.equity, None, rec.orders)
     days: dict[date, Decimal] = {}
     for leg in rec.book.legs:

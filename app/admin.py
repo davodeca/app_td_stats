@@ -42,12 +42,13 @@ class PlayerRow:
     last_seen: Optional[datetime]
     joined_week: Optional[int]  # week number they joined in; None: from the start
     left_week: Optional[int]  # week number of the first week they were out
+    resting: bool = False  # in the battle, but sitting this week out
 
 
 def week_number_of(ctx: Context, day: Optional[date]) -> Optional[int]:
-    if day is None:
-        return None
-    return (day - monday_of(ctx.season.started_on)).days // 7 + 1
+    """None too for a day before the first week the app shows."""
+    number = ctx.number_on(day) if day is not None else 0
+    return number if number > 0 else None
 
 
 def roster(db: Session, ctx: Context) -> list[PlayerRow]:
@@ -65,8 +66,8 @@ def roster(db: Session, ctx: Context) -> list[PlayerRow]:
         rows.append(PlayerRow(
             player=player, span=span, playing=left is None or this_week < left, viewing=bool(player.view_only),
             devices=devices.get(player.id, 0), last_seen=seen.get(player.id),
-            joined_week=week_number_of(ctx, joined) if joined and joined > monday_of(ctx.season.started_on) else None,
-            left_week=week_number_of(ctx, left),
+            joined_week=week_number_of(ctx, joined) if joined and joined > ctx.first else None,
+            left_week=week_number_of(ctx, left), resting=ctx.rules.sits_out(player.id, ctx.current.week_start),
         ))
     return rows
 
@@ -221,7 +222,7 @@ def delete_player(db: Session, ctx: Context, player: Player, confirm: str,
     paths = set(db.scalars(select(Capture.stored_path).where(Capture.id.in_(captures))))
     paths |= set(db.scalars(select(Challenge.proof_path).where(Challenge.player_id == pid, Challenge.proof_path.is_not(None))))
     paths |= picture_files(db, pid)
-    weeks = {w.id for w in ctx.weeks if ctx.plays(pid, w)}
+    weeks = {w.id for w in ctx.every if ctx.plays(pid, w)}
     weeks |= set(db.scalars(select(Submission.week_id).where(Submission.player_id == pid)))
     db.execute(delete(Trade).where(Trade.player_id == pid))
     db.execute(delete(TradeChange).where(TradeChange.player_id == pid))
@@ -231,8 +232,8 @@ def delete_player(db: Session, ctx: Context, player: Player, confirm: str,
     db.execute(delete(StoredPicture).where(StoredPicture.player_id == pid, StoredPicture.parent_id.is_not(None)))
     db.execute(delete(StoredPicture).where(StoredPicture.player_id == pid))
     db.execute(delete(Submission).where(Submission.id.in_(submissions)))
-    first = min((w.week_start for w in ctx.weeks if w.id in weeks), default=None)
-    since = {w.id for w in ctx.weeks if first is not None and w.week_start >= first}  # season breakdowns name them too
+    first = min((w.week_start for w in ctx.every if w.id in weeks), default=None)
+    since = {w.id for w in ctx.every if first is not None and w.week_start >= first}  # season breakdowns name them too
     db.execute(delete(Review).where(Review.week_id.in_(weeks)))
     db.execute(delete(Insight).where(or_(Insight.week_id.in_(weeks),
                                          and_(Insight.scope == "season", Insight.week_id.in_(since)))))

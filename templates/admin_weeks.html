@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import delta %}
 {% from "_admin.html" import admin_nav, said, record_list with context %}
-{% set nav = 'control' %}{% set back = ('/control', 'Control') %}
+{% set nav = 'admin' %}{% set back = ('/admin', 'Admin') %}
 {% set words = {'done': 'Saved', 'part': 'No equity yet', 'draft': 'Waiting to be checked', 'none': 'Nothing yet'} %}
 {% macro week_card(r) %}
 {% set missing = r.entries|rejectattr('state', 'equalto', 'done')|rejectattr('player.view_only')|list %}

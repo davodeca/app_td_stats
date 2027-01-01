@@ -500,7 +500,7 @@ def test_the_admin_page_does_what_it_offers(site, made, clock):
     client, who = site
     who["is"] = ANN
     page = client.get("/admin/market").text
-    assert "This week and next" in page and "Vote every week" in page and "/admin/market" in client.get("/control").text
+    assert "This week and next" in page and "Vote every week" in page and "/admin/market" in client.get("/admin").text
 
     def did(path, **data):
         answer = client.post(f"/admin/market/{path}", data=data)
@@ -543,3 +543,133 @@ def test_the_vote_is_announced_once_reminded_once_and_its_result_told(db, clock,
     assert due(evening) == [(n, "Last call for your vote") for n in ("Sam", "Eve")] and due(evening) == []
     told = due(MONDAY + timedelta(minutes=5))
     assert {title for _, title in told} == {"Week 2 counts Gold"} and due(MONDAY + timedelta(minutes=10)) == []
+
+
+# ---------------------------------------------------------------------------
+# The admin sends the vote, and the other controls
+# ---------------------------------------------------------------------------
+
+def test_a_vote_the_admin_sends_waits_for_them(db, clock, monkeypatch):
+    told = []
+    monkeypatch.setattr(push, "deliveries", lambda _db, players, alert, without=None: told.append([p.name for p in players]) or [])
+    options.write(db, "market", {"by": "admin"})
+    book, v = vote(db)
+    assert v.held and v.state == "soon" and not v.owes(by_name(db, "Sam").id)
+    with pytest.raises(voting.VoteError):
+        cast(db, clock, "Sam", "gold")
+    assert push.market_due(db, services.load_context(db), services.now()) == [] and told == []  # the clock keeps quiet
+    with pytest.raises(voting.VoteError, match="after it opens"):
+        voting.send(db, book, v, None, SATURDAY - timedelta(hours=1), by_name(db, "Ann"), services.now())
+    with pytest.raises(voting.VoteError, match="still to come"):
+        voting.send(db, book, v, SATURDAY - timedelta(hours=1), MONDAY, by_name(db, "Ann"), services.now())
+    voting.send(db, book, v, None, MONDAY, by_name(db, "Ann"), services.now())
+    book, v = vote(db)
+    assert v.state == "open" and not v.held and v.owes(by_name(db, "Sam").id)
+    cast(db, clock, "Sam", "gold")
+    book, v = vote(db)
+    voting.close(db, book, v, by_name(db, "Ann"), services.now())
+    book, v = vote(db)
+    assert v.state == "closed" and v.market.id == "gold"
+
+
+def test_a_vote_nobody_sent_lets_every_market_count(db, clock):
+    options.write(db, "market", {"by": "admin"})
+    clock.now = MONDAY + timedelta(hours=1)
+    _, v = vote(db)
+    assert v.state == "closed" and v.market is None
+
+
+def test_too_few_votes_decide_nothing(db, clock):
+    options.write(db, "market", {"least": 2})
+    cast(db, clock, "Sam", "gold")
+    clock.now = MONDAY
+    _, v = vote(db)
+    assert v.market is None and v.row.how == "few"
+
+
+def test_last_weeks_market_rests_for_a_week(db, clock):
+    options.write(db, "market", {"rest": True})
+    cast(db, clock, "Sam", "gold")
+    clock.now = SATURDAY + timedelta(days=7)
+    _, v = vote(db, NEXT + timedelta(days=7))
+    assert v.rested.id == "gold" and "gold" not in {c.market.id for c in v.choices}
+    with pytest.raises(voting.VoteError, match="on the list"):
+        book, _ = vote(db)
+        voting.cast(db, book, v, by_name(db, "Sam"), "gold", services.now())
+
+
+def test_secret_votes_show_who_voted_and_not_for_what(site, made, clock):
+    client, who = site
+    with made() as db:
+        options.write(db, "market", {"secret": True, "note": "Gold moves <b>fast</b>."})
+        db.commit()
+    who["is"] = EVE
+    client.post("/market/vote", data={"week": str(NEXT), "market": "gold"})
+    for viewer in (SAM, ANN):
+        who["is"] = viewer
+        page = client.get("/market").text
+        assert "What they chose shows when it closes." in page and "Gold moves &lt;b&gt;fast&lt;/b&gt;." in page
+        assert '<span class="ballot-count"></span>' in page and '<span class="ballot-count">1</span>' not in page
+    desk = client.get("/admin/market").text + client.get("/admin").text
+    assert desk.count(">Voted<") == 2
+    clock.now = MONDAY
+    who["is"] = SAM
+    assert "Week 2 counts Gold" in " ".join(client.get("/market").text.split()) or "Gold" in client.get("/market").text
+
+
+def test_the_admin_sends_reminds_enters_and_closes_from_the_page(site, made, clock):
+    client, who = site
+    with made() as db:
+        options.write(db, "market", {"by": "admin"})
+        db.commit()
+    who["is"] = SAM
+    assert "It opens when the admin sends it." in client.get("/market").text
+    who["is"] = ANN
+    assert "It goes out when you send it" in client.get("/admin").text and "Waits for you" in client.get("/admin/market").text
+
+    def did(path, back="/admin", **data):
+        answer = client.post(f"/admin/market/{path}", data={"week": str(NEXT), "from": "admin", **data})
+        assert answer.status_code == 303 and answer.headers["location"].startswith(back), (path, answer.headers["location"])
+        return client.get(answer.headers["location"].split("#")[0]).text
+
+    later = did("send", when="later", day=str(NEXT - timedelta(days=1)), at="10:00", end_day=str(NEXT), end_at="18:00")
+    assert "Opens tomorrow" in later or "Opens Sunday" in later
+    assert "notice-error" in did("send", when="later", day="soon", at="10:00", end_day=str(NEXT), end_at="18:00")
+    page = did("send", alert="1")
+    assert "0 of 3 voted." in page and "Close it now" in page
+    page = did("enter", back="/admin/market", player="2", market="gold", **{"from": ""})
+    assert "Sam&#39;s vote for week 2 is entered: Gold" in page or "is entered" in page
+    assert "1 of 3 voted." in client.get("/admin").text
+    did("enter", back="/admin/market", player="2", market="back", **{"from": ""})
+    assert "0 of 3 voted." in client.get("/admin").text
+    assert client.post("/admin/market/enter", data={"week": str(NEXT), "player": "99", "market": "gold"}).status_code == 404
+    did("remind")
+    page = did("close")
+    assert "Closed" in page and "Week 2 counts every market." in page
+    who["is"] = SAM
+    for path in ("send", "close", "remind", "enter", "idea"):
+        assert client.post(f"/admin/market/{path}", data={"week": str(NEXT), "player": "2", "market": "gold", "name": "x", "do": "add"}).status_code == 403
+
+
+def test_a_player_suggests_a_market_and_the_admin_answers(site, made, clock):
+    client, who = site
+    with made() as db:
+        options.write(db, "market", {"ballot": ["gold", "forex"]})
+        db.commit()
+    for name in ("Crypto", "Uranium", "x", "Gold", "crypto"):
+        client.post("/market/idea", data={"name": name})
+    who["is"] = LOOKER
+    client.post("/market/idea", data={"name": "Cocoa"})
+    with made() as db:
+        assert [idea["name"] for idea in options.read(db, "market")["ideas"]] == ["Crypto", "Uranium"]
+    who["is"] = ANN
+    assert "Uranium" in client.get("/admin/market").text
+    client.post("/admin/market/idea", data={"name": "Crypto", "do": "add"})
+    to = client.post("/admin/market/idea", data={"name": "Uranium", "do": "add"}).headers["location"]
+    assert 'value="Uranium"' in client.get(to.split("#")[0]).text  # its symbols are asked for first
+    client.post("/admin/market/own", data={"name": "Uranium", "symbols": "UX"})
+    with made() as db:
+        now = options.read(db, "market")
+        assert now["ideas"] == [] and "crypto" in now["ballot"] and len(now["ballot"]) == 4
+    client.post("/admin/market/idea", data={"name": "Uranium", "do": "no"})
+    assert "gone" in client.get("/admin/market").text

@@ -4,13 +4,14 @@
 {% macro ballot(vote, me, back='/market') %}
 {% set mine = vote.votes.get(me.id) %}
 {% if vote.may_vote(me.id) %}
+{% if vote.note %}<p class="vote-note">{{ vote.note }}</p>{% endif %}
 <form class="ballot" method="post" action="/market/vote">
   <input type="hidden" name="week" value="{{ vote.week_start }}"><input type="hidden" name="back" value="{{ back }}">
   {% for c in vote.choices %}
   {% set picked = mine and mine.market == c.market.id %}
   <button class="ballot-row{% if picked %} is-picked{% endif %}" type="submit" name="market" value="{{ c.market.id }}"{% if picked %} aria-pressed="true"{% endif %}>
     <span class="ballot-name">{{ c.market.name }}</span><span class="ballot-about">{{ c.market.about }}</span>
-    <span class="ballot-count">{% if picked %}Your vote{% elif mine and c.count %}{{ c.count }}{% endif %}</span>
+    <span class="ballot-count">{% if picked %}Your vote{% elif mine and c.count and not vote.hidden %}{{ c.count }}{% endif %}</span>
   </button>
   {% endfor %}
   <button class="btn btn-quiet ballot-none" type="submit" name="market" value="">{{ 'You have no preference' if mine and not mine.market else 'No preference' }}</button>
@@ -19,8 +20,8 @@
 <ul class="ballot">
   {% for c in vote.choices %}
   <li class="ballot-row{% if vote.market and vote.market.id == c.market.id %} is-picked{% endif %}">
-    <span class="ballot-name">{{ c.market.name }}</span><span class="ballot-about">{% if c.players %}{{ fmt.names(c.players) }}{% else %}{{ c.market.about }}{% endif %}</span>
-    <span class="ballot-count">{{ c.count or '' }}</span>
+    <span class="ballot-name">{{ c.market.name }}</span><span class="ballot-about">{% if c.players and not vote.hidden %}{{ fmt.names(c.players) }}{% else %}{{ c.market.about }}{% endif %}</span>
+    <span class="ballot-count">{{ c.count if c.count and not vote.hidden else '' }}</span>
   </li>
   {% endfor %}
 </ul>
@@ -72,6 +73,7 @@
 {% macro how(v) -%}
 {%- if v.row.how == 'admin' %}Set by the admin{% if v.row.reason %}: {{ v.row.reason }}{% endif %}
 {%- elif v.row.how == 'none' %}Nobody chose one
+{%- elif v.row.how == 'few' %}Too few votes
 {%- elif v.row.how == 'tied' %}A tie, waiting for the admin
 {%- else %}{% for c in v.choices if c.count %}{{ c.market.name }} {{ c.count }}{% if not loop.last %}, {% endif %}{% endfor %}{% if v.row.how == 'first' %}; a tie, the first votes decided{% endif %}{% endif -%}
 {%- endmacro %}

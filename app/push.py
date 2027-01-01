@@ -385,7 +385,7 @@ def after_confirm(db: Session, submission: Submission, before: Mapping[int, Opti
     if ctx is None:
         return []
     after = standings(db, week)
-    number = services.week_number(ctx.season, week)
+    number = ctx.number(week)
     mine = after.get(me.id)
     days = (submission.checks or {}).get("days") or [{}]
     added = days[-1].get("added") or 0
@@ -442,7 +442,7 @@ def due(db: Session, now: datetime) -> list[Delivery]:
     close = services.week_close(week)
     if close - timedelta(hours=ctx.rules.app["closing_hours"]) <= now < close and claim(db, f"closing:{week.id}"):
         waiting = [p for p in ctx.roster(week) if not p.view_only and (p.id, week.id) not in data.confirmed]
-        number = services.week_number(ctx.season, week)
+        number = ctx.number(week)
         hours = max(1, round((close - now).total_seconds() / 3600))
         alert = Alert("closing", f"Week {number} closes tonight",
                       f"In about {present.plural(hours, 'hour')}, at midnight. Your return is not in yet.",
@@ -455,7 +455,7 @@ def due(db: Session, now: datetime) -> list[Delivery]:
         if (now - services.week_close(last) < RESULTS_WITHIN and data.summary.final[index]
                 and claim(db, f"results:{last.id}")):
             detail = services.week_detail(db, data, last)
-            number = services.week_number(ctx.season, last)
+            number = ctx.number(last)
             if detail.named:
                 who = f"{detail.winner.name} won" if detail.winner else "no winner"
                 alert = Alert("results", f"Week {number}: {who}", f"The admin decided: {detail.named}", week_url(last), f"results-{last.id}")
@@ -494,7 +494,7 @@ def market_due(db: Session, ctx: services.Context, now: datetime) -> list[Delive
                                     f"Which market counts next? Open until {until}.", "/market", tag, left)))
     row = book.weeks.get(ctx.current.week_start)
     if row is not None and row.how and row.decided_at and now - voting.aware(row.decided_at) < timedelta(days=2):
-        number = services.week_number(ctx.season, ctx.current)
+        number = ctx.number(ctx.current)
         if row.how == "tied":
             admins = [p for p in ctx.players if p.is_admin]
             if claim(db, f"vote-tied:{ctx.season.id}:{row.week_start}"):
@@ -504,6 +504,27 @@ def market_due(db: Session, ctx: services.Context, now: datetime) -> list[Delive
             items.extend(deliveries(db, ctx.roster(ctx.current), Alert("market", f"Week {number} counts {book.get(row.market).name}",
                                     "Other trades are kept, but do not score.", "/market", f"vote-{row.week_start}")))
     return items
+
+
+def hush(db: Session, ctx: services.Context, vote: voting.Vote, now: datetime) -> None:
+    """The clock says nothing more about this vote opening: the admin has told everyone, or chose not to."""
+    claim(db, f"vote-open:{ctx.season.id}:{vote.week_start}")
+    if vote.closes - LAST_CALL <= now:
+        claim(db, f"vote-last:{ctx.season.id}:{vote.week_start}:{vote.closes:%d%H%M}")
+
+
+def ask_to_vote(db: Session, ctx: services.Context, vote: voting.Vote, now: datetime, again: bool = False) -> int:
+    """The admin sends the vote, or reminds those who have not voted. It goes out at once, whatever the hour.
+    How many devices it went to."""
+    hush(db, ctx, vote, now)
+    kind = "message" if "market" in ctx.rules.app["alerts_off"] else "market"
+    until = present.weekday_time(vote.closes, services.app_tz(), now)
+    items = deliveries(db, vote.waiting, Alert(
+        kind, "Your vote is missing" if again else f"Vote for week {vote.number}",
+        f"Which market counts in week {vote.number}? Open until {until}.", "/market", f"vote-{vote.week_start}",
+        max(60, int((vote.closes - now).total_seconds()))))
+    dispatch(db, items)
+    return len(items)
 
 
 def clock(new_session: Callable[[], Session], now: Callable[[], datetime],

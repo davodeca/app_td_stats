@@ -69,8 +69,6 @@
 .film-art text { font-family: var(--face); font-weight: 800; font-stretch: condensed; font-size: 76px; }
 
 /* ---- What stands over it ------------------------------------------------------------------------ */
-.film-say { position: absolute; z-index: 3; left: 50%; bottom: calc(66px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; max-width: min(88vw, 40rem);
-  padding: .35rem .7rem; border-radius: 6px; background: rgb(12 11 12 / .86); color: var(--paper); font-size: clamp(.9375rem, 2.1vmin, 1.5rem); line-height: var(--lh-row); text-align: center; text-wrap: balance; }
 .film-bar { position: absolute; z-index: 4; inset: auto 0 0; display: flex; align-items: center; gap: 4px; padding: 26px max(14px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
   background: linear-gradient(to top, rgb(12 11 12 / .72), rgb(12 11 12 / .4) 45%, transparent); transition: opacity .25s ease-out; }
 .film.is-playing:not(.is-awake) .film-bar { opacity: 0; pointer-events: none; }

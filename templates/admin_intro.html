@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_admin.html" import admin_nav, said, picker, record_list with context %}
 {% from "_film.html" import length with context %}
-{% set nav = 'control' %}{% set back = ('/control', 'Control') %}
+{% set nav = 'admin' %}{% set back = ('/admin', 'Admin') %}
 {% set states = {'draft': 'Draft', 'scheduled': 'Scheduled', 'live': 'Up', 'ended': 'Over', 'off': 'Stopped'} %}
 {% macro card(c) %}
 <li class="film-card">
@@ -19,7 +19,7 @@
 </li>
 {% endmacro %}
 {% block content %}
-<div class="page-head"><h1 class="page-title">Intro</h1><span class="page-meta">You are never shown a film yourself</span></div>
+<div class="page-head"><h1 class="page-title">Films</h1><span class="page-meta">You are never shown a film yourself</span></div>
 {{ admin_nav('intro') }}
 {{ said(note) }}
 

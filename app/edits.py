@@ -185,13 +185,13 @@ def set_equity(db: Session, player: Player, week: Week, record: DayRecord, typed
         equity = None
     if equity is None or equity <= 0:
         raise EditError({"equity": EQUITY_PROBLEMS["number"]})
-    if record.equity is None or record.confirmed_at is None:
+    if record.confirmed_at is None or record.equity is None and not by.is_admin:
         raise EditError({"equity": EQUITY_PROBLEMS["none"]})
-    if Decimal(record.equity) == equity:
+    if record.equity is not None and Decimal(record.equity) == equity:
         return False
     submission = _submission(db, player.id, week.id)
     changes.note(db, player_id=player.id, week_id=week.id, kind="equity", by=by, label=f"Equity of {record.day:%A} {record.day.day} {record.day:%b}",
-                 before={"equity": changes.plain(Decimal(record.equity))}, after={"equity": changes.plain(equity)})
+                 before={"equity": changes.plain(Decimal(record.equity)) if record.equity is not None else None}, after={"equity": changes.plain(equity)})
     record.equity = equity
     last = _last_equity_day(db, submission)
     if last is not None and last.id == record.id:

@@ -481,7 +481,7 @@ class Desk:
         return services.player_days(self.db, self.player, ctx.current, submission, open_for_late=True)
 
     def pictures(self, count: int = 6) -> list[Any]:
-        return memory.search(self.db, self.player.id, memory.Search(), private=True).items[:count]
+        return memory.search(self.db, self.player.id, memory.Search(), private=True, first=self.base["ctx"].rules.first).items[:count]
 
     def offers(self, show: str = "best", count: int = 5) -> list[challenges.Offer]:
         """Plans the player's own trades suit, or would break: what /challenges/fit lists."""
@@ -530,10 +530,11 @@ class Desk:
     def _events(self, limit: int) -> list[Event]:
         db, me = self.db, self.player.id
         out: list[Event] = []
+        numbers = {w.id: self.base["ctx"].number(w) for w in self.base["ctx"].weeks}
         captures = db.execute(
             select(Capture, StoredPicture).join(Submission, Capture.submission_id == Submission.id)
             .outerjoin(StoredPicture, Capture.picture_id == StoredPicture.id)
-            .where(Submission.player_id == me, Capture.frame_index.is_(None)).order_by(Capture.uploaded_at.desc()).limit(limit))
+            .where(Submission.player_id == me, Submission.week_id.in_(numbers), Capture.frame_index.is_(None)).order_by(Capture.uploaded_at.desc()).limit(limit))
         for capture, picture in captures:
             name = (picture.filename if picture else "") or f"picture {capture.id}"
             out.append(Event(capture.uploaded_at, "INGEST", f"{name} received, {capture.sha256[:8]}",
@@ -541,7 +542,7 @@ class Desk:
         passes = db.execute(
             select(Extraction.created_at, Extraction.pass_no, Extraction.model, Extraction.raw_json, Capture.picture_id)
             .join(Capture, Extraction.capture_id == Capture.id).join(Submission, Capture.submission_id == Submission.id)
-            .where(Submission.player_id == me).order_by(Extraction.created_at.desc()).limit(limit))
+            .where(Submission.player_id == me, Submission.week_id.in_(numbers)).order_by(Extraction.created_at.desc()).limit(limit))
         for at, pass_no, model, raw, picture_id in passes:
             failed = isinstance(raw, dict) and raw.get("_failed")
             rows = sum(len(v) for k, v in raw.items() if k.endswith("rows") and isinstance(v, list)) if isinstance(raw, dict) else 0
@@ -549,19 +550,20 @@ class Desk:
             found = "no answer" if failed else f"{screen.lower()}, {present.plural(rows, 'row')}" if rows else screen.lower()
             out.append(Event(at, "READER", f"pass {pass_no} {model}: {found}", "neg" if failed else "",
                              f"/pictures/{picture_id}" if picture_id else ""))
-        numbers = {w.id: services.week_number(self.base["ctx"].season, w) for w in self.base["ctx"].weeks}
-        for line in db.scalars(select(TradeChange).where(TradeChange.player_id == me)
+        for line in db.scalars(select(TradeChange).where(TradeChange.player_id == me, TradeChange.week_id.in_(numbers))
                                .order_by(TradeChange.created_at.desc()).limit(limit)):
             kind = changes.KINDS.get(line.kind, line.kind)
             out.append(Event(line.created_at, "EDIT", f"{kind}: {line.label}" if line.label else kind,
                              "warn" if line.undone_at is None else "", "/changes"))
-        for sub in db.scalars(select(Submission).where(Submission.player_id == me, Submission.confirmed_at.is_not(None))
+        for sub in db.scalars(select(Submission).where(Submission.player_id == me, Submission.week_id.in_(numbers), Submission.confirmed_at.is_not(None))
                               .order_by(Submission.confirmed_at.desc()).limit(limit)):
             count = db.scalar(select(func.count(Trade.id)).where(Trade.submission_id == sub.id))
             out.append(Event(sub.confirmed_at, "BOOK", f"week {numbers.get(sub.week_id, '')} saved, {present.plural(count, 'order')}, "
                              + ("reconciled" if sub.reconciled else "equity not explained"), "pos" if sub.reconciled else "warn",
                              f"/week/{sub.week.week_start}"))
         for row in db.scalars(select(Challenge).where(Challenge.player_id == me).order_by(Challenge.id.desc()).limit(limit)):
+            if challenges.over_before(row, self.rec.since):
+                continue
             out.append(Event(row.created_at, "RISK", f"following {row.firm_name} {rulebook.short_usd(row.size)}", href=f"/challenges/{row.id}"))
         aware = [e for e in out if e.at is not None]
         for e in aware:
@@ -598,7 +600,7 @@ class Desk:
         out += [
             Reading("Reader version", str(extraction.READER_VERSION)[:12]),
             Reading("Rule book", f"{len(rulebook.firms())} firms" + (f", read {present.day(read)}" if read else "")),
-            Reading("Your archive", f"{present.plural(self.db.scalar(select(func.count(StoredPicture.id)).where(StoredPicture.player_id == self.player.id, StoredPicture.parent_id.is_(None))), 'picture')}, "
+            Reading("Your archive", f"{present.plural(memory.search(self.db, self.player.id, memory.Search(), private=True, first=self.base['ctx'].rules.first).all, 'picture')}, "
                                     f"{present.plural(len(self.rec.fills), 'order')}"),
         ]
         return out

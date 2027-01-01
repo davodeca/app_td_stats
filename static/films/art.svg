@@ -127,6 +127,12 @@
   <rect class="a" x="88" y="150" width="92" height="222" rx="46" data-m="rise" data-at="0"/>
   <rect class="b" x="220" y="28" width="92" height="344" rx="46" data-m="rise" data-at="0.06"/>
 </g>
+<g id="second">
+  <rect class="a" x="40" y="226" width="92" height="146" rx="46" data-m="rise" data-at="0"/>
+  <rect class="b" x="154" y="132" width="92" height="240" rx="46" data-m="rise" data-at="0.1"/>
+  <rect class="r" x="268" y="18" width="92" height="354" rx="46" data-m="rise" data-at="0.22"/>
+  <circle class="k" cx="314" cy="64" r="20" data-m="pop" data-at="0.5"/>
+</g>
 <g id="app">
   <rect class="a" x="90" y="4" width="220" height="392" rx="34"/>
   <rect class="b" x="104" y="18" width="192" height="364" rx="22"/>

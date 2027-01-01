@@ -996,7 +996,7 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
 
 /* Checklist on the submit page: short, lettered, not a wall of text. */
 .checklist { display: grid; gap: 10px; max-width: 66ch; counter-reset: step; }
-.checklist li { display: grid; grid-template-columns: 24px 1fr; gap: 10px; align-items: start; }
+.checklist li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 10px; align-items: start; }
 .checklist li::before {
   content: counter(step, upper-alpha);
   counter-increment: step;
@@ -1308,7 +1308,7 @@ a.profile { text-decoration: none; }
 /* ---- Days: the trading day picker, picture tiles, the upload's progress, the Days page ---- */
 .submit-form { max-width: 640px; }
 .submit-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.disclose { display: grid; gap: 12px; }
+.disclose { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .disclose[open] > summary { margin-bottom: 2px; }
 .how-to { margin-top: 28px; max-width: 640px; background: var(--surface); border-radius: var(--radius); padding: 10px var(--pad-x) 14px; }
 .how-to[open] { gap: 14px; }
@@ -2055,9 +2055,40 @@ td.is-out { color: var(--text-dim); text-decoration: line-through; }
 .admin-seg { display: flex; width: fit-content; max-width: 100%; margin: 2px 0 18px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; }
 .admin-seg::-webkit-scrollbar { display: none; }
 .admin-seg > .seg-item { flex: none; scroll-snap-align: center; }
-/* Control: what is going on now, a box that finds a control by name, then every control as a row
-   that says what it is set to and opens in place. From a computer's width up, in two columns. */
-.now-rows + .now-rows { border-top: 1px solid var(--border); }
+/* Admin: how the admin uses the app, what is going on now as cards, a tile for each page, a box that finds
+   a control by name, then the controls in folded groups. A control is a row that says what it is set to
+   and opens in place. From a computer's width up, in columns. */
+.modes { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 14px; scroll-margin-top: calc(var(--bar-h) + var(--nav-h, 0px) + env(safe-area-inset-top) + 12px); }
+.modes-about { flex-basis: 100%; margin: 4px 0 0; color: var(--text-dim); font-size: var(--fs-row); text-wrap: pretty; }
+.list > .modes { padding: 12px 16px 14px; }
+.list + .list { margin-top: 12px; }
+.now-cards { display: grid; gap: 0 var(--gap); align-items: start; margin-top: 4px; }
+.now-name { margin: 0; font-size: var(--fs-head); font-weight: 600; line-height: var(--lh-title); overflow-wrap: anywhere; text-wrap: balance; }
+.now-name + .dim { margin-top: 2px; }
+.now-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.now-foot { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); font-size: var(--fs-row); }
+.now-card .more { margin-top: 4px; }
+.now-card .more + .more { margin-top: -8px; }
+.now-card .more[open] + .more { margin-top: 8px; }
+.now-card .form-line + .field-hint { margin-top: 8px; }
+.now-card .now-rows { margin-top: 6px; }
+.tile-links { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: var(--gap) 0 0; padding: 0; list-style: none; }
+.tile-link { position: relative; display: grid; justify-items: center; gap: 6px; padding: 14px 4px 12px; border-radius: var(--radius); background: var(--surface); color: var(--text); font-size: var(--fs-small); font-weight: 500; text-align: center; text-decoration: none; transition: background-color 160ms var(--ease), transform 120ms var(--ease); --icon-size: 24; }
+.tile-link > .icon { width: 24px; height: 24px; color: var(--accent-text); }
+.tile-link:active { background: var(--surface-3); }
+.tile-count { position: absolute; top: 8px; left: calc(50% + 10px); min-width: 20px; padding: 0 6px; border-radius: var(--radius-pill); background: var(--accent); color: var(--on-accent); font-size: var(--fs-note); font-weight: 600; line-height: var(--lh-text); }
+.ctl-group { padding: 0; overflow: clip; }
+.ctl-group > summary { display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 12px 14px 12px 16px; cursor: pointer; list-style: none; transition: background-color 160ms var(--ease); }
+.ctl-group > summary::-webkit-details-marker { display: none; }
+.ctl-group > summary > .icon:first-child { flex: none; width: 24px; height: 24px; color: var(--accent-text); --icon-size: 24; }
+.ctl-group-words { display: grid; flex: 1; min-width: 0; gap: 1px; }
+.ctl-group-name { font-size: var(--fs-head); font-weight: 600; }
+.ctl-group-about { color: var(--text-dim); font-size: var(--fs-row); text-wrap: pretty; }
+.ctl-group > summary .list-chevron { transition: transform 180ms var(--ease); }
+.ctl-group[open] > summary > .list-chevron { transform: rotate(90deg); }
+.ctl-group > .list { border-top: 1px solid var(--border); border-radius: 0; background: none; }
+.vote-note { margin: 10px 0; text-wrap: pretty; }
+.list-group > .notice { margin-bottom: 10px; }
 .now-rows > li > :last-child { text-align: right; }
 .now-rows .who-name { color: var(--pc); font-weight: 600; text-decoration: none; }
 .ctl-find { display: block; max-width: 680px; margin-top: 24px; }
@@ -2532,9 +2563,9 @@ tr.is-deleted .cell.is-flagged { box-shadow: none; }
   .sb-lead { font-size: var(--fs-sub); }
   .appearance-layout { grid-template-columns: minmax(0, 1fr) minmax(340px, 400px); align-items: start; gap: 40px; }
   .appearance-layout .preview { position: sticky; top: calc(var(--bar-h) + var(--nav-h) + env(safe-area-inset-top) + 16px); order: 2; }
-  .ctl-grid, .now-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--gap); align-items: start; }
-  .now-grid { column-gap: 48px; }
-  .now-rows + .now-rows { border-top: 0; }
+  .ctl-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--gap); align-items: start; }
+  .now-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tile-links { grid-template-columns: repeat(8, minmax(0, 1fr)); }
 }
 /* A large screen: wider still, so a breakdown's panels and tables get the room, not empty margins. */
 @media (min-width: 1441px) {
@@ -2557,6 +2588,7 @@ tr.is-deleted .cell.is-flagged { box-shadow: none; }
 }
 
 @media (max-width: 760px) {
+  .modes > form + form { order: 1; }
   :root { --gutter: 14px; --bar-h: 48px; --tabbar-h: 60px; --gap: 12px; --pad-x: 14px; --pad-y: 14px; }
   /* The clock keeps its full "5h 33m left". When space runs short the name of the battle gives way
      first, then the names in the record (each ends in "…"); nothing pushes past the screen's edge. */
@@ -2694,7 +2726,7 @@ tr.is-deleted .cell.is-flagged { box-shadow: none; }
   .subnav a[aria-current="page"]:hover { color: var(--accent-text); background: none; }
   .link:hover, .btn-link:hover { color: var(--text); text-decoration-color: var(--accent-text); }
   .btn:hover { background: var(--surface-2); }
-  .list-row:hover { background: var(--surface-2); }
+  .list-row:hover, .tile-link:hover, .ctl-group > summary:hover { background: var(--surface-2); }
   .btn-primary:hover { background: var(--accent-strong); border-color: var(--accent-strong); }
   .input:hover, .select select:hover, .form textarea:hover, .cell-input:hover { border-color: var(--text-faint); }
   .form input[type="file"]:hover { border-color: var(--text-faint); }

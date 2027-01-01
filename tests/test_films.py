@@ -93,7 +93,7 @@ def owed(db, name, now):
 # ---------------------------------------------------------------------------
 
 def test_the_films_come_with_the_app_once_and_only_the_introduction_is_up(db, clock):
-    assert films.install(db, clock.now) == ["How it works", "The market vote", "Find a prop firm"]
+    assert films.install(db, clock.now) == ["TradeBattle 2.0", "The market vote", "Find a prop firm"]
     assert films.install(db, clock.now + DAY) == []
     assert {f.key: f.state for f in db.scalars(select(Film))} == {"main": "live", "market-vote": "draft", "firm-search": "draft"}
 
@@ -234,7 +234,18 @@ def test_the_films_that_ship_are_whole():
         assert not re.search(r"tradebattle", " ".join(said), re.I)  # the words sent to the voice name nobody
         assert [films.clean_scene(s, 1) for s in script["scenes"]] == script["scenes"]
         length = films.seconds(Film(kind=script["kind"], scenes=script["scenes"], voice=voice))
-        assert length < 45 if script["kind"] == "intro" else length < 30
+        assert length < 80 if script["kind"] == "intro" else length < 30
+
+
+def test_the_two_first_films_are_one_and_quicker_than_either_was():
+    """The briefing took 1 min 48 s and the instructions 42 s."""
+    script = film_scripts.MAIN
+    made = json.loads((films.STATIC / "voices.json").read_text(encoding="utf-8"))["main"]
+    assert films.seconds(Film(key="main", kind="intro", scenes=script["scenes"], voice=made, music=True)) <= 76
+    said = " ".join(films.lines(script["scenes"]))
+    for line in ("private competition", "open Submit", "second generation", "prop firm's challenge", "vote together"):
+        assert line in said
+    assert "subtitle" not in (ROOT / "static" / "film.js").read_text(encoding="utf-8") and "film-say" not in (ROOT / "static" / "film.css").read_text(encoding="utf-8")
 
 
 def test_the_introduction_changes_its_music_on_a_cut_and_plays_both_sides_whole():
@@ -248,11 +259,11 @@ def test_the_introduction_changes_its_music_on_a_cut_and_plays_both_sides_whole(
     film = Film(key="main", scenes=script["scenes"], voice=made, music=True)
     scenes = films.timeline(film)
     assert any(s["from"] == pytest.approx(two["change"], abs=0.01) for s in scenes)  # the turn is a cut of the film
-    assert scenes[-1]["to"] == pytest.approx(two["end"], abs=0.01)  # the last picture is the last hit
+    assert scenes[-1]["from"] == pytest.approx(two["end"], abs=0.01) and scenes[-1]["to"] < two["length"]  # the last picture is the last hit
     assert films.track_of(film, scenes[-1]["to"]) == {"until": pytest.approx(two["length"])}
-    short, long = films.track_of(film, 30.0), films.track_of(film, 70.0)
+    short, long = films.track_of(film, 50.0), films.track_of(film, 90.0)
     assert short["until"] == pytest.approx(two["whole"], abs=0.001)  # a shorter film does not cut the second best part
-    assert long["until"] == 70.0 and long["round"] == [pytest.approx(two["change"], abs=0.001), pytest.approx(two["end"], abs=0.001)]
+    assert long["until"] == 90.0 and long["round"] == [pytest.approx(two["change"], abs=0.001), pytest.approx(two["end"], abs=0.001)]
 
 def test_every_cut_lands_on_the_beat_and_the_drop_on_a_bar():
     script = film_scripts.MAIN
@@ -283,12 +294,31 @@ def test_an_introduction_nobody_changed_makes_room_for_the_new_one(made, monkeyp
     installed(made)
     with made() as db:
         film = the(db, "main")
-        assert film.title == "How it works" and film.scenes == film_scripts.MAIN["scenes"] and films.voice_state(film) == "ready"
+        assert film.title == "TradeBattle 2.0" and film.scenes == film_scripts.MAIN["scenes"] and films.voice_state(film) == "ready"
         film.title, film.scenes = "My own", [{**older[0], "show": "Hello."}]
         db.commit()
     installed(made)
     with made() as db:
         assert the(db, "main").title == "My own"  # the admin's words are never replaced
+
+
+def test_the_second_generation_waits_for_the_admin_and_is_then_for_every_player(made, monkeypatch):
+    older = [{"show": "Good evening.", "say": "Good evening.", "art": "", "tone": "dark", "mood": 1, "secs": 0}]
+    monkeypatch.setitem(film_scripts.MAIN, "was", (films.version(older),))
+    installed(made)
+    with made() as db:
+        film = the(db, "main")
+        film.scenes, film.audience = older, "all"
+        db.commit()
+        films.note_view(db, film, by_name(db, "Sam"), "completed", 100, SATURDAY)  # Sam saw the one before
+    installed(made, SATURDAY + DAY)
+    with made() as db:
+        film, later = the(db, "main"), SATURDAY + 2 * DAY
+        assert films.status(film, later) == "draft" and [owed(db, n, later) for n in ("Ann", "Sam", "Eve", "Lou")] == [None] * 4
+        films.publish(db, by_name(db, "Ann"), film, film.audience, later + DAY, None, later)
+        assert films.status(film, later) == "scheduled" and owed(db, "Sam", later) is None
+        assert [owed(db, n, later + DAY) for n in ("Ann", "Sam", "Eve", "Lou")] == [None, "main", "main", "main"]
+
 
 def test_without_a_recording_a_scene_lasts_as_long_as_it_takes_to_read():
     scenes = [{"show": "One", "say": "A short line.", "art": "", "tone": "red", "mood": 1, "secs": 0},
@@ -429,7 +459,7 @@ def test_a_draft_is_for_the_admin_alone_and_a_preview_leaves_no_trace(made, ente
     with made() as db:
         assert db.scalars(select(FilmView)).all() == []
     shelf = enter(SAM).get("/films").text
-    assert "How it works" in shelf and "Find a prop firm" not in shelf
+    assert "TradeBattle 2.0" in shelf and "Find a prop firm" not in shelf
 
 
 ADMIN_PAGES = ("", "/{n}")
@@ -451,7 +481,7 @@ def test_only_the_admin_reaches_the_desk(made, enter, storage):
         assert "/admin/intro" not in client.get("/settings").text
     with made() as db:
         assert the(db, "main").state == "live" and len(db.scalars(select(AdminLog)).all()) == before
-    assert "/admin/intro" in enter(ANN).get("/control").text
+    assert "/admin/intro" in enter(ANN).get("/admin").text
 
 
 def fields(page):
@@ -484,7 +514,7 @@ def test_the_admin_makes_a_film_from_nothing_to_up(made, enter, clock):
     assert "Nothing changed." in client.post(f"/admin/intro/{number}", data={**fields(page.text), "do": "save"}).text
     refused = client.post(f"/admin/intro/{number}", data={**fields(page.text), "link": "https://evil.example", "do": "save"})
     assert "starts with one slash" in refused.text
-    assert "It is up" in client.post(f"/admin/intro/{number}/publish").text
+    assert "Pictures is up." in client.post(f"/admin/intro/{number}/publish").text
     sam = enter(SAM).get("/").text
     assert "Pictures" in sam and 'id="film-new"' in sam
     desk = enter(ANN).get("/admin/intro").text
@@ -579,7 +609,9 @@ def test_two_songs_of_the_admins_own_play_under_the_film(made, enter, storage, t
     with made() as db:
         sound, pack = films.sound_of(the(db, "main")), film_pages.pack(the(db, "main"))
         assert sound["kind"] == "own" and pack["track"]["url"].startswith(f"/films/{number}/music?v=") and pack["music"] is None
-        assert sound["mix"]["change"] == pytest.approx(films.TWO["change"], abs=0.01)
+        scenes = films.timeline(the(db, "main"))
+        assert sound["mix"]["for"] == pytest.approx(scenes[-1]["to"], abs=0.01)  # mixed for the cuts it plays under
+        assert sound["mix"]["change"] == pytest.approx(next(s["from"] for s in scenes if "*2.0*" in s["show"]), abs=0.01)
         kept = [sound["mix"]["key"], *(s["key"] for s in sound["songs"])]
     heard = enter(SAM).get(f"/films/{number}/music")
     assert heard.status_code == 200 and heard.headers["content-type"] == "audio/mpeg" and "private" in heard.headers["cache-control"]

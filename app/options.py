@@ -23,6 +23,12 @@ DEFAULTS: dict[str, dict] = {
         "ask": "must",  # must (answered before going on) | may (can be put off) | quiet (a line on the page)
         "tie": "first",  # first (the market whose votes were in first) | admin
         "own": {},  # markets the admin added: id -> {"name", "about"}
+        "by": "clock",  # who sends the vote: clock (at the times above) | admin (only when the admin sends it)
+        "secret": False,  # until it closes, only who has voted is shown, not for what
+        "rest": False,  # last week's market is left off the list for a week
+        "least": 0,  # fewer votes than this decide nothing: every market counts
+        "note": "",  # a line of the admin's, shown with the vote
+        "ideas": [],  # markets players asked for: {"name", "by"}
         "since": None,  # the Monday of the first week that is voted on; set when voting starts
     },
     # How the app works for everyone (app/control.py).
@@ -45,13 +51,20 @@ DEFAULTS: dict[str, dict] = {
         "rank": "return",  # the season table: return | wins
         "needs": {},  # a Monday -> what winning a week takes from that week on (control.NEEDS)
     },
+    "launch": {"generation": 1},  # which generation of the app this battle has seen begin (app/launch.py)
     # Films that came with the app and were deleted, so a restart does not bring them back; and the music of
     # the films that do not play what they came with (films.sound_of).
     "intro": {"gone": [], "sound": {}},
     # Per week, by its Monday: why it does not count; until when it takes late days; who won it by the admin's
-    # word; and the points the admin added or took, per player.
-    "weeks": {"void": {}, "open": {}, "winner": {}, "points": {}},
-    "people": {"off": {}},  # a player's id -> the parts of the app that player does not have (control.PARTS)
+    # word; and the points the admin added or took, per player. `shown_from` is the Monday of the first week the app
+    # shows: that is week 1, and the ones before it stay in the database (control.Rules.shown). `starts` are balances
+    # the shown weeks begin with by the admin's word, per player, where the last hidden week would say otherwise.
+    "weeks": {"void": {}, "open": {}, "winner": {}, "points": {}, "shown_from": None, "starts": {}},
+    # Per player, by id: the parts of the app they do not have (control.PARTS), and the weeks they sit out, as
+    # [first Monday, Monday they are back or null].
+    "people": {"off": {}, "out": {}},
+    # How the admin uses the app (control.MODES), and whether the Admin tab shows.
+    "admin": {"mode": "admin", "tab": True},
 }
 
 

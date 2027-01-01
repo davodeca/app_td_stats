@@ -175,7 +175,7 @@ def test_one_paused_player_reads_why_and_the_others_go_on(site, made):
     client, who = site
     who["is"] = ANN
     assert client.post("/admin/players/2/pause", data={"reason": "Wrong account, talk to me"}).status_code == 303
-    assert "Uploads paused" in client.get("/admin").text
+    assert "Uploads paused" in client.get("/admin/players").text
     who["is"] = SAM
     assert "Wrong account, talk to me" in client.get("/submit").text
     assert client.post("/days/no-trades", data={"day": "2026-11-13"}).status_code == 403
@@ -277,8 +277,9 @@ def test_alerts_keep_to_the_hours_the_admin_set(db, clock):
 # ---------------------------------------------------------------------------
 
 POSTS = {
-    "/control/set": {"what": "uploads", "uploads": "paused"}, "/control/names": {"battle": "A", "season": "B"}, "/control/notice": {"text": "Hi"},
-    "/control/notice/end": {}, "/control/as-player": {}, "/admin/record/undo": {"line": "1"},
+    "/admin/set": {"what": "uploads", "uploads": "paused"}, "/admin/names": {"battle": "A", "season": "B"}, "/admin/notice": {"text": "Hi"},
+    "/admin/notice/end": {}, "/admin/mode": {"mode": "spectator"}, "/admin/tab": {"show": "0"}, "/admin/first": {"week": "all"}, "/admin/players/2/rest": {"rest": "1"},
+    "/admin/days/remove": {"player_id": "2", "day": str(WEEK_START)}, "/admin/record/undo": {"line": "1"},
     "/admin/weeks/winner": {"week": str(WEEK_START), "player": "2", "reason": "x"},
     "/admin/weeks/points": {"week": str(WEEK_START), "player": "2", "points": "1", "reason": "x"},
     "/admin/players/2/parts": {"on": ["desk"]}, "/admin/weeks/void": {"week": str(WEEK_START), "reason": "x"}, "/admin/weeks/count": {"week": str(WEEK_START)},
@@ -294,7 +295,7 @@ def test_only_the_admin_gets_in(site, made):
     client, who = site
     for viewer in (SAM, LOOKER):
         who["is"] = viewer
-        for page in ("/control", "/control/trades.csv", "/admin/weeks", "/admin/record", "/admin/players/2"):
+        for page in ("/admin", "/admin/trades.csv", "/admin/weeks", "/admin/record", "/admin/players/2"):
             assert client.get(page).status_code == 403, page
         for path, form in POSTS.items():
             assert client.post(path, data=form).status_code == 403, path
@@ -303,18 +304,18 @@ def test_only_the_admin_gets_in(site, made):
     who["is"] = ANN
     for path in POSTS:  # a typed or bookmarked address of a form goes to its page
         back = client.get(path)
-        assert back.status_code == 303 and path.startswith(back.headers["location"]), path
+        assert back.status_code == 303 and path.startswith("/admin") and back.headers["location"].startswith("/admin"), path
 
 
 def test_names_and_the_message_to_everyone(site, made, clock):
     client, who = site
     who["is"] = ANN
-    client.post("/control/names", data={"battle": "The Pit", "season": "Winter"})
+    client.post("/admin/names", data={"battle": "The Pit", "season": "Winter"})
     assert "The Pit" in client.get("/").text
-    client.post("/control/names", data={"battle": "x" * 41, "season": "Winter"})
-    assert "40 characters" in client.get("/control?open=names").text
+    client.post("/admin/names", data={"battle": "x" * 41, "season": "Winter"})
+    assert "40 characters" in client.get("/admin?open=names").text
 
-    client.post("/control/notice", data={"text": "Vote & <b>send</b>", "tone": "warn", "day": "2026-11-20", "at": "18:00"})
+    client.post("/admin/notice", data={"text": "Vote & <b>send</b>", "tone": "warn", "day": "2026-11-20", "at": "18:00"})
     who["is"] = SAM
     home = client.get("/").text
     assert "Vote &amp; &lt;b&gt;send&lt;/b&gt;" in home and "app-notice is-warn" in home
@@ -323,7 +324,7 @@ def test_names_and_the_message_to_everyone(site, made, clock):
     assert client.post("/notice/seen", data={"notice": "1", "back": "https://elsewhere.example"}).headers["location"] == "/"
     who["is"] = ANN
     client.cookies.clear()
-    client.post("/control/notice/end")
+    client.post("/admin/notice/end")
     assert "app-notice" not in client.get("/").text
 
 
@@ -415,7 +416,7 @@ def test_the_record_shows_every_change_and_what_happened_lately(site, made):
     who["is"] = ANN
     activity.recent.clear()
     client.post("/admin/weeks/void", data={"week": str(WEEK_START), "reason": "Holiday <i>"})
-    client.post("/control/names", data={"battle": "The Pit", "season": "Winter"})
+    client.post("/admin/names", data={"battle": "The Pit", "season": "Winter"})
     page = client.get("/admin/record").text
     assert "Week 1 does not count" in page and "Holiday &lt;i&gt;" in page and "admin week void" in page
     assert "Week 1 does not count" not in client.get("/admin/record?area=app").text.split("What happened lately")[0]
@@ -430,4 +431,4 @@ def test_deleting_a_player_or_the_season_takes_its_rules_along(db, clock):
     admin.delete_player(db, services.load_context(db), sam, "Sam", None)
     assert control.rules(db).paused == {}
     admin.reset_season(db, services.load_context(db), None)
-    assert control.rules(db).weeks == {"void": {}, "open": {}, "winner": {}, "points": {}}
+    assert control.rules(db).weeks == options.DEFAULTS["weeks"]

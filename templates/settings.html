@@ -1,7 +1,8 @@
 {% extends "base.html" %}
+{% from "_admin.html" import modes, said with context %}
 {% set nav = 'settings' %}
 {# The person: their record first, then everything that is not a week lives here, grouped the way a phone's own settings are:
-   this device, reading your trades, the way to Control (the admin only), help, then sign out. #}
+   this device, reading your trades, the admin's own modes and page, help, then sign out. #}
 {% macro row(href, label, symbol, value='', row_class='') %}
 <li{% if row_class %} class="{{ row_class }}"{% endif %}><a class="list-row" href="{{ href }}">
   {{ icon(symbol) }}
@@ -55,10 +56,12 @@
 </section>
 {% endif %}
 
-{% if me.is_admin %}
+{% if shell and (me.is_admin or as_player(request)) %}
 <section class="list-group" aria-labelledby="admin-title">
   <h2 class="list-title" id="admin-title">Running the battle</h2>
-  <ul class="list">{{ row('/control', 'Control', 'sliders', 'Everything about the app') }}</ul>
+  {{ said(note) }}
+  <div class="list">{{ modes('/settings') }}</div>
+  {% if me.is_admin %}<ul class="list">{{ row('/admin', 'Admin', 'sliders', 'Everything about the app') }}</ul>{% endif %}
 </section>
 {% endif %}
 

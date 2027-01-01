@@ -17,7 +17,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from . import challenge_pages, changes, edits, memory, present, services
+from . import challenge_pages, changes, control, edits, memory, present, services
 from . import main as web
 from .db import get_db
 from .models import DayRecord, Player, StoredPicture, Submission, Trade, TradeChange, Week
@@ -26,6 +26,7 @@ from .storage import Storage, StorageError
 router = APIRouter()
 web.templates.env.globals.update(screens=memory.SCREENS, picture_states=memory.STATES)
 
+PUT_AWAY = web.PUT_AWAY
 KEEP = {"Cache-Control": "private, max-age=31536000, immutable"}  # a stored picture never changes
 EVENTS = {"sent": "Sent", "saved": "Saved with the day", "aside": "Set aside", "used": "Used again"}
 
@@ -53,6 +54,8 @@ def picture_for(request: Request, db: Session, picture_id: int, change: bool = F
         _writes(request, picture.player_id)
     whole = db.get(StoredPicture, picture.parent_id) if picture.parent_id else picture
     item = memory.items(db, [picture])[0]
+    if not memory.in_view(memory.items(db, [whole])[0], control.rules(db).first):
+        raise HTTPException(404, PUT_AWAY)
     if not _owner(request, picture.player_id):
         if item.state != "saved" and memory.items(db, [whole])[0].state != "saved":
             raise HTTPException(403, "Only its player can see this picture until its day is saved.")
@@ -78,7 +81,7 @@ def library(request: Request, tasks: BackgroundTasks, player: str = "", q: str =
     want = memory.Search(q.strip()[:80], screen if screen in memory.SCREENS else "", symbol[:40],
                          state if state in memory.STATES and mine else "", session if session in memory.SESSIONS else "",
                          _date(since), _date(until))
-    found = memory.search(db, whose.id, want, private=mine, page=max(1, min(page, 50)))
+    found = memory.search(db, whose.id, want, private=mine, page=max(1, min(page, 50)), first=base["ctx"].rules.first)
     if mine:
         tasks.add_task(_catch_up(db, whose.id))
     days: list[tuple[Optional[date], list[memory.Item]]] = []
@@ -139,9 +142,9 @@ def known(request: Request, asked: Hashes, db: Session = Depends(get_db)):
     web.require_owner(request, player_id)
     hashes = [h.lower() for h in asked.hashes[:40] if len(h) == 64]
     pictures = memory.find(db, player_id, hashes)
-    found = memory.items(db, list(pictures.values()))
+    found, first = memory.items(db, list(pictures.values())), control.rules(db).first
     return JSONResponse({"known": {
-        i.picture.sha256: {"id": i.picture.id, "state": i.state, "words": memory.said_about(i, services.today())} for i in found
+        i.picture.sha256: {"id": i.picture.id, "state": i.state, "words": memory.said_about(i, first)} for i in found
     }})
 
 
@@ -157,7 +160,7 @@ def detail(request: Request, picture_id: int, note: str = "", db: Session = Depe
     return web.render(request, "picture.html", {
         "shell": base, "item": item, "picture": picture, "owner": db.get(Player, picture.player_id), "mine": mine,
         "may_change": mine and not web.viewer_of(request).view_only, "frames": frames,
-        "orders": memory.orders_on(db, picture), "events": EVENTS, "zone": services.app_tz(),
+        "orders": [t for t in memory.orders_on(db, picture) if t.week_id in {w.id for w in base["ctx"].weeks}], "events": EVENTS, "zone": services.app_tz(),
         "note_saved": note == "1", "title": item.title,
     })
 
@@ -230,7 +233,13 @@ def _order(db: Session, order_id: int) -> tuple[Trade, Player, Week]:
     trade = db.get(Trade, order_id)
     if trade is None:
         raise HTTPException(404, "That order does not exist. It may have been removed; its week's change log says so.")
-    return trade, db.get(Player, trade.player_id), db.get(Week, trade.week_id)
+    return trade, db.get(Player, trade.player_id), _shown_week(db, trade.week_id)
+
+
+def _shown_week(db: Session, week_id: int) -> Week:
+    week = db.get(Week, week_id)
+    web.must_show(db, week)
+    return week
 
 
 def _may_correct(request: Request, db: Session, player: Player, week: Week) -> bool:
@@ -262,7 +271,7 @@ def order_page(request: Request, db: Session, player: Player, week: Week, trade:
     names = {p.id: p.name for p in db.scalars(select(Player))}
     return web.render(request, "order.html", {
         "shell": base, "trade": trade, "player": player, "week": week, "day": day,
-        "number": services.week_number(base["ctx"].season, week), "open": _may_correct(request, db, player, week) if may else _week_open(db, player, week), "may": may,
+        "number": base["ctx"].number(week), "open": _may_correct(request, db, player, week) if may else _week_open(db, player, week), "may": may,
         "values": values if values is not None else edits.shown(trade, day), "errors": errors or {},
         "labels": edits.LABELS, "main": edits.MAIN, "rest": edits.MORE, "numeric": services.extraction.NUMERIC_FIELDS,
         "pictures": memory.pictures_of(db, trade) if trade is not None else [],
@@ -354,7 +363,7 @@ def changes_page(request: Request, db: Session, player: str, week: str, removed:
     if person is None or shown is None:
         raise HTTPException(404, "There is no change log for that.")
     return web.render(request, "changes.html", {
-        "shell": base, "player": person, "week": shown, "number": services.week_number(base["ctx"].season, shown),
+        "shell": base, "player": person, "week": shown, "number": base["ctx"].number(shown),
         "log": changes.of_week(db, person.id, shown.id), "kinds": changes.KINDS, "differences": changes.differences,
         "labels": edits.LABELS, "names": {p.id: p.name for p in db.scalars(select(Player))}, "zone": services.app_tz(),
         "removed": removed, "may": _may_correct(request, db, person, shown),
@@ -367,7 +376,7 @@ def change_undo(request: Request, change_id: int, tasks: BackgroundTasks, db: Se
     line = db.get(TradeChange, change_id)
     if line is None:
         raise HTTPException(404, "That change does not exist.")
-    player, week = db.get(Player, line.player_id), db.get(Week, line.week_id)
+    player, week = db.get(Player, line.player_id), _shown_week(db, line.week_id)
     by = _changer(request, db, player, week)
     here = f"/changes?player={player.id}&week={week.week_start}"
     try:
@@ -391,7 +400,7 @@ def day_correct(request: Request, tasks: BackgroundTasks, record: int = Form(0),
     line = db.get(DayRecord, record)
     if line is None:
         raise HTTPException(404, "That day has no record to correct.")
-    player, week = db.get(Player, line.player_id), db.get(Week, line.week_id)
+    player, week = db.get(Player, line.player_id), _shown_week(db, line.week_id)
     by = _changer(request, db, player, week)
     here = f"/days?week={week.week_start}&player={player.id}"
     try:
@@ -410,9 +419,7 @@ def day_correct(request: Request, tasks: BackgroundTasks, record: int = Form(0),
 @router.post("/submit/{submission_id:int}/day")
 def upload_to_day(request: Request, submission_id: int, day: str = Form(""), db: Session = Depends(get_db)):
     """The orders are from another day than the one the upload was sent for: move it there."""
-    submission = db.get(Submission, submission_id)
-    if submission is None:
-        raise HTTPException(404, "That submission does not exist.")
+    submission = web.load_submission(db, submission_id)
     _writes(request, submission.player_id)
     web.may_send(request, services.load_context(db), submission.player_id)
     chosen = web.picked_day(day)

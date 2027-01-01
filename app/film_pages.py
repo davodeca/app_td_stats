@@ -19,7 +19,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import activity, films, narrator, options, services, soundtrack, voting
+from . import activity, films, narrator, options, present, services, soundtrack, voting
 from . import main as web
 from .config import get_settings
 from .films import FilmError
@@ -43,7 +43,7 @@ FAR = 365  # days
 
 def pack(film: Film) -> dict:
     """What static/film.js needs to play it."""
-    scenes = [] if film.video else films.timeline(film)
+    scenes = [] if film.video else [{part: kept for part, kept in scene.items() if part != "say"} for scene in films.timeline(film)]
     voice = None
     if scenes and films.voice_state(film) == "ready":
         name = film.voice.get("file")
@@ -189,8 +189,8 @@ def _film(db: Session, film_id: int) -> Film:
     return film
 
 
-def _back(request: Request, film: Optional[Film], done: str = "", error: str = "", at: str = "") -> RedirectResponse:
-    to = (f"/admin/intro/{film.id}" if film is not None else "/admin/intro") + at
+def _back(request: Request, film: Optional[Film], done: str = "", error: str = "", at: str = "", came: str = "") -> RedirectResponse:
+    to = "/admin" if came == "admin" else (f"/admin/intro/{film.id}" if film is not None else "/admin/intro") + at
     return web.admin_note(request, to=to, **({"error": error} if error else {"done": done}))
 
 
@@ -206,7 +206,7 @@ def _moment(day: str, at: str) -> Optional[datetime]:
     return moment
 
 
-def _card(db: Session, base: dict, film: Film) -> dict:
+def card(db: Session, base: dict, film: Film) -> dict:
     now = services.now()
     people = films.audience(db, film, base["ctx"].players, now)
     count = lambda *states: sum(1 for p in people if p.view is not None and p.view.round >= film.round and p.view.state in states)
@@ -217,9 +217,9 @@ def _card(db: Session, base: dict, film: Film) -> dict:
 @router.get("/admin/intro", response_class=HTMLResponse)
 def desk_page(request: Request, db: Session = Depends(web.get_db)):
     _, base = _admin(request, db)
-    cards = [_card(db, base, film) for film in db.scalars(select(Film).order_by(Film.id))]
+    cards = [card(db, base, film) for film in db.scalars(select(Film).order_by(Film.id))]
     return web.render(request, "admin_intro.html", {
-        "shell": base, "title": "Intro", "note": web.take_admin_note(request), "kinds": films.KINDS,
+        "shell": base, "title": "Films", "note": web.take_admin_note(request), "kinds": films.KINDS,
         "intros": [c for c in cards if c["film"].kind == "intro"], "updates": [c for c in cards if c["film"].kind == "update"][::-1],
         "record": options.history(db, "intro", 30),
     })
@@ -242,7 +242,7 @@ def edit_page(request: Request, film_id: int, db: Session = Depends(web.get_db))
     film = _film(db, film_id)
     settings = get_settings()
     return web.render(request, "admin_film.html", {
-        "shell": base, "title": film.title, "note": web.take_admin_note(request), **_card(db, base, film), "kinds": films.KINDS,
+        "shell": base, "title": film.title, "note": web.take_admin_note(request), **card(db, base, film), "kinds": films.KINDS,
         "audiences": films.AUDIENCES, "arts": films.ARTS, "tones": films.TONES, "moods": films.MOODS, "voice": films.voice_state(film),
         "said": sum(map(narrator.words, films.lines(film.scenes))), "may_speak": bool(settings.gemini_api_key),
         "comes_with": films.built_in(film.key) is not None, "today": services.today(), "last_day": services.today() + timedelta(days=FAR),
@@ -287,7 +287,7 @@ async def save_film(request: Request, film_id: int, db: Session = Depends(web.ge
         activity.record("admin-film-save", request, by=person.name, film=film.title)
     done = "Saved." if changed else "Nothing changed."
     if changed and films.voice_state(film) == "old":
-        done += " The narrator's words changed: record them again, or it plays with captions only."
+        done += " The narrator's words changed: record them again, or it plays without the narrator."
     if changed:
         done += _mix_again(db, person, film, storage)
     return _back(request, film, done, at=at)
@@ -295,19 +295,20 @@ async def save_film(request: Request, film_id: int, db: Session = Depends(web.ge
 
 @router.post("/admin/intro/{film_id:int}/publish")
 def publish_film(request: Request, film_id: int, who: str = Form(""), day: str = Form(""), at: str = Form(""), end_day: str = Form(""),
-                 end_at: str = Form(""), db: Session = Depends(web.get_db)):
+                 end_at: str = Form(""), came: str = Form("", alias="from"), db: Session = Depends(web.get_db)):
     person, _ = _admin(request, db)
     film = _film(db, film_id)
     try:
         now = films.publish(db, person, film, who or film.audience, _moment(day, at), _moment(end_day, end_at or "23:59"), services.now())
     except FilmError as exc:
-        return _back(request, film, error=str(exc))
+        return _back(request, film, error=str(exc), came=came)
     activity.record("admin-film-up", request, by=person.name, film=film.title, state=now)
-    return _back(request, film, "It is up. You are never shown it yourself." if now == "live" else "Scheduled.")
+    return _back(request, film, f"{film.title} is up. Each player sees it once, the next time they open the app. You never do." if now == "live"
+                 else f"{film.title} starts {present.weekday_time(film.starts_at, services.app_tz(), services.now())}.", came=came)
 
 
 @router.post("/admin/intro/{film_id:int}/{action}")
-def film_action(request: Request, film_id: int, action: str, player_id: int = Form(0), db: Session = Depends(web.get_db),
+def film_action(request: Request, film_id: int, action: str, player_id: int = Form(0), came: str = Form("", alias="from"), db: Session = Depends(web.get_db),
                 storage: Storage = Depends(web.storage_dependency)):
     person, base = _admin(request, db)
     film, now = _film(db, film_id), services.now()
@@ -341,7 +342,7 @@ def film_action(request: Request, film_id: int, action: str, player_id: int = Fo
             done = "The narrator has read it. Preview it before you put it up." + _mix_again(db, person, film, storage)
         elif action == "voice-off":
             gone = [films.set_voice(db, person, film, None, now)]
-            done = "It plays with captions only." + _mix_again(db, person, film, storage)
+            done = "It plays without the narrator." + _mix_again(db, person, film, storage)
         elif action == "songs-off":
             gone = films.drop_songs(db, person, film, now)
             done = "Your songs are gone. It plays what it came with."
@@ -351,11 +352,11 @@ def film_action(request: Request, film_id: int, action: str, player_id: int = Fo
         else:
             raise HTTPException(404, "There is no such action.")
     except (FilmError, NarratorError, SoundError, StorageError) as exc:
-        return _back(request, film, error=str(exc))
+        return _back(request, film, error=str(exc), came=came)
     for key in filter(None, gone):
         _forget(storage, key)
     activity.record(f"admin-film-{action}", request, by=person.name, film=title)
-    return _back(request, to, done)
+    return _back(request, to, done, came=came)
 
 
 @router.post("/admin/intro/{film_id:int}/files/music")
@@ -410,9 +411,9 @@ def _take(upload: UploadFile, path: Path) -> None:
 
 def _mix(film: Film, paths: list[Path], songs: list[dict], starts: list[Optional[float]], storage: Storage) -> dict:
     """Listen to both, cut them for this film and keep the result. Writes where each one starts into `songs`."""
-    ffmpeg_bin, scenes = get_settings().ffmpeg_bin, films.timeline(film)
+    ffmpeg_bin, scenes = get_settings().ffmpeg_bin, films.timeline(film, "own")
     ends = scenes[-1]["to"] if scenes else 30.0
-    how = soundtrack.plan(*(soundtrack.listen(path, ffmpeg_bin) for path in paths), ends, [s["from"] for s in scenes[1:]], (starts[0], starts[1]))
+    how = soundtrack.plan(*(soundtrack.listen(path, ffmpeg_bin) for path in paths), ends, [s["from"] for s in scenes[1:]], (starts[0], starts[1]), films.turn_of(film, scenes))
     for song, said, part in zip(songs, starts, (how.first, how.second)):
         song.update({"said": said, "at": round(part[0], 2)})
     key = f"films/{film.id}/mix-{uuid4().hex}.mp3"
@@ -467,7 +468,7 @@ def look_at(path: Path) -> float:
 
 
 @router.post("/admin/intro/{film_id:int}/files/video")
-def film_upload(request: Request, film_id: int, video: UploadFile = File(...), db: Session = Depends(web.get_db),
+def film_upload(request: Request, film_id: int, video: UploadFile = File(...), came: str = Form("", alias="from"), db: Session = Depends(web.get_db),
                 storage: Storage = Depends(web.storage_dependency)):
     person, _ = _admin(request, db)
     film = _film(db, film_id)
@@ -488,11 +489,11 @@ def film_upload(request: Request, film_id: int, video: UploadFile = File(...), d
         old = films.set_video(db, person, film, {"key": key, "size": size, "seconds": round(seconds, 1),
                                                 "name": Path(video.filename or "").name[:80]}, services.now())
     except (FilmError, StorageError) as exc:
-        return _back(request, film, error=str(exc))
+        return _back(request, film, error=str(exc), came=came)
     if old:
         _forget(storage, old)
     activity.record("admin-film-video", request, by=person.name, film=film.title, bytes=size)
-    return _back(request, film, "Your video plays instead of the scenes.")
+    return _back(request, film, "Your video plays instead of the scenes.", came=came)
 
 
 @router.get("/admin/intro/{film_id:int}/{action}")

@@ -2,5 +2,6 @@
 {% block content %}
 <div class="page-head"><h1 class="page-title">{{ title }}</h1></div>
 <p class="prose">{{ message }}</p>
-<p class="prose"><a class="link" href="">Try again</a></p>
+{% if as_player(request) %}<form method="post" action="/admin/mode"><input type="hidden" name="mode" value="admin"><button class="btn btn-primary" type="submit">Back to admin</button></form>
+{% else %}<p class="prose"><a class="link" href="">Try again</a></p>{% endif %}
 {% endblock %}

@@ -202,15 +202,17 @@ def test_settings_holds_everything_that_is_not_a_week():
     assert '<form class="list-group" method="post" action="/logout">' in settings and "Signed in on this device" in settings
     for href in ("/profile", "/history", "/appearance", "/widget", "/install", "/keys", "/feedback"):
         assert f"row('{href}'" in settings, href
-    admin_part = settings.split("{% if me.is_admin %}\n<section", 1)[1].split("{% endif %}", 1)[0]
-    assert "row('/control'" in admin_part and admin_part.count("row(") == 1  # the rest is on Control, the admin's own tab
-    assert "{% if me.is_admin %}{% set tabs = tabs + [('control', '/control', 'Control'" in base
+    admin_part = settings.split("{% if shell and (me.is_admin or as_player(request)) %}\n<section", 1)[1].split("</section>", 1)[0]
+    assert "row('/admin'" in admin_part and admin_part.count("row(") == 1  # the rest is on Admin, the admin's own tab
+    assert "{{ modes('/settings') }}" in admin_part  # the way back from Player mode, and to a hidden tab
+    assert "{% if me.is_admin and ways.tab %}{% set tabs = tabs + [('admin', '/admin', 'Admin'" in base
     for name in ("appearance", "widget", "install", "keys", "feedback"):
         assert "{% set nav = 'settings' %}{% set back = ('/settings', 'You') %}" in TEMPLATES[f"{name}.html"], name
-    for name in ("admin", "admin_weeks", "admin_market", "admin_intro", "admin_record", "status"):
-        assert "{% set nav = 'control' %}{% set back = ('/control', 'Control') %}" in TEMPLATES[f"{name}.html"], name
-    for href in ("/admin", "/admin#feedback", "/admin/weeks", "/admin/market", "/admin/intro", "/admin/record", "/status", "/days"):
-        assert f"go('{href}'" in TEMPLATES["control.html"], href
+    assert "{% if not shell.ctx.rules.admin.tab %}{% set back = ('/settings', 'You') %}{% endif %}" in TEMPLATES["admin.html"]
+    for name in ("admin_weeks", "admin_market", "admin_intro", "admin_record", "status"):
+        assert "{% set nav = 'admin' %}{% set back = ('/admin', 'Admin') %}" in TEMPLATES[f"{name}.html"], name
+    for href in ("/admin/players", "/admin/players#feedback", "/admin/weeks", "/admin/market", "/admin/intro", "/admin/record", "/status", "/days"):
+        assert f"tile('{href}'" in TEMPLATES["admin.html"], href
     assert '{% if back and me %}<a class="back-link" href="{{ back[0] }}">' in base
 
 

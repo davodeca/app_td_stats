@@ -181,43 +181,56 @@ closes on Monday at 09:00, in the server's time zone (`APP_TIMEZONE`), so every 
   the trade out until someone answers; the first answer counts and the admin can correct it.
 - **Decided once.** A week's market is written down when voting closes (`market_weeks`), with the count. No votes: every
   market counts. A tie: the market whose votes were in first, or the admin, as set. Weeks before the first vote never change.
+- **Sent by the clock or by the admin.** With "Only when I send it" a vote waits until the admin sends it, now (with an alert)
+  or at a time of theirs; a vote that is never sent lets every market count. An open vote can be closed early, those who have
+  not voted reminded, and a vote entered, changed or taken back for someone; the record says so.
+- **Other rules the admin can set**: votes secret until it closes, last week's market rests for a week, the least number of
+  votes that decides, a line shown with the vote. Players suggest markets on their Market page; the admin adds them, or not.
 - **By hand.** The admin can set, change or reopen a week. Changing a decided week needs a reason, which players can read,
   and the old value stays in `admin_log`.
 - A challenge with a prop firm still counts every trade: the firm does.
 
 ## What the admin controls
 
-Everything starts at Control (`/control`), a tab only the admin has: what is going on this week, a
-box that finds a control by name, and every control as a row that says what it is set to and opens
-in place. Every one of these routes checks the admin on the server, writes the change with its
+Everything starts at Admin (`/admin`), a tab only the admin has: how they use the app, the film, the
+vote and the week as cards with their buttons, a tile for each admin page, a box that finds a control
+by name, and every control in five folded groups, each saying what it is set to. Every one of these routes checks the admin on the server, writes the change with its
 reason to the record (`admin_log`) and to the log.
 
+- **Three modes** (`control.MODES`). *Admin*: plays and runs the battle. *Player*: the app exactly as
+  a friend has it, every admin address refused; the way back is under You, and on the closed page.
+  *Spectator*: runs the battle from outside it, off the scoreboard and the vote from this week until
+  they are back. The Admin tab can be hidden; the page is then a row under You.
 - **The app**: open, or closed to everyone but the admin with a note they read; a message on top of
   everyone's pages (with an end time and an alert if wanted); which parts players have (prop
   challenges, AI reviews, picture library, desk, feedback); the look a new device starts with, or one
-  style, theme and accent for everyone; the names of the battle and the season; see the app as a
-  player for up to an hour (a cookie only the admin's sign-in honours; nothing is sent meanwhile).
+  style, theme and accent for everyone; the names of the battle and the season.
 - **Sending trades**: uploads open or paused; pictures in one upload, recordings or not; how long a
   finished week still takes days; who corrects saved orders.
-- **Scores**: what a win takes, from this week on (a number of trades, of days traded, and whether
+- **Scores**: which week is week 1 (the weeks before it leave every page and stay in the database,
+  for the AI and the picture memory; picking the very first brings them back); what a win takes, from this week on (a number of trades, of days traded, and whether
   the best of the others wins when someone never sends); the season table by total return or by weeks
-  won; the market vote.
+  won.
 - **AI and alerts**: each shared reader on or off and its readings a day; when the trade breakdown
   opens; which automatic alerts go out, in which hours, and how long before the end the last call is.
-- **Data**: every trade as a table for a spreadsheet (`/control/trades.csv`; text that starts like a
-  formula is defused), a full backup, and clearing all weeks.
+- **Data**: every trade as a table for a spreadsheet (`/admin/trades.csv`, with the weeks before week 1
+  by `?weeks=all`; text that starts like a formula is defused), a full backup, and clearing all weeks.
 - **Weeks** (`/admin/weeks`): say who won a finished week, or nobody; add points to a return or take
   some; leave a week out of the scores (balances still move on), count it again, open one week for
   late days until a time, remind whoever has not finished, clear a player's week (its orders are
   written to the change log first, its pictures stay in the library). Players read every reason.
 - **A player** (`/admin/players/<id>`): which parts of the app and whether a vote they have, pause
-  their uploads with a reason they read, start balance, colour, a message to their devices, where
+  their uploads with a reason they read, sit them out of the coming weeks, start balance, colour, a message to their devices, where
   they are signed in, sign them out, disconnect their widget, alerts or own AI keys.
+- **Any day of any week.** A player's page lists a week of theirs, each day and order a link to where
+  it is changed. The admin corrects orders, equity and notes of closed weeks too, marks days without
+  trades, and can take a day out (`services.clear_day`: its orders go to the change log, where each can
+  be put back, its pictures to the library).
 - **Record** (`/admin/record`): every change so far, and the server's last 200 events. A change made
-  on Control can be undone there until the same thing is changed again.
+  on Admin can be undone there until the same thing is changed again.
 
 The rules sit in `app/control.py` (pure, stored as rows of `settings`, so there is no migration to
-roll back), the pages in `app/control_room.py` (Control) and `app/control_pages.py` (weeks, a player,
+roll back), the pages in `app/control_room.py` (Admin) and `app/control_pages.py` (weeks, a player,
 the record). With nothing changed the app behaves exactly as it did before them. A part that is off
 refuses typed addresses too, except the admin's own.
 
@@ -225,19 +238,23 @@ refuses typed addresses too, except the admin's own.
 
 A film (`films`, `app/films.py`) is a list of scenes: the words on the screen, the narrator's line,
 one drawing of `static/films/art.svg`, a red or a dark ground, and how the music stands.
-`static/film.js` plays it over the page from one clock, so it can be paused, moved through and read
-with captions; with less motion set, the pictures fade instead of moving. Three come with the app
-(`app/film_scripts.py`, installed by `app.seed`): the introduction "How it works", 42 seconds that
-say which tab to press and what to do there, up from the start, and two short ones about new
-features, as drafts. When a later version of the app brings a better script, it takes the place of
+`static/film.js` plays it over the page from one clock, so it can be paused and moved through; there
+are no subtitles, but "Read it instead" gives the words; with less motion set, the pictures fade
+instead of moving. Three come with the app (`app/film_scripts.py`, installed by `app.seed`): the
+introduction "TradeBattle 2.0", 75 seconds (the battle, then which tab to press and what to do there,
+with the challenge and the market vote), and two short ones about new features, as drafts. In an app
+that was running before 2.0 the introduction waits until the admin starts it, and then everyone but
+the admin sees it once (`app/launch.py`). When a later version of the app brings a better script, it takes the place of
 the old one only where the admin never changed it (`films.renew`).
 
-- **Who sees what.** The introduction is for accounts made after it came (or for everyone, if the
-  admin says so). A short film is a card, once, for accounts older than it. Only one thing asks at a
+- **Who sees what.** In a new app the introduction is for accounts made after it came; the admin makes
+  it for everyone, or for some. A short film is a card, once, for accounts older than it. Only one thing asks at a
   time: the introduction, then for half a day nothing, then the short films, oldest first, then the
   market vote. Watched, skipped or "Got it" ends it for good; a film opened three times without an
   end stops asking. The admin is never shown one: they preview, and a preview is not recorded.
-- **Admin, Intro** (`/admin/intro`): put up, stop, schedule from and until, for whom, who has seen
+- **The Film card on Admin**: start it now or at a day and time, stop it, show it again, see who
+  watched, play an MP4 of your own instead.
+- **Films** (`/admin/intro`): the same for every film, with more: put up, stop, schedule from and until, for whom, who has seen
   it and how far, show it again to everyone or to one player, change words and scenes, copy, delete,
   put back as it came, record the narrator, or use an MP4 of your own instead of the scenes.
 - **Music** (on a film's page): one original piece in two parts, a heavy one and a fast one, that
@@ -248,7 +265,7 @@ the old one only where the admin never changed it (`films.renew`).
   uploads a song needs the right to use it.
 - **Voice.** The narrator is a ready-made voice of Google's speech model, not a copy of anyone's. "Record" on the
   film's page needs `GEMINI_API_KEY` and one request of its free daily limit; only the lines of the
-  script are sent. Without a recording the captions carry the film.
+  script are sent. Without a recording the words on the screen carry the film.
 - Everyone finds the films again under You, Help, Films.
 
 ## Prop firm challenges

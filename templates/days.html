@@ -1,5 +1,8 @@
 {% extends "base.html" %}
+{% from "_admin.html" import said with context %}
 {% set nav = 'week' %}{% set back = ('/', 'Week') %}
+{# The admin changes any day of any week; a player their own, while the week is open. #}
+{% set may_edit = may_act and (is_open or me.is_admin) %}
 {% block content %}
 <div class="page-head">
   <h1 class="page-title">Days</h1>
@@ -12,6 +15,7 @@
   <a class="seg-item" href="/days"{% if seg == 'days' %} aria-current="page"{% endif %}>Days</a>
 </nav>
 
+{{ said(note) }}
 {% if problem %}<div class="notice notice-error" role="alert"><p>{{ problem }}</p></div>{% endif %}
 {% if corrected %}<div class="notice notice-ok" role="status"><p>{{ fmt.long_day(corrected) }} is corrected, and the week was checked again with it.</p></div>{% endif %}
 {% if saved_day and focus %}
@@ -101,24 +105,30 @@
         {% endfor %}
       </ul>
       {% endif %}
-      {% if may_act and is_open %}
+      {% if may_edit %}
       <div class="day-actions">
         {% if d.pending_id %}<a class="btn btn-small btn-primary" href="/submit/{{ d.pending_id }}/confirm">{{ 'Try reading again' if d.state == 'failed' else 'Check and save' }}</a>
-        {% elif d.state in ('missing', 'open', 'rest') or d.done and d.state != 'no_trades' %}<a class="btn btn-small" href="/submit?player={{ focus.player.id }}&amp;day={{ d.day }}">{{ 'Add pictures' if d.done else 'Send pictures' }}</a>{% endif %}
-        {% if d.state in ('missing', 'open', 'rest') %}
+        {% elif is_open and (d.state in ('missing', 'open', 'rest') or d.done and d.state != 'no_trades') %}<a class="btn btn-small" href="/submit?player={{ focus.player.id }}&amp;day={{ d.day }}">{{ 'Add pictures' if d.done else 'Send pictures' }}</a>{% endif %}
+        {% if d.state in ('missing', 'missed', 'open', 'rest') %}
         <form method="post" action="/days/no-trades"><input type="hidden" name="player_id" value="{{ focus.player.id }}"><input type="hidden" name="day" value="{{ d.day }}"><button class="btn btn-small btn-quiet" type="submit">No trades</button></form>
         {% elif d.state == 'no_trades' %}
         <form method="post" action="/days/no-trades/clear"><input type="hidden" name="player_id" value="{{ focus.player.id }}"><input type="hidden" name="day" value="{{ d.day }}"><button class="btn btn-small btn-quiet" type="submit">Undo no trades</button></form>
         {% endif %}
         {% if d.done and d.state != 'no_trades' %}<a class="btn btn-small btn-quiet" href="/orders/new?player={{ focus.player.id }}&amp;day={{ d.day }}">Add an order by hand</a>{% endif %}
       </div>
+      {% if me.is_admin and d.done and d.state != 'no_trades' %}
+      <details class="disclose"><summary>Take this day out</summary>
+        <form class="form" method="post" action="/admin/days/remove"><input type="hidden" name="player_id" value="{{ focus.player.id }}"><input type="hidden" name="day" value="{{ d.day }}">
+          <p class="dim">Its orders leave the week and are listed under the changes, its pictures go back to the library.</p>
+          <p class="actions"><button class="btn btn-small btn-danger" type="submit">Take it out</button></p></form></details>
+      {% endif %}
       {% set record = d.uploads|map(attribute='record')|select|list|last if d.uploads else none %}
       {% if d.done and record %}
-      <details class="disclose"><summary>Correct the {{ 'equity or the note' if record.equity is not none else 'note' }}</summary>
+      <details class="disclose"><summary>Correct the {{ 'equity or the note' if record.equity is not none or me.is_admin else 'note' }}</summary>
         <form class="form" method="post" action="/days/correct">
           <input type="hidden" name="record" value="{{ record.id }}">
-          {% if record.equity is not none %}<div class="field"><label class="label" for="eq-{{ record.id }}">Equity at the end of the day</label>
-            <input class="input num" id="eq-{{ record.id }}" name="equity" inputmode="decimal" autocomplete="off" value="{{ fmt.number(record.equity) }}"></div>{% endif %}
+          {% if record.equity is not none or me.is_admin %}<div class="field"><label class="label" for="eq-{{ record.id }}">Equity at the end of the day</label>
+            <input class="input num" id="eq-{{ record.id }}" name="equity" inputmode="decimal" autocomplete="off" value="{{ fmt.number(record.equity) if record.equity is not none else '' }}"></div>{% endif %}
           <div class="field"><label class="label" for="note-{{ record.id }}">Note</label><textarea id="note-{{ record.id }}" name="notes" rows="2" maxlength="500">{{ record.note }}</textarea></div>
           <p class="actions"><button class="btn btn-small" type="submit" data-busy="Saving…">Save</button></p>
         </form></details>
@@ -127,7 +137,7 @@
     </li>
     {% endfor %}
   </ol>
-  {% if changes and may_act and is_open %}<p class="legend"><a class="link" href="/changes?player={{ focus.player.id }}&amp;week={{ week.week_start }}">{{ fmt.plural(changes, 'change') }} after saving</a>, each with its values from before.</p>{% endif %}
+  {% if changes and may_edit %}<p class="legend"><a class="link" href="/changes?player={{ focus.player.id }}&amp;week={{ week.week_start }}">{{ fmt.plural(changes, 'change') }} after saving</a>, each with its values from before.</p>{% endif %}
 </section>
 {% else %}
 <p class="waiting-line dim">Choose a player above to see their days, notes and pictures.</p>

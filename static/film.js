@@ -6,7 +6,7 @@
    sound runs on the same clock: the narrator line by line over one continuous piece of music
    (film.track), or over three loops on top of each other, turned up and down with the scenes, and
    the drop where the cuts begin. Without sound (not
-   allowed, not there, turned off) the pictures and the captions say the same. */
+   allowed, not there, turned off) the words in the pictures say it alone. */
 (function () {
   "use strict";
   var LOOP = 15, LOOP_IN = 0.15;  // scripts/make_film_music.py: a round of the music, and where inside the file it starts
@@ -69,11 +69,11 @@
   function Film(root) {
     var film = JSON.parse(root.getAttribute("data-film")), scenes = film.scenes;
     var find = function (name) { return root.querySelector("[data-" + name + "]"); };
-    var screen = find("screen"), say = find("say"), bar = find("bar"), run = find("run"), time = find("time");
+    var screen = find("screen"), bar = find("bar"), run = find("run"), time = find("time");
     var total = scenes.length ? scenes[scenes.length - 1].to : 0;
     var built = [], pictures = null, clip = null;
     var now = 0, playing = false, begun = false, over = false, left = false, mark = 0, tick = 0, awake = 0;
-    var words = read("words") !== "0", sound = read("sound") !== "0";
+    var sound = read("sound") !== "0";
     var ctx = null, buffers = {}, sources = [], master = null, ctxFrom = 0, loads = null;
 
     function read(name) { try { return localStorage.getItem("tb-film-" + name); } catch (e) { return null; } }
@@ -194,23 +194,8 @@
         if (n < i - 2 || n > i + 2) { made.node.remove(); built[n] = null; return; }
         if (on) made.acts.forEach(function (a) { a.currentTime = (now - scenes[n].from) * 1000; });
       });
-      var text = words && scene.say && now - scene.from > 0.12 ? caption(scene, now - scene.from) : "";
-      if (say.textContent !== text) say.textContent = text;
-      say.hidden = !text || !begun;
       if (document.activeElement !== run || playing) run.value = String(Math.round(1000 * now / (total || 1)));
       time.textContent = clockwise(now) + " / " + clockwise(total);
-    }
-
-    // A long line is shown one sentence at a time, as long as its share of the words.
-    function caption(scene, into) {
-      var parts = scene.say.match(/[^.?!]+[.?!]+/g) || [scene.say];
-      if (scene.say.length < 60) return scene.say;
-      var talk = scene.cue ? scene.cue[1] : scene.to - scene.from, sum = scene.say.length, past = 0;
-      for (var n = 0; n < parts.length; n++) {
-        past += parts[n].length;
-        if (into - 0.22 < talk * past / sum || n === parts.length - 1) return parts[n].trim();
-      }
-      return "";
     }
 
     function clockwise(s) { s = Math.round(s); return Math.floor(s / 60) + ":" + ("0" + s % 60).slice(-2); }
@@ -391,7 +376,6 @@
         clip.preload = "auto";
         clip.muted = !sound;
         clip.addEventListener("ended", finish);
-        find("words").hidden = true;
         screen.appendChild(clip);
         return stage();
       }
@@ -440,7 +424,6 @@
       tell("completed");
       find("skip").hidden = true;
       find("end").hidden = false;
-      say.hidden = true;
       find("end").querySelector("button, a").focus({ preventScroll: true });
     }
 
@@ -466,7 +449,7 @@
     function again() {  // the same stage, opened a second time on its own page
       left = false; begun = false; over = false; now = 0; ctx = null; loads = null; buffers = {}; built = []; clip = null;
       screen.textContent = "";
-      find("poster").hidden = false; find("end").hidden = true; bar.hidden = true; find("skip").hidden = true; say.hidden = true;
+      find("poster").hidden = false; find("end").hidden = true; bar.hidden = true; find("skip").hidden = true;
     }
 
     function stir() {
@@ -481,7 +464,6 @@
     root.querySelectorAll("[data-leave], [data-skip]").forEach(function (b) { b.addEventListener("click", close); });
     root.querySelectorAll("[data-end] a").forEach(function (a) { a.addEventListener("click", quiet); });
     find("play").addEventListener("click", function () { if (playing) hold(); else go(); });
-    find("words").addEventListener("click", function () { words = !words; keep("words", words); this.setAttribute("aria-pressed", String(words)); show(now); });
     find("sound").addEventListener("click", function () {
       sound = !sound;
       keep("sound", sound);
@@ -489,7 +471,6 @@
       if (clip) clip.muted = !sound;
       if (master) master.gain.setTargetAtTime(sound ? 1 : 0, ctx.currentTime, 0.05);
     });
-    find("words").setAttribute("aria-pressed", String(words));
     find("sound").setAttribute("aria-pressed", String(sound));
     run.addEventListener("input", function () { seek(total * Number(run.value) / 1000); });
     screen.addEventListener("click", function () {

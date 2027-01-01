@@ -1,12 +1,13 @@
-"""Control, the admin's own page (app/control_room.py), and what each of its decisions does to the
+"""Admin, the admin's own page (app/control_room.py), and what each of its decisions does to the
 players: the app closed, parts for one player, one look for all, limits on uploads, what a win
-takes, a winner by the admin's word, points, the readers, the alerts, looking as a player, undo
+takes, a winner by the admin's word, points, the readers, the alerts, the admin's three modes, undo
 and the table of trades. The battle and its clock are the ones of tests/test_voting.py.
 """
 from __future__ import annotations
 
 import csv
 import io
+import re
 from dataclasses import replace
 from datetime import datetime, time, timedelta
 from decimal import Decimal
@@ -25,7 +26,7 @@ from tests.test_control import IN_WEEK_2, LOOKS, no_vote, set_app  # noqa: F401
 from tests.test_voting import ANN, EVE, NEXT, SAM, ZONE, by_name, cast, clock, db, fill, gold_and_nasdaq, made, save_week, site, vote  # noqa: F401
 
 D = Decimal
-CONTROLS = ("open", "message", "parts", "look", "names", "as-player", "uploads", "limits", "late", "corrections", "needs", "rank",
+CONTROLS = ("open", "message", "parts", "look", "names", "uploads", "limits", "late", "corrections", "first", "needs", "rank",
             "readers", "breakdown", "alerts", "download", "clear")
 
 
@@ -39,15 +40,15 @@ def settings(**values):
 
 def put(client, what: str, **fields):
     """Save one control and return the page it comes back to."""
-    answer = client.post("/control/set", data={"what": what, **fields})
-    assert answer.status_code == 303 and answer.headers["location"] == f"/control?open={what}#{what}"
-    return client.get(f"/control?open={what}").text
+    answer = client.post("/admin/set", data={"what": what, **fields})
+    assert answer.status_code == 303 and answer.headers["location"] == f"/admin?open={what}#{what}"
+    return client.get(f"/admin?open={what}").text
 
 
 @pytest.fixture
 def real(made, clock, monkeypatch):
     """The pages with the real main.current_viewer: it finds the app closed, a part turned off, and the
-    cookie that looks as a player. Only the lookup of the sign-in itself is a stand-in."""
+    admin in Player mode. Only the lookup of the sign-in itself is a stand-in."""
     who = {"is": ANN}
 
     def get_db():
@@ -70,17 +71,17 @@ def real(made, clock, monkeypatch):
 def test_every_control_is_on_one_page_and_opens_where_it_was_used(site, clock):
     client, who = site
     who["is"] = ANN
-    page = client.get("/control").text
+    page = client.get("/admin").text
     for key in CONTROLS:
         assert f'<details class="ctl" id="{key}">' in page, key
-    assert page.count('class="ctl"') == len(CONTROLS) and 'href="/control" aria-current="page"' in page
+    assert page.count('class="ctl"') == len(CONTROLS) and 'href="/admin" aria-current="page"' in page
     page = put(client, "late", late_days="3")
-    assert '<details class="ctl" id="late" open>' in page and page.count(" open>") == 1
+    assert '<details class="ctl" id="late" open>' in page and 'id="g-sending" data-find-in open>' in page and page.count(" open>") == 2  # the control and its group
     assert "Saved. It applies" in page.split('id="late" open')[1].split("</details>")[0]  # said inside the control, not on top
-    assert "Three days" in page and "Saved" not in client.get("/control").text
+    assert "Three days" in page and "Saved" not in client.get("/admin").text
     assert "Nothing changed." in put(client, "late", late_days="3")
     who["is"] = SAM
-    assert client.get("/control").status_code == 403 and 'href="/control"' not in client.get("/").text
+    assert client.get("/admin").status_code == 403 and 'href="/admin"' not in client.get("/").text
 
 
 def test_a_form_changes_its_own_options_and_no_others(site, made, clock):
@@ -105,15 +106,15 @@ def test_a_form_changes_its_own_options_and_no_others(site, made, clock):
                                ("needs", {"trades": "1", "days": "1", "missing": "all"}, "up to")]:
         page = put(client, what, **fields)
         assert 'class="notice notice-error' in page and says in page, what
-    assert client.post("/control/set", data={"what": "passcode"}).headers["location"] == "/control"
-    assert "does not exist" in client.get("/control").text
+    assert client.post("/admin/set", data={"what": "passcode"}).headers["location"] == "/admin"
+    assert "does not exist" in client.get("/admin").text
 
 
 def test_old_addresses_lead_to_control(site, clock):
     client, who = site
     who["is"] = ANN
-    for path in ("/admin/app", "/admin/app/options", "/control/set", "/control/as-player"):
-        assert client.get(path).headers["location"] == "/control", path
+    for path in ("/control", "/control/set", "/control/trades.csv", "/admin/app", "/admin/app/options", "/admin/set", "/admin/mode"):
+        assert client.get(path).headers["location"] == "/admin", path
 
 
 # ---------------------------------------------------------------------------
@@ -140,7 +141,7 @@ def test_one_player_can_be_without_a_part_of_the_app(real, made, clock):
     client, who = real
     assert client.post("/admin/players/2/parts", data={"on": [p for p in control.PARTS if p != "challenge"]}).headers["location"] == "/admin/players/2"
     page = client.get("/admin/players/2").text
-    assert "Saved. Sam sees it" in page and "Some parts off" in client.get("/control").text
+    assert "Saved. Sam sees it" in page and "Some parts off" in client.get("/admin/players").text
     who["is"] = SAM
     assert client.get("/challenges").status_code == 403 and 'href="/challenges"' not in client.get("/").text
     who["is"] = EVE
@@ -311,39 +312,158 @@ def test_alerts_that_are_off_reach_nobody_but_a_word_from_the_admin_does(db, clo
 
 
 # ---------------------------------------------------------------------------
-# Looking as a player
+# The admin's three modes, and the tab that can be hidden
 # ---------------------------------------------------------------------------
 
-def test_looking_as_a_player_shows_their_app_and_sends_nothing(real, clock):
+def mode(client, which: str, back: str = "/admin") -> str:
+    answer = client.post("/admin/mode", data={"mode": which, "back": back})
+    assert answer.status_code == 303, which
+    return answer.headers["location"]
+
+
+def test_in_player_mode_the_admin_is_a_player_everywhere(real, clock):
     client, who = real
-    assert client.post("/control/as-player").headers["location"] == "/"
-    home = client.get("/").text
-    assert "You see the app as a player." in home and 'href="/control"' not in home
-    assert client.get("/control").status_code == 403 and client.get("/admin").status_code == 403
-    for path, form in (("/control/set", {"what": "late", "late_days": "3"}), ("/days/no-trades", {"day": str(WEEK_START)}), ("/alerts", {})):
-        assert client.post(path, data=form).status_code == 403, path
-    back = client.post("/control/as-player/stop")
-    assert back.headers["location"] == "/control?open=as-player#as-player"
-    assert client.get("/control").status_code == 200 and "You see the app as a player." not in client.get("/").text
+    assert mode(client, "player") == "/settings#mode"  # a player has no Admin page to come back to
+    home, you = client.get("/").text, client.get("/settings").text
+    assert 'href="/admin"' not in home + you and 'href="/submit"' in home
+    assert 'action="/admin/mode"' in you and "Player mode is on." in you
+    assert client.get("/admin").status_code == 403 and client.get("/admin/players").status_code == 403
+    assert client.post("/admin/set", data={"what": "late", "late_days": "3"}).status_code == 403
+    assert client.post("/alerts", data={}).status_code != 403  # but what a player can do, works
+    assert mode(client, "admin", "/settings") == "/settings#mode"
+    assert client.get("/admin").status_code == 200 and 'href="/admin"' in client.get("/").text
 
 
-def test_the_cookie_that_looks_as_a_player_gives_a_player_nothing(real, clock):
+def test_modes_are_only_for_the_admin(real, clock):
     client, who = real
     who["is"] = SAM
-    client.cookies.set(main.AS_PLAYER, "1")
-    assert "You see the app as a player." not in client.get("/").text and client.get("/control").status_code == 403
-    assert client.post("/control/as-player").status_code == 403
-    assert client.post("/control/as-player/stop").headers["location"] == "/"
+    assert client.post("/admin/mode", data={"mode": "admin"}).status_code == 403
+    assert client.post("/admin/tab", data={"show": "0"}).status_code == 403
+    assert 'action="/admin/mode"' not in client.get("/settings").text
+    who["is"] = ANN
+    mode(client, "player")
+    who["is"] = SAM  # the admin's choice says nothing about anyone else
+    assert client.post("/admin/mode", data={"mode": "admin"}).status_code == 403 and client.get("/admin").status_code == 403
 
 
 def test_the_admin_finds_the_way_back_from_a_closed_app(real, clock):
     client, who = real
-    client.post("/control/set", data={"what": "open", "state": "closed", "closed_note": "Soon"})
-    client.post("/control/as-player")
+    client.post("/admin/set", data={"what": "open", "state": "closed", "closed_note": "Soon"})
+    mode(client, "player")
     shut = client.get("/")
-    assert shut.status_code == 503 and "Soon" in shut.text and 'action="/control/as-player/stop"' in shut.text
-    client.post("/control/as-player/stop")
-    assert client.get("/control").status_code == 200
+    assert shut.status_code == 503 and "Soon" in shut.text and "Back to admin" in shut.text
+    who["is"] = SAM
+    assert "Back to admin" not in client.get("/").text
+    who["is"] = ANN
+    mode(client, "admin")
+    assert client.get("/admin").status_code == 200
+
+
+def test_a_spectator_admin_is_off_the_scoreboard_and_keeps_every_control(real, made, clock):
+    client, who = real
+    with made() as db:
+        save_week(db, "Ann", WEEK_START, "101000", gold_and_nasdaq(WEEK_START))
+    assert mode(client, "spectator") == "/admin"
+    page = client.get("/admin").text
+    assert "Spectator mode is on." in page and 'value="spectator" aria-pressed="true"' in page
+    assert 'href="/submit"' not in client.get("/").text
+    with made() as db:
+        ctx = services.load_context(db)
+        ann = by_name(db, "Ann").id
+        assert not ctx.plays(ann, ctx.current)
+        assert ann not in season(db).summary.players or season(db).summary.players[ann].weeks_won == 0
+        _, v = vote(db)
+        assert ann not in [p.id for p in v.voters]
+        assert len(db.scalars(select(Trade)).all()) == 4  # nothing of theirs is gone
+    assert client.post("/admin/set", data={"what": "late", "late_days": "3"}).status_code == 303
+    mode(client, "admin")
+    with made() as db:
+        ctx = services.load_context(db)
+        assert ctx.plays(by_name(db, "Ann").id, ctx.current)  # back in the same week: as if never away
+        assert control.rules(db).people["out"] == {}
+
+
+def test_the_admin_tab_hides_and_the_page_stays_under_you(real, clock):
+    client, who = real
+    assert client.post("/admin/tab", data={"show": "0", "back": "/admin"}).headers["location"] == "/admin"
+    home, page, you = (client.get(path).text for path in ("/", "/admin", "/settings"))
+    assert 'href="/admin"' not in home
+    assert 'class="back-link" href="/settings"' in page and "Show the Admin tab" in page and 'href="/settings" aria-current="page"' in page
+    assert 'href="/admin"' in you
+    client.post("/admin/tab", data={"show": "1", "back": "/settings"})
+    assert 'href="/admin"' in client.get("/").text
+
+
+def test_a_player_who_sits_out_keeps_their_pages_and_their_orders(real, made, clock):
+    client, who = real
+    with made() as db:
+        save_week(db, "Sam", WEEK_START, "101000", gold_and_nasdaq(WEEK_START))
+    assert client.post("/admin/players/2/rest", data={"rest": "1"}).headers["location"] == "/admin/players/2"
+    page = client.get("/admin/players/2").text
+    assert "Sam sits out from week 1" in page and "Let them play again" in page and "Sits out" in client.get("/admin/players").text
+    with made() as db:
+        ctx = services.load_context(db)
+        assert not ctx.plays(by_name(db, "Sam").id, ctx.current) and len(db.scalars(select(Trade)).all()) == 4
+    assert "sits out already" in (client.post("/admin/players/2/rest", data={"rest": "1"}), client.get("/admin/players/2").text)[1]
+    who["is"] = SAM
+    assert client.get("/").status_code == 200 and client.get("/settings").status_code == 200
+    who["is"] = ANN
+    client.post("/admin/players/2/rest", data={"rest": "0"})
+    with made() as db:
+        ctx = services.load_context(db)
+        assert ctx.plays(by_name(db, "Sam").id, ctx.current)
+    client.post("/admin/players/1/rest", data={"rest": "1"})
+    assert "pick Spectator" in client.get("/admin/players/1").text
+
+
+# ---------------------------------------------------------------------------
+# The film, the vote and the week on top of the page
+# ---------------------------------------------------------------------------
+
+def test_the_film_starts_stops_and_waits_from_the_admin_page(real, made, clock):
+    client, who = real
+    with made() as db:
+        main.film_pages.films.install(db, services.now())
+        main.film_pages.films.bring(db, services.now())  # what the first start of 2.0 does (app/launch.py)
+        db.commit()
+    page = client.get("/admin").text
+    film = re.search(r'action="/admin/intro/(\d+)/publish"', page)[1]
+    assert "TradeBattle 2.0" in page and "Nobody is shown it until you start it." in page and "Start it now" in page
+    later = client.post(f"/admin/intro/{film}/publish", data={"from": "admin", "who": "all", "day": str(NEXT), "at": "18:00"})
+    assert later.headers["location"] == "/admin" and "Starts " in client.get("/admin").text
+    who["is"] = SAM
+    assert "data-stage" not in client.get("/").text
+    who["is"] = ANN
+    assert client.post(f"/admin/intro/{film}/publish", data={"from": "admin", "who": "all"}).headers["location"] == "/admin"
+    page = client.get("/admin").text
+    assert "TradeBattle 2.0 is up." in page and "0 of 3 watched it." in page and "Show it again" in page  # everyone but the admin
+    assert "data-stage" not in client.get("/").text  # never the admin
+    who["is"] = SAM
+    assert "data-stage" in client.get("/").text
+    who["is"] = ANN
+    assert client.post(f"/admin/intro/{film}/stop", data={"from": "admin"}).headers["location"] == "/admin"
+    refused = client.post(f"/admin/intro/{film}/files/video", data={"from": "admin"}, files={"video": ("a.mp4", b"not a video", "video/mp4")})
+    assert refused.headers["location"] == "/admin" and "notice-error" in client.get("/admin").text
+    who["is"] = SAM
+    assert "data-stage" not in client.get("/").text
+
+
+def test_week_one_is_the_admins_to_pick_and_to_take_back(real, made, clock):
+    client, who = real
+    clock.now = datetime.combine(NEXT + timedelta(days=1), time(12), tzinfo=ZONE)
+    client.get("/")
+    answer = client.post("/admin/first", data={"week": str(NEXT)})
+    assert answer.headers["location"] == "/admin?open=first#first"
+    page = client.get("/admin?open=first").text
+    assert "1 earlier week put away" in page and "Week 1" in page and "/admin/trades.csv?weeks=all" in page
+    with made() as db:
+        ctx = services.load_context(db)
+        assert len(ctx.weeks) == 1 and len(ctx.every) == 2 and ctx.number(ctx.current) == 1
+    client.post("/admin/first", data={"week": "2020-01-06"})
+    assert "Pick a week from the list." in client.get("/admin?open=first").text
+    client.post("/admin/first", data={"week": "all"})
+    with made() as db:
+        assert len(services.load_context(db).weeks) == 2
 
 
 # ---------------------------------------------------------------------------
@@ -369,7 +489,7 @@ def test_a_change_can_be_put_back_until_it_moved_on(site, made, clock):
     put(client, "late", late_days="1")
     client.post("/admin/record/undo", data={"line": late})
     assert "changed again since" in client.get("/admin/record").text
-    client.post("/control/names", data={"battle": "The Pit", "season": "Winter"})
+    client.post("/admin/names", data={"battle": "The Pit", "season": "Winter"})
     with made() as db:
         names_line = db.scalars(select(AdminLog).order_by(AdminLog.id.desc())).first().id
     client.post("/admin/record/undo", data={"line": names_line})
@@ -397,7 +517,7 @@ def test_the_table_of_trades_has_every_order_once(site, made, clock):
         trade.symbol = "=cmd"
         db.commit()
     who["is"] = ANN
-    answer = client.get("/control/trades.csv")
+    answer = client.get("/admin/trades.csv")
     assert answer.headers["content-type"].startswith("text/csv") and "attachment" in answer.headers["content-disposition"]
     assert answer.headers["cache-control"] == "no-store"
     rows = list(csv.reader(io.StringIO(answer.content.decode("utf-8-sig"))))
@@ -422,21 +542,21 @@ def test_nonsense_in_any_form_is_an_answer_and_never_a_crash(site, made, clock, 
     fields = ("state", "closed_note", "uploads", "uploads_note", "pictures_max", "late_days", "corrections", "rank", "breakdown", "on",
               "readings_gemini", "alerts_from", "alerts_to", "closing_hours", "trades", "days", "missing", "style", "theme", "accent")
     for what in [*control_room.SETS, "needs", bad]:
-        assert client.post("/control/set", data={"what": what, **{field: bad for field in fields}}).status_code == 303, what
-        assert client.get("/control", params={"open": what}).status_code == 200
+        assert client.post("/admin/set", data={"what": what, **{field: bad for field in fields}}).status_code == 303, what
+        assert client.get("/admin", params={"open": what}).status_code == 200
     with made() as db:  # whatever was taken is a value the app knows
         now = control.rules(db).app
         assert now["late_days"] == (3 if bad == "٣" else 7) and now["rank"] == "return" and now["closing_hours"] in control.CLOSING_HOURS and 0 <= now["pictures_max"] <= control.MAX_PICTURES
         assert now["look"] == {} and set(now["off"]) <= set(control.FEATURES)
     week = str(WEEK_START)
-    for path, form in [("/control/names", {"battle": bad, "season": bad}), ("/control/notice", {"text": bad, "tone": bad, "day": bad, "at": bad}),
+    for path, form in [("/admin/names", {"battle": bad, "season": bad}), ("/admin/notice", {"text": bad, "tone": bad, "day": bad, "at": bad}),
                        ("/admin/weeks/winner", {"week": week, "player": bad or "x", "reason": bad}),
                        ("/admin/weeks/points", {"week": week, "player": "2", "points": bad, "reason": "x"}),
                        ("/admin/players/2/parts", {"on": bad})]:
         assert client.post(path, data=form).status_code == 303, path
     for path, form in [("/admin/weeks/winner", {"week": bad, "player": "2"}), ("/admin/weeks/points", {"week": bad, "player": bad}), ("/admin/record/undo", {"line": bad})]:
         assert client.post(path, data=form).status_code in (303, 400, 404, 422), path
-    assert client.get("/admin/weeks").status_code == 200 and client.get("/control").status_code == 200
+    assert client.get("/admin/weeks").status_code == 200 and client.get("/admin").status_code == 200
 
 
 def test_every_admin_route_there_is_refuses_a_player(site, clock):
@@ -447,7 +567,7 @@ def test_every_admin_route_there_is_refuses_a_player(site, clock):
     routers = (main.app, main.control_pages.router, control_room.router, main.market_pages.router, main.film_pages.router, main.picture_pages.router)
     for route in (r for router in routers for r in router.routes):
         path = getattr(route, "path", "")
-        if not path.startswith(("/admin", "/control")) or path == "/control/as-player/stop":
+        if not path.startswith(("/admin", "/control")):
             continue
         address = path
         for name, value in (("{player_id:int}", "2"), ("{player_id}", "2"), ("{film_id:int}", "1"), ("{feedback_id}", "1"), ("{entry_id}", "1"), ("{action}", "up")):

@@ -29,7 +29,7 @@ ARTS = {"": "Words only", "figure": "Figure", "door": "Doorway", "table": "Table
         "phone": "Phone", "scan": "Paper being read", "stamp": "Stamp", "scales": "Scales", "ballot": "Ballot box",
         "app": "The app", "tap-week": "Tap Week", "tap-submit": "Tap Submit", "tap-challenge": "Tap Challenge",
         "tap-breakdown": "Tap Breakdown", "tap-you": "Tap You", "days": "Pick a day", "pictures": "Send pictures", "check": "Check a line",
-        "save": "Save", "rest": "No trades", "cup": "Cup", "candles": "Candles", "folder": "File", "lock": "Lock", "line": "Rising line", "mark": "The app's mark"}
+        "save": "Save", "rest": "No trades", "second": "Three rising bars", "cup": "Cup", "candles": "Candles", "folder": "File", "lock": "Lock", "line": "Rising line", "mark": "The app's mark"}
 TONES = {"red": "Red", "dark": "Dark"}
 MOODS = {1: "Still", 2: "A pulse", 3: "Driving", 4: "The drop"}
 DONE = ("skipped", "completed")
@@ -44,7 +44,7 @@ MUSIC = ("still", "pulse", "drive", "drop", "rise", "hit")
 SOUNDS = {"two": "Two sides: one piece in two parts", "moods": "Follows each scene", "own": "Your own two songs", "none": "No music"}
 # The piece in two parts (scripts/make_film_track.py), in seconds: when it changes, when the second side's
 # best part is over, when it ends, and how long the file is with its echo.
-TWO = {"file": "two-sides.mp3", "beat": 60 / 144, "change": 13 * 240 / 144, "whole": 21 * 240 / 144, "end": 25 * 240 / 144, "length": 25 * 240 / 144 + 5}
+TWO = {"file": "two-sides.mp3", "beat": 60 / 144, "change": 28 * 240 / 144, "whole": 36 * 240 / 144, "end": 43 * 240 / 144, "length": 43 * 240 / 144 + 5}
 
 
 class FilmError(ValueError):
@@ -72,7 +72,8 @@ def version(scenes: Sequence[Mapping]) -> str:
 
 def renew(db: Session, now: datetime) -> list[str]:
     """Where a film still stands as an earlier version of the app brought it, the new version takes its place.
-    One the admin wrote in, or gave a video of its own, stays as it is."""
+    One the admin wrote in, or gave a video of its own, stays as it is. One that `waits` comes off the
+    screen and is for every player once the admin starts it, whatever they saw before."""
     done = []
     for script in film_scripts.BUILT_IN:
         film = db.scalar(select(Film).where(Film.key == script["key"])) if script.get("was") else None
@@ -80,8 +81,43 @@ def renew(db: Session, now: datetime) -> list[str]:
             continue
         options.log(db, None, "intro", f"{film.title} became {script['title']}", {"title": film.title}, {"title": script["title"]})
         _as_it_comes(film, script, now)
+        if script.get("waits"):
+            _wait(film)
         done.append(script["title"])
     return done
+
+
+def _wait(film: Film) -> None:
+    film.state, film.audience, film.round = "draft", "all", film.round + 1
+    film.live_since = film.starts_at = film.ends_at = None
+
+
+def bring(db: Session, now: datetime) -> str:
+    """For a launch: the introduction is the one the app comes with, waiting for the admin, even where the old
+    one was rewritten, replaced by a video or deleted. What the admin made stays, as a draft of its own.
+    The caller commits. Returns its title, or nothing where it waits already."""
+    script = film_scripts.MAIN
+    film = db.scalar(select(Film).where(Film.key == script["key"]))
+    if film is None:
+        gone = [key for key in options.read(db, "intro")["gone"] if key != script["key"]]
+        options.write(db, "intro", {"gone": gone})
+        film = Film(key=script["key"], kind=script["kind"], scenes=[], title="", line="", link="", round=0, created_at=now, changed_at=now)
+        db.add(film)
+    elif film.video or version(film.scenes) != version(script["scenes"]):
+        own = Film(kind=film.kind, title=film.title, line=film.line, link=film.link, scenes=film.scenes, voice=film.voice, video=film.video,
+                   music=film.music, may_skip=film.may_skip, state="draft", audience=film.audience, created_at=now, changed_at=now)
+        db.add(own)
+        db.flush()
+        sound = options.read(db, "intro")["sound"].get(str(film.id))
+        if sound:
+            keep_sound(db, film, None)
+            keep_sound(db, own, sound)
+        film.video = None
+    elif film.state == "draft":
+        return ""
+    _as_it_comes(film, script, now)
+    _wait(film)
+    return film.title
 
 
 def _as_it_comes(film: Film, script: Mapping, now: datetime) -> None:
@@ -120,6 +156,14 @@ def status(film: Film, now: datetime) -> str:
     if film.starts_at is not None and aware(film.starts_at) > now:
         return "scheduled"
     return "ended" if film.ends_at is not None and aware(film.ends_at) <= now else "live"
+
+
+def headline(db: Session, now: datetime) -> Optional[Film]:
+    """The film the Admin page is about: one that is up or has a start, else the one the app was launched with, else the newest."""
+    every = list(db.scalars(select(Film).order_by(Film.id)))
+    order = {"live": 0, "scheduled": 1}
+    rank = lambda f: (order.get(status(f, now), 2), f.kind != "intro", f.key != film_scripts.MAIN["key"], -f.id)
+    return min(every, key=rank) if every else None
 
 
 def _went_live(film: Film) -> Optional[datetime]:
@@ -301,16 +345,27 @@ def track_of(film: Film, ends: float) -> Optional[dict]:
         return {"until": sound["mix"]["length"]}
     if sound["kind"] != "two":
         return None
-    if abs(ends - TWO["end"]) < 0.6:
+    if TWO["end"] - 0.6 < ends < TWO["length"]:  # the last picture stands on the last hit, or comes out of it
         return {"until": TWO["length"]}
     if ends > TWO["end"]:
         return {"until": ends, "round": [round(TWO["change"], 4), round(TWO["end"], 4)]}
     return {"until": round(max(ends, TWO["whole"]) if ends > TWO["change"] else ends, 4)}  # never in the middle of its best part
 
 
-def timeline(film: Film) -> list[dict]:
-    """Every scene with when it starts and ends. Cuts land on the beat; the drop on a bar."""
-    beat = TWO["beat"] if sound_of(film)["kind"] == "two" else BEAT
+def turn_of(film: Film, scenes: Sequence[Mapping]) -> Optional[float]:
+    """When two songs of the admin's own should change, for a film that came with such a moment and still has it."""
+    script = built_in(film.key) or {}
+    n = script.get("turn", -1)
+    return scenes[n]["from"] if 0 <= n < len(scenes) and film.scenes[n]["show"] == script["scenes"][n]["show"] else None
+
+
+def timeline(film: Film, kind: str = "") -> list[dict]:
+    """Every scene with when it starts and ends. Cuts land on the beat; the drop on a bar.
+
+    `kind` is the music it is cut for, when that is not what plays yet. A film made for the two-sided track
+    keeps its cuts under the admin's own songs."""
+    kind = kind or sound_of(film)["kind"]
+    beat = TWO["beat"] if kind == "two" or kind == "own" and (built_in(film.key) or {}).get("sound") == "two" else BEAT
     cues = list(film.voice["cues"]) if voice_state(film) == "ready" else []
     out, at, spoken, dropped = [], 0.0, 0, False
     for scene in film.scenes:

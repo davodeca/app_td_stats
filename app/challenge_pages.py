@@ -94,6 +94,8 @@ def of(request: Request, db: Session, challenge_id: int, change: bool = False) -
     row = db.get(Challenge, challenge_id)
     if row is None:
         raise HTTPException(404, "That challenge does not exist.")
+    if challenges.over_before(row, control.rules(db).first):
+        raise HTTPException(404, web.PUT_AWAY)
     if change:
         web.require_owner(request, row.player_id)
         if web.viewer_of(request).view_only:
@@ -129,7 +131,7 @@ def pop_ups(db: Session, player: Player) -> dict:
     row = db.scalar(select(Challenge).where(
         Challenge.player_id == player.id, Challenge.status.in_(challenges.FINISHED), Challenge.seen_at.is_(None),
     ).order_by(Challenge.finished_on.desc(), Challenge.id.desc()))
-    if row is not None:
+    if row is not None and not challenges.over_before(row, control.rules(db).first):
         rec = challenges.records(db, player)
         return {"done": challenges.evaluate(rec, row)}
     offers = challenges.found(db, player)
@@ -276,7 +278,7 @@ def one(request: Request, challenge_id: int, note: str = "", db: Session = Depen
     if viewer.id == player.id and row.status in challenges.FINISHED and row.seen_at is None:
         row.seen_at = utcnow()
         db.commit()
-    legs = {leg.number: leg for leg in rec.book.legs}
+    legs = {leg.number: leg for leg in rec.whole.legs}
     following = db.scalar(select(Challenge).where(Challenge.previous_id == row.id, Challenge.status != "stopped"))
     return web.render(request, "challenge.html", {
         "shell": base, "title": view.title, "view": view, "row": row, "r": view.report, "player": player, "mine": mine_too,

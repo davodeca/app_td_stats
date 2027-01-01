@@ -5,6 +5,44 @@
 </nav>
 {% endmacro %}
 
+{# How the admin uses the app: three modes, one on. On the Admin page, and under You for when that page is hidden. #}
+{% macro modes(back) %}
+{% set on = 'player' if as_player(request) else shell.ctx.rules.admin.mode %}{% set tab = shell.ctx.rules.admin.tab %}
+<div class="modes" id="mode">
+  <form class="seg" method="post" action="/admin/mode" aria-label="How you use the app"><input type="hidden" name="back" value="{{ back }}">
+    {% for key, words in admin_modes.items() %}<button class="seg-item" type="submit" name="mode" value="{{ key }}"{% if key == on %} aria-pressed="true"{% endif %}>{{ words[0] }}</button>{% endfor %}
+  </form>
+  {% if on != 'player' %}<form method="post" action="/admin/tab"><input type="hidden" name="back" value="{{ back }}"><button class="btn-link" type="submit" name="show" value="{{ 0 if tab else 1 }}">{{ 'Hide the Admin tab' if tab else 'Show the Admin tab' }}</button></form>{% endif %}
+  <p class="modes-about">{{ admin_modes[on][1] }}</p>
+</div>
+{% endmacro %}
+
+{# The vote that is next or open: send it, pick when, remind, close. On the Admin page and on the vote's own. #}
+{% macro vote_panel(v, days, came) %}
+{% macro one(action, words, look='btn', alert=false) %}<form method="post" action="/admin/market/{{ action }}"><input type="hidden" name="week" value="{{ v.week_start }}"><input type="hidden" name="from" value="{{ came }}">{% if alert %}<input type="hidden" name="alert" value="1">{% endif %}<button class="{{ look }}" type="submit">{{ words }}</button></form>{% endmacro %}
+{% if shell.tied %}<p>Week {{ shell.current_number }} is a tie. <a class="link" href="/admin/market#weeks">Pick its market</a></p>{% endif %}
+{% if not v %}<p class="dim">Voting is off, so every market counts.</p>
+{% else %}
+<p class="now-name">Market of week {{ v.number }}</p>
+{% if v.state == 'soon' %}
+<p class="dim">{% if v.held %}It goes out when you send it, until {{ fmt.weekday_time(v.closes, zone()) }}.{% else %}Opens {{ fmt.weekday_time(v.opens, zone()) }}, closes {{ fmt.weekday_time(v.closes, zone()) }}.{% endif %}</p>
+<div class="now-acts">{{ one('send', 'Send it now', 'btn btn-primary', true) }}</div>
+<details class="more"><summary>Pick when</summary>
+  <form class="form is-wide" method="post" action="/admin/market/send"><input type="hidden" name="week" value="{{ v.week_start }}"><input type="hidden" name="from" value="{{ came }}"><input type="hidden" name="when" value="later">
+    <div class="field-pair"><label class="field"><span class="label">Opens</span><input class="input input-date" type="date" name="day" value="{{ days.opens.date() }}" min="{{ days.today }}" max="{{ days.last }}" required></label><label class="field"><span class="label">at</span><input class="input input-time" type="time" name="at" value="{{ days.opens.strftime('%H:%M') }}" required></label></div>
+    <div class="field-pair"><label class="field"><span class="label">Closes</span><input class="input input-date" type="date" name="end_day" value="{{ v.closes.date() }}" min="{{ days.today }}" max="{{ days.last }}" required></label><label class="field"><span class="label">at</span><input class="input input-time" type="time" name="end_at" value="{{ v.closes.strftime('%H:%M') }}" required></label></div>
+    <div><button class="btn" type="submit">Set it</button></div>
+  </form>
+</details>
+{% else %}
+<p class="dim">{{ v.votes|length }} of {{ v.voters|length }} voted.{% if v.state == 'open' %} Open until {{ fmt.weekday_time(v.closes, zone()) }}.{% elif v.market %} Week {{ v.number }} counts {{ v.market.name }}.{% else %} Week {{ v.number }} counts every market.{% endif %}</p>
+<ul class="fact-rows now-rows">{% for p in v.voters %}{% set cast = v.votes.get(p.id) %}
+  <li class="pc-{{ fmt.player_token(p.accent_color) }}"><span class="who-name">{{ p.name }}</span><span class="dim">{% if not cast %}Not yet{% elif v.hidden %}Voted{% elif not cast.market %}No preference{% else %}{% for c in v.choices if c.market.id == cast.market %}{{ c.market.name }}{% else %}Voted{% endfor %}{% endif %}</span></li>{% endfor %}</ul>
+{% if v.state == 'open' %}<div class="now-acts">{% if v.waiting %}{{ one('remind', 'Remind ' ~ (v.waiting[0].name if v.waiting|length == 1 else 'who has not voted'), 'btn btn-primary') }}{% endif %}{{ one('close', 'Close it now') }}</div>{% endif %}
+{% endif %}
+{% endif %}
+{% endmacro %}
+
 {% macro picker(name, value, label, words) %}
 <label class="field"><span class="label">{{ label }}</span><span class="select"><select name="{{ name }}">{% for key, word in words.items() %}<option value="{{ key }}"{% if key == value %} selected{% endif %}>{{ word }}</option>{% endfor %}</select></span></label>
 {% endmacro %}

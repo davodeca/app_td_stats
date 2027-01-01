@@ -1426,25 +1426,27 @@
     settle();
   }
 
-  /* 18. Control (templates/control.html): the box that finds a control by name. Every word typed has
-         to be in a control's name, its state or its other names; a list with none left steps aside.
-         Enter opens the first one. Without this script the box stays hidden and the page is whole. */
+  /* 18. Admin (templates/admin.html): the box that finds a control by name. Every word typed has
+         to be in a control's name, its state or its other names; a group with none left steps aside,
+         one with a find unfolds, and all fold back as they were when the box is empty. Enter opens the first one. Without this script the box stays hidden and the page is whole. */
   function controlFinder() {
     var find = document.querySelector("[data-control-find]");
     if (!find) return;
     var box = find.querySelector("input"), none = document.querySelector("[data-control-none]");
-    var lists = Array.prototype.slice.call(document.querySelectorAll(".ctl-grid .list-group"));
+    var lists = Array.prototype.slice.call(document.querySelectorAll("[data-find-in]"));
+    var was = lists.map(function (list) { return list.open; });
     find.hidden = false;
     function left(list) { return list.querySelectorAll("li[data-find]:not([hidden])"); }
     box.addEventListener("input", function () {
       var words = box.value.toLowerCase().split(/\s+/).filter(Boolean), any = false;
-      lists.forEach(function (list) {
+      lists.forEach(function (list, i) {
         list.querySelectorAll("li[data-find]").forEach(function (row) {
           var names = row.getAttribute("data-find");
           row.hidden = !words.every(function (word) { return names.indexOf(word) >= 0; });
         });
         list.hidden = !left(list).length;
         any = any || !list.hidden;
+        if (list.tagName === "DETAILS") list.open = words.length ? !list.hidden : was[i];
       });
       none.hidden = any;
     });

@@ -6,13 +6,11 @@
 <dialog class="film" data-stage data-film="{{ film_pack(film)|tojson|forceescape }}"{% if due %} data-due{% endif %}
         data-css="/static/film.css?v={{ asset_version }}" data-js="/static/film.js?v={{ asset_version }}" aria-labelledby="film-{{ film.id }}">
   <div class="film-screen" data-screen></div>
-  <p class="film-say" data-say hidden></p>
   <button class="film-skip" type="button" data-skip hidden>Skip</button>
   <div class="film-bar" data-bar hidden>
     <button class="film-key" type="button" data-play aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path data-play-icon d="M8 5v14M16 5v14"/></svg></button>
     <input class="film-run" type="range" min="0" max="1000" value="0" step="1" data-run aria-label="Where in the film">
     <span class="film-time" data-time></span>
-    <button class="film-key" type="button" data-words aria-pressed="true" aria-label="Captions"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v13H4zM7.5 14.5h4M14 14.5h2.5M7.5 11h2M12 11h4.5"/></svg></button>
     <button class="film-key" type="button" data-sound aria-pressed="true" aria-label="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/></svg></button>
   </div>
   <div class="film-poster" data-poster>

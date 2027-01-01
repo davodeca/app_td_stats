@@ -34,9 +34,11 @@ WEEK = timedelta(days=7)
 DAYS = {-3: "Friday before", -2: "Saturday before", -1: "Sunday before", 0: "Monday", 1: "Tuesday", 2: "Wednesday"}
 ASKS = {"must": "Everyone answers before going on", "may": "Asked, but can be put off", "quiet": "A line on the page only"}
 TIES = {"first": "The market whose votes were in first", "admin": "I decide each time"}
-HOW = {"vote": "voted", "first": "a tie, settled by whose votes were in first", "tied": "a tie, waiting for the admin",
+SENDERS = {"clock": "By itself, at these times", "admin": "Only when I send it"}
+HOW = {"few": "too few votes, so every market counts", "vote": "voted", "first": "a tie, settled by whose votes were in first", "tied": "a tie, waiting for the admin",
        "none": "nobody chose one", "admin": "set by the admin"}
 MIN_BALLOT, MAX_OWN = 2, 12
+MAX_LEAST, MAX_NOTE, MAX_IDEAS = 10, 140, 12
 
 
 class VoteError(ValueError):
@@ -141,6 +143,10 @@ class Vote:
     votes: dict[int, MarketVote]  # player id -> their vote
     choices: list[Choice]
     market: Optional[Market]  # official, once decided
+    held: bool = False  # the admin has not sent it yet, so `opens` says nothing
+    rested: Optional[Market] = None  # last week's market, off the list for this week
+    hidden: bool = False  # only who voted is shown, not for what
+    note: str = ""
 
     @property
     def week_end(self) -> date:
@@ -189,24 +195,30 @@ def times(book: Book, week_start: date, zone: ZoneInfo) -> tuple[datetime, datet
 
 def voters(ctx: Any, week_start: date) -> list[Player]:
     """Everyone who plays that week, is not view only and has a say (the admin can take one player's away)."""
-    return [p for p in ctx.players if not p.view_only and ctx.rules.has("vote", p.id)
-            and ((span := ctx.spans.get(p.id)) is None or span.plays(week_start))]
+    return [p for p in ctx.players if not p.view_only and ctx.rules.has("vote", p.id) and ctx.plays_on(p.id, week_start)]
 
 
 def vote_of(db: Session, ctx: Any, book: Book, week_start: date, now: datetime, zone: ZoneInfo) -> Vote:
     row = book.weeks.get(week_start)
     opens, closes = times(book, week_start, zone)
-    state = "closed" if (row is not None and row.how) or now >= closes else "open" if now >= opens else "soon"
+    held = book.options["by"] == "admin" and (row is None or row.opens_at is None)
+    state = "closed" if (row is not None and row.how) or now >= closes else "open" if now >= opens and not held else "soon"
     people = voters(ctx, week_start)
     votes = {v.player_id: v for v in db.scalars(select(MarketVote).where(
         MarketVote.season_id == book.season.id, MarketVote.week_start == week_start))
         if any(v.player_id == p.id for p in people)}  # one cast before the player left, or lost their say, is set aside
     shown = {m.id: m for m in book.ballot}
+    rested = book.official(week_start - WEEK) if book.options["rest"] and state != "closed" else None
+    if rested is not None and rested.id in shown and len(shown) > MIN_BALLOT:
+        del shown[rested.id]
+    else:
+        rested = None
     if row is not None:  # a week decided with other markets on the ballot shows those too
         shown.update({key: known for key in (row.votes or {}) if (known := book.get(key))})
     choices = [Choice(m, [p for p in people if p.id in votes and votes[p.id].market == m.id]) for m in shown.values()]
-    return Vote(week_start, (week_start - monday(book.season.started_on)).days // 7 + 1, opens, closes, state, row,
-                people, votes, choices, book.official(week_start))
+    return Vote(week_start, ctx.number_on(week_start), opens, closes, state, row,
+                people, votes, choices, book.official(week_start), held and state == "soon", rested,
+                book.options["secret"] and state == "open", book.options["note"] if state != "closed" else "")
 
 
 def since(book: Book) -> Optional[date]:
@@ -240,7 +252,7 @@ def cast(db: Session, book: Book, vote: Vote, player: Player, market: str, now: 
         raise VoteError("Voting for this week is over.")
     if not vote.may_vote(player.id):
         raise VoteError("Only those who play this week vote.")
-    if market and market not in {m.id for m in book.ballot}:
+    if market and market not in {c.market.id for c in vote.choices}:
         raise VoteError("Pick one of the markets on the list.")
     row = vote.votes.get(player.id)
     if row is None:
@@ -265,11 +277,14 @@ def cast_again(db: Session, book: Book, vote: Vote, player: Player, market: str,
     return row
 
 
-def outcome(vote: Vote, tie: str) -> tuple[str, str, dict[str, int]]:
-    """(market, how, the count). Ties go to the market whose votes were all in first, or wait for the admin."""
+def outcome(vote: Vote, tie: str, least: int = 0) -> tuple[str, str, dict[str, int]]:
+    """(market, how, the count). Ties go to the market whose votes were all in first, or wait for the admin.
+    Fewer than `least` votes decide nothing."""
     count = Counter(v.market for p in vote.voters if (v := vote.votes.get(p.id)) is not None and v.market)
     if not count:
         return "", "none", {}
+    if sum(count.values()) < least:
+        return "", "few", dict(count)
     top = max(count.values())
     level = [market for market, n in count.items() if n == top]
     if len(level) == 1:
@@ -296,7 +311,7 @@ def settle(db: Session, ctx: Any, book: Book, now: datetime, zone: ZoneInfo) -> 
         row = book.weeks.get(week)
         if (row is None or not row.how) and now >= times(book, week, zone)[1]:
             vote = vote_of(db, ctx, book, week, now, zone)
-            market, how, count = outcome(vote, book.options["tie"])
+            market, how, count = outcome(vote, book.options["tie"], book.options["least"])
             if row is None:
                 row = MarketWeek(season_id=book.season.id, week_start=week)
                 db.add(row)
@@ -416,6 +431,101 @@ def reopen(db: Session, book: Book, vote: Vote, closes: datetime, admin: Player,
     return row
 
 
+def _own_row(db: Session, book: Book, vote: Vote) -> MarketWeek:
+    if vote.row is not None:
+        return vote.row
+    row = MarketWeek(season_id=book.season.id, week_start=vote.week_start)
+    db.add(row)
+    book.weeks[vote.week_start] = row
+    return row
+
+
+def _at(moment: datetime) -> str:
+    return f"{moment:%A} {moment.day} {moment:%B}, {moment:%H:%M}"
+
+
+def send(db: Session, book: Book, vote: Vote, opens: Optional[datetime], closes: datetime, admin: Player, now: datetime) -> MarketWeek:
+    """Open a week's vote now, or at a time of the admin's (`opens`), until `closes`."""
+    if vote.state == "open":
+        raise VoteError("The vote is out already.")
+    if vote.state == "closed":
+        raise VoteError(f"Voting for week {vote.number} is over. Vote on it again from its own row.")
+    if opens is not None and opens <= now:
+        raise VoteError("Pick a time that is still to come, or send it now.")
+    if closes <= (opens or now):
+        raise VoteError("Voting has to close after it opens.")
+    if closes > datetime.combine(vote.week_end + timedelta(days=1), time.min, tzinfo=closes.tzinfo):
+        raise VoteError("Voting has to close before the week does.")
+    row = _own_row(db, book, vote)
+    row.opens_at, row.closes_at, row.by_id = opens or now, closes, admin.id
+    options.log(db, admin, "market", f"The vote for {_label(vote)} {f'opens {_at(opens)}' if opens else 'is out'}, until {_at(closes)}",
+                None, {"opens": row.opens_at.isoformat(), "closes": closes.isoformat()})
+    db.commit()
+    return row
+
+
+def close(db: Session, book: Book, vote: Vote, admin: Player, now: datetime) -> MarketWeek:
+    """End an open vote now. What was voted until here decides (settle does it on the next look)."""
+    if vote.state != "open":
+        raise VoteError("There is no open vote to close.")
+    row = _own_row(db, book, vote)
+    row.opens_at, row.closes_at, row.by_id = aware(row.opens_at) or min(vote.opens, now), now, admin.id
+    options.log(db, admin, "market", f"Voting for {_label(vote)} closed early, with {len(vote.votes)} of {len(vote.voters)} votes")
+    db.commit()
+    return row
+
+
+def enter(db: Session, book: Book, vote: Vote, player: Player, market: Optional[str], admin: Player, now: datetime) -> None:
+    """The admin gives, changes or takes back (None) someone's vote while it is open. The record says so."""
+    if market is None:
+        row = vote.votes.get(player.id)
+        if vote.state != "open" or row is None:
+            raise VoteError(f"{player.name} has no vote to take back.")
+        db.delete(row)
+        what = f"{player.name}'s vote for {_label(vote)} is taken back"
+    else:
+        cast(db, book, vote, player, market, now)
+        name = "" if vote.hidden else f": {book.get(market).name if market else 'no preference'}"
+        what = f"{player.name}'s vote for {_label(vote)} is entered{name}"
+    options.log(db, admin, "market", what, None, {"player": player.id})
+    db.commit()
+
+
+def suggest(db: Session, book: Book, player: Player, name: str) -> str:
+    """A player asks for a market that is not on the list. The admin adds it, or not."""
+    name = " ".join(name.replace("\0", "").split())
+    if not 2 <= len(name) <= 24:
+        raise VoteError("Write a name of 2 to 24 letters.")
+    ideas = list(book.options["ideas"])
+    if name.casefold() in {m.name.casefold() for m in book.ballot}:
+        raise VoteError(f"{name} is on the list already.")
+    if name.casefold() in {idea["name"].casefold() for idea in ideas}:
+        raise VoteError(f"{name} is suggested already.")
+    if len(ideas) >= MAX_IDEAS or sum(idea["by"] == player.id for idea in ideas) >= 3:
+        raise VoteError("The admin has enough to look at for now.")
+    book.options = options.write(db, "market", {"ideas": [*ideas, {"name": name, "by": player.id}]})
+    db.commit()
+    return name
+
+
+def answer_idea(db: Session, book: Book, name: str, add: bool, admin: Player) -> bool:
+    """Take a suggestion off the list of suggestions. With `add`, a market the app knows goes on the ballot.
+    False: the app does not know it, so it needs its symbols first (add_market), and it stays."""
+    ideas = book.options["ideas"]
+    if name not in {idea["name"] for idea in ideas}:
+        raise VoteError("That suggestion is gone.")
+    values = {"ideas": [idea for idea in ideas if idea["name"] != name]}
+    if add:
+        known = next((m for m in book.catalogue.values() if m.name.casefold() == name.casefold()), None)
+        if known is None:
+            return False
+        values["ballot"] = [key for key in book.catalogue if key in {*book.options["ballot"], known.id}]
+        options.log(db, admin, "market", f"{known.name} is on the list")
+    book.options = options.write(db, "market", values)
+    db.commit()
+    return True
+
+
 def set_options(db: Session, book: Book, values: dict, admin: Player, now: datetime, zone: ZoneInfo) -> dict:
     """Change how voting works from here on. Weeks already decided keep their market."""
     old = book.options
@@ -424,14 +534,18 @@ def set_options(db: Session, book: Book, values: dict, admin: Player, now: datet
     new["ballot"] = [key for key in known if key in set(new["ballot"])]
     if len(new["ballot"]) < MIN_BALLOT:
         raise VoteError("Keep at least two markets on the list.")
-    if new["ask"] not in ASKS or new["tie"] not in TIES or new["opens"] not in DAYS or new["closes"] not in DAYS:
+    new["note"] = " ".join(new["note"].replace("\0", "").split())[:MAX_NOTE]
+    if not 0 <= new["least"] <= MAX_LEAST:
+        raise VoteError(f"The least number of votes goes from 0 to {MAX_LEAST}.")
+    if new["ask"] not in ASKS or new["tie"] not in TIES or new["by"] not in SENDERS or new["opens"] not in DAYS or new["closes"] not in DAYS:
         raise VoteError("That choice is not on the list.")
     new["opens_at"], new["closes_at"] = (f"{clock(new[k]):%H:%M}" for k in ("opens_at", "closes_at"))
     if (new["closes"], new["closes_at"]) <= (new["opens"], new["opens_at"]):
         raise VoteError("Voting has to open before it closes.")
     if new["on"] and not old["on"]:
         new["since"] = None  # weeks played while it was off stay as they were
-    changed = {key: new[key] for key in ("on", "ballot", "opens", "opens_at", "closes", "closes_at", "ask", "tie") if new[key] != old[key]}
+    changed = {key: new[key] for key in ("on", "ballot", "by", "opens", "opens_at", "closes", "closes_at", "ask", "tie", "secret", "rest",
+                                         "least", "note") if new[key] != old[key]}
     if not changed:
         return old
     book.options = options.write(db, "market", {**changed, "since": new["since"]})
@@ -446,6 +560,16 @@ def _said(changed: dict, known: dict[str, Market]) -> str:
         out.append("Voting is on" if changed["on"] else "Voting is off")
     if "ballot" in changed:
         out.append("The list is " + ", ".join(known[key].name for key in changed["ballot"]))
+    if "by" in changed:
+        out.append("The admin sends the vote" if changed["by"] == "admin" else "The vote opens by itself")
+    if "secret" in changed:
+        out.append("Votes are secret until it closes" if changed["secret"] else "Votes are open")
+    if "rest" in changed:
+        out.append("Last week's market rests" if changed["rest"] else "Last week's market can win again")
+    if "least" in changed:
+        out.append(f"It takes {changed['least']} votes to decide" if changed["least"] else "Any number of votes decides")
+    if "note" in changed:
+        out.append(f"A note with the vote: {changed['note']}" if changed["note"] else "No note with the vote")
     if {"opens", "opens_at", "closes", "closes_at"} & set(changed):
         out.append("New voting times")
     if "ask" in changed:
@@ -471,7 +595,8 @@ def add_market(db: Session, book: Book, name: str, symbols: str, admin: Player, 
     base = "own-" + (re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:16] or "market")
     key = next(k for k in [base, *(f"{base}{n}" for n in range(2, 40))] if k not in own)
     own[key] = {"name": name, "about": ", ".join(listed[:4]) + (" and more" if len(listed) > 4 else "")}
-    book.options = options.write(db, "market", {"own": own, "ballot": [*book.options["ballot"], key]})
+    book.options = options.write(db, "market", {"own": own, "ballot": [*book.options["ballot"], key], "ideas": [
+        idea for idea in book.options["ideas"] if idea["name"].casefold() != name.casefold()]})
     options.log(db, admin, "market", f"New market on the list: {name} ({', '.join(listed)})", None, {"market": key})
     db.flush()
     for symbol in listed:

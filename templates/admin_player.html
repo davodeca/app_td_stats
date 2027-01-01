@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import delta %}
 {% from "_admin.html" import said, record_list with context %}
-{% set nav = 'control' %}{% set back = ('/admin', 'Players') %}
+{% set nav = 'admin' %}{% set back = ('/admin/players', 'Players') %}
 {% set words = {'done': 'Saved', 'part': 'No equity yet', 'draft': 'Waiting to be checked', 'none': 'Nothing sent'} %}
 {% set own_page = who.id == me.id %}
 {% macro off(what, label) %}<form method="post" action="/admin/players/{{ who.id }}/disconnect"><input type="hidden" name="what" value="{{ what }}"><button class="btn-link" type="submit">{{ label }}</button></form>{% endmacro %}
@@ -9,6 +9,7 @@
 <div class="page-head pc-{{ fmt.player_token(who.accent_color) }}"><h1 class="page-title who-name">{{ who.name }}</h1>
   <a class="page-link link" href="/profile/{{ who.id }}">Profile</a></div>
 {{ said(note) }}
+{% if resting %}<div class="notice"><p>{{ 'You only watch' if own_page else 'They sit out' }}: off the scoreboard and out of the vote.</p></div>{% endif %}
 {% if paused %}<div class="notice notice-late"><p>Their uploads are paused{% if pause_reason %}: {{ pause_reason }}{% endif %}</p></div>{% endif %}
 
 <div class="pair-grid">
@@ -34,30 +35,46 @@
   <form class="form-line" method="post" action="/admin/players/{{ who.id }}/pause"><input class="input" name="reason" maxlength="200" autocomplete="off" placeholder="Why, for them to read" aria-label="Why {{ who.name }} is paused"><button class="btn" type="submit">Pause uploads</button></form>
   {% endif %}
   {% endif %}
+  {% if not own_page %}<form class="form-line" method="post" action="/admin/players/{{ who.id }}/rest"><button class="btn" type="submit" name="rest" value="{{ 0 if resting else 1 }}">{{ 'Let them play again' if resting else 'Sit them out' }}</button></form>{% endif %}
   <form class="swatch-row" method="post" action="/admin/players/{{ who.id }}/colour" aria-label="Colour">
     {% for token, name in colours %}<button class="swatch-pick pc-{{ token }}{% if token == fmt.player_token(who.accent_color) %} is-on{% endif %}" type="submit" name="colour" value="{{ token }}"{% if token == fmt.player_token(who.accent_color) %} aria-pressed="true"{% endif %}><span class="sr">Colour {{ loop.index }}{% if name %}, {{ name }} has it{% endif %}</span></button>{% endfor %}
   </form>
-  <details class="more"><summary>Starting balance: {{ fmt.money(who.start_equity) }}</summary>
+  <details class="more"><summary>Starting balance: {{ fmt.money(shell.ctx.start_of(who)) }}</summary>
     <form class="form-line" method="post" action="/admin/players/{{ who.id }}/start">
-      <input class="input" name="balance" inputmode="decimal" required autocomplete="off" value="{{ '%.2f'|format(who.start_equity) }}" aria-label="Starting balance">
+      <input class="input" name="balance" inputmode="decimal" required autocomplete="off" value="{{ '%.2f'|format(shell.ctx.start_of(who)) }}" aria-label="Starting balance">
       <input class="input" name="reason" maxlength="200" required autocomplete="off" placeholder="Why it changes" aria-label="Reason"><button class="btn" type="submit">Change it</button></form>
   </details>
 </section>
 </div>
+
+{% if shown %}
+{% set number = shell.ctx.number(shown) %}
+<section class="section" id="week" aria-labelledby="week-title">
+  <div class="section-head"><h2 class="label" id="week-title">Week {{ number }}, to change</h2><a class="page-link link" href="/changes?player={{ who.id }}&amp;week={{ shown.week_start }}">What was changed</a></div>
+  <ul class="fact-rows">
+    {% for d in days if d.expected or d.uploads %}{% if d.day <= today %}
+    <li><span>{{ fmt.long_day(d.day) }} <span class="dim">{{ d.label }}{% if d.equity is not none %}, equity {{ fmt.money(d.equity) }}{% endif %}</span></span>
+      <span class="fact-end">{% if orders and d.done %}<a class="link" href="/orders/new?player={{ who.id }}&amp;day={{ d.day }}">Add an order</a>{% endif %}<a class="link" href="/days?week={{ shown.week_start }}&amp;player={{ who.id }}#d-{{ d.day }}">Change</a></span></li>
+    {% endif %}{% endfor %}
+  </ul>
+  {% if orders %}<details class="more"{% if orders|length < 9 %} open{% endif %}><summary>{{ fmt.plural(orders|length, 'order') }}</summary>
+    <ul class="fact-rows">{% for t in orders %}<li><a class="link" href="/orders/{{ t.id }}">{{ fmt.word(t.side) }} {{ fmt.number(t.qty) }} {{ t.symbol }}</a><span class="fact-end"><span class="dim">{{ fmt.stamp(t.closing_time) }}</span>{% if t.pnl is not none %}{{ delta(t.pnl) }}{% endif %}</span></li>{% endfor %}</ul></details>{% endif %}
+</section>
+{% endif %}
 
 {% if not own_page %}
 <form class="section form is-wide" method="post" action="/admin/players/{{ who.id }}/parts" aria-labelledby="parts-title">
   <div class="section-head"><h2 class="label" id="parts-title">What {{ who.name }} has</h2></div>
   <div class="chip-checks">{% for key, words in parts.items() %}<label class="chip-check" title="{{ words[1] }}"><input type="checkbox" name="on" value="{{ key }}"{% if key not in parts_off %} checked{% endif %}><span>{{ words[0] }}</span></label>{% endfor %}</div>
   {% set gone = [] %}{% for key in off_for_all %}{% set _ = gone.append(parts[key][0]) %}{% endfor %}
-  {% if gone %}<p class="field-hint">Off for everyone: {{ gone|join(', ') }}. <a class="link" href="/control?open=parts#parts">Change that</a></p>{% endif %}
+  {% if gone %}<p class="field-hint">Off for everyone: {{ gone|join(', ') }}. <a class="link" href="/admin?open=parts#parts">Change that</a></p>{% endif %}
   <div><button class="btn" type="submit">Save</button></div>
 </form>
 {% endif %}
 
 <section class="section" aria-labelledby="their-weeks">
   <div class="section-head"><h2 class="label" id="their-weeks">Their weeks</h2><a class="page-link link" href="/admin/weeks">All weeks</a></div>
-  <ul class="fact-rows">{% for w in weeks[:12] %}<li><a class="link" href="/days?week={{ w.week.week_start }}&amp;player={{ who.id }}">Week {{ w.number }}</a><span>{% if w.state == 'done' and w.return is not none %}{{ delta(w.return, '%') }}{% else %}<span class="dim">{{ words[w.state] }}</span>{% endif %}</span></li>{% else %}<li><span class="dim">They have not played a week yet.</span></li>{% endfor %}</ul>
+  <ul class="fact-rows">{% for w in weeks[:12] %}<li><a class="link" href="/admin/players/{{ who.id }}?week={{ w.week.week_start }}#week"{% if shown and w.week.id == shown.id %} aria-current="true"{% endif %}>Week {{ w.number }}</a><span>{% if w.state == 'done' and w.return is not none %}{{ delta(w.return, '%') }}{% else %}<span class="dim">{{ words[w.state] }}</span>{% endif %}</span></li>{% else %}<li><span class="dim">They have not played a week yet.</span></li>{% endfor %}</ul>
 </section>
 {% if record %}<details class="section more-section"><summary>What was changed ({{ record|length }})</summary>{{ record_list(record) }}</details>{% endif %}
 {% endblock %}

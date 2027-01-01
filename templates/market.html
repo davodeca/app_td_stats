@@ -22,15 +22,22 @@
   <div class="section-head"><h2 class="label" id="vote-head"><span class="term-label" aria-hidden="true">BALLOT</span><span class="term-text">Vote for week {{ vote.number }}</span></h2>
     <span class="state-chip{% if vote.state == 'open' %} is-live{% endif %}">{{ {'soon': 'Not open yet', 'open': 'Open', 'closed': 'Closed'}[vote.state] }}</span></div>
   {% if vote.state == 'soon' %}
-  <p>Opens {{ fmt.weekday_time(vote.opens, zone()) }}, closes {{ fmt.weekday_time(vote.closes, zone()) }}.</p>
+  <p>{% if vote.held %}It opens when the admin sends it.{% else %}Opens {{ fmt.weekday_time(vote.opens, zone()) }}, closes {{ fmt.weekday_time(vote.closes, zone()) }}.{% endif %}</p>
   <p class="dim">On the list: {{ vote.choices|map(attribute='market')|map(attribute='name')|join(', ') }}</p>
+  {% if vote.rested %}<p class="dim">{{ vote.rested.name }} counts this week, so it rests for one.</p>{% endif %}
   {% else %}
-  <p class="dim">{% if vote.state == 'open' %}Until {{ fmt.weekday_time(vote.closes, zone()) }}. {% if vote.votes.get(me.id) %}You can change your vote until then. {% endif %}{% endif %}{% if vote.waiting %}Still to vote: {{ fmt.names(vote.waiting) }}.{% else %}Everyone has voted.{% endif %}</p>
+  <p class="dim">{% if vote.state == 'open' %}Until {{ fmt.weekday_time(vote.closes, zone()) }}. {% if vote.votes.get(me.id) %}You can change your vote until then. {% endif %}{% endif %}{% if vote.waiting %}Still to vote: {{ fmt.names(vote.waiting) }}.{% else %}Everyone has voted.{% endif %}{% if vote.hidden %} What they chose shows when it closes.{% endif %}</p>
+  {% if vote.rested %}<p class="dim">{{ vote.rested.name }} counted last, so it rests for a week.</p>{% endif %}
   {{ ballot(vote, me) }}
   {% endif %}
   {% else %}
   <div class="section-head"><h2 class="label" id="vote-head">The vote</h2></div>
   <p>Voting is off, so every market counts.</p>
+  {% endif %}
+  {% if vote and not me.view_only %}
+  <details class="more" id="ideas"><summary>Suggest a market{% if book.options.ideas %} ({{ book.options.ideas|length }} so far){% endif %}</summary>
+    {% if book.options.ideas %}<p class="dim">Suggested: {{ book.options.ideas|map(attribute='name')|join(', ') }}. The admin decides.</p>{% endif %}
+    <form class="form-line" method="post" action="/market/idea"><input class="input" name="name" minlength="2" maxlength="24" required autocomplete="off" placeholder="Silver" aria-label="Market"><button class="btn" type="submit">Suggest it</button></form></details>
   {% endif %}
 </section>
 
@@ -59,7 +66,8 @@
   <ul class="plain-notes">
     <li>Everyone who plays the week has one vote. The market with the most votes counts.</li>
     <li>{{ {'first': 'A tie goes to the market whose votes were all in first.', 'admin': 'The admin settles a tie.'}[book.options.tie] }}</li>
-    <li>If nobody chooses a market, every market counts.</li>
+    <li>If nobody chooses a market, every market counts.{% if book.options.least %} So too with fewer than {{ book.options.least }} votes.{% endif %}</li>
+    {% if book.options.rest %}<li>A market that counted last week is not on the list for the next one.</li>{% endif %}
     <li>A trade belongs to the week it was closed in. What other markets made or lost is taken out of that week's return.</li>
     <li>Challenges measure every trade, whatever the week's market.</li>
   </ul>

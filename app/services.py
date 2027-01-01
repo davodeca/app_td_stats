@@ -131,24 +131,45 @@ def week_close(week: Week) -> datetime:
     return datetime.combine(week.week_end + timedelta(days=1), time.min, tzinfo=app_tz())
 
 
-def week_number(season: Season, week: Week) -> int:
-    return (week.week_start - monday_of(season.started_on)).days // 7 + 1
-
-
 @dataclass
 class Context:
     battle: Battle
     season: Season
     players: list[Player]  # everyone who has been in the battle, in the order they were added
-    weeks: list[Week]  # every week of the season so far, oldest first
+    weeks: list[Week]  # every week of the season the app shows, oldest first
     current: Week
     spans: dict[int, Participant] = field(default_factory=dict)  # player id -> when they joined and left
     rules: control.Rules = field(default_factory=control.Rules)  # what the admin decided about the app
+    earlier: list[Week] = field(default_factory=list)  # weeks the admin put away: kept, on no page, still paired with
+    starts: dict[int, Decimal] = field(default_factory=dict)  # player id -> the balance the shown weeks begin with
+
+    @property
+    def every(self) -> list[Week]:
+        """The weeks put away too. For pairing positions and for deleting, never for showing."""
+        return [*self.earlier, *self.weeks]
+
+    @property
+    def first(self) -> date:
+        return self.weeks[0].week_start
+
+    def number_on(self, day: date) -> int:
+        return (day - self.first).days // 7 + 1
+
+    def number(self, week: Week) -> int:
+        """Week 1 is the first one the app shows."""
+        return self.number_on(week.week_start)
+
+    def start_of(self, player: Player) -> Decimal:
+        return self.starts.get(player.id, Decimal(player.start_equity))
 
     def plays(self, player_id: int, week: Week) -> bool:
         """Whether this player takes part in this week (joined by then, not left yet)."""
+        return self.plays_on(player_id, week.week_start)
+
+    def plays_on(self, player_id: int, week_start: date) -> bool:
+        """The same for a week that may not have begun yet: in the battle then, and not sitting it out."""
         span = self.spans.get(player_id)
-        return span is None or span.plays(week.week_start)
+        return (span is None or span.plays(week_start)) and not self.rules.sits_out(player_id, week_start)
 
     def roster(self, week: Week) -> list[Player]:
         """The players a week is between: those who take part in it."""
@@ -187,7 +208,20 @@ def load_context(db: Session, on: Optional[date] = None) -> Optional[Context]:
             db.rollback()
         weeks = list(db.scalars(select(Week).where(Week.season_id == season.id).order_by(Week.week_start)))
     current = next((w for w in weeks if w.week_start == last), weeks[-1])
-    return Context(season.battle, season, players, weeks, current, spans, control.rules(db))
+    rules = control.rules(db)
+    earlier = [w for w in weeks if not rules.shown(w.week_start) and w.week_start < current.week_start]
+    return Context(season.battle, season, players, weeks[len(earlier):], current, spans, rules, earlier, _starts(db, rules, earlier, players))
+
+
+def _starts(db: Session, rules: control.Rules, earlier: Sequence[Week], players: Sequence[Player]) -> dict[int, Decimal]:
+    """What each player's account stood at when the weeks put away ended; the admin's own word comes first."""
+    if not earlier:
+        return {}
+    last = {player_id: Decimal(equity) for player_id, equity in db.execute(
+        select(Submission.player_id, Submission.end_equity).join(Week, Week.id == Submission.week_id)
+        .where(Submission.week_id.in_([w.id for w in earlier]), Submission.confirmed_at.is_not(None), Submission.end_equity.is_not(None))
+        .order_by(Week.week_start))}
+    return last | {p.id: said for p in players if (said := rules.start(p.id)) is not None}
 
 
 # ---------------------------------------------------------------------------
@@ -225,7 +259,7 @@ def load_season(db: Session, ctx: Context, book: Optional[voting.Book] = None) -
             partial[key] = sub
         if sub.pending:
             drafts[key] = sub.id
-    start = {p.id: Decimal(p.start_equity) for p in ctx.players}
+    start = {p.id: ctx.start_of(p) for p in ctx.players}
     ends = {
         p.id: [
             Decimal(confirmed[(p.id, w.id)].end_equity) if (p.id, w.id) in confirmed else None
@@ -283,7 +317,7 @@ def set_aside(db: Session, ctx: Context, book: voting.Book) -> dict[tuple[int, i
     if not weeks:
         return {}
     fills: dict[int, list[Trade]] = {}
-    for trade in db.scalars(select(Trade).where(Trade.week_id.in_([w.id for w in ctx.weeks if w.week_start <= weeks[-1].week_start]))
+    for trade in db.scalars(select(Trade).where(Trade.week_id.in_([w.id for w in ctx.every if w.week_start <= weeks[-1].week_start]))
                             .order_by(Trade.closing_time, Trade.id)):
         fills.setdefault(trade.player_id, []).append(trade)
     out: dict[tuple[int, int], voting.Aside] = {}
@@ -390,7 +424,7 @@ def player_orders(db: Session, player_id: int, week_ids: Sequence[int]) -> list[
 def week_detail(db: Session, data: SeasonData, week: Week) -> WeekDetail:
     ctx = data.ctx
     index = next(i for i, w in enumerate(ctx.weeks) if w.id == week.id)
-    earlier_ids = [w.id for w in ctx.weeks[: index + 1]]
+    earlier_ids = [w.id for w in (*ctx.earlier, *ctx.weeks[: index + 1])]
     winner_id = data.summary.winners[index]
     players: list[PlayerWeek] = []
     for player in ctx.roster(week):
@@ -432,7 +466,7 @@ def week_detail(db: Session, data: SeasonData, week: Week) -> WeekDetail:
         margin = own - max(others) if others and own is not None and own >= max(others) else None
     return WeekDetail(
         week=week,
-        number=week_number(ctx.season, week),
+        number=ctx.number(week),
         players=players,
         decided=data.summary.decided[index],
         winner=winner,
@@ -494,7 +528,7 @@ def week_breakdown(db: Session, data: SeasonData, week: Week, scope: str = "week
         player = pw.player
         if scope == "season":
             subs = [sub for w in upto if (sub := data.saved(player.id, w.id)) is not None]
-            base = Decimal(player.start_equity)
+            base = ctx.start_of(player)
             ret = scoring.compounded(data.summary.players[player.id].chain[: index + 1]) if base else None
             reconciled = all(s.reconciled for s in subs if s.finished) if any(s.finished for s in subs) else None
         else:
@@ -504,7 +538,7 @@ def week_breakdown(db: Session, data: SeasonData, week: Week, scope: str = "week
             reconciled = pw.submission.reconciled if pw.submission else None
         breakdown = None
         if subs:
-            week_ids = [w.id for w in upto]
+            week_ids = [w.id for w in (*ctx.earlier, *upto)]
             breakdown = analysis.analyse(
                 player_fills(db, player.id, week_ids), start, week.week_end, base, reconciled=reconciled,
                 orders=player_orders(db, player.id, week_ids),
@@ -1126,6 +1160,43 @@ def clear_week(db: Session, submission: Submission, by: Optional[Player]) -> int
     db.delete(submission)
     db.commit()
     return count
+
+
+def clear_day(db: Session, player: Player, week: Week, day: date, by: Player) -> int:
+    """Take one saved day out of a week, as if it had not been sent. Each of its orders is written to the
+    log first, and its pictures go back to the player's library. How many orders went."""
+    from . import edits  # here, not on top: it imports this module
+
+    submission = db.scalar(select(Submission).where(Submission.player_id == player.id, Submission.week_id == week.id))
+    status = next((d for d in player_days(db, player, week, submission, open_for_late=True) if d.day == day), None)
+    gone = {u.batch for u in status.uploads if u.confirmed_at is not None} if status is not None else set()
+    if status is not None and not gone and status.no_trades is not None:
+        clear_no_trades(db, player, week, day)
+        return 0
+    if submission is None or not gone:
+        raise SubmissionError("There is nothing saved on that day.")
+    if submission.pending:
+        raise SubmissionError("An upload of theirs waits to be checked. Save or discard it first.")
+    left = [c for c in submission.captures if (c.batch or 1) not in gone]
+    if not left and not any(t.capture_id is None and t.closing_time.date() != day for t in submission.trades):
+        return clear_week(db, submission, by)
+    dropped = {c.id for c in submission.captures if (c.batch or 1) in gone}
+    orders = [t for t in submission.trades if t.capture_id in dropped or t.capture_id is None and t.closing_time.date() == day]
+    for trade in orders:
+        before = changes.values_of(trade) | {"capture_id": None}  # its picture leaves the week with it
+        changes.note(db, player_id=player.id, week_id=week.id, trade_id=trade.id, kind="removed", by=by,
+                     label=changes.label_of(before), before=before)
+        submission.trades.remove(trade)
+    for capture in [c for c in submission.captures if c.id in dropped]:
+        memory.set_aside(capture.picture, capture)
+        submission.captures.remove(capture)
+    db.execute(sa_delete(DayRecord).where(DayRecord.player_id == player.id, DayRecord.week_id == week.id, DayRecord.batch.in_(gone)))
+    db.flush()
+    last = edits._last_equity_day(db, submission)
+    submission.end_equity = last.equity if last is not None else None
+    edits.recheck(db, player.id, week)
+    db.commit()
+    return len(orders)
 
 
 def discard_pending(db: Session, storage: Storage, submission: Submission) -> bool:
@@ -2990,6 +3061,10 @@ def start_of_week_equity(db: Session, player: Player, week: Week) -> Decimal:
             Week.season_id == week.season_id, Week.week_start < week.week_start,
         ).order_by(Week.week_start.desc())
     )
+    rules = control.rules(db)
+    said = rules.start(player.id)  # the admin's word stands from the first shown week until the next saved equity
+    if said is not None and rules.shown(week.week_start) and not (previous and rules.shown(previous.week.week_start)):
+        return said
     return Decimal(previous.end_equity) if previous else Decimal(player.start_equity)
 
 
