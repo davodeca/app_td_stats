@@ -535,7 +535,7 @@ class Desk:
             .outerjoin(StoredPicture, Capture.picture_id == StoredPicture.id)
             .where(Submission.player_id == me, Capture.frame_index.is_(None)).order_by(Capture.uploaded_at.desc()).limit(limit))
         for capture, picture in captures:
-            name = (picture.filename if picture else "") or f"capture {capture.id}"
+            name = (picture.filename if picture else "") or f"picture {capture.id}"
             out.append(Event(capture.uploaded_at, "INGEST", f"{name} received, {capture.sha256[:8]}",
                              href=f"/pictures/{picture.id}" if picture else ""))
         passes = db.execute(

@@ -146,7 +146,7 @@ def test_a_picture_no_reader_can_answer_for_does_not_hold_up_the_day(db, storage
     submission, progress = reading(Counting(answers), chart_picture(), chart_picture((1200, 1600)))
     assert progress.finished
     draft = services.build_draft(submission, submission.week)
-    assert any("Capture 1 could not be read" in note for note in draft.notes) and len(draft.plans) == 1
+    assert any("Picture 1 could not be read" in note for note in draft.notes) and len(draft.plans) == 1
     assert len(services.outdated_captures(submission)) == 1  # and it can be read again with the button
 
 

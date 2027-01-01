@@ -757,7 +757,7 @@ def _risk_flags(b: Breakdown) -> list[Flag]:
     """What the stops in the captures say about the risk taken before each trip."""
     if not b.has_stops:
         return [Flag("info", "risk_unknown",
-                     "No stop order or stop-loss level appears in the captures, so how much each trip "
+                     "No stop order or stop-loss level appears in the pictures, so how much each trip "
                      "risked before it started cannot be measured.")]
     flags: list[Flag] = []
     missing = [t for t in b.trips if t.stop is None]
@@ -765,9 +765,9 @@ def _risk_flags(b: Breakdown) -> list[Flag]:
         one = len(missing) == 1
         flags.append(Flag("warn", "stops_missing",
                           f"{len(missing)} of {b.count} closed trips {'shows' if one else 'show'} no stop in the "
-                          f"captures ({_numbers(missing)}), so how much {'it' if one else 'they'} risked is unknown."))
+                          f"pictures ({_numbers(missing)}), so how much {'it' if one else 'they'} risked is unknown."))
     elif b.count > 1:
-        flags.append(Flag("good", "stops_all", f"All {b.count} closed trips show a stop in the captures."))
+        flags.append(Flag("good", "stops_all", f"All {b.count} closed trips show a stop in the pictures."))
 
     top = b.riskiest
     if top is not None and top.risk_pct is not None:

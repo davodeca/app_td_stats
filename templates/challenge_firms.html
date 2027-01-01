@@ -65,7 +65,7 @@
     {% if ranking %}
     <details class="more how"><summary>How it is ranked</summary><p class="dim">{{ ranking.how }}{% if left_out %} {{ fmt.plural(left_out, 'plan') }} cannot be placed: their pages leave a figure open.{% endif %}</p></details>
     {% elif by == 'best' and not lacking %}
-    <details class="more how"><summary>How it is worked out</summary><p class="dim">Each plan's rules replayed on your saved trades, from each of your trading days. Your deepest fall, days, best day, trade length, stops, overnight trades and markets are held against its rules. Profit alone does not lift a plan.</p></details>
+    <details class="more how"><summary>How it is worked out</summary><p class="dim">Each plan's rules are replayed on your saved trades, from each of your trading days. Profit alone does not lift a plan.</p></details>
     {% elif by == 'worst' and not lacking %}
     <details class="more how"><summary>How it is worked out</summary><p class="dim">Firms where even the nearest plan has a rule your saved trades would break. The most conflicts come first.</p></details>
     {% endif %}

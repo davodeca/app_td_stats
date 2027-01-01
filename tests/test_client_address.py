@@ -69,6 +69,7 @@ def no_database():
 def guesser_client(monkeypatch):
     monkeypatch.setattr(main, "new_session", no_database)
     monkeypatch.setattr(main.services, "today", lambda: date(2026, 12, 14))
+    monkeypatch.setitem(main._starting_look, "look", {})  # no database to ask for the admin's choice
     monkeypatch.setattr(main.auth, "find_player", lambda db, code, monday: None)
     monkeypatch.setattr(main.auth, "throttle", auth.Throttle(limit=3, window=60))
     # Wrapped the way production runs it: uvicorn --proxy-headers --forwarded-allow-ips="*"

@@ -108,13 +108,13 @@ class S3Storage:
             "EndpointConnectionError": "S3_ENDPOINT_URL could not be reached",
             "ConnectTimeoutError": "S3_ENDPOINT_URL did not answer",
         }
-        return StorageError(f"Capture storage could not {action} ({code}: {hints.get(code, 'see /status')}).")
+        return StorageError(f"Picture storage could not {action} ({code}: {hints.get(code, 'see /status')}).")
 
     def put(self, key: str, data: bytes, content_type: str) -> None:
         try:
             self.client.put_object(Bucket=self.bucket, Key=key, Body=data, ContentType=content_type)
         except self._errors as exc:
-            raise self._fail("save a capture", key, exc) from exc
+            raise self._fail("save a picture", key, exc) from exc
 
     def get(self, key: str) -> bytes:
         return self._read(key)
@@ -129,13 +129,13 @@ class S3Storage:
             code = getattr(exc, "response", {}).get("Error", {}).get("Code", "")
             if code in ("NoSuchKey", "404"):
                 raise StorageError(f"capture file is missing: {key}") from exc
-            raise self._fail("fetch a capture", key, exc) from exc
+            raise self._fail("fetch a picture", key, exc) from exc
 
     def delete(self, key: str) -> None:
         try:
             self.client.delete_object(Bucket=self.bucket, Key=key)
         except self._errors as exc:
-            raise self._fail("delete a capture", key, exc) from exc
+            raise self._fail("delete a picture", key, exc) from exc
 
 
 def get_storage() -> Storage:

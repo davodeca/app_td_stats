@@ -181,7 +181,7 @@ def test_the_server_refuses_pictures_for_somebody_else(site, monkeypatch):
     monkeypatch.setattr(services, "store_submission", store)
     files = lambda: [("files", ("h.png", b"x", "image/png"))]
     refused = client.post("/submit", data={"player_id": "1", "day": "2026-11-10"}, files=files())
-    assert refused.status_code == 400 and "You can only upload your own captures." in refused.text and kept == []
+    assert refused.status_code == 400 and "You can only upload your own pictures." in refused.text and kept == []
     client.post("/submit", data={"day": "2026-11-10"}, files=files())
     viewer["who"] = Viewer(1, "Ann", True, "p1")
     client.post("/submit", data={"day": "2026-11-10"}, files=files())

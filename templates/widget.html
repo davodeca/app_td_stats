@@ -42,8 +42,7 @@
 {% macro android_section() %}
 <section class="section" id="android" aria-labelledby="android-title">
   <div class="section-head"><h2 class="label" id="android-title">Android</h2></div>
-  <p class="prose">In the TradeBattle app, add a widget and tap it: it connects in one step. By hand, make a key here
-    and paste it into the widget.</p>
+  <p class="prose">In the TradeBattle app, add a widget and tap it: it connects in one step. Or make a key here and paste it in.</p>
   <form class="key-form" method="post" action="/widget/key">
     <button class="btn{% if android_primary %} btn-primary{% endif %}" type="submit">{{ 'Make a new key' if key else 'Make a widget key' }}</button>
   </form>

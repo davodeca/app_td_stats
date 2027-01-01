@@ -485,6 +485,16 @@ def breakdown_current(db: Session = Depends(get_db)):
     return RedirectResponse(breakdown_path(services.latest_open_week(base["ctx"]), "week"), status_code=303)
 
 
+# The parts of a report a person can unfold, the same on every player's panel. What is open is kept
+# on the device (cookie, written by static/app.js), so the page arrives the way it was left.
+REPORT_PARTS = ("compare", "notes", "figures", "keywords", "stops", "size", "split", "read", "grades")
+
+
+def report_parts(request: Request) -> list[str]:
+    asked = request.cookies.get("tb-report", "").split(".")
+    return [name for name in REPORT_PARTS if name in asked]
+
+
 def _breakdown(request: Request, week_start: str, scope: str, db: Session):
     base = shell(db)
     if base is None:
@@ -515,7 +525,7 @@ def _breakdown(request: Request, week_start: str, scope: str, db: Session):
         "shell": base, "view": view, "detail": view.detail, "insight": stored, "insight_stale": stale,
         "writing": writing,
         "insight_error": "" if writing is not None else jobs.last_problem(key, stored.created_at if stored else None),
-        "paths": paths, "title": title, "locked": False,
+        "paths": paths, "title": title, "locked": False, "parts": report_parts(request), "all_parts": REPORT_PARTS,
     })
 
 
@@ -747,7 +757,7 @@ def submit_upload(
         storage = get_storage()
     except ConfigError as exc:
         return submit_form(request, base, db, errors=[
-            f"Capture storage is not set up on the server ({exc}). Nothing was saved. See the Status page.",
+            f"Picture storage is not set up on the server ({exc}). Nothing was saved. See the Status page.",
         ], status_code=503)
     mode = "replace" if mode == "replace" else "add"
     values = {"player_id": player_id, "week_start": week_start, "day": day, "end_equity": end_equity,
@@ -756,7 +766,7 @@ def submit_upload(
     player = upload_target(request, ctx, player_id)
     if player is None:
         errors.append("That player has no open week to send pictures for." if viewer_of(request).is_admin
-                      else "You can only upload your own captures.")
+                      else "You can only upload your own pictures.")
     elif reason := upload_stop(request, ctx, player.id):
         errors.append(reason)
     trading_day = picked_day(day)
@@ -902,8 +912,7 @@ def keys_page(request: Request, db: Session, *, note: str = "", error: str = "",
 @app.get("/keys", response_class=HTMLResponse)
 def keys_get(request: Request, saved: str = "", removed: str = "", db: Session = Depends(get_db)):
     name = keys.PROVIDERS.get(saved or removed, "")
-    note = (f"Your {name} key is saved. It reads only your own captures, and only when the shared readers are used up "
-            "or you have none of today's left." if saved and name else
+    note = (f"Your {name} key is saved. It reads only your own pictures, and only when today's shared readings are used up." if saved and name else
             f"Your {name} key is removed from the server." if removed and name else "")
     return keys_page(request, db, note=note)
 
@@ -1382,8 +1391,7 @@ def widget_get(request: Request, removed: int = 0, connected: int = 0, connect: 
     elif connected:
         note = "The widget on this phone is connected. It shows this week within a minute."
     elif connect == "failed":
-        note, note_ok = ("The TradeBattle app did not open, so no widget is connected. Make a key below and "
-                         "paste it into the widget instead."), False
+        note, note_ok = "The app did not open, so no widget is connected. Make a key below and paste it in.", False
     word = pairing if widget.valid_pairing_word(pairing) else ""
     return widget_page(request, db, note=note, note_ok=note_ok, pairing_word=word)
 
@@ -1506,7 +1514,7 @@ def reading_page(request: Request, base: dict, submission: Submission, progress:
         "refresh": 3 if progress.state == "running" else None,
         "week_number": services.week_number(base["ctx"].season, submission.week),
         "upload_day": services.upload_day(db_of(submission), submission, submission.latest_batch or 1),
-        "title": "Reading captures",
+        "title": "Reading pictures",
     })
 
 
@@ -1698,13 +1706,13 @@ def capture_file(
 ):
     capture = db.get(Capture, capture_id)
     if capture is None:
-        raise HTTPException(404, "That capture does not exist.")
+        raise HTTPException(404, "That picture does not exist.")
     if (capture.batch or 1) > (capture.submission.confirmed_batch or 0):  # confirmed captures back up the week page, for everyone
         require_owner(request, capture.submission.player_id)
     try:
         data = storage.get(capture.stored_path)
     except StorageError as exc:
-        raise HTTPException(404, "The capture file is no longer in storage.") from exc
+        raise HTTPException(404, "The picture file is no longer in storage.") from exc
     media_type = services.MIME_BY_EXT.get(Path(capture.stored_path).suffix, "application/octet-stream")
     return Response(data, media_type=media_type, headers={"Cache-Control": "private, max-age=86400"})
 
@@ -2041,7 +2049,7 @@ def admin_stop_viewing(request: Request, player_id: int, db: Session = Depends(g
 def admin_delete(request: Request, player_id: int, confirm: str = Form(""), db: Session = Depends(get_db)):
     viewer = require_admin(request)
     if jobs.busy():
-        return admin_note(request, error="Nothing was deleted: captures are being read or a review is being "
+        return admin_note(request, error="Nothing was deleted: pictures are being read or a review is being "
                                          "written. Try again in a minute.")
     ctx = services.load_context(db)
     player = admin_player(db, ctx, player_id)
@@ -2059,7 +2067,7 @@ def admin_delete(request: Request, player_id: int, confirm: str = Form(""), db: 
     done = (f"{result.name} is deleted for good, with {present.plural(result.uploads, 'upload')}. "
             "Everything of theirs is gone from the battle.")
     if result.files_left:
-        done += f" {present.plural(result.files_left, 'capture file')} could not be deleted from storage."
+        done += f" {present.plural(result.files_left, 'picture file')} could not be deleted from storage."
     return admin_note(request, done=done)
 
 
@@ -2080,7 +2088,7 @@ def admin_reset(request: Request, confirm: str = Form(""), db: Session = Depends
     if confirm.strip() != admin.RESET_WORD:
         return admin_note(request, error=f"Nothing was cleared: type {admin.RESET_WORD} in capitals to confirm.")
     if jobs.busy():
-        return admin_note(request, error="Nothing was cleared: captures are being read or a review is being "
+        return admin_note(request, error="Nothing was cleared: pictures are being read or a review is being "
                                          "written. Try again in a minute.")
     ctx = services.load_context(db)
     if ctx is None:
@@ -2095,7 +2103,7 @@ def admin_reset(request: Request, confirm: str = Form(""), db: Session = Depends
     done = (f"Cleared {present.plural(result.weeks, 'week')} and {present.plural(result.submissions, 'upload')}. "
             "The season starts again this week, as week 1.")
     if result.files_left:
-        done += f" {present.plural(result.files_left, 'capture file')} could not be deleted from storage."
+        done += f" {present.plural(result.files_left, 'picture file')} could not be deleted from storage."
     return admin_note(request, done=done)
 
 

@@ -51,15 +51,15 @@
     <span class="mono">{{ fmt.signed(rec.equity_change) }}</span> (from <span class="mono">{{ fmt.money(evaluation.start_equity) }}</span>).
     The two likely causes:</p>
   <ul>
-    <li>a number was misread: compare each row with the capture;</li>
-    <li>trades were scrolled past and never captured: add them as rows, or upload again with overlapping screenshots.</li>
+    <li>a number was misread: compare each row with the picture;</li>
+    <li>a trade is on no picture: add it as a row, or send overlapping screenshots.</li>
   </ul>
   {% endif %}
   {% if evaluation.mismatches %}
   <p class="notice-title">{{ evaluation.mismatches|length }} row{{ '' if evaluation.mismatches|length == 1 else 's' }} with a P&amp;L that does not match the arithmetic</p>
   <ul>
     {% for key in evaluation.mismatches %}{% set c = evaluation.pnl_checks[key] %}
-    <li>Row {{ key[1:]|int + 1 if key[0] == 'r' else 'added by hand' }}: the capture shows <span class="mono">{{ fmt.signed(c.shown) }}</span>,
+    <li>Row {{ key[1:]|int + 1 if key[0] == 'r' else 'added by hand' }}: the picture shows <span class="mono">{{ fmt.signed(c.shown) }}</span>,
       the arithmetic gives <span class="mono">{{ fmt.signed(c.expected) }}</span>. One of qty, fill price, commission or P&amp;L is misread.</li>
     {% endfor %}
   </ul>
@@ -155,15 +155,15 @@
 {% endif %}
 
 <div class="section review-grid">
-  <aside class="capture-pane" aria-label="Uploaded captures">
+  <aside class="capture-pane" aria-label="Uploaded pictures">
     {% for capture in draft.captures %}
     <figure id="cap-{{ capture.id }}">
-      <figcaption class="label">Capture {{ loop.index }}{% if capture.frame_index is not none %} &middot; at {{ clip_time(capture.frame_index) }} in the recording{% endif %}
+      <figcaption class="label">Picture {{ loop.index }}{% if capture.frame_index is not none %} &middot; at {{ clip_time(capture.frame_index) }} in the recording{% endif %}
         &middot; <a class="link" href="/capture/{{ capture.id }}" target="_blank" rel="noopener">full size</a></figcaption>
-      <img src="/capture/{{ capture.id }}" alt="Capture {{ loop.index }} as uploaded" loading="lazy">
+      <img src="/capture/{{ capture.id }}" alt="Picture {{ loop.index }} as uploaded" loading="lazy">
     </figure>
     {% else %}
-    <p class="dim">No readable captures.</p>
+    <p class="dim">No readable pictures.</p>
     {% endfor %}
   </aside>
 
@@ -190,7 +190,7 @@
               <button class="btn-link row-open" type="button" data-open-row aria-label="Edit order {{ loop.index }}">Edit</button>
               {%- endif %}</td>
             {% for cell in row.cells %}{{ cell_td(cell, row_label) }}{% endfor %}
-            <td class="rownum row-from">{% if row.capture_id %}<a href="#cap-{{ row.capture_id }}">capture {{ row.capture_no }}</a>{% else %}by hand{% endif %}</td>
+            <td class="rownum row-from">{% if row.capture_id %}<a href="#cap-{{ row.capture_id }}">picture {{ row.capture_no }}</a>{% else %}by hand{% endif %}</td>
             <td class="row-end"><label class="check row-tools"><input type="checkbox" name="{{ row.key }}.delete" value="1" data-delete{% if row.deleted %} checked{% endif %}> delete</label></td>
           </tr>
           {% else %}
@@ -216,18 +216,16 @@
       </tr>
     </template>
     {% if view.flagged_total %}
-    <p class="legend">Cells with a bar on the left were read with doubt: check them against the picture, fix them if needed, then tick confirmed.
-      Any other cell can be edited too; edits are recorded as hand-entered and shown to the other players.</p>
+    <p class="legend">Cells with a bar were read with doubt: compare them with the picture, then tick confirmed. Anything you edit is shown as typed in by hand.</p>
     {% else %}
-    <p class="legend">Both readings agreed on every cell. Compare the orders with the picture, then save.
-      Any cell can still be edited; edits are recorded as hand-entered and shown to the other players.</p>
+    <p class="legend">Both readings agree on every cell. Anything you edit is shown as typed in by hand.</p>
     {% endif %}
     {% if draft.excluded %}
     <p class="legend">{{ draft.excluded|length }} order{{ '' if draft.excluded|length == 1 else 's' }} read as cancelled or rejected
       ({% for row in draft.excluded %}{{ row.value('symbol') or '?' }} {{ row.value('status') }}{% if not loop.last %}, {% endif %}{% endfor %}) and left out.</p>
     {% endif %}
     {% if draft.duplicates_merged %}
-    <p class="legend">{{ draft.duplicates_merged }} row{{ '' if draft.duplicates_merged == 1 else 's' }} appeared in more than one capture and {{ 'was' if draft.duplicates_merged == 1 else 'were' }} counted once.</p>
+    <p class="legend">{{ draft.duplicates_merged }} row{{ '' if draft.duplicates_merged == 1 else 's' }} in more than one picture, counted once.</p>
     {% endif %}
 
     {% if plans %}
@@ -265,7 +263,7 @@
           {% if view.equity.error %}<p class="cell-error">{{ view.equity.error }}</p>{% endif %}
         </td>
       </tr></tbody></table>
-      <p class="legend">The week's return so far comes from it: from the start of the week to this figure.</p>
+      <p class="legend">The week's return so far is measured to this figure.</p>
     </div>
 
     {% if start_value is not none %}
@@ -274,7 +272,7 @@
       <div class="field">
         <input class="input num{% if start_error %} has-error{% endif %}" id="start_equity" name="start_equity" value="{{ start_value }}"
                inputmode="decimal" autocomplete="off" aria-describedby="start-hint">
-        <span class="field-hint" id="start-hint">What your account held before your first trade in the competition: your return is measured from it.{% if start_worked_out %} Worked out from your equity now and this day's trades; change it if your account started elsewhere.{% endif %}</span>
+        <span class="field-hint" id="start-hint">Your account before its first trade in the competition.{% if start_worked_out %} Worked out from your equity and this day's trades; change it if it is wrong.{% endif %}</span>
         {% if start_error %}<p class="field-error">{{ start_error }}</p>{% endif %}
       </div>
     </div>

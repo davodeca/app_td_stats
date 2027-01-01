@@ -10,7 +10,7 @@
 {% if note %}<div class="notice" role="status"><p>{{ note }}</p></div>{% endif %}
 {% if log %}
 <section class="section" aria-label="The log">{{ log_lines(log, kinds, differences, labels, names, zone, may, player) }}</section>
-<p class="legend">Every correction made after a day was saved, newest first. All players see it.{% if not may %} The week is closed or not yours, so nothing here can be undone.{% endif %}</p>
+<p class="legend">Corrections after a day was saved, newest first. Everyone sees them.{% if not may %} You cannot undo anything here.{% endif %}</p>
 {% else %}
 <p class="waiting-line dim">Nothing was changed after it was saved.</p>
 {% endif %}

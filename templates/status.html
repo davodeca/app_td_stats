@@ -25,14 +25,11 @@
     </tbody>
   </table>
 </div>
-<p class="legend">These checks contact the database, the capture bucket and Google, and are refreshed at most once a minute.
-  No secret value is ever shown here, only whether it is set and whether the service behind it answered.</p>
+<p class="legend">Refreshed at most once a minute. Secrets are never shown, only whether they work.</p>
 
 <section class="section" id="model-test" aria-labelledby="model-test-title">
   <div class="section-head"><h2 class="label" id="model-test-title">Model read test</h2></div>
-  <p class="prose">Sends a small built-in test table to the model and compares what comes back with what the image shows.
-    It proves the key, the model name and the extraction request work together, before a real submission depends on them.
-    It uses one model call.</p>
+  <p class="prose">Reads a small built-in picture and compares the answer. It uses one reading.</p>
   {% if model_test %}
   {% set check = model_test.check %}
   <p class="status-line" role="status">

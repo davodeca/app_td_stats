@@ -22,7 +22,7 @@ with warnings.catch_warnings():  # starlette's notice about its httpx-based clie
 
 from fastapi import Request
 
-from app import present
+from app import main, present
 from app.auth import Viewer
 from app.main import app
 from app.services import Cell, ConfirmRow, ConfirmView
@@ -309,3 +309,13 @@ def test_pages_change_in_place_and_anything_unusual_loads_the_ordinary_way():
     )
     assert done.returncode == 0 and "FAIL" not in done.stdout, done.stdout + done.stderr
     assert done.stdout.count("ok ") == 20
+
+
+def test_the_breakdown_keeps_what_a_person_unfolded():
+    parts = lambda value: main.report_parts(SimpleNamespace(cookies={"tb-report": value} if value is not None else {}))
+    assert parts(None) == [] and parts("") == []  # a first visit shows the key figures only
+    assert parts("split.notes") == ["notes", "split"]
+    assert parts('notes" onload="x.keywords.nothing') == ["keywords"]  # only known words reach the page
+    page = Path("templates/breakdown.html").read_text(encoding="utf-8")
+    used = set(re.findall(r"(?:part|tick)\('([a-z]+)'", page))
+    assert used == set(main.REPORT_PARTS)  # every part on the page can be remembered, and none is left over

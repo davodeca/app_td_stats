@@ -54,17 +54,17 @@
     {% if may and open %}
     <form class="form" method="post" action="{{ '/orders/' ~ trade.id if trade else '/orders/new' }}">
       {% if not trade %}<input type="hidden" name="player" value="{{ player.id }}"><input type="hidden" name="day" value="{{ day }}">
-      <p class="dim">For an order no picture shows. It is marked as typed in by hand, and the other players see that.</p>{% else %}
+      <p class="dim">For an order no picture shows. Everyone sees it was typed in by hand.</p>{% else %}
       <h2 class="label">Correct it</h2>{% endif %}
       <div class="order-boxes">{% for name in main %}{{ box(name) }}{% endfor %}</div>
       <details class="disclose"{% if errors.keys()|select('in', rest)|list %} open{% endif %}><summary>Stop, target, type and order ID</summary>
         <div class="order-boxes">{% for name in rest %}{{ box(name) }}{% endfor %}</div></details>
       <p class="actions"><button class="btn btn-primary" type="submit" data-busy="Saving…">{{ 'Save the change' if trade else 'Add the order' }}</button></p>
-      <p class="legend">The week is checked again straight away: its reconciliation, breakdown and challenges all follow. The values from before stay in the log and can be put back.</p>
+      <p class="legend">The week is worked out again at once. The values from before stay in the log and can be put back.</p>
     </form>
     {% if trade %}
     <details class="disclose"><summary>Remove this order</summary>
-      <form method="post" action="/orders/{{ trade.id }}/remove"><p class="dim">It leaves the week and every figure made from it. The log keeps it, so you can put it back while the week is open.</p>
+      <form method="post" action="/orders/{{ trade.id }}/remove"><p class="dim">It leaves the week's figures. You can put it back while the week is open.</p>
         <button class="btn btn-danger btn-small" type="submit">Remove the order</button></form></details>
     {% endif %}
     {% elif trade %}

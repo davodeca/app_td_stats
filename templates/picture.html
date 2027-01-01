@@ -77,7 +77,7 @@
     {% if item.state == 'aside' and not picture.parent_id %}
     <details class="disclose"><summary>Delete it for good</summary>
       <form method="post" action="/pictures/{{ picture.id }}/delete">
-        <p class="dim">The file and everything written down about it go, and cannot be brought back. No saved order depends on it.</p>
+        <p class="dim">The file and its notes go for good. No saved order depends on it.</p>
         <input type="hidden" name="sure" value="1">
         <button class="btn btn-danger btn-small" type="submit">Delete this picture</button>
       </form>

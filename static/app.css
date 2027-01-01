@@ -1090,7 +1090,7 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
   .confirm-cards td.is-flagged { padding: 6px 8px 8px; border-radius: var(--radius-xs); }
   .confirm-cards td.row-from { padding-top: 8px; }
   .confirm-cards td.row-end { justify-self: end; }
-  .confirm-cards .cell-input, .confirm-cards .cell-input.wide { min-width: 0; }
+    .confirm-cards .cell-input, .confirm-cards .cell-input.wide { min-width: 0; text-align: left; }
   .table-scroll:has(> .confirm-cards) { overflow: visible; }
 }
 /* An order with nothing to check is one line on a phone; Edit opens its cells. Without scripts
@@ -1103,9 +1103,9 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
     display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 10px; font-size: 0;
   }
   .confirm-cards tr.is-settled:not(.is-open) .card-only { display: none; }
-  .confirm-cards tr.is-settled:not(.is-open) .row-line { display: grid; font-size: var(--fs-body); font-weight: 500; overflow-wrap: anywhere; white-space: normal; }
+    .confirm-cards tr.is-settled:not(.is-open) .row-line { display: grid; grid-area: 1 / 1; text-align: left; font-size: var(--fs-body); font-weight: 500; overflow-wrap: anywhere; white-space: normal; }
   .confirm-cards tr.is-settled:not(.is-open) .row-line .dim { font-size: var(--fs-small); font-weight: 400; }
-  .confirm-cards tr.is-settled:not(.is-open) .row-open { display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; font-size: var(--fs-row); }
+    .confirm-cards tr.is-settled:not(.is-open) .row-open { display: inline-flex; grid-area: 1 / 2; align-items: center; min-height: 44px; padding: 0 4px; font-size: var(--fs-row); }
   .confirm-cards tr.is-settled.is-deleted .row-line { text-decoration: line-through; }
 }
 .about-pictures { margin-top: 10px; }
@@ -1144,7 +1144,8 @@ h1, h2, h3, .page-title, .label, .badge, .tb-label, th { overflow-wrap: break-wo
   transition: background-color 180ms var(--ease), color 180ms var(--ease), box-shadow 180ms var(--ease),
               transform 120ms var(--ease);
 }
-.seg-item[aria-current="page"] { background: var(--raised); color: var(--text); box-shadow: 0 1px 3px var(--shadow); }
+button.seg-item { border: 0; background: none; cursor: pointer; font-family: inherit; }
+.seg-item:is([aria-current="page"], [aria-pressed="true"]) { background: var(--raised); color: var(--text); box-shadow: 0 1px 3px var(--shadow); }
 /* The same control as a choice (Appearance): a radio inside each label, the chosen one on the pill. */
 .seg-choice { flex-wrap: wrap; }
 .history-seg { margin: 2px 0 18px; }
@@ -1889,7 +1890,8 @@ main > .meters { padding: var(--pad-y) var(--pad-x); margin: var(--gap) 0 0; bac
 .rule-name, .check-name { font-weight: 600; }
 .rule-text { max-width: 72ch; }
 .rule-src { align-self: start; padding: 4px 0; color: var(--accent-text); font-size: var(--fs-small); text-decoration: none; }
-.rule-unclear { display: block; margin-top: 4px; color: var(--warn); font-size: var(--fs-row); }
+.rule-unclear { display: block; margin-top: 4px; color: var(--text-dim); font-size: var(--fs-row); }
+.rule-unclear > summary { width: fit-content; color: var(--warn); font-weight: 600; cursor: pointer; }
 
 .compare-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 8px; margin-bottom: var(--gap); }
 .compare-plans th[scope="row"] { color: var(--text-dim); font-weight: 400; text-align: left; white-space: nowrap; }
@@ -1915,11 +1917,11 @@ main > .meters { padding: var(--pad-y) var(--pad-x); margin: var(--gap) 0 0; bac
 .check-state { color: var(--text-dim); font-size: var(--fs-small); font-weight: 600; }
 .is-met > .check-state, .is-held > .check-state { color: var(--pos); }
 .is-broken > .check-state, .is-failed > .check-state { color: var(--neg); }
-.check-body { grid-column: 1; display: grid; gap: 2px; min-width: 0; }
+.check-body { grid-column: 1 / -1; display: grid; gap: 2px; min-width: 0; }
 .check-rule { color: var(--text-dim); font-size: var(--fs-row); }
 .check-detail { font-size: var(--fs-body); }
 .check-legs { color: var(--text-dim); font-size: var(--fs-small); font-variant-numeric: tabular-nums; }
-.check-row > .rule-src { align-self: end; }
+.check-row > .rule-src { grid-column: 1 / -1; justify-self: start; }
 .ask-form { display: grid; gap: 16px; justify-items: start; }
 .ask { border: 0; margin: 0; padding: 0; min-width: 0; }
 .ask legend { padding: 0; font-weight: 600; }
@@ -2328,6 +2330,18 @@ legend + .chip-checks, .label + .chip-checks { margin-top: 8px; }
 .signal-bad::before { background: var(--neg); border-color: var(--neg); }
 
 .trips .trip-notes { color: var(--text-dim); white-space: normal; min-width: 22ch; }
+/* What a trip's line also shows: a tick per group of columns, the same on every panel. */
+.col-picks { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.col-pick { cursor: pointer; }
+.col-pick input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.col-pick:has(input:checked) { background: var(--accent-soft); color: var(--accent-text); }
+.col-pick:has(input:focus-visible) { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.panel:has([data-part="keywords"]:not(:checked)) .col-keywords,
+.panel:has([data-part="stops"]:not(:checked)) .col-stops,
+.panel:has([data-part="size"]:not(:checked)) .col-size { display: none; }
+.detail-seg { margin-top: 10px; }
+.panel .more > .tiles { margin-top: 6px; }
+.ov-compare:has(> .more) { margin-bottom: 10px; }
 .bd-tables { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 0 16px; }
 .open-list { display: grid; gap: 4px; }
 
@@ -2625,8 +2639,9 @@ tr.is-deleted .cell.is-flagged { box-shadow: none; }
   }
   .table-stack .cell-lead { align-self: center; }
   .table-stack td.who { font-size: var(--fs-body); font-weight: 600; }
-  .table-stack td.cell-end { grid-row: 1; grid-column: 3; align-self: center; text-align: right; font-size: var(--fs-head); font-weight: 600; }
-  .table-stack td.trip-notes { grid-column: 1 / -1; min-width: 0; }
+  .table-stack td.cell-end { grid-row: 1; grid-column: 3; justify-self: end; align-self: center; text-align: right; white-space: nowrap; font-size: var(--fs-head); font-weight: 600; }
+    .table-stack td.trip-notes { grid-column: 1 / -1; min-width: 0; }
+  .table-stack td.trip-read { order: 1; grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; }  /* last: Account, Entry, Exit share a line */
   .table-stack td.trip-notes:empty { display: none; }
   /* The placeholder rows drop to symbol, side, one figure and the result, like the phone cards. */
   .sk-row { grid-template-columns: 2ch minmax(0, 1.3fr) 44px minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
@@ -3051,7 +3066,7 @@ html[data-style="larp"][data-screen="grid"], :root[data-style="larp"][data-scree
 :root[data-style="larp"] .btn:not(.btn-primary) { background: none; box-shadow: inset 0 0 0 1px var(--border-strong); }
 :root[data-style="larp"] .seg { box-shadow: inset 0 0 0 1px var(--border-strong); background: var(--surface); }
 :root[data-style="larp"] .seg-item { font-size: var(--fs-small); font-weight: 500; padding: 6px 12px; }
-:root[data-style="larp"] :is(.seg-item[aria-current="page"], .seg-item:has(input:checked)) { box-shadow: inset 0 -2px 0 var(--accent-text); background: var(--surface-3); }
+:root[data-style="larp"] :is(.seg-item[aria-current="page"], .seg-item[aria-pressed="true"], .seg-item:has(input:checked)) { box-shadow: inset 0 -2px 0 var(--accent-text); background: var(--surface-3); }
 
 /* The top bar: technical. The record in brackets of hairlines, the clock in mono. */
 :root[data-style="larp"] .topbar { border-bottom-color: var(--border-strong); }
@@ -3145,6 +3160,11 @@ html[data-style="larp"][data-screen="grid"], :root[data-style="larp"][data-scree
 :root[data-style="larp"] .table th { background: var(--surface-2); }
 :root[data-style="larp"] .table :is(th, td):first-child { padding-left: 10px; }
 :root[data-style="larp"] .table :is(th, td):last-child { padding-right: 10px; }
+@media (max-width: 640px) {  /* an order is a card here: no cell edges inside it */
+  :root[data-style="larp"] .table-stack tbody :is(td, td:first-child, td:last-child) { padding: 0; border: 0; box-shadow: none; background: none; }
+}
+:root[data-style="larp"] .filter-chip { border: 1px solid var(--border-strong); }
+:root[data-style="larp"] .filter-chip:is([aria-current], :has(input:checked)) { border-color: var(--accent-text); }
 :root[data-style="larp"] .compare-table th[scope="row"] { color: var(--text-dim); font-size: var(--fs-note); letter-spacing: var(--ls-mono); text-transform: none; }
 
 /* Grouped lists (Settings): square, an outline, mono labels above them. */
@@ -3409,7 +3429,7 @@ html[data-style="larp"][data-screen="grid"], :root[data-style="larp"][data-scree
 .tool:active:not(:disabled) { background: var(--surface-3); }
 .tool-remove { margin-right: -12px; }
 .widget-sizes .seg { display: flex; }
-.widget-sizes .seg-item { flex: 1; min-height: 36px; border: 0; background: none; cursor: pointer; font-family: var(--sans); }
+.widget-sizes .seg-item { flex: 1; min-height: 36px; }
 .widget-sizes .seg-item[aria-pressed="true"] { background: var(--raised); color: var(--text); box-shadow: 0 1px 3px var(--shadow); }
 .widget-options > summary { display: inline-flex; align-items: center; min-height: 40px; color: var(--accent-text); cursor: pointer; font-size: var(--fs-row); font-weight: 600; list-style: none; }
 .widget-options > summary::-webkit-details-marker { display: none; }

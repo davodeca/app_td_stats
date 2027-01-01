@@ -15,6 +15,10 @@
 {%- else %}<p class="dim">No position was closed {{ 'this season yet' if season else 'this week' }}{% if b.fill_count %} ({{ fmt.plural(b.fill_count, 'fill') }}, all still open){% endif %}.</p>{% endif %}
 {%- endmacro %}
 
+{# What a person has unfolded, on every panel alike and remembered on the device (main.report_parts). #}
+{% macro part(name) %}data-part="{{ name }}"{% if name in parts %} open{% endif %}{% endmacro %}
+{% macro tick(name, label) %}<label class="filter-chip col-pick"><input type="checkbox" data-part="{{ name }}"{% if name in parts %} checked{% endif %}>{{ label }}</label>{% endmacro %}
+
 {# One player's part of a section: their name in their colour, and the period's return. #}
 {% macro panel_head(pb) -%}
 <header class="panel-head">
@@ -35,12 +39,17 @@
   <a class="seg-item" href="{{ paths.week }}"{% if not season %} aria-current="page"{% endif %}>Week {{ detail.number }}</a>
   <a class="seg-item" href="{{ paths.season }}"{% if season %} aria-current="page"{% endif %}>Season so far</a>
 </nav>
+{% if not locked and view.has_trips %}
+<div class="seg detail-seg" role="group" aria-label="How much to show" data-report-level hidden>
+  <button class="seg-item" type="button" data-level="key" aria-pressed="{{ 'true' if not parts else 'false' }}">Key figures</button>
+  <button class="seg-item" type="button" data-level="all" aria-pressed="{{ 'true' if parts|length == all_parts|length else 'false' }}">Everything</button>
+</div>
+{% endif %}
 
 {% if locked %}
 <section class="section" aria-labelledby="locked-title">
   <div class="section-head"><h2 class="section-title" id="locked-title">Opens when the market closes on Friday</h2></div>
-  <p class="prose">The {{ 'season' if season else 'week ' ~ detail.number }} breakdown and its deep read appear on {{ fmt.local_stamp(opens, zone()) }} (16:00 in New York), in {{ countdown }}.
-    It is a read of the whole week, so it waits for the week's trading to end. Until then the week page has the live scores.</p>
+  <p class="prose">{{ fmt.local_stamp(opens, zone()) }} (16:00 in New York), in {{ countdown }}. Until then the week page has the live scores.</p>
   {% if previous %}<p class="actions"><a class="link" href="{{ previous.path }}">Week {{ previous.number }} breakdown</a></p>{% endif %}
 </section>
 {% else %}
@@ -79,19 +88,28 @@
 
   <div class="ov-grid">
   {% if traded|length > 1 %}
+  {% macro compare_head() %}<thead>
+        <tr><th scope="col"><span class="sr">Figure</span></th>
+          {% for pb in traded %}<th scope="col" class="num pc-{{ fmt.player_token(pb.player.accent_color) }}"><span class="who-name">{{ pb.player.name }}</span></th>{% endfor %}</tr>
+      </thead>{% endmacro %}
   <div class="ov-compare">
   <h3 class="sub-title">Compare players</h3>
   <div class="table-scroll">
     <table class="table compare-table">
-      <thead>
-        <tr><th scope="col"><span class="sr">Figure</span></th>
-          {% for pb in traded %}<th scope="col" class="num pc-{{ fmt.player_token(pb.player.accent_color) }}"><span class="who-name">{{ pb.player.name }}</span></th>{% endfor %}</tr>
-      </thead>
+      {{ compare_head() }}
       <tbody>
         <tr><th scope="row">{{ 'Season' if season else 'Week' }} return</th>{% for pb in traded %}<td class="num">{% if pb.return_pct is not none %}{{ delta(pb.return_pct, '%') }}{% else %}{{ fmt.DASH }}{% endif %}</td>{% endfor %}</tr>
         <tr><th scope="row">Net from trips</th>{% for pb in traded %}<td class="num">{{ delta(pb.breakdown.net) }}</td>{% endfor %}</tr>
         <tr><th scope="row">Closed trips</th>{% for pb in traded %}<td class="num">{{ pb.breakdown.count }} <span class="tile-sub">{{ pb.breakdown.wins }}&ndash;{{ pb.breakdown.losses }}</span></td>{% endfor %}</tr>
         <tr><th scope="row">Win rate</th>{% for pb in traded %}<td class="num">{% if pb.breakdown.enough %}{{ fmt.plain_pct(pb.breakdown.win_rate) }}{% else %}<span class="tile-sub">too few trips</span>{% endif %}</td>{% endfor %}</tr>
+      </tbody>
+    </table>
+  </div>
+  <details class="more" {{ part('compare') }}><summary>More to compare</summary>
+  <div class="table-scroll">
+    <table class="table compare-table">
+      {{ compare_head() }}
+      <tbody>
         <tr><th scope="row">Profit factor</th>{% for pb in traded %}<td class="num">{% if not pb.breakdown.enough %}<span class="tile-sub">too few trips</span>{% elif pb.breakdown.profit_factor is not none %}{{ fmt.ratio(pb.breakdown.profit_factor) }}{% else %}<span class="tile-sub">no losing trip</span>{% endif %}</td>{% endfor %}</tr>
         <tr><th scope="row">Best trip</th>{% for pb in traded %}<td class="num">{% if pb.breakdown.best and pb.breakdown.best.net > 0 %}{{ delta(pb.breakdown.best.account_pct, '%') }}{% else %}<span class="tile-sub">no win</span>{% endif %}</td>{% endfor %}</tr>
         <tr><th scope="row">Worst trip</th>{% for pb in traded %}<td class="num">{% if pb.breakdown.worst %}{{ delta(pb.breakdown.worst.account_pct, '%') }}{% else %}<span class="tile-sub">no loss</span>{% endif %}</td>{% endfor %}</tr>
@@ -101,6 +119,7 @@
       </tbody>
     </table>
   </div>
+  </details>
   </div>
   {% endif %}
 
@@ -112,12 +131,16 @@
       {% if b and b.trips %}
       {% if b.style %}<p class="bd-style">{{ b.style }}</p>{% endif %}
       {% if b.flags %}
+      {# a problem always shows, or the first thing said; the rest folds #}
+      {% set first = b.flags|selectattr('level', 'equalto', 'bad')|list or b.flags[:1] %}
+      {% macro signal(f) %}<li class="signal signal-{{ f.level }}"><span class="sr">{{ {'good': 'Good', 'info': 'Note', 'warn': 'Watch', 'bad': 'Problem'}[f.level] }}: </span>{{ f.text }}</li>{% endmacro %}
       <h4 class="sub-title">What the numbers show</h4>
-      <ul class="signals">
-        {% for f in b.flags %}
-        <li class="signal signal-{{ f.level }}"><span class="sr">{{ {'good': 'Good', 'info': 'Note', 'warn': 'Watch', 'bad': 'Problem'}[f.level] }}: </span>{{ f.text }}</li>
-        {% endfor %}
-      </ul>
+      <ul class="signals">{% for f in first %}{{ signal(f) }}{% endfor %}</ul>
+      {% if b.flags|length > first|length %}
+      <details class="more" {{ part('notes') }}><summary>{{ fmt.plural(b.flags|length - first|length, 'more note') }}</summary>
+        <ul class="signals">{% for f in b.flags if f not in first %}{{ signal(f) }}{% endfor %}</ul>
+      </details>
+      {% endif %}
       {% endif %}
       {% else %}
       {{ nothing(pb) }}
@@ -129,7 +152,7 @@
 </section>
 
 {% if not view.has_trips %}
-<p class="report-gap">Performance, Risk and Execution appear once a position is closed {{ 'this season' if season else 'this week' }}: each needs at least one finished trip to measure.</p>
+<p class="report-gap">Performance, Risk and Execution appear with the first closed position {{ period }}.</p>
 {% endif %}
 
 {% if view.has_trips %}
@@ -153,12 +176,18 @@
         <div class="tile"><dt>Win rate</dt><dd>{{ fmt.plain_pct(b.win_rate) }}
           {%- if b.win_rate is not none %}<svg class="winbar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="winbar-track" width="100" height="4"/><rect class="winbar-fill" width="{{ '%.1f'|format(b.win_rate) }}" height="4"/></svg>{% endif %}</dd></div>
         <div class="tile"><dt>Profit factor</dt><dd>{% if b.profit_factor is not none %}{{ fmt.ratio(b.profit_factor) }}{% else %}<span class="tile-sub">no losing trip</span>{% endif %}</dd></div>
-        <div class="tile"><dt>Average trip</dt><dd>{{ delta(b.expectancy) }}</dd></div>
-        <div class="tile"><dt>Win / loss size</dt><dd>{% if b.payoff is not none %}{{ fmt.ratio(b.payoff) }}{% else %}&mdash;{% endif %}</dd></div>
         {% else %}
         <div class="tile tile-wide"><dt>Win rate, profit factor</dt><dd><span class="tile-sub">not enough data yet: {{ fmt.plural(b.count, 'closed trip') }}</span></dd></div>
         {% endif %}
       </dl>
+      {% if b.enough %}
+      <details class="more" {{ part('figures') }}><summary>More figures</summary>
+        <dl class="tiles">
+          <div class="tile"><dt>Average trip</dt><dd>{{ delta(b.expectancy) }}</dd></div>
+          <div class="tile"><dt>Win / loss size</dt><dd>{% if b.payoff is not none %}{{ fmt.ratio(b.payoff) }}{% else %}&mdash;{% endif %}</dd></div>
+        </dl>
+      </details>
+      {% endif %}
       <div class="charts">
         {% set nets = b.trips|map(attribute='net')|list %}
         {% set chart = fmt.bars(nets) %}
@@ -210,12 +239,18 @@
         {% if b.has_stops %}
         <div class="tile"><dt>Trips with a stop</dt><dd>{{ b.with_stop }} <span class="tile-sub">of {{ b.count }}</span></dd></div>
         <div class="tile"><dt>Planned risk</dt><dd>{{ fmt.plain_pct(b.risk_avg_pct) }} <span class="tile-sub">average{% if b.with_stop > 1 %} &middot; at most {{ fmt.plain_pct(b.riskiest.risk_pct) }}{% endif %}</span></dd></div>
-        {% if b.r_avg is not none %}<div class="tile"><dt>Average R</dt><dd>{{ delta(b.r_avg, 'R') }}</dd></div>{% endif %}
-        {% if b.planned_rr_avg is not none %}<div class="tile"><dt>Planned reward / risk</dt><dd>{{ fmt.ratio(b.planned_rr_avg) }} <span class="tile-sub">{{ fmt.plural(b.with_target, 'trip') }}</span></dd></div>{% endif %}
         {% else %}
-        <div class="tile tile-wide"><dt>Stops</dt><dd><span class="tile-sub">none in the captures, so no planned risk to measure</span></dd></div>
+        <div class="tile tile-wide"><dt>Stops</dt><dd><span class="tile-sub">none in the pictures, so planned risk is unknown</span></dd></div>
         {% endif %}
       </dl>
+      {% if b.has_stops and (b.r_avg is not none or b.planned_rr_avg is not none) %}
+      <details class="more" {{ part('figures') }}><summary>More figures</summary>
+        <dl class="tiles">
+          {% if b.r_avg is not none %}<div class="tile"><dt>Average R</dt><dd>{{ delta(b.r_avg, 'R') }}</dd></div>{% endif %}
+          {% if b.planned_rr_avg is not none %}<div class="tile"><dt>Planned reward / risk</dt><dd>{{ fmt.ratio(b.planned_rr_avg) }} <span class="tile-sub">{{ fmt.plural(b.with_target, 'trip') }}</span></dd></div>{% endif %}
+        </dl>
+      </details>
+      {% endif %}
       {% else %}
       {{ nothing(pb) }}
       {% endif %}
@@ -238,6 +273,12 @@
       {{ panel_head(pb) }}
       {% if b and b.trips %}
       <h4 class="sub-title">Round trips <span class="chart-key">&middot; median hold {{ fmt.hold(b.hold_median) }}</span></h4>
+      <div class="col-picks" role="group" aria-label="Also show on each trip">
+        {% set tagged = b.trips|selectattr('tag_labels')|list|length %}
+        {% if tagged %}{{ tick('keywords', 'Keywords') }}{% endif %}
+        {% if b.has_stops %}{{ tick('stops', 'Stop and risk') }}{% endif %}
+        {{ tick('size', 'Size and time') }}
+      </div>
       <div class="table-scroll">
         <table class="table trips table-stack">
           <thead>
@@ -248,18 +289,18 @@
               <th scope="col" class="num">Net</th>
               {% if pb.grades %}<th scope="col">Read</th>{% endif %}
               <th scope="col" class="num">Account</th>
-              <th scope="col" class="num">Held</th>
-              <th scope="col" class="num">Qty</th>
               <th scope="col" class="num">Entry</th>
               <th scope="col" class="num">Exit</th>
               {% if b.has_stops %}
-              <th scope="col" class="num">Stop</th>
-              <th scope="col" class="num">Risk</th>
-              <th scope="col" class="num">R</th>
+              <th scope="col" class="num col-stops">Stop</th>
+              <th scope="col" class="num col-stops">Risk</th>
+              <th scope="col" class="num col-stops">R</th>
               {% endif %}
-              <th scope="col" class="num">Size</th>
-              <th scope="col">Closed</th>
-              <th scope="col">Notes</th>
+              <th scope="col" class="num col-size">Qty</th>
+              <th scope="col" class="num col-size">Size</th>
+              <th scope="col" class="num col-size">Held</th>
+              <th scope="col" class="col-size">Closed</th>
+              {% if tagged %}<th scope="col" class="col-keywords">Keywords</th>{% endif %}
             </tr>
           </thead>
           <tbody>
@@ -269,20 +310,20 @@
               <td class="who cell-lead"><span class="trip-no mono">T{{ t.number }}</span> {{ t.symbol }}</td>
               <td class="cell-lead">{{ side(t.side) }}</td>
               <td class="num cell-end">{{ delta(t.net) }}</td>
-              {% if pb.grades %}<td data-label="Read">{% if g %}<span class="grade grade-{{ g.grade }}" title="{{ g.note }}">{{ g.grade }}</span>{% else %}{{ fmt.DASH }}{% endif %}</td>{% endif %}
+              {% if pb.grades %}<td class="trip-read" data-label="Read">{% if g %}<span class="grade grade-{{ g.grade }}" title="{{ g.note }}">{{ g.grade }}</span>{% else %}{{ fmt.DASH }}{% endif %}</td>{% endif %}
               <td class="num" data-label="Account">{{ delta(t.account_pct, '%') }}</td>
-              <td class="num" data-label="Held">{{ fmt.hold(t.held) }}</td>
-              <td class="num" data-label="Qty">{{ fmt.number(t.peak) }}{% if t.entries > 1 or t.exits > 1 %} <span class="dim">({{ t.entries }}/{{ t.exits }})</span>{% endif %}</td>
               <td class="num" data-label="Entry">{{ fmt.price(t.entry_price) }}</td>
               <td class="num" data-label="Exit">{{ fmt.price(t.exit_price) }}</td>
               {% if b.has_stops %}
-              <td class="num" data-label="Stop">{{ fmt.price(t.stop) }}</td>
-              <td class="num" data-label="Risk">{{ fmt.plain_pct(t.risk_pct) }}</td>
-              <td class="num" data-label="R">{% if t.r_multiple is not none %}{{ delta(t.r_multiple, 'R') }}{% else %}&mdash;{% endif %}</td>
+              <td class="num col-stops" data-label="Stop">{{ fmt.price(t.stop) }}</td>
+              <td class="num col-stops" data-label="Risk">{{ fmt.plain_pct(t.risk_pct) }}</td>
+              <td class="num col-stops" data-label="R">{% if t.r_multiple is not none %}{{ delta(t.r_multiple, 'R') }}{% else %}&mdash;{% endif %}</td>
               {% endif %}
-              <td class="num" data-label="Size">{{ fmt.plain_pct(t.size_pct) }}</td>
-              <td data-label="Closed">{{ fmt.short_stamp(t.closed_at) }}</td>
-              <td class="trip-notes" data-label="Notes">{{ t.tag_labels|join(' · ') }}</td>
+              <td class="num col-size" data-label="Qty">{{ fmt.number(t.peak) }}{% if t.entries > 1 or t.exits > 1 %} <span class="dim">({{ t.entries }}/{{ t.exits }})</span>{% endif %}</td>
+              <td class="num col-size" data-label="Size">{{ fmt.plain_pct(t.size_pct) }}</td>
+              <td class="num col-size" data-label="Held">{{ fmt.hold(t.held) }}</td>
+              <td class="col-size" data-label="Closed">{{ fmt.short_stamp(t.closed_at) }}</td>
+              {% if tagged %}<td class="trip-notes col-keywords" data-label="Keywords">{{ t.tag_labels|join(' · ') }}</td>{% endif %}
             </tr>
             {% endfor %}
           </tbody>
@@ -293,12 +334,13 @@
         <p class="legend">A round trip runs from the first fill that opens a position to the fill that closes it; T1, T2&hellip; number them, as the deep read does.
           Net is after commission. Account is net as a share of the account at the start ({{ fmt.money(b.equity_base) }}).
           Size is quantity &times; average entry against that account. Qty (in/out) counts the fills that added to and closed the position.
-          {% if b.has_stops %}Stop is the first stop level the captures show for the trip: a stop loss on the opening order, or a stop order.
+          {% if b.has_stops %}Stop is the first stop level the pictures show for the trip: a stop loss on the opening order, or a stop order.
           Risk is what reaching it would have cost (average entry to stop, times the largest quantity) against the account.
           R is net divided by that risk: &minus;1R is a loss of exactly the planned risk.{% endif %}</p>
       </details>
 
       {% if b.count > 1 %}
+      <details class="more" {{ part('split') }}><summary>By symbol, side{% if not season and b.by_day|length > 1 %} and day{% endif %}</summary>
       <div class="bd-tables">
         <div>
           <h4 class="sub-title">By symbol</h4>
@@ -342,6 +384,7 @@
         </div>
         {% endif %}
       </div>
+      </details>
       {% endif %}
       {% else %}
       {{ nothing(pb) }}
@@ -372,7 +415,7 @@
   {% if writing is not none %}
   <div class="notice notice-writing" role="status">
     <p class="notice-title">Writing the deep breakdown&hellip;</p>
-    <p class="dim">Started {{ writing|int }} seconds ago. Google's model can take a few minutes; this page refreshes by itself.</p>
+    <p class="dim">Started {{ writing|int }} seconds ago. It can take a few minutes; the page refreshes by itself.</p>
   </div>
   {% endif %}
   {% if insight %}
@@ -387,6 +430,9 @@
         <span class="call call-{{ p.verdict|replace(' ', '-') }}">{{ {'working': 'Working', 'mixed': 'Mixed', 'not working': 'Not working', 'not enough data': 'Not enough data'}[p.verdict] }}</span>
       </header>
       {% if p.verdict_reason %}<p class="insight-reason">{{ p.verdict_reason }}</p>{% endif %}
+      {% if p.focus %}<p class="focus"><span class="focus-label">Watch next</span> {{ p.focus }}</p>{% endif %}
+      {% if p.strategy or p.strengths or p.risks %}
+      <details class="more" {{ part('read') }}><summary>The full read</summary>
       {% if p.strategy %}
       <h4 class="sub-title">How they traded</h4>
       <p>{{ p.strategy }}</p>
@@ -399,8 +445,10 @@
       <h4 class="sub-title">Risks</h4>
       <ul class="points points-risk">{% for item in p.risks %}<li>{{ item }}</li>{% endfor %}</ul>
       {% endif %}
+      </details>
+      {% endif %}
       {% if p.trades %}
-      <details class="more" open>
+      <details class="more" {{ part('grades') }}>
         <summary>Trade by trade</summary>
         <ul class="reads">
           {% for t in p.trades %}
@@ -414,7 +462,6 @@
         </ul>
       </details>
       {% endif %}
-      {% if p.focus %}<p class="focus"><span class="focus-label">Watch next</span> {{ p.focus }}</p>{% endif %}
     </article>
     {% endfor %}
   </div>
@@ -425,7 +472,7 @@
       {% if writing is none and may_write %}&middot; <button class="btn-link" type="submit" data-busy="Starting…">Regenerate</button>{% endif %}
     </p>
   </form>
-  <p class="disclaimer">Written by a language model from the figures on this page. It describes what happened; it is not investment advice.</p>
+  <p class="disclaimer">Written by AI from the figures on this page. Not investment advice.</p>
   {% endif %}
   {% if insight_error and may_write %}
   <form method="post" action="{{ here }}/insight">
@@ -437,7 +484,7 @@
   <p class="insight-intro">Strategy, risks and a read on each trade, for {{ fmt.names(view.players|selectattr('breakdown')|map(attribute='player')|list) }}{{ ', season so far' if season else '' }}.</p>
   <form class="actions" method="post" action="{{ here }}/insight">
     <button class="btn btn-primary" type="submit" data-busy="Starting…">Write the deep breakdown</button>
-    <span class="field-hint">Uses one model call. It is written in the background and can take a few minutes.</span>
+    <span class="field-hint">Takes a few minutes, and one reading of today's limit.</span>
   </form>
   {% elif not insight %}
   <p class="review-quiet">Available once there is a closed trade {{ period }}.</p>

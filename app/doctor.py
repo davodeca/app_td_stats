@@ -137,12 +137,12 @@ def _migration_head() -> Optional[str]:
 
 
 def check_storage(round_trip: bool = True) -> Check:
-    name = "Capture storage"
+    name = "Picture storage"
     settings = get_settings()
     if settings.storage_backend == "local":
         if on_render():
             return Check(
-                name, FAIL, "Captures are being saved to the web host's disk, which Render wipes on every restart.",
+                name, FAIL, "Pictures are being saved to the web host's disk, which Render wipes on every restart.",
                 "Set STORAGE_BACKEND=s3 and the four S3_ values (DEPLOY.md step 2).",
             )
         return Check(name, OK, f"Local folder '{settings.storage_local_dir.name}' (development only).")
@@ -192,7 +192,7 @@ def check_gemini(contact: bool = True, client: Optional[GeminiClient] = None) ->
     name = "Gemini"
     client = client or make_gemini()
     if not client.api_key:
-        return Check(name, FAIL, "GEMINI_API_KEY is not set, so captures cannot be read.",
+        return Check(name, FAIL, "GEMINI_API_KEY is not set, so pictures cannot be read.",
                      "Create a key at aistudio.google.com and set GEMINI_API_KEY (DEPLOY.md step 3).")
     if not contact:
         if not client.model:

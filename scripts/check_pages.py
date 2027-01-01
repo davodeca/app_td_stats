@@ -200,7 +200,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     snap("login_empty", "/login", method="post", status=400, data={"passcode": " ", "next": "/"},
          expect=["Type your passcode."])
     snap("install", "/install", by=TestClient(web.app, follow_redirects=False),
-         expect=["Install TradeBattle", "iPhone", "Add to Home Screen", "Android", "Install app", "share sheet"])
+         expect=["Install TradeBattle", "iPhone", "Add to Home Screen", "Android", "Install app", "share straight from your gallery"])
     must("Signed in" not in pages[-1][3] and "back-link" not in pages[-1][3],
          "the install page is open to anyone, names nobody and has no way back into Settings")
     must('href="/install"' in client.get("/login").text, "the sign-in page should link to the install page")
@@ -233,7 +233,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
          "a player's Submit form should have no player choice")
     snap("status_player", "/status", by=rival, status=403, expect=["Only the admin can open this page."])
     snap("history_empty", "/history", expect=["waiting"])
-    snap("submit_empty", "/submit", expect=["What to capture in TradingView", "Gemini key or model name is not set",
+    snap("submit_empty", "/submit", expect=["Which TradingView tabs to send", "Gemini key or model name is not set",
                                             "Trading day"])
     must("<select id=\"player_id\"" not in pages[-1][3] and "Sending for" not in pages[-1][3],
          "the admin's own Submit form should not offer other players")
@@ -262,7 +262,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
                  "Choose the day you are sending pictures for."])
     snap("submit_refused_player", "/submit", method="post", status=400, by=rival,
          data={"player_id": str(first.id), "week_start": str(monday), "end_equity": "100"},
-         expect=["You can only upload your own captures."])
+         expect=["You can only upload your own pictures."])
 
     # 2. The first player uploads: the reading page in each of its states
     david_id = e2e.upload(client, first, monday, david_samples, sample.DAVID_END_EQUITY)
@@ -285,7 +285,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
         settle(david_id)
         snap("reading_failed", f"/submit/{david_id}/confirm",
              expect=["shared readings are used up (Gemini 18 of 18, Groq 300 of 300 calls)",
-                     "Add your own free Gemini or Groq key on the Your keys page", "resets at", "Read the rest"])
+                     "Add your own free Gemini or Groq key under Your keys", "More at", "Read the rest"])
         snap("submit_spent", "/submit", expect=["0 of 318 readings left today",
                                                 "Add your own free Gemini or Groq key"])
     # Gemini used up, Groq not: Groq reads both passes of the capture
@@ -300,8 +300,8 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     must(models == [e2e.REPLAY_GROQ_MODEL] * 2, f"Groq should stand in for a used-up Gemini, read by {models}")
 
     # 3. A draft waiting to be confirmed
-    snap("home_draft", "/", expect=["has uploaded captures but not confirmed them yet", "Finish confirming"])
-    snap("home_draft_player", "/", by=rival, expect=["has uploaded captures but not confirmed them yet"])
+    snap("home_draft", "/", expect=["has sent pictures and not confirmed them yet", "Finish confirming"])
+    snap("home_draft_player", "/", by=rival, expect=["has sent pictures and not confirmed them yet"])
     must(f"/submit/{david_id}/confirm" not in pages[-1][3], "another player's draft should not be linked")
     snap("confirm_not_yours", f"/submit/{david_id}/confirm", by=rival, status=403,
          expect=["This upload belongs to another player."])
@@ -343,8 +343,8 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
         stored_secret = db.scalar(select(PlayerKey.secret).where(PlayerKey.player_id == second.id))
     must(OWN_KEY not in stored_secret and keys.decrypt(get_settings(), stored_secret) == OWN_KEY,
          "the key should be stored encrypted, and only the server's secret should open it")
-    snap("admin_own_key", "/admin", expect=["own key: Groq", "Nothing yet. Players send feedback",
-                                            "Feedback is not emailed yet"])
+    snap("admin_own_key", "/admin", expect=["own key: Groq", "Nothing yet. Players send it from You, Feedback.",
+                                            "Kept here, not emailed"])
     must(OWN_KEY not in pages[-1][3], "the admin must not see a player's key")
     must("Groq key saved" not in client.get("/keys").text, "a key belongs to the player who saved it")
 
@@ -507,15 +507,15 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     must(expired.status_code == 400 and "no longer here" in expired.text, "shared files that are gone should be said")
     _, resolved, _ = e2e.confirmation_form(rival_id, e2e.truth_for(sample.RIVAL_ORDERS, monday))
     snap("confirm_clean", f"/submit/{rival_id}/confirm", by=rival,
-         expect=["every cell read cleanly", "Both readings agreed on every cell."])
+         expect=["every cell read cleanly", "Both readings agree on every cell."])
     # Day by day: the first upload is saved without equity, so the week has trades but no return yet.
     day_one = dict(resolved, end_equity="")
     day_one.pop("end_equity.ok", None)
     saved_day = rival.post(f"/submit/{rival_id}/confirm", data=day_one)
     must(saved_day.status_code == 303, f"saving a day without equity answered {saved_day.status_code}")
     snap("week_saved_day", saved_day.headers["location"], by=rival,
-         expect=["is saved for {p2}", "so far this week", "once a day is saved with your equity", "See the days",
-                 "1 day saved so far. The return and its reconciliation come"])
+         expect=["is saved for {p2}", "so far this week", "The return comes with the first equity", "See the days",
+                 "1 day saved. The return comes with the first equity."])
     snap("home_day_saved", "/", by=rival, expect=["trades in", "1 day saved", "The return comes with a day saved",
                                                   "Submit a day", "Closed P&L so far", "Waiting for {p2}"])
     snap("submit_day_saved", "/submit", by=rival, expect=["Add to the week", "Start the week over instead"])
@@ -593,7 +593,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
         line = db.scalar(select(TradeChange.id).where(TradeChange.trade_id == order.id))
     undone = client.post(f"/changes/{line}/undo")
     snap("changes_undone", undone.headers["location"], expect=["The order is as it was before.", "undone"])
-    snap("changes_theirs", f"/changes?player={first.id}&week={monday}", by=rival, expect=["Edited", "nothing here can be undone"])
+    snap("changes_theirs", f"/changes?player={first.id}&week={monday}", by=rival, expect=["Edited", "You cannot undo anything here"])
     snap("changes_empty", f"/changes?player={second.id}&week={monday}", by=rival, expect=["Nothing was changed after it was saved."])
     snap("days_changes", f"/days?player={first.id}", expect=["1 change after saving", "Add an order by hand"])
     snap("days_problem", f"/days?player={first.id}&problem=number", expect=["greater than 0."])
@@ -670,8 +670,8 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     services.now = lambda: friday_close - timedelta(days=2, hours=3)
     snap("week_breakdown_not_yet", f"/week/{monday}", expect=["Breakdown opens Friday at the market close"])
     snap("breakdown_locked", bd, expect=["Opens when the market closes on Friday", "(16:00 in New York), in 2d 03h",
-                                         "Until then the week page has the live scores."])
-    snap("breakdown_locked_season", f"{bd}/season", expect=["The season breakdown and its deep read appear on"])
+                                         "Until then the week page has the live scores"])
+    snap("breakdown_locked_season", f"{bd}/season", expect=["Opens when the market closes on Friday"])
     locked = client.post(f"{bd}/insight")
     assert locked.status_code == 303 and jobs.writing_since((week_id, "week")) is None, "a locked breakdown was written"
     redirect = client.get("/breakdown")
@@ -680,7 +680,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     snap("week_with_breakdown_link", f"/week/{monday}", expect=["Trade breakdown"])
     snap("breakdown", bd, expect=["Write the deep breakdown", "Round trips", "What the numbers show",
                                   "Swing trading", "biggest loss", "Not enough data: 1 closed trip",
-                                  "No stop order or stop-loss level appears in the captures",
+                                  "No stop order or stop-loss level appears in the pictures",
                                   "Planned risk", "Trips with a stop", "no stop seen", "R is net divided by that risk"])
     snap("breakdown_season", f"{bd}/season", expect=["Season so far", "Write the deep breakdown", "1 week confirmed"])
     key = (week_id, "week")
@@ -701,8 +701,12 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
         raise SystemExit(f"{variant}: writing the deep breakdown redirected to {written.headers.get('location')}")
     wait_written(key)
     snap("breakdown_insight", bd, expect=["Fixture comparison from the replay transport.", "Trade by trade",
-                                          "Not enough data", "Watch next", "not investment advice", "Regenerate",
+                                          "Not enough data", "Watch next", "Not investment advice", "Regenerate",
                                           "T1 MSFT long"])
+    client.cookies.set("tb-report", ".".join(web.REPORT_PARTS))  # the same page with everything unfolded
+    snap("breakdown_all", bd, expect=["Key figures", "Everything", "More to compare", "The full read"])
+    assert 'data-part="grades" open' in pages[-1][3] and 'data-part="size" checked' in pages[-1][3]
+    client.cookies.delete("tb-report")
     with new_session() as db:
         stored = db.scalar(select(Insight).order_by(Insight.id.desc()))
         stored.input_hash = "0" * 64
@@ -744,7 +748,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     snap("season_home", "/", expect=["is still open for late days until Sunday", "{p2} has not finished it", streak])
     snap("season_history", "/history", expect=["10 weeks", "level", "gap 212.40", "waiting", "incomplete"])
     snap("season_week_level", f"/week/{weeks[4]}", expect=["Level: no winner"])
-    snap("season_week_gap", f"/week/{weeks[5]}", expect=["{p2} won by", "Week winner", "Gap of 212.40 unexplained"])
+    snap("season_week_gap", f"/week/{weeks[5]}", expect=["{p2} won by", "Week winner", "212.40 unexplained"])
     snap("season_week_missed", f"/week/{weeks[2]}",
          expect=["No result: {p2} did not submit", "did not submit this week", "No review: not every player"])
     snap("season_week_nobody", f"/week/{weeks[3]}", expect=["No result: {p1} and {p2} did not submit"])
@@ -755,7 +759,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     snap("season_days_closed", f"/days?week={weeks[2]}&player={second.id}", expect=["closed", "Missed, closed"])
     snap("season_breakdown_no_trips", f"/week/{weeks[4]}/breakdown",
          expect=["No position was closed this week", "Available once there is a closed trade this week.",
-                 "Performance, Risk and Execution appear once a position is closed this week"])
+                 "Performance, Risk and Execution appear with the first closed position this week"])
     snap("season_breakdown_nobody", f"/week/{weeks[3]}/breakdown/season",
          expect=["Season to week 4", "No position was closed this season yet"])
 

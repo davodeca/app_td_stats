@@ -717,7 +717,7 @@ def compare_passes(pass1: dict, pass2: dict) -> ImageResult:
     if rows:
         backed = fields_backed_by_headers(headers)
         if not headers:
-            notes.append("No column headers are visible in this capture, so every cell needs checking.")
+            notes.append("No column headers are visible in this picture, so every cell needs checking.")
         for row in rows:
             for name, result in row.fields.items():
                 # The symbol needs no header: on the phone it heads each order's card unlabelled.

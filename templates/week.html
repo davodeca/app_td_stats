@@ -33,7 +33,7 @@
           <td class="cell-lead">{% if t.side %}{% call side(t.side) %}<span{{ mark(src, 'side', pw.player.name) }}>{{ fmt.word(t.side) }}</span>{% endcall %}{% else %}{{ fmt.DASH }}{% endif %}</td>
           <td class="num" data-label="Qty"><span{{ mark(src, 'qty', pw.player.name) }}>{{ fmt.number(t.qty) }}</span></td>
           <td class="num" data-label="Fill"><span{{ mark(src, 'fill_price', pw.player.name) }}>{{ fmt.price(t.fill_price) }}</span></td>
-          <td class="num cell-end">{{ delta(tv.pnl) }}{% if t.needs_review %} <span class="badge badge-gap" title="The P&amp;L column in the capture does not match (exit - entry) x qty - commission within 1%.">check</span>{% endif %}</td>
+          <td class="num cell-end">{{ delta(tv.pnl) }}{% if t.needs_review %} <span class="badge badge-gap" title="The P&amp;L column in the picture does not match (exit - entry) x qty - commission within 1%.">check</span>{% endif %}</td>
           <td class="num" data-label="Entry">{{ fmt.price(t.entry_price) }}</td>
           <td class="num" data-label="Comm."><span{{ mark(src, 'commission', pw.player.name) }}>{{ fmt.money(t.commission) }}</span></td>
           <td data-label="Type"><span{{ mark(src, 'order_type', pw.player.name) }}>{{ fmt.word(t.order_type) }}</span></td>
@@ -54,7 +54,7 @@
     {% if not detail.decided and detail.accepts_submissions %}It is decided once {{ fmt.names(detail.missing) }} {{ 'confirms' if detail.missing|length == 1 else 'confirm' }} too.{% endif %}</p>
   {% else %}
   <p>{% if saved_day %}{{ fmt.long_day(saved_day) }} is saved for <span class="who-name">{{ saved.player.name }}</span>{% else %}<span class="who-name">{{ saved.player.name }}</span>'s trades are saved{% endif %}: {{ fmt.plural(saved.trades|length, 'trade') }} so far this week.
-    The week gets its return once a day is saved with your equity.
+    The return comes with the first equity.
     <a class="link" href="/days?week={{ detail.week.week_start }}&amp;player={{ saved.player.id }}">See the days</a></p>
   {% endif %}
 </div>
@@ -85,28 +85,28 @@
         accounts for the equity change of <span class="mono">{{ fmt.signed(rec.equity_change) }}</span>.</p>
       {% else %}
       <p>{{ gap_badge(pw.submission) }}
-        Gap of <span class="mono">{{ fmt.money(pw.submission.reconcile_gap|abs) }}</span> unexplained:
-        closed-trade P&amp;L is <span class="mono">{{ fmt.signed(rec.closed_pnl) }}</span>{% if fees %}
+        <span class="mono">{{ fmt.money(pw.submission.reconcile_gap|abs) }}</span> unexplained: closed-trade P&amp;L is <span class="mono">{{ fmt.signed(rec.closed_pnl) }}</span>{% if fees %}
         (less <span class="mono">{{ fmt.money(rec.opening_commission) }}</span> commission on opening fills){% endif %}
         but equity changed by <span class="mono">{{ fmt.signed(rec.equity_change) }}</span>.
-        Likely a misread number, or trades scrolled past and never captured.</p>
+        Likely a misread number or a trade no picture shows.</p>
       {% endif %}
       {% endif %}
       {% set eq = checks.get('equity') %}
-      {% if eq %}<p class="dim">End equity: {{ eq.message }}</p>{% endif %}
       {% set human = pw.trades|selectattr('trade.human_edited')|list|length %}
-      <p class="dim">
-        {{ fmt.plural(pw.trades|length, 'trade') }}, confirmed {{ fmt.local_stamp(pw.submission.confirmed_at, zone()) }}
-        &middot; {% if human %}{{ human }} with hand-entered values{% else %}no hand-entered values{% endif %}
-        {% if checks.get('duplicates_merged') %}&middot; {{ fmt.plural(checks.duplicates_merged, 'duplicate row') }} merged from overlapping captures{% endif %}
+      <p class="dim">{{ fmt.plural(pw.trades|length, 'trade') }} &middot; {% if human %}{{ human }} with hand-entered values{% else %}no hand-entered values{% endif %}</p>
+      <details class="more"><summary>More on the reading</summary>
+      {% if eq %}<p class="dim">End equity: {{ eq.message }}</p>{% endif %}
+      <p class="dim">Confirmed {{ fmt.local_stamp(pw.submission.confirmed_at, zone()) }}
+        {% if checks.get('duplicates_merged') %}&middot; {{ fmt.plural(checks.duplicates_merged, 'duplicate row') }} merged from overlapping pictures{% endif %}
         {% if checks.get('orders_not_filled') %}&middot; {{ fmt.plural(checks.orders_not_filled, 'unfilled order') }} ignored{% endif %}
         {% if checks.get('open_positions') %}&middot; open at week end: {{ checks.open_positions|join(', ') }}{% endif %}
       </p>
+      </details>
       {% if pw.submission.notes and pw.submission.notes.strip() %}
       <p class="note"><span class="dim">Note from {{ pw.player.name }}:</span> {{ pw.submission.notes.strip() }}</p>
       {% endif %}
       {% elif pw.partial %}
-      <p class="dim">{{ fmt.plural(pw.days, 'day') }} saved so far. The return and its reconciliation come with the first day saved with an equity.
+      <p class="dim">{{ fmt.plural(pw.days, 'day') }} saved. The return comes with the first equity.
         {% if pw.draft_id and me.may_act_for(pw.player.id) %}<a class="link" href="/submit/{{ pw.draft_id }}/confirm">Finish confirming the new upload</a>{% endif %}</p>
       {% elif pw.draft_id %}
       <p class="dim">Uploaded but not confirmed yet.{% if me.may_act_for(pw.player.id) %} <a class="link" href="/submit/{{ pw.draft_id }}/confirm">Finish confirming</a>{% endif %}</p>
@@ -129,9 +129,14 @@
   </div>
   {% if pw.trades %}
   {% if pw.counted %}{{ fills_table(pw.counted, pw) }}{% else %}<p class="dim">No trade of this week is in {{ detail.market.name }}.</p>{% endif %}
-  <p class="legend">P&amp;L appears on the fill that closes a position (on a phone, at the right of each fill's first line). <span class="src-human">Dotted underline</span>: typed in by {{ pw.player.name }}.
-    <span class="src-confirmed">Dim dotted underline</span>: an uncertain reading {{ pw.player.name }} confirmed.
-    Everything else was read identically by two independent passes.</p>
+  <details class="more"><summary>How to read this</summary>
+    <ul class="plain-list legend">
+      <li>P&amp;L stands on the fill that closes a position.</li>
+      <li><span class="src-human">Dotted underline</span>: typed in by {{ pw.player.name }}.</li>
+      <li><span class="src-confirmed">Dim dotted underline</span>: an uncertain reading {{ pw.player.name }} confirmed.</li>
+      <li>Everything else: read the same by two passes.</li>
+    </ul>
+  </details>
   {% if pw.left_out %}
   <div class="set-aside" id="aside-{{ pw.player.id }}">
     <h3 class="sub-title">Outside {{ detail.market.name }}, not scored</h3>
@@ -157,7 +162,7 @@
   {% if writing is not none %}
   <div class="notice notice-writing" role="status">
     <p class="notice-title">Writing the review&hellip;</p>
-    <p class="dim">Started {{ writing|int }} seconds ago. Google's model can take a few minutes; this page refreshes by itself.</p>
+    <p class="dim">Started {{ writing|int }} seconds ago. It can take a few minutes; the page refreshes by itself.</p>
   </div>
   {% endif %}
   {% if review %}

@@ -61,10 +61,10 @@ REASON_TEXT = {
     "disagree": "The two readings differ",
     "low_confidence": "Read with low confidence",
     "unreadable": "Could not be read",
-    "missing": "Required, but not found in the capture",
+    "missing": "Required, but not found in the picture",
     "header_unverified": "Its column header was not visible",
     "unpaired_row": "Only one of the two readings saw this row",
-    "duplicate_conflict": "Overlapping captures show different values",
+    "duplicate_conflict": "Overlapping pictures show different values",
     "out_of_bounds": "Fails a sanity check",
     "size_hidden": "Not in the picture: swipe the Trade history table sideways and add that picture, or type it",
 }
@@ -663,8 +663,8 @@ def out_of_readers(db: Session, settings: Settings, readers: Sequence[Reader], s
         if own:
             message += " Your own key is used up too."
         else:
-            message += " Add your own free Gemini or Groq key on the Your keys page to read the rest now."
-        message += f" The shared count resets at {quota_reset()}."
+            message += " Add your own free Gemini or Groq key under Your keys to go on now."
+        message += f" More at {quota_reset()}."
         return GeminiError("quota_exhausted", message)
     return errors[-1] if errors else GeminiError("not_configured", "No reader is set up on the server.")
 
@@ -933,12 +933,12 @@ def store_submission(
         if not readers:
             raise SubmissionError(
                 "The server's Gemini settings are incomplete (GEMINI_API_KEY and GEMINI_MODEL), "
-                "so captures cannot be read. Nothing was saved. The Status page shows what is missing."
+                "so pictures cannot be read. Nothing was saved. The Status page shows what is missing."
             )
         remaining = shared_left(db, settings, readers)
         if needed > remaining and all(r.shared for r in readers):
             raise SubmissionError(
-                f"Reading these captures takes {needed} model calls and only {remaining} of today's shared "
+                f"Reading these pictures takes {needed} model calls and only {remaining} of today's shared "
                 f"readings are left. Nothing was saved. Add your own free Gemini or Groq key on the Your keys "
                 f"page to read them now, or try again after {quota_reset()}, or upload fewer images."
             )
@@ -1166,7 +1166,7 @@ def reading_progress(submission: Submission, job_alive: Optional[bool] = None) -
     if state == "stalled":
         error = "Reading stopped before it finished (the server restarted or went to sleep)."
     elif state == "failed" and not error:
-        error = "Some captures have not been read yet."
+        error = "Some pictures have not been read yet."
     return ReadingProgress(state, done, total, error, recorded.get("note", "") if state == "running" else "")
 
 
@@ -1269,12 +1269,12 @@ def read_captures(
         advice = {
             "rate_limited": "Wait a minute, then press the button to read the rest.",
             "network": "Wait a minute, then press the button to read the rest.",
-            "quota_exhausted": "Then press the button to read the rest.",
+            "quota_exhausted": "The button reads the rest.",
             "model_not_found": "Fix GEMINI_MODEL on the server (the Status page lists valid names), then try again.",
             "not_configured": "Finish the server's Gemini settings, then try again.",
         }.get(getattr(exc, "kind", ""), "Press the button to try again.")
         message = str(exc).replace("at midnight Pacific time", f"at {quota_reset()}")
-        set_reading(db, submission, "failed", f"{message} {advice} What was already read is kept.")
+        set_reading(db, submission, "failed", f"{message} {advice} What was read is kept.")
     except Exception as exc:  # never leave the page saying "reading" after a crash
         db.rollback()
         set_reading(db, submission, "failed", f"Reading stopped unexpectedly ({type(exc).__name__}). Press the button to try again.")
@@ -1469,14 +1469,14 @@ def build_draft(submission: Submission, week: Week, account: Optional[str] = Non
         failed = [p for p in (1, 2) if extraction.FAILED_KEY in passes[p]]
         if len(failed) == 2:
             ask(
-                f"Capture {number} could not be read, so nothing was taken from it. Add its orders by hand "
+                f"Picture {number} could not be read, so nothing was taken from it. Add its orders by hand "
                 "below, or send a new screenshot of it."
             )
             continue
         if failed:  # read once: nothing to compare with, so every value goes to the player
             whole = passes[3 - failed[0]]
             passes[failed[0]] = {"screen_type": whole.get("screen_type"), "headers_seen": whole.get("headers_seen")}
-            ask(f"Capture {number} could only be read once, so check every cell from it.")
+            ask(f"Picture {number} could only be read once, so check every cell from it.")
         result = extraction.compare_passes(passes[1], passes[2])
         if failed:
             result.notes.clear()
@@ -1512,7 +1512,7 @@ def build_draft(submission: Submission, week: Week, account: Optional[str] = Non
     fees = [fee for p in pictures for fee in commission_fees(p.result.balance_rows)]
     for picture in pictures:
         number, capture, result = picture.number, picture.capture, picture.result
-        notes.extend(f"Capture {number}: {note}" for note in result.notes)
+        notes.extend(f"Picture {number}: {note}" for note in result.notes)
         # Equity is read wherever it is printed: the phone shows it above every tab of the panel.
         reading = result.account.get("equity")
         if reading is not None and (reading.value is not None or reading.candidates):
@@ -1530,18 +1530,18 @@ def build_draft(submission: Submission, week: Week, account: Optional[str] = Non
                 closes.append((number, capture.id, replace(position, commission=fee.amount) if fee else position))
             if cut_off:
                 ask(
-                    f"Capture {number} (Balance History) cuts a closed position off at the edge. Add a picture that "
+                    f"Picture {number} (Balance History) cuts a closed position off at the edge. Add a picture that "
                     "shows the whole of it."
                 )
             if doubtful:
                 ask(
-                    f"Capture {number} (Balance History): {fmt_count(doubtful, 'closed position')} could not be "
+                    f"Picture {number} (Balance History): {fmt_count(doubtful, 'closed position')} could not be "
                     f"read the same way twice and {'was' if doubtful == 1 else 'were'} left out. Add the History "
                     "tab for those orders."
                 )
             if not here and not unsure:
                 notes.append(
-                    f"Capture {number} is the Balance History tab, but no closed position "
+                    f"Picture {number} is the Balance History tab, but no closed position "
                     f"{'of this week ' if found else ''}shows in it."
                 )
         if result.chart is not None or result.screen_type == "chart":
@@ -1549,16 +1549,16 @@ def build_draft(submission: Submission, week: Week, account: Optional[str] = Non
             plans.extend(found)
             if dropped:
                 notes.append(
-                    f"Capture {number} is a chart, but its position could not be read so that its figures add up "
+                    f"Picture {number} is a chart, but its position could not be read so that its figures add up "
                     "(entry, stop, target and the amounts on their lines), so it was left out rather than "
                     "guessed. The day saves without it."
                 )
             elif not found and result.screen_type == "chart":
-                notes.append(f"Capture {number} is a chart with no open position on it. It is kept with the day.")
+                notes.append(f"Picture {number} is a chart with no open position on it. It is kept with the day.")
         orders = _order_rows(result)
         if result.screen_type == "other" and not orders and not result.trade_rows:
             if reading is not None and reading.value is not None:
-                notes.append(f"Only your equity was taken from capture {number}: it shows none of the history tabs.")
+                notes.append(f"Only your equity was taken from picture {number}: it shows none of the history tabs.")
             else:
                 foreign.append(number)
         if result.trade_rows or result.screen_type == "trade_history":
@@ -1576,7 +1576,7 @@ def build_draft(submission: Submission, week: Week, account: Optional[str] = Non
             histories.append((number, capture.id, result, orders))
     if foreign:
         notes.append(
-            f"Nothing was read from capture{'' if len(foreign) == 1 else 's'} {_and(foreign)}: "
+            f"Nothing was read from picture{'' if len(foreign) == 1 else 's'} {_and(foreign)}: "
             f"{'it does' if len(foreign) == 1 else 'they do'} not look like TradingView's history tabs, its "
             "Account Summary or a chart."
         )
@@ -1594,7 +1594,7 @@ def build_draft(submission: Submission, week: Week, account: Optional[str] = Non
             # A phone list ends at the screen's edge too, so this is a question, not an alarm: the
             # day's equity check says whether anything is really missing.
             notes.append(
-                f"Capture {number} reaches the {' and '.join(uncovered)} edge of the screen with no other picture "
+                f"Picture {number} reaches the {' and '.join(uncovered)} edge of the screen with no other picture "
                 "past it. If the list goes on there with orders from this day, add a screenshot that overlaps."
             )
 
@@ -1629,14 +1629,14 @@ def build_draft(submission: Submission, week: Week, account: Optional[str] = Non
         numbers = sorted({n for t in cut for n in t.numbers})
         say = ask if any(_in_week(when, week) for t in cut for when in t.readings("exit_time")) else notes.append
         say(
-            f"Capture{'' if len(numbers) == 1 else 's'} {_and(numbers)} (Trade history) "
+            f"Picture{'' if len(numbers) == 1 else 's'} {_and(numbers)} (Trade history) "
             f"{'cuts' if len(numbers) == 1 else 'cut'} a trade off at the edge. If it closed this week, add a picture "
-            "with the whole of it."
+            "showing all of it."
         )
     lost = sorted({n for size in sizes if size.readings("net_pnl") for n in size.numbers}) if not found else []
     if lost:
         ask(
-            f"Capture{'' if len(lost) == 1 else 's'} {_and(lost)} (Trade history) "
+            f"Picture{'' if len(lost) == 1 else 's'} {_and(lost)} (Trade history) "
             f"{'shows' if len(lost) == 1 else 'show'} sizes and P&L without the times and prices. Add the picture "
             "of the same trades from before you swiped the table sideways."
         )
@@ -1707,9 +1707,8 @@ def build_draft(submission: Submission, week: Week, account: Optional[str] = Non
     if added:
         what = ", ".join(f"{format_value(p.qty)} {instruments.bare(p.symbol)} at {format_value(p.exit_price)}" for p in added)
         notes.append(
-            f"The orders of {fmt_count(len(added), 'closed position')} ({what}) were worked out from the Balance History, "
-            "because no picture shows the orders themselves. It does not say when a position was opened, and the day "
-            "saves without that."
+            f"The orders of {fmt_count(len(added), 'closed position')} ({what}) come from the Balance History, as no "
+            "picture shows the orders. When a position was opened is not known, and not needed."
         )
     for row in included:
         if scoring.TIME_UNKNOWN in row.marks:
@@ -1745,13 +1744,13 @@ def build_draft(submission: Submission, week: Week, account: Optional[str] = Non
 
     if unread:
         ask(
-            f"{unread} capture(s) have not been read yet. Upload the same files again to finish; "
-            "captures already read are cached."
+            f"{unread} picture(s) have not been read yet. Upload the same files again to finish; "
+            "pictures already read are cached."
         )
     elif captures and not history_seen and not balance_seen:
         ask(
-            "None of the pictures shows the History tab, so there are no orders to check. Traded this day? Add "
-            "a screenshot of the History tab, or the orders by hand. A day with no trades can be saved like this."
+            "No picture shows the History tab, so there are no orders to check. Traded this day? Add that "
+            "screenshot, or the orders by hand. A day with no trades can be saved like this."
         )
     if elsewhere:
         notes.append(
@@ -1767,7 +1766,7 @@ def build_draft(submission: Submission, week: Week, account: Optional[str] = Non
         ask("No trade of this week is in these pictures. A day with no trades can be saved like this.")
     if already_saved:
         notes.append(
-            f"{fmt_count(already_saved, 'order')} in these captures {'was' if already_saved == 1 else 'were'} "
+            f"{fmt_count(already_saved, 'order')} in these pictures {'was' if already_saved == 1 else 'were'} "
             "already saved on an earlier day of this week, so "
             f"{'it is' if already_saved == 1 else 'they are'} not shown again."
         )

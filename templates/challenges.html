@@ -48,7 +48,7 @@
       </li>
       {% endfor %}
     </ul>
-    <p class="legend">A plan met by the same trades more than once is listed once. Every plan is under <a class="link" href="/challenges/firms">Firms</a>.</p>
+    <p class="legend">Every plan is under <a class="link" href="/challenges/firms">Firms</a>.</p>
   </details>
   {% endif %}
 </section>
@@ -71,9 +71,9 @@
   </ul>
 </section>
 {% elif not ready and closed >= enough %}
-<p class="waiting-line dim">Comparing your trades with every plan. It takes a moment after new trades; open this page again to see it.</p>
+<p class="waiting-line dim">Comparing your trades with every plan. Open this page again in a moment.</p>
 {% elif closed < enough %}
-<p class="waiting-line dim">After {{ enough }} closed trades this page also says which plans suit how you trade. You have {{ closed }}.</p>
+<p class="waiting-line dim">Plans that suit you appear after {{ enough }} closed trades. You have {{ closed }}.</p>
 {% endif %}
 
 {% if over %}

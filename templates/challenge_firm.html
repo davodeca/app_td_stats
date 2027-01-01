@@ -7,8 +7,11 @@
   <span class="page-meta">{{ firm.market_names|join(', ') }}</span>
   {% if firm.status != 'open' %}<span class="state-chip state-fail">{{ statuses[firm.status] }}</span>{% endif %}
 </div>
-<p class="page-lede">{{ firm.about }}</p>
-{% if firm.note %}<div class="notice"><p>{{ firm.note }}</p></div>{% endif %}
+{% set about = firm.about.split('. ', 1) %}
+<p class="page-lede">{{ about[0]|trim('.') }}.</p>
+{% if about|length > 1 or firm.note %}<details class="more"><summary>About {{ firm.name }}</summary>
+  {% if about|length > 1 %}<p class="dim">{{ about[1] }}</p>{% endif %}
+  {% if firm.note %}<p class="dim">{{ firm.note }}</p>{% endif %}</details>{% endif %}
 
 <section class="section" aria-labelledby="plan-title">
   <div class="section-head"><h2 class="section-title" id="plan-title">Plan and account size</h2></div>
@@ -35,7 +38,8 @@
     <div class="tile"><dt>Best day</dt><dd>{{ facts.best_day }}</dd></div>
     <div class="tile"><dt>Fee</dt><dd>{{ facts.fee }}</dd></div>
   </dl>
-  <p class="legend">{{ clock }}{% if clock_unclear %} {{ clock_unclear }}{% endif %} First stage shown. Every stage is in the rulebook below.</p>
+  <p class="legend">First stage. {{ clock }}</p>
+  {% if clock_unclear %}<details class="more"><summary>About the trading day</summary><p class="dim">{{ clock_unclear }}</p></details>{% endif %}
 </section>
 
 <div class="pair-grid">
@@ -45,9 +49,9 @@
   <ul class="reasons">
     {% for p in fit.points %}<li class="{{ 'is-good' if p.good else 'is-bad' }}">{{ p.text }}{% if p.fix %} <span class="dim">{{ p.fix }}</span>{% endif %}</li>{% endfor %}
   </ul>
-  <p class="legend">Measured on your {{ fmt.plural(closed, 'closed trade') }}{% if scale != 1 %}, scaled to this account size{% endif %}. The past does not promise the next one.</p>
+  <p class="legend">From your {{ fmt.plural(closed, 'closed trade') }}{% if scale != 1 %}, scaled to this size{% endif %}.</p>
   {% else %}
-  <p class="dim">This is answered from your own trades, once there are {{ need }} closed ones. You have {{ closed }}.</p>
+  <p class="dim">Answered after {{ need }} closed trades. You have {{ closed }}.</p>
   {% endif %}
 </section>
 
@@ -58,10 +62,10 @@
     <input type="hidden" name="firm" value="{{ firm.id }}"><input type="hidden" name="program" value="{{ program.id }}"><input type="hidden" name="size" value="{{ size.size|int }}">
     {{ start_day(today) }}
     {% if scale != 1 %}
-    <label class="choice"><input type="checkbox" name="scaled" value="1" checked><span><strong>Scale my results to {{ size.label }}</strong><span class="field-hint">Your account is {{ usd(equity) }}, so each dollar counts as {{ '%.2f'|format(scale) }}. Untick to count dollars as they are.</span></span></label>
+    <label class="choice"><input type="checkbox" name="scaled" value="1" checked><span><strong>Scale my results to {{ size.label }}</strong><span class="field-hint">Your account is {{ usd(equity) }}: each dollar counts as {{ '%.2f'|format(scale) }}.</span></span></label>
     {% endif %}
     <button class="btn btn-primary" type="submit" data-busy="Starting…">Follow {{ program.name }} {{ size.label }}</button>
-    <p class="field-hint">Free and only in this app. Nothing is bought, and {{ firm.name }} does not see it.</p>
+    <p class="field-hint">Only in this app. Nothing is bought.</p>
   </form>
 </section>
 {% endif %}
@@ -80,8 +84,8 @@
       {% for rule in some %}
       <li class="rule">
         <span class="rule-name">{{ rule.name }}</span>
-        <span class="rule-text">{{ rule.text }}{% if rule.note and rule.note not in rule.text %} <span class="dim">{{ rule.note }}</span>{% endif %}
-          {% if rule.unclear %}<span class="rule-unclear">Not certain: {{ rule.unclear }}</span>{% endif %}</span>
+        <div class="rule-text">{{ rule.text }}{% if rule.note and rule.note not in rule.text %} <span class="dim">{{ rule.note }}</span>{% endif %}
+          {% if rule.unclear %}<details class="rule-unclear"><summary>Not certain</summary>{{ rule.unclear }}</details>{% endif %}</div>
         <a class="rule-src" href="{{ rule.url }}" target="_blank" rel="noopener noreferrer">Source<span class="sr"> for {{ rule.name|lower }}: {{ rule.page }}</span></a>
       </li>
       {% endfor %}
@@ -90,11 +94,11 @@
     {% endfor %}
   </details>
   {% endfor %}
-  {% if firm.unclear_count %}<p class="legend">{{ fmt.plural(firm.unclear_count, 'rule') }} of this firm could not be settled from its pages. {{ 'It is' if firm.unclear_count == 1 else 'They are' }} marked, not guessed, and a challenge is not called passed while one of them matters.</p>{% endif %}
+  {% if firm.unclear_count %}<p class="legend">{{ fmt.plural(firm.unclear_count, 'rule') }} marked "Not certain": {{ "the firm's pages leave it" if firm.unclear_count == 1 else "the firm's pages leave them" }} open.</p>{% endif %}
 </section>
 
 <details class="more"><summary>Where this comes from</summary>
-  <p class="dim">First written down {{ fmt.day(firm.researched) }} {{ firm.researched.year }}. Pages last checked {{ fmt.day(firm.read) }} {{ firm.read.year }}, against the figures below.</p>
+  <p class="dim">Written down {{ fmt.day(firm.researched) }} {{ firm.researched.year }}, last checked {{ fmt.day(firm.read) }} {{ firm.read.year }}.</p>
   <ul class="plain-list src-list">{% for s in firm.sources.values() %}<li><a class="link" href="{{ s.url }}" target="_blank" rel="noopener noreferrer">{{ s.title }}</a> <span class="dim">{{ fmt.day(s.read) }} {{ s.read.year }}</span></li>{% endfor %}</ul>
   {% if firm.closed_to %}<p class="dim">Not offered in: {{ firm.closed_to|join(', ') }}.</p>{% endif %}
 </details>

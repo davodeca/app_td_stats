@@ -16,9 +16,7 @@
   <p>{{ note.done }}</p>
   {% if note.passcode %}
   <p class="passcode-line">{{ note.passcode_for }}'s passcode: <span class="mono passcode">{{ note.passcode }}</span></p>
-  <p class="dim">Send it to {{ note.passcode_for }} now, with the address of the app:
-    <span class="mono passcode-url">{{ install_url }}</span> (that page shows how to install it on a phone).
-    The passcode is shown only this once; if it gets lost, make a new one.</p>
+  <p class="dim">Send it now, with the address: <span class="mono passcode-url">{{ install_url }}</span>. It is shown only this once.</p>
   {% endif %}
 </div>
 {% endif %}
@@ -96,7 +94,7 @@
           <details class="admin-remove">
             <summary class="btn-link">Delete for good</summary>
             <form method="post" action="/admin/players/{{ p.id }}/delete">
-              <p class="dim">Deletes {{ p.name }} and everything of theirs: uploads, capture files, readings, trades,
+              <p class="dim">Deletes {{ p.name }} and everything of theirs: uploads, pictures, readings, trades,
                 feedback and signed-in devices, and the AI reviews and breakdowns of the weeks they were in. Their
                 weeks leave the history as if they never played. This cannot be undone.</p>
               <div class="field">
@@ -123,8 +121,7 @@
       <label class="label" for="new-name">Name</label>
       <input class="input" id="new-name" name="name" maxlength="{{ name_max }}" required autocomplete="off"
              value="{{ note.name or '' }}">
-      <span class="field-hint">They take part from this week (week {{ week_number }}) and get a passcode, shown
-        here once for you to send them.</span>
+      <span class="field-hint">They play from week {{ week_number }}. Their passcode shows here once.</span>
     </div>
     <div><button class="btn btn-primary" type="submit">Add player</button></div>
   </form>
@@ -133,8 +130,7 @@
 <section class="section" id="feedback" aria-labelledby="feedback-title">
   <div class="section-head"><h2 class="label" id="feedback-title">Feedback</h2>
     <span class="page-meta">{{ unhandled }} to look at</span></div>
-  {% if not can_email %}<p class="field-hint">Feedback is not emailed yet: RESEND_API_KEY and FEEDBACK_EMAIL_TO are not
-    both set on the server. It is all kept here.</p>{% endif %}
+  {% if not can_email %}<p class="field-hint">Kept here, not emailed: RESEND_API_KEY or FEEDBACK_EMAIL_TO is not set.</p>{% endif %}
   {% if inbox %}
   <ul class="feedback-list">
     {% for e in inbox %}
@@ -167,28 +163,25 @@
     {% endfor %}
   </ul>
   {% else %}
-  <p class="prose dim">Nothing yet. Players send feedback from the Feedback link at the bottom of every page.</p>
+  <p class="prose dim">Nothing yet. Players send it from You, Feedback.</p>
   {% endif %}
 </section>
 
 <section class="section" aria-labelledby="status-title">
   <div class="section-head"><h2 class="label" id="status-title">Status</h2></div>
-  <p class="prose">Whether the database, the capture storage and Gemini are set up, and how much of today's model
-    budget is left. <a class="link" href="/status">Open the Status page</a></p>
+  <p class="prose">The database, the storage, the readers and today's readings. <a class="link" href="/status">Open the Status page</a></p>
 </section>
 
 <section class="section" aria-labelledby="dev-title">
   <div class="section-head"><h2 class="label" id="dev-title">Dev options</h2></div>
   <div class="dev-option">
     <h3 class="dev-title">Backup</h3>
-    <p class="dim">Every week, upload, reading and trade as one JSON file. Passcodes and capture images are not in it.</p>
+    <p class="dim">Everything as one JSON file, without passcodes and pictures.</p>
     <p><a class="btn" href="/admin/backup" download>Download a backup</a></p>
   </div>
   <div class="dev-option">
     <h3 class="dev-title">Clear all weeks</h3>
-    <p class="dim">Deletes {{ fmt.plural(submissions, 'upload') }} across {{ fmt.plural(week_number, 'week') }}, with
-      their readings, trades, reviews, breakdowns and capture files. Players, passcodes and today's model-call count
-      stay. The season starts again this week, as week 1. This cannot be undone: download a backup first.</p>
+    <p class="dim">Deletes {{ fmt.plural(submissions, 'upload') }} across {{ fmt.plural(week_number, 'week') }} with everything made from them. Players and passcodes stay, and this week becomes week 1. This cannot be undone: download a backup first.</p>
     <form class="form" method="post" action="/admin/reset">
       <div class="field">
         <label class="label" for="confirm">Type {{ reset_word }} to confirm</label>

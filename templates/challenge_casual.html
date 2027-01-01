@@ -5,7 +5,7 @@
 <div class="page-head">
   <h1 class="page-title">Casual challenge</h1>
 </div>
-<p class="page-lede">Rules you choose. A daily limit only ends the day, the floor never moves, and you can change your mind by starting another.</p>
+<p class="page-lede">Your own rules. A daily limit only ends the day, and the floor never moves.</p>
 {% if error %}<div class="notice notice-error" role="alert"><p>{{ error }}</p></div>{% endif %}
 <form class="form casual-form" method="post" action="/challenges/casual">
   <fieldset class="field">
@@ -29,7 +29,7 @@
   <div class="field">
     <label class="label" for="size">Account size</label>
     <input class="input" id="size" name="size" inputmode="decimal" autocomplete="off" value="{{ values.size or fmt.money(player.start_equity) }}">
-    <span class="field-hint">Your own balance is filled in. Another size scales your results to it.</span>
+    <span class="field-hint">Another size scales your results to it.</span>
   </div>
   {{ start_day(today) }}
   <button class="btn btn-primary" type="submit" data-busy="Starting…">Start</button>

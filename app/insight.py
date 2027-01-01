@@ -189,7 +189,8 @@ def player_payload(name: str, b: analysis.Breakdown, return_pct: Optional[Decima
         "by_symbol": [
             {"symbol": r.symbol, "trips": r.trips, "wins": r.wins, "net": _r(r.net)} for r in b.by_symbol[:8]
         ],
-        "flags": [f.text for f in b.flags],
+        # in the words of the instruction above, which breakdowns already written were hashed with too
+        "flags": [f.text.replace("the pictures", "the captures") for f in b.flags],
         "open_positions": [
             {"symbol": t.symbol, "side": t.side, "qty": _r(t.size, "0.0001"), "entry": _r(t.entry_price, "0.0001")}
             for t in b.open_trips

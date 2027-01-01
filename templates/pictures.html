@@ -49,12 +49,12 @@
 <p class="waiting-line dim">No picture matches that. Try fewer words, or show all.</p>
 {% elif mine %}
 <div class="empty"><p class="empty-title">No pictures yet</p>
-  <p class="dim">Each picture you send stays here: what is on it, the day it was for, and the orders read from it.</p>
+  <p class="dim">Every picture you send, its day and the orders read from it.</p>
   {% if not me.view_only %}<p class="actions"><a class="btn btn-primary" href="/submit">Submit a day</a></p>{% endif %}</div>
 {% else %}
 <p class="waiting-line dim">{{ whose.name }} has no saved day with pictures yet.</p>
 {% endif %}
 {% endfor %}
 {% if more %}<p class="actions"><a class="btn" href="{{ more }}">Show more</a></p>{% endif %}
-{% if mine %}<p class="legend">A picture stays when its upload is discarded or its week is started over, and it costs no reading to use it again. Others see only the ones behind saved days.</p>{% endif %}
+{% if mine %}<p class="legend">Using a picture again costs no reading. Others see only the ones behind saved days.</p>{% endif %}
 {% endblock %}

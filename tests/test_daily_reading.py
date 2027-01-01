@@ -194,7 +194,7 @@ def test_a_chart_position_with_its_stop_and_target_is_read_into_a_plan():
     assert plan.risk == D("6185.27") and plan.reward_risk.quantize(D("0.01")) == D("1.50")
     assert services.plan_checks(plan, D("100000")) == [
         ("warn", "Risks 6,185.27 if the stop is hit: 6.2% of the account."), ("good", "Reward to risk 1.50.")]
-    assert len(notes) == 1 and "Add a screenshot of the History tab" in notes[0]  # a chart alone scores nothing
+    assert len(notes) == 1 and "No picture shows the History tab" in notes[0]  # a chart alone scores nothing
 
 
 def test_a_lost_minus_sign_is_settled_by_where_the_lines_sit():

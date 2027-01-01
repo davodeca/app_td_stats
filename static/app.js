@@ -19,6 +19,10 @@
 
   /* Listeners on window that belong to one page: removed when another page is swapped in. */
   var pageListeners = [];
+  function keepCookie(name, value) {
+    document.cookie = name + "=" + value + "; Max-Age=" + 400 * 24 * 3600 + "; Path=/; SameSite=Lax" +
+      (window.location.protocol === "https:" ? "; Secure" : "");
+  }
   function onPage(type, fn) {
     window.addEventListener(type, fn);
     pageListeners.push([type, fn]);
@@ -513,11 +517,7 @@
     var save = form.querySelector("[data-appearance-save]");
     var status = form.querySelector("[data-appearance-status]");
     if (save) save.hidden = true;
-    var YEAR = 400 * 24 * 3600;
-    function setCookie(name, value) {
-      document.cookie = name + "=" + value + "; Max-Age=" + YEAR + "; Path=/; SameSite=Lax" +
-        (window.location.protocol === "https:" ? "; Secure" : "");
-    }
+    var setCookie = keepCookie;
     // A tinted theme is light or dark underneath, and brings its own page colour (app/main.py TINTS).
     var TINTS = { midnight: ["dark", "#0A1020"], espresso: ["dark", "#15100D"], sand: ["light", "#F5EEE2"] };
     function themeMetas() {
@@ -1388,6 +1388,44 @@
     update();
   }
 
+  /* 17. The trade breakdown: what is unfolded on one player's panel is unfolded on all of them,
+         and stays that way on this device (app/main.py report_parts draws the page from it). */
+  function reportParts() {
+    var level = document.querySelector("[data-report-level]");
+    if (!level) return;
+    var all = Array.prototype.slice.call(document.querySelectorAll("[data-part]"));
+    function word(part) { return part.getAttribute("data-part"); }
+    function isOn(part) { return part.tagName === "INPUT" ? part.checked : part.open; }
+    function put(part, on) { part[part.tagName === "INPUT" ? "checked" : "open"] = on; }
+    function settle() {
+      var here = all.map(word), on = all.filter(isOn).map(word);
+      level.querySelector('[data-level="key"]').setAttribute("aria-pressed", String(!on.length));
+      level.querySelector('[data-level="all"]').setAttribute("aria-pressed", String(on.length === all.length));
+      return [here, on];
+    }
+    function keep() {
+      var now = settle(), before = (/(?:^|; )tb-report=([a-z.]*)/.exec(document.cookie) || ["", ""])[1].split(".");
+      // a part this page has no use for (stops, in a week without one) keeps the choice made elsewhere
+      var names = before.filter(function (name) { return name && now[0].indexOf(name) < 0; }).concat(now[1]);
+      keepCookie("tb-report", names.filter(function (name, i) { return names.indexOf(name) === i; }).join("."));
+      soft.cache = {};
+    }
+    all.forEach(function (part) {  // setting the others makes each say so in turn, and by then all agree
+      part.addEventListener(part.tagName === "INPUT" ? "change" : "toggle", function () {
+        all.forEach(function (other) { if (word(other) === word(part)) put(other, isOn(part)); });
+        keep();
+      });
+    });
+    level.addEventListener("click", function (event) {
+      var button = event.target.closest("[data-level]");
+      if (!button) return;
+      all.forEach(function (part) { put(part, button.getAttribute("data-level") === "all"); });
+      keep();
+    });
+    level.hidden = false;
+    settle();
+  }
+
   // A choice that is the whole form (Compare's pickers): it goes at once, no button to press.
   function autoForms() {
     document.querySelectorAll("form[data-auto]").forEach(function (form) {
@@ -1434,6 +1472,7 @@
     films();
     firmFinder();
     compareBar();
+    reportParts();
     autoForms();
     if (soft.on) warmTabs();
     deskScript();

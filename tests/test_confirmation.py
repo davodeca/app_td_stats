@@ -280,5 +280,5 @@ def test_a_balance_history_capture_is_named_and_nothing_is_read_from_it():
     submission.captures.append(capture)
     draft = services.build_draft(submission, submission.week)
     assert len(draft.rows) == 6  # the History captures, nothing more
-    assert any(note.startswith("Capture 3 is the Balance History tab, but no closed position shows in it")
+    assert any(note.startswith("Picture 3 is the Balance History tab, but no closed position shows in it")
                for note in draft.notes)

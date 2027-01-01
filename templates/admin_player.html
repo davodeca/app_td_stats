@@ -2,7 +2,7 @@
 {% from "_macros.html" import delta %}
 {% from "_admin.html" import said, record_list with context %}
 {% set nav = 'settings' %}{% set back = ('/admin', 'Players') %}
-{% set words = {'done': 'In', 'part': 'No equity yet', 'draft': 'Waiting to be checked', 'none': 'Nothing sent'} %}
+{% set words = {'done': 'Saved', 'part': 'No equity yet', 'draft': 'Waiting to be checked', 'none': 'Nothing sent'} %}
 {% set own_page = who.id == me.id %}
 {% macro off(what, label) %}<form method="post" action="/admin/players/{{ who.id }}/disconnect"><input type="hidden" name="what" value="{{ what }}"><button class="btn-link" type="submit">{{ label }}</button></form>{% endmacro %}
 {% block content %}

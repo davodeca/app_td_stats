@@ -8,13 +8,13 @@
   <li class="check-row is-{{ c.state }}">
     <span class="check-name">{{ c.name }}</span>
     <span class="check-state">{{ c.label }}</span>
-    <span class="check-body">
+    <div class="check-body">
       <span class="check-rule">{{ c.rule }}</span>
       {% if c.detail %}<span class="check-detail">{{ c.detail }}</span>{% endif %}
-      {% if c.unclear %}<span class="rule-unclear">Not certain: {{ c.unclear }}</span>{% endif %}
+      {% if c.unclear %}<details class="rule-unclear"><summary>Not certain</summary>{{ c.unclear }}</details>{% endif %}
       {% if c.share is not none and c.state in ('going', 'held') %}{{ gauge(c.share, 'good' if c.group == 'goal' else ('close' if c.share >= 60 else 'used')) }}{% endif %}
       {% if c.legs %}<span class="check-legs">{{ 'Trade' if c.legs|length == 1 else 'Trades' }} {{ c.legs[:6]|join(', ') }}{% if c.legs|length > 6 %} and {{ c.legs|length - 6 }} more{% endif %}</span>{% endif %}
-    </span>
+    </div>
     {% if c.url %}<a class="rule-src" href="{{ c.url }}" target="_blank" rel="noopener noreferrer">Source<span class="sr"> for {{ c.name|lower }}</span></a>{% endif %}
   </li>
   {% endfor %}
@@ -116,9 +116,10 @@
   <div class="section-head"><h2 class="section-title" id="odds-title">Chance of passing</h2><span class="chip">An estimate</span></div>
   {% if view.odds %}
   <p class="guess-line"><strong>{{ 'Over 95' if view.odds.passed >= 95 else 'Under 5' if view.odds.passed <= 5 else view.odds.passed }}%</strong> of the redraws passed{% if view.odds.failed %}, {{ view.odds.failed }}% broke a rule{% endif %}{% if view.odds.unfinished %}, {{ view.odds.unfinished }}% were still going{% endif %}.{% if view.odds.days %} Half of those that passed took {{ fmt.plural(view.odds.days, 'trading day') }} or fewer.{% endif %}</p>
-  <p class="legend">Your {{ fmt.plural(view.odds.from_days, 'trading day') }} ({{ fmt.plural(view.odds.from_trades, 'trade') }}) drawn again at random, many times, from where you stand now. It assumes you go on trading the way you did. Everything above this line is measured. This is not.</p>
+  <p class="legend">An estimate, if you go on trading the way you did.</p>
+  <details class="more"><summary>How it is worked out</summary><p class="dim">Your {{ fmt.plural(view.odds.from_days, 'trading day') }} ({{ fmt.plural(view.odds.from_trades, 'trade') }}) drawn again at random, many times, from where you stand now. Everything else on this page is measured; this is not.</p></details>
   {% else %}
-  <p class="dim">Not shown yet: it takes {{ enough[0] }} closed trades on {{ enough[1] }} days to say anything fair. You have {{ closed }}.</p>
+  <p class="dim">Shown after {{ enough[0] }} closed trades on {{ enough[1] }} days. You have {{ fmt.plural(closed, 'trade') }}.</p>
   {% endif %}
 </section>
 {% endif %}
@@ -143,7 +144,7 @@
 </details>
 {% endif %}
 {% elif res %}
-<p class="dim">The trades behind this challenge are no longer saved, so only its result is kept: {{ fmt.plural(res.trades, 'trade') }} on {{ fmt.plural(res.days, 'day') }}, {{ fmt.signed(dec(res.pnl)) }}.</p>
+<p class="dim">Its trades are no longer saved; only the result is kept: {{ fmt.plural(res.trades, 'trade') }} on {{ fmt.plural(res.days, 'day') }}, {{ fmt.signed(dec(res.pnl)) }}.</p>
 {% endif %}
 
 {% if row.mode == 'pro' and view.status == 'passed' %}
@@ -152,7 +153,7 @@
   {% if row.proof_path %}
   <p>{% if checker %}{{ checker.name }} looked at the picture on {{ fmt.long_day(row.proof_checked_at.date()) }}.{% else %}The picture is saved. It counts as real once another player has looked at it.{% endif %} <a class="link" href="/challenges/{{ row.id }}/proof">Open the picture</a></p>
   {% if can_check and not checker %}<form method="post" action="/challenges/{{ row.id }}/proof/check"><input type="hidden" name="looked" value="{{ proof_mark(row) }}"><button class="btn" type="submit">It shows {{ row.firm_name }}, passed</button></form>{% endif %}
-  {% else %}<p class="dim">Everything here is worked out from your saved trades. If {{ row.firm_name }} itself passed you, add a picture of its message or certificate.</p>{% endif %}
+  {% else %}<p class="dim">Did {{ row.firm_name }} itself pass you? Add a picture of its message or certificate.</p>{% endif %}
   {% if mine %}
   <form class="form-line" method="post" action="/challenges/{{ row.id }}/proof" enctype="multipart/form-data">
     <label class="sr" for="picture">A picture of the firm's result</label><input class="input" id="picture" type="file" name="picture" accept="image/*" required>
@@ -175,7 +176,7 @@
     <label class="label" for="zone">The clock on your charts</label>
     <span class="select"><select id="zone" name="zone">{% for name, words in zones %}<option value="{{ name }}"{% if loop.first %} selected{% endif %}>{{ words }}</option>{% endfor %}</select></span>
     <button class="btn" type="submit" data-busy="Saving…">Save</button>
-    <p class="field-hint">Set it to what TradingView shows at the bottom right of a chart. The day limits and news times of every challenge follow it.</p>
+    <p class="field-hint">As TradingView shows it at the bottom right of a chart. Day limits and news times follow it.</p>
   </form>
   {% endif %}
 </details>

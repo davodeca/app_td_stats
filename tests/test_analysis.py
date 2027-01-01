@@ -336,11 +336,11 @@ def test_trips_without_a_stop_are_named_when_others_have_one():
     b = run(fills)
     assert [("no_stop" in t.tags) for t in b.trips] == [False, True, True]
     assert flag(b, "stops_missing").text == (
-        "2 of 3 closed trips show no stop in the captures (trip 2, 3), so how much they risked is unknown."
+        "2 of 3 closed trips show no stop in the pictures (trip 2, 3), so how much they risked is unknown."
     )
     levels(fills[2], stop_loss="99")  # trip 2's entry
     assert flag(run(fills), "stops_missing").text == (
-        "1 of 3 closed trips shows no stop in the captures (trip 3), so how much it risked is unknown."
+        "1 of 3 closed trips shows no stop in the pictures (trip 3), so how much it risked is unknown."
     )
 
 

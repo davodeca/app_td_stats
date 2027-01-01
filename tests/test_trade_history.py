@@ -94,7 +94,7 @@ def test_a_block_cut_by_the_edge_is_joined_by_its_order_id():
     _, draft, view = draft_of(trade_screen(cut), trade_screen(prices()), trade_screen(sizes(), headers=RIGHT))
     assert [r.value("symbol") for r in draft.rows] == [SYMBOL, SYMBOL] and view.to_check == []
     _, draft, view = draft_of(trade_screen(cut))
-    assert draft.rows == [] and view.to_check == [] and any("whole of it" in note for note in draft.asks)
+    assert draft.rows == [] and view.to_check == [] and any("showing all of it" in note for note in draft.asks)
 
 
 def test_a_digit_the_readers_disagree_on_is_settled_by_the_arithmetic():
@@ -193,7 +193,7 @@ def test_pictures_that_show_no_trading_share_one_line():
               "trade_rows": [], "chart": NO_CHART}
     _, draft, view = draft_of(letter, letter, balance_of("Main"))
     assert view.to_check == [] and draft.asks == []
-    assert sum("captures 1 and 2" in note for note in draft.about) == 1
+    assert sum("pictures 1 and 2" in note for note in draft.about) == 1
 
 
 # --- the Balance History ----------------------------------------------------------------------------------
@@ -320,7 +320,7 @@ def test_a_clean_upload_needs_one_press_and_the_next_day_adds_to_it(sent):
          trade_screen(block(side="LONG", **OLD), who="Old one", equity="91,000.00"))
     html = client.get(f"/submit/{number}/confirm").text
     assert "Nothing to check" in html and "Two accounts in these pictures" not in html
-    assert "your saved days come from Main" in html and "2 orders in these captures were already saved" in html
+    assert "your saved days come from Main" in html and "2 orders in these pictures were already saved" in html
     assert client.post(f"/submit/{number}/confirm", data=fields_of(html), follow_redirects=False).status_code == 303
     with Made() as db:
         assert [t.order_id for t in db.scalars(select(Trade).order_by(Trade.id))][2:] == ["900010", "900011"]
