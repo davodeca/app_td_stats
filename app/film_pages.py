@@ -19,17 +19,19 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import activity, films, narrator, options, services, voting
+from . import activity, films, narrator, options, services, soundtrack, voting
 from . import main as web
 from .config import get_settings
 from .films import FilmError
 from .market_pages import ASKED_ON
 from .models import Film, Player
 from .narrator import NarratorError
+from .soundtrack import SoundError
 from .storage import Storage, StorageError
 
 router = APIRouter()
 MAX_VIDEO = 80 * 1024 * 1024
+MAX_SONG = 25 * 1024 * 1024
 MAX_VIDEO_SECONDS = 300
 PIECE = 2 * 1024 * 1024  # a video goes out in pieces of this size, so the server never holds all of it
 FAR = 365  # days
@@ -46,9 +48,14 @@ def pack(film: Film) -> dict:
     if scenes and films.voice_state(film) == "ready":
         name = film.voice.get("file")
         voice = f"/static/films/{name}?v={film.voice['of']}" if name else f"/films/{film.id}/voice?v={film.voice['of']}"
+    sound = films.sound_of(film) if scenes else {"kind": "none"}
+    track = films.track_of(film, scenes[-1]["to"]) if scenes else None
+    if track:
+        mix = sound["mix"] if sound["kind"] == "own" else None
+        track["url"] = f"/films/{film.id}/music?v={mix['key'][-12:-4]}" if mix else f"/static/films/{films.TWO['file']}?v={web.ASSET_VERSION}"
     return {
-        "id": film.id, "kind": film.kind, "scenes": scenes, "voice": voice, "skip": film.may_skip,
-        "music": {name: f"/static/films/{name}.mp3?v={web.ASSET_VERSION}" for name in films.MUSIC} if scenes and film.music else None,
+        "id": film.id, "kind": film.kind, "scenes": scenes, "voice": voice, "skip": film.may_skip, "track": track,
+        "music": {name: f"/static/films/{name}.mp3?v={web.ASSET_VERSION}" for name in films.MUSIC} if sound["kind"] == "moods" else None,
         "art": f"/static/films/art.svg?v={web.ASSET_VERSION}", "video": f"/films/{film.id}/video?v={film.video['key'][-12:]}" if film.video else None,
         "seen": f"/films/{film.id}/seen",
     }
@@ -113,6 +120,19 @@ def film_voice(request: Request, film_id: int, db: Session = Depends(web.get_db)
         data = storage.get(film.voice["key"])
     except StorageError as exc:
         raise HTTPException(404, "The recording is no longer in storage.") from exc
+    return Response(data, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=31536000, immutable"})
+
+
+@router.get("/films/{film_id:int}/music")
+def film_music(request: Request, film_id: int, db: Session = Depends(web.get_db), storage: Storage = Depends(web.storage_dependency)):
+    """The soundtrack mixed from the admin's two songs. The songs themselves are never handed out."""
+    mix = films.sound_of(film_for(request, db, film_id))["mix"]
+    if not mix:
+        raise HTTPException(404, "This film has no music of its own.")
+    try:
+        data = storage.get(mix["key"])
+    except StorageError as exc:
+        raise HTTPException(404, "The music is no longer in storage.") from exc
     return Response(data, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=31536000, immutable"})
 
 
@@ -226,7 +246,8 @@ def edit_page(request: Request, film_id: int, db: Session = Depends(web.get_db))
         "audiences": films.AUDIENCES, "arts": films.ARTS, "tones": films.TONES, "moods": films.MOODS, "voice": films.voice_state(film),
         "said": sum(map(narrator.words, films.lines(film.scenes))), "may_speak": bool(settings.gemini_api_key),
         "comes_with": films.built_in(film.key) is not None, "today": services.today(), "last_day": services.today() + timedelta(days=FAR),
-        "max_video": MAX_VIDEO // 1024 // 1024, "max_show": films.MAX_SHOW, "max_say": films.MAX_SAY,
+        "max_video": MAX_VIDEO // 1024 // 1024, "max_song": MAX_SONG // 1024 // 1024, "sound": films.sound_of(film), "sounds": films.SOUNDS,
+        "clock": soundtrack.clock, "max_show": films.MAX_SHOW, "max_say": films.MAX_SAY,
     })
 
 
@@ -237,7 +258,7 @@ def _scenes(form) -> list[dict]:
 
 
 @router.post("/admin/intro/{film_id:int}")
-async def save_film(request: Request, film_id: int, db: Session = Depends(web.get_db)):
+async def save_film(request: Request, film_id: int, db: Session = Depends(web.get_db), storage: Storage = Depends(web.storage_dependency)):
     """Save, and with it add, move or take away a scene: every button on the page keeps what was typed."""
     form = await request.form()
     person, _ = _admin(request, db)
@@ -259,7 +280,7 @@ async def save_film(request: Request, film_id: int, db: Session = Depends(web.ge
         at = f"#s-{max(0, n - 1)}"
     try:
         changed = films.save(db, person, film, str(form.get("title", "")), str(form.get("line", "")), str(form.get("link", "")), scenes,
-                             form.get("music") == "1", form.get("may_skip") == "1", services.now())
+                             film.music, form.get("may_skip") == "1", services.now())
     except FilmError as exc:
         return _back(request, film, error=str(exc))
     if changed:
@@ -267,6 +288,8 @@ async def save_film(request: Request, film_id: int, db: Session = Depends(web.ge
     done = "Saved." if changed else "Nothing changed."
     if changed and films.voice_state(film) == "old":
         done += " The narrator's words changed: record them again, or it plays with captions only."
+    if changed:
+        done += _mix_again(db, person, film, storage)
     return _back(request, film, done, at=at)
 
 
@@ -315,21 +338,106 @@ def film_action(request: Request, film_id: int, action: str, player_id: int = Fo
             key = f"films/{film.id}/voice-{uuid4().hex}.mp3"
             storage.put(key, data, "audio/mpeg")
             gone = [films.set_voice(db, person, film, {"key": key, **about}, now)]
-            done = "The narrator has read it. Preview it before you put it up."
+            done = "The narrator has read it. Preview it before you put it up." + _mix_again(db, person, film, storage)
         elif action == "voice-off":
             gone = [films.set_voice(db, person, film, None, now)]
-            done = "It plays with captions only."
+            done = "It plays with captions only." + _mix_again(db, person, film, storage)
+        elif action == "songs-off":
+            gone = films.drop_songs(db, person, film, now)
+            done = "Your songs are gone. It plays what it came with."
         elif action == "video-off":
             gone = [films.set_video(db, person, film, None, now)]
             done = "The video is gone. The scenes play again."
         else:
             raise HTTPException(404, "There is no such action.")
-    except (FilmError, NarratorError, StorageError) as exc:
+    except (FilmError, NarratorError, SoundError, StorageError) as exc:
         return _back(request, film, error=str(exc))
     for key in filter(None, gone):
         _forget(storage, key)
     activity.record(f"admin-film-{action}", request, by=person.name, film=title)
     return _back(request, to, done)
+
+
+@router.post("/admin/intro/{film_id:int}/files/music")
+def film_songs(request: Request, film_id: int, kind: str = Form("own"), song_0: Optional[UploadFile] = File(None), song_1: Optional[UploadFile] = File(None),
+               from_0: str = Form(""), from_1: str = Form(""), db: Session = Depends(web.get_db), storage: Storage = Depends(web.storage_dependency)):
+    """What plays under the film. With two songs of the admin's own, the soundtrack is mixed here and now."""
+    person, _ = _admin(request, db)
+    film, sent = _film(db, film_id), (song_0, song_1)
+    try:
+        if kind != "own":
+            changed = films.set_sound(db, person, film, kind, services.now())
+            return _back(request, film, "Saved. " + films.SOUNDS[kind] + "." if changed else "Nothing changed.", at="#sound")
+        starts = [soundtrack.moment(text) for text in (from_0, from_1)]
+        have = films.sound_of(film)["songs"]
+        with tempfile.TemporaryDirectory() as folder:
+            paths, songs = [Path(folder) / f"song-{n}" for n in (0, 1)], []
+            for n, (upload, path) in enumerate(zip(sent, paths)):
+                if upload is not None and upload.filename:
+                    _take(upload, path)
+                    songs.append({"key": "", "name": Path(upload.filename).stem[:60] or f"Song {n + 1}"})
+                elif len(have) == 2:
+                    path.write_bytes(storage.get(have[n]["key"]))
+                    songs.append({"key": have[n]["key"], "name": have[n]["name"]})
+                else:
+                    raise SoundError("Pick both songs.")
+            mix = _mix(film, paths, songs, starts, storage)
+            for n, song in enumerate(songs):
+                if not song["key"]:
+                    song["key"] = f"films/{film.id}/song-{uuid4().hex}"
+                    storage.put(song["key"], paths[n].read_bytes(), "application/octet-stream")
+        gone = films.set_songs(db, person, film, songs, mix, services.now())
+    except (FilmError, SoundError, StorageError) as exc:
+        return _back(request, film, error=str(exc), at="#sound")
+    for key in gone:
+        _forget(storage, key)
+    activity.record("admin-film-music", request, by=person.name, film=film.title)
+    return _back(request, film, f"Mixed. {songs[0]['name']} plays from {soundtrack.clock(songs[0]['at'])}, and {songs[1]['name']} takes over from "
+                 f"{soundtrack.clock(songs[1]['at'])}. Preview it, and write another moment if a part is not the one you want.", at="#sound")
+
+
+def _take(upload: UploadFile, path: Path) -> None:
+    size = 0
+    with path.open("wb") as out:
+        while chunk := upload.file.read(1024 * 1024):
+            size += len(chunk)
+            if size > MAX_SONG:
+                raise SoundError(f"A song can be {MAX_SONG // 1024 // 1024} MB at most.")
+            out.write(chunk)
+    if not size:
+        raise SoundError("That file is empty.")
+
+
+def _mix(film: Film, paths: list[Path], songs: list[dict], starts: list[Optional[float]], storage: Storage) -> dict:
+    """Listen to both, cut them for this film and keep the result. Writes where each one starts into `songs`."""
+    ffmpeg_bin, scenes = get_settings().ffmpeg_bin, films.timeline(film)
+    ends = scenes[-1]["to"] if scenes else 30.0
+    how = soundtrack.plan(*(soundtrack.listen(path, ffmpeg_bin) for path in paths), ends, [s["from"] for s in scenes[1:]], (starts[0], starts[1]))
+    for song, said, part in zip(songs, starts, (how.first, how.second)):
+        song.update({"said": said, "at": round(part[0], 2)})
+    key = f"films/{film.id}/mix-{uuid4().hex}.mp3"
+    storage.put(key, soundtrack.make(*paths, how, ffmpeg_bin), "audio/mpeg")
+    return {"key": key, "length": how.length, "change": how.change, "for": round(ends, 3)}
+
+
+def _mix_again(db: Session, person: Player, film: Film, storage: Storage) -> str:
+    """After a change to the film's length, its own songs are cut again. Returns what to tell the admin."""
+    sound, scenes = films.sound_of(film), films.timeline(film)
+    if not sound["mix"] or not scenes or abs(scenes[-1]["to"] - sound["mix"]["for"]) < 0.3:
+        return ""
+    try:
+        with tempfile.TemporaryDirectory() as folder:
+            paths = [Path(folder) / f"song-{n}" for n in (0, 1)]
+            for path, song in zip(paths, sound["songs"]):
+                path.write_bytes(storage.get(song["key"]))
+            songs = [dict(song) for song in sound["songs"]]
+            mix = _mix(film, paths, songs, [song.get("said") for song in songs], storage)
+            gone = films.set_songs(db, person, film, songs, mix, services.now())
+    except (SoundError, StorageError) as exc:
+        return f" Your songs could not be cut to the new length: {exc}"
+    for key in gone:
+        _forget(storage, key)
+    return " Your songs are cut to the new length."
 
 
 def _forget(storage: Storage, key: str) -> None:
@@ -388,6 +496,6 @@ def film_upload(request: Request, film_id: int, video: UploadFile = File(...), d
 
 
 @router.get("/admin/intro/{film_id:int}/{action}")
-@router.get("/admin/intro/{film_id:int}/files/video")
+@router.get("/admin/intro/{film_id:int}/files/{action}")
 def film_get(film_id: int, action: str = ""):
     return RedirectResponse(f"/admin/intro/{film_id}", status_code=303)

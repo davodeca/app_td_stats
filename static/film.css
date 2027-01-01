@@ -41,7 +41,7 @@
   .film-in.is-words { grid-template-columns: minmax(0, 1fr); padding-inline: 14vw; }
 }
 @media (orientation: portrait) {
-  .film-in { grid-template-rows: minmax(0, 10fr) minmax(0, 9fr); }
+  .film-in { padding-bottom: calc(max(15vh, 124px) + env(safe-area-inset-bottom)); grid-template-rows: minmax(0, 10fr) minmax(0, 9fr); }
   .film-in .film-art-box { order: -1; }
   .film-in .film-words { align-self: start; }
   .film-in.is-flip { grid-template-rows: minmax(0, 9fr) minmax(0, 10fr); }
@@ -59,7 +59,7 @@
 .film-art .lg { stroke: var(--g); } .film-art .lk { stroke: var(--k); }
 .film-art .thin { stroke-width: 5; } .film-art .fat { stroke-width: 20; } .film-art .soft { opacity: .22; }
 .film-art .dash { stroke-width: 6; stroke-dasharray: 34 14; }
-.film-art [data-m="draw"] { stroke-dasharray: 1; }
+.film-art [data-m="draw"] { stroke-dasharray: 1.02 2; }
 .film-art [data-m] { transform-box: fill-box; transform-origin: 50% 50%; }
 .film-art [data-m="turn"] { transform-box: view-box; }
 .film-art [data-m="tilt"] { transform-box: view-box; transform-origin: 50% 25.5%; }

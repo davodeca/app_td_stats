@@ -9,7 +9,9 @@ GEMINI_API_KEY. Writes static/films/voice-*.mp3 and static/films/voices.json.
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -28,8 +30,14 @@ def main() -> None:
             if not ask:
                 raise SystemExit(f"{wav} is missing. Run again with --ask to record it.")
             wav.write_bytes(narrator.speak(said, settings.gemini_api_key))
-        sound, about = narrator.record(said, "", settings.ffmpeg_bin, speaker=lambda *_: wav.read_bytes())
-        name = f"voice-{film['key']}.mp3"
+        read = wav.read_bytes()
+        if (speed := film.get("speed", 1)) != 1:  # the same voice a little quicker, at the same pitch
+            with tempfile.TemporaryDirectory() as there:
+                quick = Path(there) / "quick.wav"
+                subprocess.run([settings.ffmpeg_bin, "-hide_banner", "-loglevel", "error", "-y", "-i", str(wav), "-af", f"atempo={speed}", str(quick)], check=True)
+                read = quick.read_bytes()
+        sound, about = narrator.record(said, "", settings.ffmpeg_bin, speaker=lambda *_: read)
+        name = film.get("file") or f"voice-{film['key']}.mp3"
         (films.STATIC / name).write_bytes(sound)
         made[film["key"]] = {"file": name, **about}
         print(f"{name}: {about['length']} seconds, {len(sound) // 1024} KB")

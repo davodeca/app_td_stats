@@ -45,6 +45,27 @@
   <p class="dim">{% if may_speak %}{{ fmt.plural(said, 'word') }} for the voice to read. It takes up to a minute and one request of the free daily limit.{% else %}The server has no Gemini key, so it cannot record.{% endif %}</p>
 </section>
 
+<section class="section" id="sound" aria-labelledby="sound-title">
+  <div class="section-head"><h2 class="label" id="sound-title">Music</h2><span class="page-meta">{{ sounds[sound.kind] }}</span></div>
+  <form class="form-line" method="post" action="/admin/intro/{{ film.id }}/files/music">
+    <span class="select"><select name="kind" aria-label="Music">{% for key, word in sounds.items() if key != 'own' or sound.mix %}<option value="{{ key }}"{% if key == sound.kind %} selected{% endif %}>{{ word }}</option>{% endfor %}</select></span><button class="btn" type="submit">Use it</button>
+  </form>
+  <details class="more"{% if sound.songs %} open{% endif %}><summary>{{ 'Your two songs' if sound.songs else 'Use two songs of your own' }}</summary>
+    <form class="form is-wide" method="post" action="/admin/intro/{{ film.id }}/files/music" enctype="multipart/form-data">
+      <input type="hidden" name="kind" value="own">
+      <div class="pair-grid">
+        {% for n, name in ((0, 'First song'), (1, 'Second song')) %}{% set song = sound.songs[n] if sound.songs else none %}
+        <div class="field"><label class="label" for="song-{{ n }}">{{ name }}{% if song %}: {{ song.name }}{% endif %}</label><input class="input" id="song-{{ n }}" type="file" name="song_{{ n }}" accept="audio/*"{% if not song %} required{% endif %}>
+          <label class="field-hint" for="from-{{ n }}">Its best part starts at{% if song and song.said is none %} (found: {{ clock(song.at) }}){% endif %}</label><input class="input input-time" id="from-{{ n }}" name="from_{{ n }}" inputmode="text" maxlength="8" autocomplete="off" placeholder="finds it" value="{{ clock(song.said) if song and song.said is not none else '' }}"></div>
+        {% endfor %}
+      </div>
+      <div><button class="btn{% if not sound.songs %} btn-primary{% endif %}" type="submit" data-busy="Mixing…">{{ 'Mix again' if sound.songs else 'Mix them' }}</button></div>
+    </form>
+    {% if sound.songs %}{{ act('songs-off', 'Take them out', 'btn-link') }}{% endif %}
+    <p class="dim">The app finds the best part of each, plays both whole and changes between them on a cut. Up to {{ max_song }} MB a song. Use only music you have the rights to.</p>
+  </details>
+</section>
+
 <section class="section" aria-labelledby="video-title">
   <div class="section-head"><h2 class="label" id="video-title">Your own video</h2>{% if film.video %}<span class="page-meta">{{ film.video.name or 'Uploaded' }}</span>{% endif %}</div>
   <form class="form-line" method="post" action="/admin/intro/{{ film.id }}/files/video" enctype="multipart/form-data">
@@ -63,7 +84,7 @@
     <label class="field"><span class="label">One line under it</span><input class="input" name="line" maxlength="140" value="{{ film.line }}" autocomplete="off"></label>
     <label class="field"><span class="label">Page it leads to</span><input class="input" name="link" maxlength="120" value="{{ film.link }}" placeholder="/market" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
   </div>
-  <div class="film-checks"><label class="check"><input type="checkbox" name="music" value="1"{% if film.music %} checked{% endif %}> Music</label>
+  <div class="film-checks">
     <label class="check"><input type="checkbox" name="may_skip" value="1"{% if film.may_skip %} checked{% endif %}> May be skipped</label></div>
   <ol class="film-scenes">
     {% for s in film.scenes %}{% set n = loop.index0 %}

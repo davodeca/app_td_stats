@@ -24,8 +24,8 @@ from .gemini import API_ROOT, GeminiError, classify_429
 
 MODEL = "gemini-3.8-flash-tts"
 VOICE = "en-gb-tutor-12"  # British, low and unhurried; from the model's own list of voices
-STYLE = ("calm, composed and precise, with quiet authority and a trace of dry wit; close to the microphone; "
-         "an even, steady pace that keeps moving; never slow, never rushed, never cheerful")
+STYLE = ("clear and brisk, like a friend who knows the app showing it to another; confident and warm, close to the "
+         "microphone; a quick, even pace with short stops; no drama, never sing-song, never shouted")
 PAUSE = " <long pause> "
 MAX_WORDS = 400
 STEP = 0.01  # seconds per loudness reading

@@ -947,10 +947,10 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     with new_session() as db:
         number = {f.key: f.id for f in db.scalars(select(Film)) if f.key}
     must(rival.get("/admin/intro").status_code == 403, "a player should not open the films' desk")
-    snap("admin_intro", "/admin/intro", expect=["Your briefing", "new accounts only", "The market vote", "Draft", "Start a film"])
+    snap("admin_intro", "/admin/intro", expect=["How it works", "new accounts only", "The market vote", "Draft", "Start a film"])
     snap("admin_film", f"/admin/intro/{number['main']}", expect=["Who has seen it", "Recorded", "Words and scenes", "You: preview only"])
     snap("admin_film_draft", f"/admin/intro/{number['market-vote']}", expect=["Put it up", "Delete this film"])
-    snap("films", "/films", by=rival, expect=["Your briefing"])
+    snap("films", "/films", by=rival, expect=["How it works"])
     snap("film", f"/films/{number['main']}", by=rival, expect=["Read it instead", "Play"])
     client.post(f"/admin/intro/{number['market-vote']}/publish")
     snap("admin_film_up", f"/admin/intro/{number['market-vote']}", expect=["It is up", "Show everyone again"])
@@ -958,7 +958,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     must(rival.post(f"/films/{number['market-vote']}/seen", data={"do": "skipped"}).status_code == 204, "a film can be put away")
     must("film-new" not in rival.get("/").text, "a film put away should not come back")
     client.post(f"/admin/intro/{number['main']}/again")
-    snap("film_due", "/", by=rival, expect=["Your briefing", "with sound"])
+    snap("film_due", "/", by=rival, expect=["How it works", "with sound"])
     must("data-stage" not in client.get("/").text, "the admin is never shown a film")
     rival.post(f"/films/{number['main']}/seen", data={"do": "completed", "at": "100"})
     must("data-stage" not in rival.get("/").text, "a film seen to the end should not come back")

@@ -3,8 +3,9 @@
    One clock drives everything. A scene is drawn from its words and one drawing of
    static/films/art.svg, and every movement is an animation that is never started, only set to the
    film's time, so pausing, going back and one exact picture at any moment come for free. The
-   sound runs on the same clock: three loops of music on top of each other, turned up and down with
-   the scenes, the narrator line by line, and the drop where the cuts begin. Without sound (not
+   sound runs on the same clock: the narrator line by line over one continuous piece of music
+   (film.track), or over three loops on top of each other, turned up and down with the scenes, and
+   the drop where the cuts begin. Without sound (not
    allowed, not there, turned off) the pictures and the captions say the same. */
 (function () {
   "use strict";
@@ -12,7 +13,7 @@
   var MOVE = 0.42;  // seconds a scene takes to come in
   var EASE = "cubic-bezier(.72, 0, .16, 1)", OUT = "cubic-bezier(.16, 1, .3, 1)";
   var LEVELS = { 1: [0.9, 0, 0], 2: [0.75, 0.75, 0], 3: [0.55, 0.7, 0.62], 4: [0, 0, 0] };
-  var SPOKEN = 0.34;  // the music steps back while the narrator speaks
+  var SPOKEN = 0.34, UNDER = 0.3;  // the music steps back while the narrator speaks: the loops, the one piece
   var COMES = [["0 100%", "0 -22%"], ["100% 0", "-22% 0"], ["0 -100%", "0 22%"], ["-100% 0", "22% 0"]];
   var ICONS = { pause: "M8 5v14M16 5v14", play: "M8 5l11 7-11 7z" };
   var art = null;
@@ -52,7 +53,7 @@
       case "rise": return [[{ transform: "scaleY(0)" }, { transform: "scaleY(1)" }], 0.5, OUT];
       case "wide": return [[{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }], 0.45, OUT];
       case "pop": return [[{ transform: "scale(0)" }, { transform: "scale(1)" }], 0.35, "cubic-bezier(.3, 1.5, .5, 1)"];
-      case "draw": return [[{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], Math.min(1.4, long * 0.6), "cubic-bezier(.6, 0, .2, 1)"];
+      case "draw": return [[{ strokeDashoffset: 1.02 }, { strokeDashoffset: 0 }], Math.min(1.4, long * 0.6), "cubic-bezier(.6, 0, .2, 1)"];
       case "fall": return [[{ transform: "scale(2.6)", opacity: 0 }, { transform: "scale(1)", opacity: 1, offset: 0.62 }, { transform: "scale(1.03)", opacity: 1, offset: 0.76 }, { transform: "scale(1)", opacity: 1 }], 0.42, "cubic-bezier(.7, 0, .9, .4)"];
       case "beam": return [[{ transform: "translateY(26px)" }, { transform: "translateY(352px)" }], Math.max(1.4, long * 0.8), "cubic-bezier(.45, 0, .55, 1)"];
       case "slip": return [[{ transform: "translateY(-120px)" }, { transform: "translateY(0)", offset: 0.45 }, { transform: "translateY(0)", offset: 0.6 }, { transform: "translateY(150px)" }], Math.min(2.2, long * 0.7), "ease-in-out"];
@@ -220,6 +221,7 @@
       if (loads) return loads;
       var list = {};
       if (film.voice) list.voice = film.voice;
+      if (film.track) list.track = film.track.url;
       Object.keys(film.music || {}).forEach(function (name) { list[name] = film.music[name]; });
       loads = Promise.all(Object.keys(list).map(function (name) {
         return fetch(list[name], { credentials: "same-origin" }).then(function (r) {
@@ -253,12 +255,37 @@
       return s;
     }
 
+    // One piece under the whole film: back while the narrator speaks, up between the lines, and on
+    // after the last picture until its part is over.
+    function play(t, zero, when) {
+      var level = ctx.createGain(), s = source("track", level), round = film.track.round, last = scenes[scenes.length - 1];
+      if (!s) return;
+      var stop = Math.max(total, film.track.until), from = t;
+      level.connect(master);
+      level.gain.setValueAtTime(t ? 0 : 0.8, ctx.currentTime);
+      scenes.forEach(function (scene) {
+        if (scene.to <= t) return;
+        level.gain.setTargetAtTime(scene.cue ? UNDER : 0.8, when(scene.from + (scene.cue ? 0.12 : 0)), 0.09);
+        if (scene.cue) level.gain.setTargetAtTime(scene === last ? 0.9 : 0.62, when(scene.from + 0.22 + scene.cue[1]), 0.14);
+      });
+      if (stop < s.buffer.duration - 0.5 || round) level.gain.setTargetAtTime(0, when(stop), 0.45);
+      if (round) {
+        s.loop = true;
+        s.loopStart = round[0];
+        s.loopEnd = round[1];
+        if (t > round[1]) from = round[0] + (t - round[0]) % (round[1] - round[0]);
+      }
+      if (from < s.buffer.duration) s.start(zero, from);
+      if (round) s.stop(when(stop + 3));
+    }
+
     // Everything still to come, from `t` on, laid out on the sound clock.
     function lay(t) {
       hush();
       var zero = ctx.currentTime + 0.06;
       ctxFrom = zero - t;
       var when = function (s) { return Math.max(zero, ctxFrom + s); };
+      if (film.track) play(t, zero, when);
       ["still", "pulse", "drive"].forEach(function (name, n) {
         var level = ctx.createGain(), s = source(name, level);
         if (!s) return;
@@ -324,7 +351,7 @@
     }
 
     function go() {
-      if (over) { over = false; now = 0; find("end").hidden = true; if (ctx) lay(0); }
+      if (over) { over = false; now = 0; find("end").hidden = true; if (ctx && ctx.state !== "closed") lay(0); }
       playing = true;
       mark = performance.now();
       if (clip) clip.play().catch(function () {});
@@ -424,8 +451,16 @@
       playing = false;
       cancelAnimationFrame(tick);
       if (clip) clip.pause();
-      if (ctx) { hush(); ctx.close(); }
+      quiet();
       root.close();
+    }
+
+    function quiet() {  // the music leaves, it is not cut
+      var going = ctx;
+      if (!going || going.state === "closed") return;
+      master.gain.cancelScheduledValues(going.currentTime);
+      master.gain.setTargetAtTime(0, going.currentTime, 0.09);
+      if (going.state === "suspended") going.close(); else setTimeout(function () { going.close(); }, 450);
     }
 
     function again() {  // the same stage, opened a second time on its own page
@@ -444,6 +479,7 @@
 
     find("start").addEventListener("click", begin);
     root.querySelectorAll("[data-leave], [data-skip]").forEach(function (b) { b.addEventListener("click", close); });
+    root.querySelectorAll("[data-end] a").forEach(function (a) { a.addEventListener("click", quiet); });
     find("play").addEventListener("click", function () { if (playing) hold(); else go(); });
     find("words").addEventListener("click", function () { words = !words; keep("words", words); this.setAttribute("aria-pressed", String(words)); show(now); });
     find("sound").addEventListener("click", function () {
@@ -472,7 +508,10 @@
       if (event.key === "ArrowRight" || event.key === "ArrowLeft") { event.preventDefault(); seek(Math.max(0, Math.min(total - 0.1, now + (event.key === "ArrowRight" ? 5 : -5)))); }
       stir();
     });
-    document.addEventListener("visibilitychange", function () { if (document.hidden && playing) hold(); });
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden) return;
+      if (playing) hold(); else if (over && !left) quiet();
+    });
     window.addEventListener("resize", function () {
       if (clip || !begun) return;
       built.forEach(function (made) { if (made) made.node.remove(); });

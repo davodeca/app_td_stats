@@ -11,6 +11,7 @@ import io
 import json
 import re
 import subprocess
+import sys
 import wave
 from datetime import timedelta, timezone
 from html import unescape
@@ -22,7 +23,7 @@ import pytest
 from sqlalchemy import select
 
 from app import main  # first: the page modules join it at its end
-from app import film_pages, film_scripts, films, narrator, options, services
+from app import film_pages, film_scripts, films, narrator, options, services, soundtrack
 from app.films import FilmError
 from app.models import AdminLog, Film, FilmView, Participant, Player
 from app.storage import LocalStorage
@@ -92,7 +93,7 @@ def owed(db, name, now):
 # ---------------------------------------------------------------------------
 
 def test_the_films_come_with_the_app_once_and_only_the_introduction_is_up(db, clock):
-    assert films.install(db, clock.now) == ["Your briefing", "The market vote", "Find a prop firm"]
+    assert films.install(db, clock.now) == ["How it works", "The market vote", "Find a prop firm"]
     assert films.install(db, clock.now + DAY) == []
     assert {f.key: f.state for f in db.scalars(select(Film))} == {"main": "live", "market-vote": "draft", "firm-search": "draft"}
 
@@ -223,7 +224,7 @@ def test_a_deleted_film_stays_away_after_a_restart(made):
 def test_the_films_that_ship_are_whole():
     made = json.loads((films.STATIC / "voices.json").read_text(encoding="utf-8"))
     art = (films.STATIC / "art.svg").read_text(encoding="utf-8")
-    assert {a for a in films.ARTS if a} == set(re.findall(r'<g id="([a-z]+)">', art))
+    assert {a for a in films.ARTS if a} == set(re.findall(r'<g id="([a-z-]+)">', art))
     assert all((films.STATIC / f"{name}.mp3").stat().st_size > 5000 for name in films.MUSIC)
     for script in film_scripts.BUILT_IN:
         voice, said = made[script["key"]], films.lines(script["scenes"])
@@ -233,21 +234,61 @@ def test_the_films_that_ship_are_whole():
         assert not re.search(r"tradebattle", " ".join(said), re.I)  # the words sent to the voice name nobody
         assert [films.clean_scene(s, 1) for s in script["scenes"]] == script["scenes"]
         length = films.seconds(Film(kind=script["kind"], scenes=script["scenes"], voice=voice))
-        assert length < 120 if script["kind"] == "intro" else length < 30
+        assert length < 45 if script["kind"] == "intro" else length < 30
 
+
+def test_the_introduction_changes_its_music_on_a_cut_and_plays_both_sides_whole():
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import make_film_track as track
+
+    two, script = films.TWO, film_scripts.MAIN
+    assert two["beat"] == pytest.approx(track.BEAT) and two["change"] == pytest.approx(track.CHANGE * track.BAR)
+    assert two["end"] == pytest.approx(track.END * track.BAR) and two["length"] == pytest.approx(track.LENGTH)
+    made = json.loads((films.STATIC / "voices.json").read_text(encoding="utf-8"))["main"]
+    film = Film(key="main", scenes=script["scenes"], voice=made, music=True)
+    scenes = films.timeline(film)
+    assert any(s["from"] == pytest.approx(two["change"], abs=0.01) for s in scenes)  # the turn is a cut of the film
+    assert scenes[-1]["to"] == pytest.approx(two["end"], abs=0.01)  # the last picture is the last hit
+    assert films.track_of(film, scenes[-1]["to"]) == {"until": pytest.approx(two["length"])}
+    short, long = films.track_of(film, 30.0), films.track_of(film, 70.0)
+    assert short["until"] == pytest.approx(two["whole"], abs=0.001)  # a shorter film does not cut the second best part
+    assert long["until"] == 70.0 and long["round"] == [pytest.approx(two["change"], abs=0.001), pytest.approx(two["end"], abs=0.001)]
 
 def test_every_cut_lands_on_the_beat_and_the_drop_on_a_bar():
     script = film_scripts.MAIN
     made = json.loads((films.STATIC / "voices.json").read_text(encoding="utf-8"))["main"]
-    scenes = films.timeline(Film(scenes=script["scenes"], voice=made))
+    scenes = films.timeline(Film(key="main", scenes=script["scenes"], voice=made, music=True))
     for before, after in zip(scenes, scenes[1:]):
         assert before["to"] == after["from"]
-        assert abs(after["from"] / films.BEAT - round(after["from"] / films.BEAT)) < 1e-3
+        beats = after["from"] / films.TWO["beat"]
+        assert abs(beats - round(beats)) < 1e-2
         if before["cue"]:
-            assert before["to"] - before["from"] >= films.LEAD + before["cue"][1] + 0.3  # nobody is cut off
-    drop = next(s for s in scenes if s["mood"] == 4)
-    assert abs(drop["from"] / films.BAR - round(drop["from"] / films.BAR)) < 1e-3
+            assert before["to"] - before["from"] >= films.LEAD + before["cue"][1] + films.BREATH - 0.01  # nobody is cut off
 
+
+def test_the_drop_waits_for_a_bar():
+    scene = {"show": "One", "say": "", "art": "", "tone": "red", "mood": 1, "secs": 2.0}
+    scenes = films.timeline(Film(scenes=[scene, scene, {**scene, "mood": 4}], voice=None, music=True))
+    assert abs(scenes[2]["from"] / films.BAR - round(scenes[2]["from"] / films.BAR)) < 1e-3
+
+
+def test_an_introduction_nobody_changed_makes_room_for_the_new_one(made, monkeypatch):
+    older = [{"show": "Good evening.", "say": "Good evening.", "art": "", "tone": "dark", "mood": 1, "secs": 0}]
+    monkeypatch.setitem(film_scripts.MAIN, "was", (films.version(older),))
+    installed(made)
+    with made() as db:
+        film = the(db, "main")
+        film.title, film.scenes, film.voice = "An older one", older, {"file": "voice-main.mp3", "of": "x", "cues": [], "length": 1}
+        db.commit()
+    installed(made)
+    with made() as db:
+        film = the(db, "main")
+        assert film.title == "How it works" and film.scenes == film_scripts.MAIN["scenes"] and films.voice_state(film) == "ready"
+        film.title, film.scenes = "My own", [{**older[0], "show": "Hello."}]
+        db.commit()
+    installed(made)
+    with made() as db:
+        assert the(db, "main").title == "My own"  # the admin's words are never replaced
 
 def test_without_a_recording_a_scene_lasts_as_long_as_it_takes_to_read():
     scenes = [{"show": "One", "say": "A short line.", "art": "", "tone": "red", "mood": 1, "secs": 0},
@@ -388,7 +429,7 @@ def test_a_draft_is_for_the_admin_alone_and_a_preview_leaves_no_trace(made, ente
     with made() as db:
         assert db.scalars(select(FilmView)).all() == []
     shelf = enter(SAM).get("/films").text
-    assert "Your briefing" in shelf and "Find a prop firm" not in shelf
+    assert "How it works" in shelf and "Find a prop firm" not in shelf
 
 
 ADMIN_PAGES = ("", "/{n}")
@@ -474,6 +515,111 @@ def test_the_narrator_records_a_changed_film_and_the_old_file_goes(made, enter, 
     assert "Try again tomorrow" in client.post(f"/admin/intro/{number}/voice").text
     with made() as db:
         assert films.voice_state(the(db, "market-vote")) == "ready"  # the last good one stays
+
+
+def song(path, *parts):
+    """A made-up song: (seconds, loudness, tone) after one another, with a beat in it."""
+    rate, out = 22050, []
+    for seconds, loud, tone in parts:
+        t = np.arange(int(seconds * rate)) / rate
+        out.append(loud * np.sin(2 * np.pi * tone * t) * (0.55 + 0.45 * np.exp(-8 * (t % 0.5))))
+    with wave.open(str(path), "wb") as file:
+        file.setnchannels(1)
+        file.setsampwidth(2)
+        file.setframerate(rate)
+        file.writeframes((np.concatenate(out) * 32000).astype("<i2").tobytes())
+    return path
+
+
+def test_the_best_part_of_each_song_is_found_and_kept_whole(tmp_path):
+    first = song(tmp_path / "one.wav", (30, 0.15, 220), (26, 0.8, 220), (20, 0.15, 220))
+    second = song(tmp_path / "two.wav", (12, 0.1, 440), (40, 0.7, 440))
+    one, two = (soundtrack.listen(path, "ffmpeg") for path in (first, second))
+    how = soundtrack.plan(one, two, 41.67, [1.6, 10.0, 21.67, 24.5, 38.0])
+    assert how.change == 21.67 and how.length == pytest.approx(41.67 + soundtrack.TAIL, abs=0.01)
+    assert 29.5 <= how.first[0] <= 34.5 and how.first[1] - how.first[0] == pytest.approx(21.67, abs=0.01)
+    assert how.first[1] <= 56.5 and 11.5 <= how.second[0] <= 26.5  # inside the loud stretch of each
+    told = soundtrack.plan(one, two, 41.67, [], (5.0, None))
+    assert told.first[0] == 5.0 and told.change == pytest.approx(41.67 / 2, abs=0.001)
+    mix = soundtrack.blend(first, second, how, "ffmpeg")
+    level = lambda a, b: float(np.sqrt((mix[:, int(a * soundtrack.RATE):int(b * soundtrack.RATE)] ** 2).mean()))
+    around = [level(t, t + 0.5) for t in np.arange(1, 40, 0.5)]
+    assert min(around) > 0.6 * max(around)  # no hole and no jump, the change included
+    assert np.abs(mix).max() < 1 and level(45.4, 45.6) < 0.02
+
+
+@pytest.mark.parametrize("text, seconds", [("", None), ("1:05", 65), ("65", 65), ("0:07.5", 7.5), ("7,5", 7.5)])
+def test_a_moment_is_read_as_people_write_it(text, seconds):
+    assert soundtrack.moment(text) == seconds
+
+
+@pytest.mark.parametrize("text", ["soon", "-3", "nan", "99:00", "1:2:3", "inf"])
+def test_a_moment_that_is_none_is_refused(text):
+    with pytest.raises(soundtrack.SoundError):
+        soundtrack.moment(text)
+
+
+def test_two_songs_of_the_admins_own_play_under_the_film(made, enter, storage, tmp_path):
+    installed(made)
+    with made() as db:
+        number = the(db, "main").id
+        assert film_pages.pack(the(db, "main"))["track"]["url"].startswith("/static/films/two-sides.mp3")
+    one = song(tmp_path / "one.wav", (10, 0.2, 220), (25, 0.8, 220)).read_bytes()
+    two = song(tmp_path / "two.wav", (5, 0.2, 440), (30, 0.8, 440)).read_bytes()
+    client, address = enter(ANN), f"/admin/intro/{number}/files/music"
+    send = lambda a, b, **data: unescape(client.post(address, data=data, files={"song_0": ("../<b>One.wav", a, "audio/wav"), "song_1": ("Two.wav", b, "audio/wav")}).text)
+    assert "could not be played" in send(b"#EXTM3U\nfile:///etc/passwd\n", two)
+    assert "at least 20 seconds" in send(song(tmp_path / "s.wav", (3, 0.5, 220)).read_bytes(), two)
+    assert "Write the moment like 1:05" in send(one, two, from_0="later")
+    assert "Pick both songs." in client.post(address, data={"kind": "own"}).text
+    with made() as db:
+        assert films.sound_of(the(db, "main"))["kind"] == "two" and not options.read(db, "intro")["sound"]
+    page = send(one, two)
+    assert "Mixed." in page and "Two takes over from" in page and "<b>One" not in client.get(f"/admin/intro/{number}").text
+    with made() as db:
+        sound, pack = films.sound_of(the(db, "main")), film_pages.pack(the(db, "main"))
+        assert sound["kind"] == "own" and pack["track"]["url"].startswith(f"/films/{number}/music?v=") and pack["music"] is None
+        assert sound["mix"]["change"] == pytest.approx(films.TWO["change"], abs=0.01)
+        kept = [sound["mix"]["key"], *(s["key"] for s in sound["songs"])]
+    heard = enter(SAM).get(f"/films/{number}/music")
+    assert heard.status_code == 200 and heard.headers["content-type"] == "audio/mpeg" and "private" in heard.headers["cache-control"]
+    assert len(heard.content) > 300_000
+    assert enter(SAM).post(address, data={"kind": "none"}).status_code == 403
+    client = enter(ANN)
+    assert "Mixed. " in client.post(address, data={"kind": "own", "from_0": "0:02"}).text  # the same songs, another moment
+    with made() as db:
+        sound = films.sound_of(the(db, "main"))
+        assert sound["songs"][0]["at"] == 2.0 and [s["key"] for s in sound["songs"]] == kept[1:]
+    with pytest.raises(Exception, match="missing"):
+        storage.get(kept[0])
+    assert "Saved. No music." in client.post(address, data={"kind": "none"}).text
+    with made() as db:
+        pack = film_pages.pack(the(db, "main"))
+        assert pack["track"] is None and pack["music"] is None
+    client.post(address, data={"kind": "own", "from_0": ""})
+    assert "came with" in client.post(f"/admin/intro/{number}/songs-off").text
+    with pytest.raises(Exception, match="missing"):
+        storage.get(kept[1])
+    with made() as db:
+        assert films.sound_of(the(db, "main"))["kind"] == "two"
+    assert enter(SAM).get(f"/films/{number}/music").status_code == 404
+
+
+def test_own_songs_follow_the_film_when_its_length_changes(made, enter, storage, tmp_path):
+    installed(made)
+    with made() as db:
+        number = the(db, "main").id
+    client = enter(ANN)
+    files = {f"song_{n}": (f"{n}.wav", song(tmp_path / f"{n}.wav", (30, 0.6, 220 * (n + 1))).read_bytes(), "audio/wav") for n in (0, 1)}
+    client.post(f"/admin/intro/{number}/files/music", files=files)
+    with made() as db:
+        before = films.sound_of(the(db, "main"))["mix"]
+    form = fields(client.get(f"/admin/intro/{number}").text)
+    page = client.post(f"/admin/intro/{number}", data={**form, "do": "drop-1"}).text
+    assert "cut to the new length" in page
+    with made() as db:
+        after = films.sound_of(the(db, "main"))["mix"]
+        assert after["key"] != before["key"] and after["for"] != before["for"]
 
 
 def test_an_own_video_plays_in_pieces_and_only_what_every_phone_plays_is_taken(made, enter, storage, tmp_path):

@@ -8,6 +8,7 @@ skipped or closed. The admin is never shown either; they preview. No web here.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 from dataclasses import dataclass
@@ -16,7 +17,7 @@ from pathlib import Path
 from typing import Mapping, Optional, Sequence
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from . import film_scripts, narrator, options
 from .models import Film, FilmView, Player
@@ -26,7 +27,9 @@ KINDS = {"intro": "Introduction", "update": "New feature"}
 AUDIENCES = {"new": "New accounts only", "all": "Everyone, once"}
 ARTS = {"": "Words only", "figure": "Figure", "door": "Doorway", "table": "Table", "target": "Target", "clock": "Clock",
         "phone": "Phone", "scan": "Paper being read", "stamp": "Stamp", "scales": "Scales", "ballot": "Ballot box",
-        "cup": "Cup", "candles": "Candles", "folder": "File", "lock": "Lock", "line": "Rising line", "mark": "The app's mark"}
+        "app": "The app", "tap-week": "Tap Week", "tap-submit": "Tap Submit", "tap-challenge": "Tap Challenge",
+        "tap-breakdown": "Tap Breakdown", "tap-you": "Tap You", "days": "Pick a day", "pictures": "Send pictures", "check": "Check a line",
+        "save": "Save", "rest": "No trades", "cup": "Cup", "candles": "Candles", "folder": "File", "lock": "Lock", "line": "Rising line", "mark": "The app's mark"}
 TONES = {"red": "Red", "dark": "Dark"}
 MOODS = {1: "Still", 2: "A pulse", 3: "Driving", 4: "The drop"}
 DONE = ("skipped", "completed")
@@ -35,9 +38,13 @@ REST = timedelta(hours=12)  # between the introduction and the first short film
 MAX_SCENES, MAX_SHOW, MAX_SAY = 40, 90, 260
 BEAT = 60 / 128  # the music's beat (scripts/make_film_music.py); every cut lands on one
 BAR = 4 * BEAT
-LEAD, BREATH = 0.22, 0.5  # quiet before and after a spoken line, in seconds
+LEAD, BREATH = 0.22, 0.3  # quiet before and after a spoken line, in seconds
 STATIC = Path(__file__).resolve().parent.parent / "static" / "films"
 MUSIC = ("still", "pulse", "drive", "drop", "rise", "hit")
+SOUNDS = {"two": "Two sides: one piece in two parts", "moods": "Follows each scene", "own": "Your own two songs", "none": "No music"}
+# The piece in two parts (scripts/make_film_track.py), in seconds: when it changes, when the second side's
+# best part is over, when it ends, and how long the file is with its echo.
+TWO = {"file": "two-sides.mp3", "beat": 60 / 144, "change": 13 * 240 / 144, "whole": 21 * 240 / 144, "end": 25 * 240 / 144, "length": 25 * 240 / 144 + 5}
 
 
 class FilmError(ValueError):
@@ -58,13 +65,38 @@ def built_in(key: Optional[str]) -> Optional[dict]:
     return next((film for film in film_scripts.BUILT_IN if film["key"] == key), None)
 
 
+def version(scenes: Sequence[Mapping]) -> str:
+    """Changes with any word, drawing or time of a script."""
+    return hashlib.sha256(json.dumps(list(scenes), sort_keys=True).encode("utf-8")).hexdigest()[:16]
+
+
+def renew(db: Session, now: datetime) -> list[str]:
+    """Where a film still stands as an earlier version of the app brought it, the new version takes its place.
+    One the admin wrote in, or gave a video of its own, stays as it is."""
+    done = []
+    for script in film_scripts.BUILT_IN:
+        film = db.scalar(select(Film).where(Film.key == script["key"])) if script.get("was") else None
+        if film is None or film.video or version(film.scenes) not in script["was"]:
+            continue
+        options.log(db, None, "intro", f"{film.title} became {script['title']}", {"title": film.title}, {"title": script["title"]})
+        _as_it_comes(film, script, now)
+        done.append(script["title"])
+    return done
+
+
+def _as_it_comes(film: Film, script: Mapping, now: datetime) -> None:
+    film.title, film.line, film.link = script["title"], script["line"], script.get("link", "")
+    film.scenes, film.voice, film.changed_at = script["scenes"], _made().get(script["key"]), now
+
+
 def install(db: Session, now: datetime) -> list[str]:
     """Add the films the app comes with, once. Runs at every start; one the admin removed stays away.
+
 
     The introduction is live from this moment for accounts made after it; the short films wait
     as drafts until the admin puts them up."""
     have, gone = set(db.scalars(select(Film.key))), options.read(db, "intro")["gone"]
-    added = []
+    added = renew(db, now)
     for script in film_scripts.BUILT_IN:
         if script["key"] in have or script["key"] in gone:
             continue
@@ -201,13 +233,89 @@ def _up(moment: float, step: float) -> float:
     return math.ceil(moment / step - 1e-6) * step
 
 
+# ---------------------------------------------------------------------------
+# The music
+# ---------------------------------------------------------------------------
+
+def sound_of(film: Film) -> dict:
+    """What plays under the film: {"kind": one of SOUNDS, and for the admin's own songs "songs" and "mix"}.
+
+    Kept in the settings beside the films that were deleted, one entry per film that differs from how it came."""
+    db = object_session(film)
+    kept = options.read(db, "intro")["sound"].get(str(film.id), {}) if db is not None and film.id else {}
+    kind = kept.get("kind") or (built_in(film.key) or {}).get("sound", "moods")
+    return {"songs": [], "mix": None, **kept, "kind": "none" if not film.music else kind}
+
+
+def keep_sound(db: Session, film: Film, sound: Optional[dict]) -> None:
+    """Remember a film's music, or forget it. The caller commits."""
+    every = dict(options.read(db, "intro")["sound"])
+    every.pop(str(film.id), None)
+    if sound is not None:
+        every[str(film.id)] = sound
+    options.write(db, "intro", {"sound": every})
+
+
+def set_sound(db: Session, by: Player, film: Film, kind: str, now: datetime) -> bool:
+    if kind not in SOUNDS:
+        raise FilmError("Pick what plays.")
+    sound = sound_of(film)
+    if kind == "own" and not sound["mix"]:
+        raise FilmError("Add your two songs first.")
+    if kind == sound["kind"]:
+        return False
+    film.music, film.changed_at = kind != "none", now
+    if kind != "none":
+        keep_sound(db, film, {**{k: sound[k] for k in ("songs", "mix") if sound[k]}, "kind": kind})
+    options.log(db, by, "intro", f"Music of {film.title}: {options.lower_first(SOUNDS[kind])}", {"music": SOUNDS[sound["kind"]]}, {"music": SOUNDS[kind]})
+    db.commit()
+    return True
+
+
+def set_songs(db: Session, by: Player, film: Film, songs: list[dict], mix: dict, now: datetime) -> list[str]:
+    """The admin's two songs and the soundtrack made of them. Returns the files they replace."""
+    old = sound_of(film)
+    keep_sound(db, film, {"kind": "own", "songs": songs, "mix": mix})
+    film.music, film.changed_at = True, now
+    options.log(db, by, "intro", f"Mixed {songs[0]['name']} and {songs[1]['name']} for {film.title}")
+    db.commit()
+    kept = {song["key"] for song in songs}
+    return [part["key"] for part in (*old["songs"], old["mix"]) if part and part["key"] not in kept]
+
+
+def drop_songs(db: Session, by: Player, film: Film, now: datetime) -> list[str]:
+    sound = sound_of(film)
+    files = [part["key"] for part in (*sound["songs"], sound["mix"]) if part]
+    keep_sound(db, film, None)
+    film.changed_at = now
+    options.log(db, by, "intro", f"Took the own songs out of {film.title}")
+    db.commit()
+    return files
+
+
+def track_of(film: Film, ends: float) -> Optional[dict]:
+    """The one continuous piece under a film that ends at `ends`, for the player: how long it may play on
+    after the last picture (`until`), and which stretch goes round when the film is longer."""
+    sound = sound_of(film)
+    if sound["kind"] == "own" and sound["mix"]:
+        return {"until": sound["mix"]["length"]}
+    if sound["kind"] != "two":
+        return None
+    if abs(ends - TWO["end"]) < 0.6:
+        return {"until": TWO["length"]}
+    if ends > TWO["end"]:
+        return {"until": ends, "round": [round(TWO["change"], 4), round(TWO["end"], 4)]}
+    return {"until": round(max(ends, TWO["whole"]) if ends > TWO["change"] else ends, 4)}  # never in the middle of its best part
+
+
 def timeline(film: Film) -> list[dict]:
     """Every scene with when it starts and ends. Cuts land on the beat; the drop on a bar."""
+    beat = TWO["beat"] if sound_of(film)["kind"] == "two" else BEAT
     cues = list(film.voice["cues"]) if voice_state(film) == "ready" else []
     out, at, spoken, dropped = [], 0.0, 0, False
     for scene in film.scenes:
         if scene["mood"] == 4 and not dropped:
-            start, dropped = _up(at, BAR), True
+            start, dropped = _up(at, 4 * beat), True
             if out:
                 out[-1]["to"] = round(start, 4)
             at = start
@@ -220,7 +328,7 @@ def timeline(film: Film) -> list[dict]:
             need = max(LEAD + talk + BREATH, scene["secs"])
         else:
             need = scene["secs"] or 1.2 + 0.4 * narrator.words(scene["show"])
-        end = _up(at + max(need, BEAT), BEAT)
+        end = _up(at + max(need, beat), beat)
         out.append({"from": round(at, 4), "to": round(end, 4), "show": [w for w in scene["show"].split("\n") if w.strip()],
                     "say": " ".join(scene.get("say", "").split()), "art": scene["art"], "tone": scene["tone"], "mood": scene["mood"],
                     "cue": [cue[0], round(cue[1] - cue[0], 3)] if cue else None})
@@ -369,6 +477,9 @@ def copy(db: Session, by: Player, film: Film, now: datetime) -> Film:
                 voice=film.voice if film.voice and film.voice.get("file") else None, music=film.music, may_skip=film.may_skip,
                 state="draft", audience=film.audience, created_at=now, changed_at=now)
     db.add(twin)
+    db.flush()
+    if (kind := sound_of(film)["kind"]) in ("two", "moods"):
+        keep_sound(db, twin, {"kind": kind})
     options.log(db, by, "intro", f"Copied {film.title}")
     db.commit()
     return twin
@@ -378,8 +489,10 @@ def restore(db: Session, by: Player, film: Film, now: datetime) -> None:
     script = built_in(film.key)
     if script is None:
         raise FilmError("This film did not come with the app.")
-    film.title, film.line, film.link = script["title"], script["line"], script.get("link", "")
-    film.scenes, film.voice, film.music, film.changed_at = script["scenes"], _made().get(script["key"]), True, now
+    _as_it_comes(film, script, now)
+    film.music = True
+    if sound_of(film)["kind"] != "own":
+        keep_sound(db, film, None)
     options.log(db, by, "intro", f"Put {film.title} back as it came")
     db.commit()
 
@@ -391,6 +504,7 @@ def remove(db: Session, by: Player, film: Film) -> list[str]:
     if film.key:
         options.write(db, "intro", {"gone": sorted({*options.read(db, "intro")["gone"], film.key})})
     files = own_files(film)
+    keep_sound(db, film, None)
     options.log(db, by, "intro", f"Deleted the film {film.title}")
     db.query(FilmView).filter(FilmView.film_id == film.id).delete()
     db.delete(film)
@@ -399,7 +513,8 @@ def remove(db: Session, by: Player, film: Film) -> list[str]:
 
 
 def own_files(film: Film) -> list[str]:
-    return [part["key"] for part in (film.voice, film.video) if part and part.get("key")]
+    sound = sound_of(film)
+    return [part["key"] for part in (film.voice, film.video, *sound["songs"], sound["mix"]) if part and part.get("key")]
 
 
 def set_voice(db: Session, by: Player, film: Film, voice: Optional[dict], now: datetime) -> Optional[str]:

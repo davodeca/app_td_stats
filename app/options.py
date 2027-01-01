@@ -36,7 +36,9 @@ DEFAULTS: dict[str, dict] = {
         "alerts_from": 8, "alerts_to": 22,  # the clock's alerts arrive between these hours
         "look": {},  # style, theme and accent a new device starts with
     },
-    "intro": {"gone": []},  # films that came with the app and were deleted, so a restart does not bring them back
+    # Films that came with the app and were deleted, so a restart does not bring them back; and the music of
+    # the films that do not play what they came with (films.sound_of).
+    "intro": {"gone": [], "sound": {}},
     "weeks": {"void": {}, "open": {}},  # a week's Monday -> why it does not count, or until when it takes late days
 }
 
