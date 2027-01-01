@@ -247,6 +247,9 @@ that was running before 2.0 the introduction waits until the admin starts it, an
 the admin sees it once (`app/launch.py`). When a later version of the app brings a better script, it takes the place of
 the old one only where the admin never changed it (`films.renew`).
 
+- **The way out.** After its last picture a film goes dark and thins out over the page, with nothing to
+  press; Skip does the same, quicker. Only a film with a link asks at its end ("Show me"). A video whose last
+  part was cut after it went up stays as it is in storage, and the player stops there (`films.ENDS`).
 - **Who sees what.** In a new app the introduction is for accounts made after it came; the admin makes
   it for everyone, or for some. A short film is a card, once, for accounts older than it. Only one thing asks at a
   time: the introduction, then for half a day nothing, then the short films, oldest first, then the

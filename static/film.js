@@ -74,7 +74,7 @@
     var built = [], pictures = null, clip = null;
     var now = 0, playing = false, begun = false, over = false, left = false, mark = 0, tick = 0, awake = 0;
     var sound = read("sound") !== "0";
-    var ctx = null, buffers = {}, sources = [], master = null, ctxFrom = 0, loads = null;
+    var ctx = null, buffers = {}, sources = [], master = null, ctxFrom = 0, loads = null, tones = null;
 
     function read(name) { try { return localStorage.getItem("tb-film-" + name); } catch (e) { return null; } }
     function keep(name, on) { try { localStorage.setItem("tb-film-" + name, on ? "1" : "0"); } catch (e) {} }
@@ -85,6 +85,13 @@
       body.set("at", String(Math.round(100 * (total ? now / total : 0))));
       fetch(film.seen, { method: "POST", body: body, credentials: "same-origin", keepalive: true }).catch(function () {});
       document.dispatchEvent(new CustomEvent("tb-film"));
+    }
+
+    // The phone's own bar above the page takes the film's colour while the film is up.
+    function tone(colour) {
+      if (!tones) tones = [].map.call(document.querySelectorAll('meta[name="theme-color"]'), function (m) { return [m, m.getAttribute("content")]; });
+      tones.forEach(function (pair) { pair[0].setAttribute("content", colour || pair[1]); });
+      if (!colour) tones = null;
     }
 
     // ---- Pictures ------------------------------------------------------------------------------
@@ -183,7 +190,13 @@
 
     function show(t) {
       now = Math.max(0, Math.min(t, total));
-      if (clip) return;
+      root.classList.toggle("is-ending", total > 0 && total - now < 2);
+      if (!clip) draw();
+      if (document.activeElement !== run || playing) run.value = String(Math.round(1000 * now / (total || 1)));
+      time.textContent = clockwise(now) + " / " + clockwise(total);
+    }
+
+    function draw() {
       var i = at(now), scene = scenes[i], before = i && now - scene.from < MOVE && scene.mood !== 4 ? i - 1 : -1;
       build(i);
       if (i + 1 < scenes.length && scenes[i + 1].from - now < 0.6) build(i + 1);  // ready before it is needed
@@ -194,8 +207,6 @@
         if (n < i - 2 || n > i + 2) { made.node.remove(); built[n] = null; return; }
         if (on) made.acts.forEach(function (a) { a.currentTime = (now - scenes[n].from) * 1000; });
       });
-      if (document.activeElement !== run || playing) run.value = String(Math.round(1000 * now / (total || 1)));
-      time.textContent = clockwise(now) + " / " + clockwise(total);
     }
 
     function clockwise(s) { s = Math.round(s); return Math.floor(s / 60) + ":" + ("0" + s % 60).slice(-2); }
@@ -318,8 +329,14 @@
 
     function frame() {
       if (!playing) return;
-      if (!root.isConnected) { playing = false; if (ctx) { hush(); ctx.close(); } return; }  // the page was swapped away
-      if (clip) { now = clip.currentTime; total = clip.duration || total; show(now); }
+      if (!root.isConnected) { playing = false; tone(); if (ctx) { hush(); ctx.close(); } return; }  // the page was swapped away
+      if (clip) {
+        now = clip.currentTime;
+        total = film.ends || clip.duration || total;
+        show(now);
+        if (film.ends && now >= film.ends) return finish();
+        if (film.ends) clip.volume = Math.max(0, Math.min(1, (film.ends - now) / 1.1));  // an iPhone keeps its own volume
+      }
       else {
         var t = audible() ? ctx.currentTime - ctxFrom : now + (performance.now() - mark) / 1000;
         mark = performance.now();
@@ -336,7 +353,7 @@
     }
 
     function go() {
-      if (over) { over = false; now = 0; find("end").hidden = true; if (ctx && ctx.state !== "closed") lay(0); }
+      if (over) { over = false; now = 0; choices(false); if (ctx && ctx.state !== "closed") lay(0); }
       playing = true;
       mark = performance.now();
       if (clip) clip.play().catch(function () {});
@@ -356,7 +373,7 @@
     }
 
     function seek(t) {
-      if (over) { over = false; find("end").hidden = true; }
+      if (over) { over = false; choices(false); }
       if (clip) { clip.currentTime = t; now = t; return; }
       if (ctx) lay(t);
       mark = performance.now();
@@ -377,6 +394,8 @@
         clip.muted = !sound;
         clip.addEventListener("ended", finish);
         screen.appendChild(clip);
+        root.classList.add("is-clip");
+        tone("#000000");
         return stage();
       }
       try {
@@ -420,22 +439,49 @@
       playing = false;
       now = total;
       cancelAnimationFrame(tick);
-      icon();
+      if (clip) clip.pause();
       tell("completed");
+      if (!find("end")) return leave(1000);
+      icon();
       find("skip").hidden = true;
-      find("end").hidden = false;
+      choices(true);
       find("end").querySelector("button, a").focus({ preventScroll: true });
     }
 
+    function choices(on) { if (find("end")) find("end").hidden = !on; }
+
     function close() {
       if (left) return;
-      left = true;
       if (!over && (begun || root.hasAttribute("data-due"))) tell("skipped");
+      leave(340);
+    }
+
+    // The way back into the app: the picture goes dark, then the dark thins out while the page under it
+    // settles into place, so the two are never read over each other. After the last picture there is
+    // nothing to press; a touch on the way only makes it quicker.
+    function leave(long) {
+      left = true;
       playing = false;
       cancelAnimationFrame(tick);
       if (clip) clip.pause();
       quiet();
-      root.close();
+      root.classList.add("is-leaving");
+      var page = document.querySelector("main"), gone = false, clear = [{ opacity: 1 }, { opacity: 0 }];
+      var dark = [screen, find("poster")].map(function (part) { return part.animate(clear, { duration: long * 0.4, easing: "ease-out", fill: "forwards" }); });
+      var fade = root.animate(clear, { delay: long * 0.3, duration: long * 0.7, easing: "cubic-bezier(.3, .2, .3, 1)", fill: "both" });
+      if (page && !reduced()) page.animate([{ transform: "translateY(16px)" }, { transform: "none" }], { delay: long * 0.3, duration: long, easing: OUT, fill: "backwards" });
+      setTimeout(tone, long * 0.3);
+      function done() {
+        if (gone) return;
+        gone = true;
+        tone();
+        root.close();
+        dark.concat(fade).forEach(function (a) { a.cancel(); });
+        root.classList.remove("is-leaving", "is-ending", "is-playing", "is-awake", "is-clip");
+      }
+      fade.onfinish = done;
+      setTimeout(done, long + 500);  // a page in the background may hold the animation back
+      root.addEventListener("pointerdown", done, { once: true });
     }
 
     function quiet() {  // the music leaves, it is not cut
@@ -449,7 +495,7 @@
     function again() {  // the same stage, opened a second time on its own page
       left = false; begun = false; over = false; now = 0; ctx = null; loads = null; buffers = {}; built = []; clip = null;
       screen.textContent = "";
-      find("poster").hidden = false; find("end").hidden = true; bar.hidden = true; find("skip").hidden = true;
+      find("poster").hidden = false; choices(false); bar.hidden = true; find("skip").hidden = true;
     }
 
     function stir() {
@@ -462,7 +508,7 @@
 
     find("start").addEventListener("click", begin);
     root.querySelectorAll("[data-leave], [data-skip]").forEach(function (b) { b.addEventListener("click", close); });
-    root.querySelectorAll("[data-end] a").forEach(function (a) { a.addEventListener("click", quiet); });
+    root.querySelectorAll("[data-end] a").forEach(function (a) { a.addEventListener("click", function () { quiet(); tone(); }); });
     find("play").addEventListener("click", function () { if (playing) hold(); else go(); });
     find("sound").addEventListener("click", function () {
       sound = !sound;
@@ -503,6 +549,7 @@
     this.open = function (at_once) {
       if (left) again();
       if (!root.open) root.showModal();
+      tone("#0c0b0c");
       if (at_once) begin();
       else if (root.hasAttribute("data-due")) load();
       drawings(film.art).then(function (doc) {

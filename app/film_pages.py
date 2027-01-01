@@ -57,7 +57,7 @@ def pack(film: Film) -> dict:
         "id": film.id, "kind": film.kind, "scenes": scenes, "voice": voice, "skip": film.may_skip, "track": track,
         "music": {name: f"/static/films/{name}.mp3?v={web.ASSET_VERSION}" for name in films.MUSIC} if sound["kind"] == "moods" else None,
         "art": f"/static/films/art.svg?v={web.ASSET_VERSION}", "video": f"/films/{film.id}/video?v={film.video['key'][-12:]}" if film.video else None,
-        "seen": f"/films/{film.id}/seen",
+        "ends": films.ends(film), "seen": f"/films/{film.id}/seen",
     }
 
 

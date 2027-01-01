@@ -23,10 +23,8 @@
       {% if film.may_skip or not due %}<button class="film-act" type="button" data-leave>{{ 'Skip' if due else 'Close' }}</button>{% endif %}
     </div>
   </div>
-  <div class="film-end" data-end hidden>
-    {% if film.link %}<a class="film-act is-main" href="{{ film.link }}">Show me</a><button class="film-act" type="button" data-leave>Close</button>
-    {% else %}<button class="film-act is-main" type="button" data-leave>Begin</button>{% endif %}
-  </div>
+  {# A film that leads somewhere asks at its end. Any other gives way to the app by itself. #}
+  {% if film.link %}<div class="film-end" data-end hidden><a class="film-act is-main" href="{{ film.link }}">Show me</a><button class="film-act" type="button" data-leave>Close</button></div>{% endif %}
 </dialog>
 {% endmacro %}
 

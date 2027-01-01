@@ -10,6 +10,7 @@ import base64
 import io
 import json
 import re
+import shutil
 import subprocess
 import sys
 import wave
@@ -678,6 +679,33 @@ def test_an_own_video_plays_in_pieces_and_only_what_every_phone_plays_is_taken(m
     assert client.get(f"/films/{number}/video", headers={"Range": "bytes=-5"}).content == data[-5:]
     assert client.get(f"/films/{number}/video", headers={"Range": f"bytes={len(data)}-"}).status_code == 416
     assert "The scenes play again" in client.post(f"/admin/intro/{number}/video-off").text
+
+
+def test_a_film_gives_way_to_the_app_by_itself_unless_it_leads_somewhere(made, enter):
+    installed(made)
+    with made() as db:
+        every = {film.id: bool(film.link) for film in db.scalars(select(Film))}
+    assert set(every.values()) == {True, False}
+    client = enter(ANN)
+    for number, leads in every.items():
+        page = client.get(f"/films/{number}").text
+        assert "data-stage" in page and ("data-end" in page) == ("Show me" in page) == leads and ">Begin<" not in page
+    css = (ROOT / "static" / "film.css").read_text(encoding="utf-8")
+    assert ".film.is-leaving::backdrop { background: transparent; }" in css  # or the page would stay hidden until the very end
+
+
+def test_the_mission_film_stops_where_its_last_part_was_cut():
+    for size, length in ((17_127_722, 125.3), (14_293_336, 125.3)):
+        film = Film(id=4, kind="intro", title="x", may_skip=True, video={"key": "films/4/video-0123456789ab.mp4", "size": size, "seconds": length})
+        assert film_pages.pack(film)["ends"] == 111.2 and films.seconds(film) == 111
+    film.video = {**film.video, "size": 12_947_073, "seconds": 112.0}  # the one made without that part
+    assert film_pages.pack(film)["ends"] is None and films.seconds(film) == 112
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node is not installed")
+def test_how_a_film_ends():
+    done = subprocess.run(["node", str(ROOT / "tests" / "js" / "film_ending.js"), str(ROOT / "static" / "film.js")], capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stdout + done.stderr
 
 
 def test_a_video_goes_out_in_pieces_the_server_can_hold():

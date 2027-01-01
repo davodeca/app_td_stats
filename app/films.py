@@ -391,9 +391,19 @@ def timeline(film: Film, kind: str = "") -> list[dict]:
     return out
 
 
+# The mission film lost its last part after it may already have gone up. Those files stay as they are, and
+# the player stops on "I will leave you to prepare". A file is known by its size in bytes.
+ENDS = {17_127_722: 111.2, 14_293_336: 111.2}
+
+
+def ends(film: Film) -> Optional[float]:
+    """Where the player stops a video before its own end."""
+    return ENDS.get((film.video or {}).get("size"))
+
+
 def seconds(film: Film) -> int:
     if film.video:
-        return round(film.video.get("seconds") or 0)
+        return round(ends(film) or film.video.get("seconds") or 0)
     scenes = timeline(film)
     return round(scenes[-1]["to"]) if scenes else 0
 
