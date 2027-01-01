@@ -149,12 +149,12 @@ def _stamp(when: Optional[datetime]) -> str:
 def desk_part(desk) -> dict:
     """What the phone's Desk, Markets and Fills widgets add to the scores, from the same desk as the
     site's own (app/desk.py). Prices, never money made or lost: it lies open on a home screen."""
-    from .desk import EXCHANGES, changes
+    from .desk import EXCHANGES, next_changes
 
     figures = desk.figures
     sessions = []
     for exchange in EXCHANGES:
-        is_open, ahead = changes(exchange, desk.now)
+        is_open, ahead = next_changes(exchange, desk.now)
         sessions.append({"key": exchange.key, "name": exchange.name, "open": is_open,
                          "changes": [moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") for moment in ahead]})
     return {

@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from app import desk, main, terminal, widget
+from app import changes, desk, main, terminal, widget
 from app.models import Player, Trade
 from tests.test_challenge import SOFIA, trade
 from tests.test_daily import confirm, upload
@@ -145,6 +145,11 @@ def test_the_answers_are_the_saved_orders(desked, made):
     assert "no" in said(ask(client, "order 999999999999")).lower() or "None of" in said(ask(client, "order 999999999999"))
     assert next(line["h"] for line in ask(client, "find tsla")["lines"] if line["h"]).startswith("/pictures/")
     assert "reconciled" in said(ask(client, "log 40"))
+    with made() as db:  # an order changed by hand is an event too
+        trade = db.query(Trade).filter(Trade.order_id == order.order_id).one()
+        changes.note(db, player_id=1, week_id=trade.submission.week_id, kind="edited", label="AAPL, 2 to 3", by=None, trade_id=trade.id)
+        db.commit()
+    assert "AAPL, 2 to 3" in said(ask(client, "log 40")) and client.get("/desk").status_code == 200
 
 
 def test_what_is_not_a_command_is_said_plainly(desked):
@@ -248,14 +253,14 @@ def test_the_simulated_market_behaves_like_one():
 
 def test_an_exchange_says_when_it_next_opens_and_closes():
     nyse = next(e for e in desk.EXCHANGES if e.key == "NYSE")
-    is_open, ahead = desk.changes(nyse, datetime(2026, 12, 29, 15, 0, tzinfo=UTC))  # Tuesday 10:00 in New York
+    is_open, ahead = desk.next_changes(nyse, datetime(2026, 12, 29, 15, 0, tzinfo=UTC))  # Tuesday 10:00 in New York
     assert is_open and [m.astimezone(UTC).strftime("%d %H:%M") for m in ahead] == ["29 21:00", "30 14:30", "30 21:00", "31 14:30"]
-    is_open, ahead = desk.changes(nyse, datetime(2027, 1, 2, 12, 0, tzinfo=UTC))  # a Saturday
+    is_open, ahead = desk.next_changes(nyse, datetime(2027, 1, 2, 12, 0, tzinfo=UTC))  # a Saturday
     assert not is_open and ahead[0].astimezone(UTC).strftime("%d %H:%M") == "04 14:30" and len(ahead) == 4
     for exchange in desk.EXCHANGES:  # the same answer as the site's own clock
         now = datetime(2026, 12, 29, 2, 40, tzinfo=UTC)
         clock = next(c for c in desk.clocks(now, "Europe/Sofia") if c.exchange is exchange)
-        assert (clock.open, clock.until) == (desk.changes(exchange, now)[0], desk.changes(exchange, now)[1][0]), exchange.key
+        assert (clock.open, clock.until) == (desk.next_changes(exchange, now)[0], desk.next_changes(exchange, now)[1][0]), exchange.key
 
 
 def test_the_phone_gets_the_players_own_desk_without_money(desked, made, monkeypatch):

@@ -70,7 +70,7 @@
 
 /* ---- What stands over it ------------------------------------------------------------------------ */
 .film-say { position: absolute; z-index: 3; left: 50%; bottom: calc(66px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; max-width: min(88vw, 40rem);
-  padding: .35rem .7rem; border-radius: 6px; background: rgb(12 11 12 / .86); color: var(--paper); font-size: clamp(.9375rem, 2.1vmin, 1.5rem); line-height: 1.35; text-align: center; text-wrap: balance; }
+  padding: .35rem .7rem; border-radius: 6px; background: rgb(12 11 12 / .86); color: var(--paper); font-size: clamp(.9375rem, 2.1vmin, 1.5rem); line-height: var(--lh-row); text-align: center; text-wrap: balance; }
 .film-bar { position: absolute; z-index: 4; inset: auto 0 0; display: flex; align-items: center; gap: 4px; padding: 26px max(14px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
   background: linear-gradient(to top, rgb(12 11 12 / .72), rgb(12 11 12 / .4) 45%, transparent); transition: opacity .25s ease-out; }
 .film.is-playing:not(.is-awake) .film-bar { opacity: 0; pointer-events: none; }
@@ -82,9 +82,9 @@
 .film-run::-moz-range-track { height: 3px; border-radius: 2px; background: rgb(244 240 232 / .34); }
 .film-run::-webkit-slider-thumb { appearance: none; width: 13px; height: 13px; margin-top: -5px; border-radius: 50%; background: var(--paper); }
 .film-run::-moz-range-thumb { width: 13px; height: 13px; border: 0; border-radius: 50%; background: var(--paper); }
-.film-time { min-width: 5.6em; font-size: .8125rem; font-variant-numeric: tabular-nums; text-align: right; color: var(--paper); }
+.film-time { min-width: 5.6em; font-size: var(--fs-small); font-variant-numeric: tabular-nums; text-align: right; color: var(--paper); }
 .film-skip { position: absolute; z-index: 5; top: calc(10px + env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px;
-  background: rgb(12 11 12 / .5); color: var(--paper); font-size: .9375rem; font-weight: 500; cursor: pointer; }
+  background: rgb(12 11 12 / .5); color: var(--paper); font-size: var(--fs-body); font-weight: 500; cursor: pointer; }
 
 /* ---- Before the first scene, and after the last ------------------------------------------------- */
 .film-poster { position: absolute; z-index: 6; inset: 0; display: grid; align-content: end; justify-items: start; gap: 14px; overflow: hidden; background: var(--ink);
@@ -92,9 +92,9 @@
 .film-poster::before { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, var(--ink) 8%, rgb(12 11 12 / .72) 38%, rgb(12 11 12 / .1) 70%), radial-gradient(80% 70% at 62% 30%, rgb(197 20 28 / .5), transparent 70%); z-index: 1; }
 .film-poster > * { position: relative; z-index: 2; }
 .film-poster-art { position: absolute; z-index: 0; inset: 0 0 18% 24%; --g: var(--ink); --a: var(--red); --b: var(--paper); --c: var(--deep); --k: var(--ink); --r: var(--red); }
-.film-tag { margin: 0; padding: .2rem .55rem; border-radius: 5px; background: var(--red); color: #fff; font-size: .8125rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.film-tag { margin: 0; padding: .2rem .55rem; border-radius: 5px; background: var(--red); color: #fff; font-size: var(--fs-small); font-weight: 600; font-variant-numeric: tabular-nums; }
 .film-name { margin: 0; max-width: 12ch; font-family: var(--face); font-weight: 800; font-stretch: condensed; font-size: clamp(3.4rem, 15vmin, 9rem); line-height: .9; text-transform: uppercase; text-wrap: balance; }
-.film-line-under { margin: 0; max-width: 34ch; font-size: 1.0625rem; line-height: 1.45; color: var(--paper); text-wrap: pretty; }
+.film-line-under { margin: 0; max-width: 34ch; font-size: var(--fs-head); line-height: var(--lh-text); color: var(--paper); text-wrap: pretty; }
 .film-acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
 .film-act { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 22px; border: 0; border-radius: 12px; background: rgb(244 240 232 / .14); color: var(--paper); font-weight: 600; text-decoration: none; cursor: pointer; white-space: nowrap; transition: transform .12s ease-out; }
 .film-act.is-main { background: var(--paper); color: var(--ink); }

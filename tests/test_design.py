@@ -480,6 +480,28 @@ def test_one_stylesheet_link_and_the_phones_own_font():
     assert re.findall(r"font-size:[^;]*\dpx[^;]*;", CSS) == ["font-size: max(16px, 1rem);"]
 
 
+def test_every_size_and_spacing_of_type_is_one_of_the_scale():
+    """Two things of the same kind cannot drift a pixel apart: sizes, line heights and letter spacing
+    are named once at the top of app.css, and nothing else in the file writes its own."""
+    root = root_block()
+    sizes = [float(v) for v in re.findall(r"--fs-[\w-]+:\s*([\d.]+)rem", root)]
+    assert len(sizes) == 12 and sizes == sorted(set(sizes)) and min(sizes) * 16 == 11  # nothing under 11px
+    rest = re.sub(r"/\*.*?\*/", "", CSS, flags=re.S).replace(re.sub(r"/\*.*?\*/", "", root, flags=re.S), "")
+    allowed = {"112.5%", "125%",                                   # Appearance > Text size, on <html>
+               "max(16px, 1rem)",                                  # a field, or iOS zooms the page
+               "0", "0.5em",                                       # a settled row's number, the arrow before a figure
+               "min(var(--fs-micro), 3.4vw)",                      # five tabs on a 320px phone
+               "min(var(--fs-page-l), 16cqi)", "min(var(--fs-figure), 16cqi)"}
+    for prop, name, extra in (("font-size", "fs", allowed), ("line-height", "lh", set()), ("letter-spacing", "ls", {"0"})):
+        used = {v.strip() for v in re.findall(rf"(?<![\w-]){prop}:\s*([^;}}]+)", rest)}
+        odd = {v for v in used - extra if not re.fullmatch(rf"var\(--{name}-[\w-]+\)", v)}
+        assert not odd, (prop, odd)
+        named = set(re.findall(rf"var\((--{name}-[\w-]+)\)", CSS))
+        assert named <= set(re.findall(rf"(--{name}-[\w-]+):", root)), prop
+    shorthand = re.findall(r"(?<![\w-])font:\s*([^;}]+)", rest)
+    assert all(re.match(r"inherit$|\d{3} (var\(--fs-|max\(16px)", v.strip()) for v in shorthand), shorthand
+
+
 def test_viewport_and_safe_areas():
     base = (ROOT / "templates" / "base.html").read_text(encoding="utf-8")
     # the keyboard shrinks the layout on Android, so bottom-pinned controls stay above it; zoom stays on

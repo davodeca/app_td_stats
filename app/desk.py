@@ -108,7 +108,7 @@ def clocks(now: datetime, zone: str) -> list[Clock]:
     return out
 
 
-def changes(exchange: Exchange, now: datetime, count: int = 4) -> tuple[bool, list[datetime]]:
+def next_changes(exchange: Exchange, now: datetime, count: int = 4) -> tuple[bool, list[datetime]]:
     """Whether an exchange is open, and its next openings and closings in turn: what a phone's
     widget needs to stay right between two readings."""
     hours = list(_sessions(exchange, now.astimezone(ZoneInfo(exchange.zone)).date()))

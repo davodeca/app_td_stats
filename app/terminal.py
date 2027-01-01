@@ -11,6 +11,7 @@ from __future__ import annotations
 import difflib
 import os
 from dataclasses import dataclass, field
+from datetime import datetime
 from decimal import ROUND_DOWN, Decimal, InvalidOperation
 from typing import Callable, Optional, Sequence
 from urllib.parse import urlencode
@@ -248,6 +249,11 @@ def _help(desk: Desk, rest: Sequence[str]) -> Answer:
     return out.say("Pages: " + ", ".join(PAGES), "dim").say("Up brings back the last command, Tab finishes a word. help <command> says more.", "dim")
 
 
+def _at(when: Optional[datetime]) -> str:
+    """A time in a table, as the log writes it: it leaves a phone room for the columns after it."""
+    return present.DASH if when is None else f"{when:%m-%d %H:%M}"
+
+
 # ---- Trading ----------------------------------------------------------------------------------
 
 def _pos(desk: Desk, rest: Sequence[str]) -> Answer:
@@ -255,7 +261,7 @@ def _pos(desk: Desk, rest: Sequence[str]) -> Answer:
         return Answer().say("Flat. Nothing is open in your saved orders.", "dim")
     rows = [("SYMBOL", "SIDE", "QTY", "AVG", "OPENED")]
     rows += [(instruments.bare(leg.trip.symbol), leg.trip.side.upper(), present.number(leg.trip.size), present.price(leg.trip.entry_price),
-              present.short_stamp(leg.opened)) for leg in desk.open_legs]
+              _at(leg.opened)) for leg in desk.open_legs]
     return _printed(_table(rows, right=(2, 3)))
 
 
@@ -265,7 +271,7 @@ def _fills(desk: Desk, rest: Sequence[str]) -> Answer:
     if not found:
         return nothing(f"No fills{f' in {symbol}' if symbol else ''} saved yet.")
     rows = [("TIME", "SIDE", "QTY", "SYMBOL", "PRICE", "P&L")]
-    rows += [(present.short_stamp(p.fill.closing_time), p.fill.side.upper(), present.number(p.fill.qty), p.symbol,
+    rows += [(_at(p.fill.closing_time), p.fill.side.upper(), present.number(p.fill.qty), p.symbol,
               present.price(p.fill.fill_price), present.money(p.money) if p.money is not None else "") for p in found]
     out = _printed(_table(rows, right=(2, 4, 5)), [_tone(p.money) for p in found])
     for line, p in zip(out.lines[1:], found):
@@ -279,7 +285,7 @@ def _trips(desk: Desk, rest: Sequence[str]) -> Answer:
     if not done:
         return nothing(f"No closed trades{f' in {symbol}' if symbol else ''} yet.")
     rows = [("CLOSED", "SYMBOL", "SIDE", "QTY", "HELD", "P&L")]
-    rows += [(present.short_stamp(leg.closed), instruments.bare(leg.trip.symbol), leg.trip.side.upper(), present.number(leg.trip.peak),
+    rows += [(_at(leg.closed), instruments.bare(leg.trip.symbol), leg.trip.side.upper(), present.number(leg.trip.peak),
               present.hold(leg.trip.held), present.money(leg.net)) for leg in done]
     return _printed(_table(rows, right=(3, 4, 5)), [_tone(leg.net) for leg in done])
 
@@ -443,7 +449,7 @@ def _tape(desk: Desk, rest: Sequence[str]) -> Answer:
     if not found:
         return nothing("Nobody has saved a fill this week yet.")
     rows = [("TIME", "PLAYER", "SIDE", "QTY", "SYMBOL", "PRICE", "P&L")]
-    rows += [(present.short_stamp(p.fill.closing_time), p.player.name[:12], p.fill.side.upper(), present.number(p.fill.qty), p.symbol,
+    rows += [(_at(p.fill.closing_time), p.player.name[:12], p.fill.side.upper(), present.number(p.fill.qty), p.symbol,
               present.price(p.fill.fill_price), present.money(p.money) if p.money is not None else "") for p in found]
     return _printed(_table(rows, right=(3, 5, 6)), ["dim" if p.out else _tone(p.money) for p in found])
 
@@ -655,9 +661,10 @@ def _log(desk: Desk, rest: Sequence[str]) -> Answer:
 def _sys(desk: Desk, rest: Sequence[str]) -> Answer:
     out = Answer()
     states = {"ok": ("[ OK ]", ""), "warn": ("[WARN]", "warn"), "bad": ("[FAIL]", "neg")}
+    wide = max((len(r.name) for r in desk.system), default=0) + 2
     for r in desk.system:
         mark, tone = states[r.state]
-        out.say(f"{mark} {r.name.ljust(18)}{r.value}", tone)
+        out.say(f"{mark} {r.name.ljust(wide)}{r.value}", tone)
     return out
 
 
