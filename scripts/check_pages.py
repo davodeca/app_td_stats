@@ -626,23 +626,37 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     snap("profile", "/profile/1", expect=["Milestones", "Records", "Every challenge"])
     snap("profile_theirs", f"/profile/{second.id}", expect=["Milestones", "{p2}"])
 
-    # 5a'. LARP is a working desk: its own page, and a strip, a command line and a pane on every other
-    snap("desk_off", "/desk", expect=["The desk is part of the LARP style", "Turn on LARP"])
+    # 5a'. The desk: a board of widgets in every style. LARP adds a strip, a command line and a pane on every page
+    snap("desk_glass", "/desk", expect=["Standings", "Weekly goal", "Equity curve", "Blotter", "Statistics", "Last trade", "Edit"])
+    snap("desk_edit", "/desk?edit=1", expect=["Done", "Add a widget", "Ready boards", "Options", "All as terminals"])
+    for layout, words in (("review", ["Day map", "By symbol", "P&L by time", "Closed trades", "Latest pictures"]),
+                          ("risk", ["Risk limits", "Position size", "Firms for you"]), ("monitor", ["Connection", "Execution log"])):
+        client.post("/desk/board", data={"do": "layout", "layout": layout})
+        snap(f"desk_ready_{layout}", "/desk", expect=words)
+    client.post("/desk/board", data={"do": "looks", "look": "term"})
+    snap("desk_terminals", "/desk", expect=["exit 0"])
+    client.post("/desk/board", data={"do": "layout", "layout": "desk"})
     client.post("/appearance", data={"style": "larp"})
-    snap("desk", "/desk", expect=["Blotter", "Positions", "Risk limits", "Market feed", "SIM", "Sessions", "Desk statistics",
-                                  "P&L by hour", "Execution log", "Calendar", "System", "Arrange the desk"])
+    snap("desk", "/desk", expect=["Blotter", "Positions", "Risk limits", "Market feed", "SIM", "Sessions", "Statistics",
+                                  "P&L by time", "Execution log", "Calendar", "System", "Edit"])
+    snap("desk_edit_larp", "/desk?edit=1", expect=["Done", "Add a widget"])
     for typed in ("help", "pos", "fills 40", "trips", "pnl", "stats", "risk", "board", "firm topstep", "find a", "clock", "cal",
                   "log 40", "sys", "nonsense"):
-        snap(f"desk_{typed.split()[0]}", f"/desk?q={typed.replace(' ', '+')}", expect=[typed, "Arrange the desk"])
-    for state, path, words in (("home", "/", "Battle tape"), ("submit", "/submit", "Ingest log"), ("challenges", "/challenges", "Risk limits"),
+        snap(f"desk_{typed.split()[0]}", f"/desk?q={typed.replace(' ', '+')}", expect=[typed, "Blotter"])
+    for state, path, words in (("home", "/", "Battle tape"), ("submit", "/submit", "Execution log"), ("challenges", "/challenges", "Risk limits"),
                                ("history", "/history", "Battle tape"), ("settings", "/settings", "System"),
                                ("pictures", "/pictures", "Execution log"), ("appearance", "/appearance", "Preview"),
                                ("firm", "/challenges/firms/topstep", "Calendar"), ("profile", "/profile/1", "Milestones")):
         snap(f"larp_{state}", path, expect=[words, "Command line"])
-    client.post("/desk/arrange", data={"show": ["log"], "up": ""})
-    snap("desk_arranged", "/desk", expect=["Execution log"])
-    client.post("/desk/arrange", data={"reset": "1"})
-    snap("desk_empty", "/desk", by=rival, expect=["The desk is part of the LARP style"])
+    for name, look in (("amber", {"term": "amber", "frame": "boxes", "screen": "scan"}), ("green", {"term": "green", "frame": "rules", "screen": "plain"})):
+        client.post("/appearance", data=look)
+        snap(f"desk_{name}", "/desk", expect=["Blotter"])
+    client.post("/appearance", data={"term": "slate", "frame": "panes", "screen": "grid"})
+    for number in range(1, 12):
+        client.post("/desk/board", data={"do": "remove", "id": str(number)})
+    snap("desk_empty", "/desk", expect=["Nothing here yet", "Add widgets"])
+    client.post("/desk/board", data={"do": "layout", "layout": "overview"})
+    snap("desk_new_player", "/desk", by=rival, expect=["Standings", "Blotter"])
     client.post("/appearance", data={"style": "glass"})
 
     # 5b. The trade breakdown and its deep read

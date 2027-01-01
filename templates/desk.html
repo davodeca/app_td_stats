@@ -1,43 +1,60 @@
 {% extends "base.html" %}
-{% from "_desk.html" import pane, cli with context %}
+{% from "_desk.html" import widget with context %}
 {% set nav = 'desk' %}
 {% block content %}
+{% set desk = desk_for(request, shell) %}
+<div data-board data-js="/static/desk.js?v={{ asset_version }}"{% if edit %} data-editing{% endif %}>
 <div class="page-head">
   <h1 class="page-title">Desk</h1>
-  <span class="page-meta">{{ me.name }} &middot; week {{ shell.current_number }}</span>
+  <span class="page-meta">{{ fmt.plural(items|length, 'widget') }}</span>
+  {% if desk %}<a class="btn{% if edit %} btn-primary{% endif %} page-act" href="/desk{% if not edit %}?edit=1{% endif %}">{{ 'Done' if edit else 'Edit' }}</a>{% endif %}
 </div>
-{% set desk = desk_of(request, shell) %}
 {% if not desk %}
-<div class="empty">
-  <p class="empty-title">The desk is part of the LARP style</p>
-  <p class="dim">It turns the whole app into a trading desk: a command line on every page, session clocks, limits, an execution log and a simulated market. Everything else works the same, and you can leave it at any time.</p>
-  <form method="post" action="/appearance"><input type="hidden" name="style" value="larp"><button class="btn btn-primary" type="submit">Turn on LARP</button></form>
+<div class="empty"><p class="empty-title">The desk is off</p><p class="dim">The admin can turn it on.</p></div>
+{% else %}
+{% if error %}<p class="notice notice-error notice-top" role="alert">{{ error }}</p>{% endif %}
+{% if edit %}
+<div class="desk-edit">
+  <form method="post" action="/desk/board" data-board-form><button class="btn" type="submit" name="do" value="undo"{% if not can_undo %} disabled{% endif %}>Undo</button></form>
+  <a class="btn" href="#shelf">Add</a>
+  <form class="desk-looks" method="post" action="/desk/board" data-board-form>
+    <input type="hidden" name="do" value="looks">
+    <button class="btn" type="submit" name="look" value="panel">All as panels</button>
+    <button class="btn" type="submit" name="look" value="term">All as terminals</button>
+  </form>
+</div>
+{% endif %}
+{% if items %}
+<div class="desk-grid" data-board-grid>
+  {% for w in items %}{{ widget(desk, w, edit, loop.index, loop.last, typed, answer) }}{% endfor %}
 </div>
 {% else %}
-{{ cli(desk, '/desk', true, typed, answer) }}
-{% if panes %}
-<div class="desk-grid">
-  {% for key in panes %}{{ pane(desk, key, key in wide) }}{% endfor %}
+<div class="empty"><p class="empty-title">Nothing here yet</p><p class="dim">{% if edit %}Add a widget below, or start from a ready board.{% else %}<a class="link" href="/desk?edit=1">Add widgets</a>{% endif %}</p></div>
+{% endif %}
+{% if edit %}
+<section class="section" id="shelf" aria-labelledby="shelf-title">
+  <div class="section-head"><h2 class="section-title" id="shelf-title">Add a widget</h2>{% if full %}<span class="page-meta">The board is full. Remove one first.</span>{% endif %}</div>
+  {% for group, kinds in shelf %}
+  <h3 class="sub-title">{{ group }}</h3>
+  <ul class="shelf-list">
+    {% for k, there in kinds %}
+    <li class="shelf-item"><span class="shelf-name">{{ k.title }}</span><span class="shelf-about">{{ k.about }}</span>
+      <form method="post" action="/desk/board" data-board-form><input type="hidden" name="kind" value="{{ k.key }}"><button class="btn btn-small" type="submit" name="do" value="add" aria-label="Add {{ k.title }}"{% if there or full %} disabled{% endif %}>{{ 'Added' if there else 'Add' }}</button></form></li>
+    {% endfor %}
+  </ul>
+  {% endfor %}
+</section>
+<section class="section" aria-labelledby="ready-title">
+  <div class="section-head"><h2 class="section-title" id="ready-title">Ready boards</h2><span class="page-meta">Replaces yours. Undo brings it back.</span></div>
+  <ul class="shelf-list">
+    {% for key, (name, about, _) in layouts.items() %}
+    <li class="shelf-item"><span class="shelf-name">{{ name }}</span><span class="shelf-about">{{ about }}</span>
+      <form method="post" action="/desk/board" data-board-form><input type="hidden" name="layout" value="{{ key }}"><button class="btn btn-small" type="submit" name="do" value="layout" aria-label="Use {{ name }}">Use</button></form></li>
+    {% endfor %}
+  </ul>
+</section>
+<p class="field-hint">Your board is the same on every device you sign in on.</p>
+{% endif %}
+{% endif %}
 </div>
-{% endif %}
-<details class="more" id="arrange"{% if not panes %} open{% endif %}>
-  <summary>Arrange the desk</summary>
-  <form method="post" action="/desk/arrange">
-    <ul class="arrange-list">
-      {% for key in panes + hidden %}{% set title, about = all_panes[key] %}
-      <li>
-        <label class="arrange-pick"><input type="checkbox" name="show" value="{{ key }}"{% if key in panes %} checked{% endif %}> <span class="arrange-name">{{ title }}</span> <span class="dim">{{ about }}</span></label>
-        {% if key in panes %}
-        <button class="btn btn-small" type="submit" name="up" value="{{ key }}" aria-label="Move {{ title }} up"{% if loop.first %} disabled{% endif %}>Up</button>
-        <button class="btn btn-small" type="submit" name="down" value="{{ key }}" aria-label="Move {{ title }} down"{% if key == panes[-1] %} disabled{% endif %}>Down</button>
-        {% endif %}
-      </li>
-      {% endfor %}
-    </ul>
-    <label class="arrange-pick"><input type="checkbox" name="feed" value="on"{% if feed_on(request) %} checked{% endif %}> <span class="arrange-name">Run the simulated market</span></label>
-    <p class="setting-save"><button class="btn btn-primary" type="submit">Save</button> <button class="btn" type="submit" name="reset" value="1">Reset</button></p>
-    <p class="field-hint">Kept on this device. Colours, contrast and spacing are on the <a class="link" href="/appearance">Appearance</a> page.</p>
-  </form>
-</details>
-{% endif %}
 {% endblock %}

@@ -32,6 +32,8 @@ from .gemini import GeminiClient
 from .groq import GroqClient
 from .models import Capture, Feedback, Player, StoredPicture, Submission, Week, utcnow
 from .storage import Storage, StorageError, get_storage
+from .desk import Desk
+from .terminal import TERMS
 
 STATIC_DIR = BASE_DIR / "static"
 
@@ -1048,6 +1050,11 @@ DENSITIES = ("comfortable", "compact")
 DENSITY_NAMES = {"comfortable": "Comfortable", "compact": "Compact"}
 STARTS = ("week", "submit", "challenge", "breakdown", "history", "desk")   # the page the app opens on
 START_NAMES = {"week": "This week", "submit": "Submit", "challenge": "Challenge", "breakdown": "Breakdown", "history": "History", "desk": "Desk"}
+# LARP's own four: whose colours the terminal has, its letters, its frames, what lies behind them.
+# A widget shown as terminal output takes the colours in every style (app.css, 9).
+FACES = {"mono": "Monospaced", "mixed": "Mixed"}
+FRAMES = {"panes": "Panes", "boxes": "Boxes", "rules": "Lines"}
+SCREENS = {"grid": "Grid", "plain": "Plain", "scan": "Scan lines"}
 START_PATHS = {"week": "/", "submit": "/submit", "challenge": "/challenges", "breakdown": "/breakdown", "history": "/history", "desk": "/desk"}
 ICONS = ("graphite", "glass", "light", "mono")   # the Home Screen icon (scripts/make_icons.py)
 ICON_NAMES = {"graphite": "Graphite", "glass": "Glass", "light": "Light", "mono": "Mono"}
@@ -1055,7 +1062,9 @@ APPEARANCE = {"theme": ("tb-theme", THEMES), "accent": ("tb-accent", ACCENTS),
               "text": ("tb-text", TEXT_SIZES), "motion": ("tb-motion", MOTIONS),
               "style": ("tb-style", STYLES), "glass": ("tb-glass", BARS),
               "density": ("tb-density", DENSITIES), "start": ("tb-start", STARTS),
-              "icon": ("tb-icon", ICONS)}
+              "icon": ("tb-icon", ICONS),
+              "term": ("tb-term", tuple(TERMS)), "face": ("tb-face", tuple(FACES)),
+              "frame": ("tb-frame", tuple(FRAMES)), "screen": ("tb-screen", tuple(SCREENS))}
 
 
 def android_icon_link(icon: str) -> str:
@@ -1081,14 +1090,35 @@ PRESETS = {
     "solid": {"label": "Solid", "about": "Clean on Graphite",
               "look": {"theme": "dark", "style": "clean", "glass": "solid", "density": "comfortable"}},
     "terminal": {"label": "Terminal", "about": "LARP on pure black",
-                 "look": {"theme": "black", "style": "larp", "glass": "solid", "density": "compact"}},
+                 "look": {"theme": "black", "style": "larp", "glass": "solid", "density": "compact",
+                          "term": "slate", "face": "mixed", "frame": "panes", "screen": "grid"}},
     "console": {"label": "Console", "about": "LARP on paper white",
-                "look": {"theme": "light", "style": "larp", "glass": "solid", "density": "compact"}},
+                "look": {"theme": "light", "style": "larp", "glass": "solid", "density": "compact",
+                         "term": "slate", "face": "mono", "frame": "boxes", "screen": "plain"}},
+    "amber": {"label": "Amber", "about": "An old monitor",
+              "look": {"theme": "dark", "style": "larp", "glass": "solid", "density": "compact",
+                       "term": "amber", "face": "mono", "frame": "boxes", "screen": "scan"}},
+    "phosphor": {"label": "Phosphor", "about": "Green on black",
+                 "look": {"theme": "black", "style": "larp", "glass": "solid", "density": "compact",
+                          "term": "green", "face": "mono", "frame": "rules", "screen": "scan"}},
+    "floor": {"label": "Trading floor", "about": "Navy, in panes",
+              "look": {"theme": "dark", "style": "larp", "glass": "solid", "density": "compact",
+                       "term": "navy", "face": "mono", "frame": "panes", "screen": "plain"}},
 }
-# The status bar and the Android task switcher take the page's own colour in each style.
-BAR_COLOURS = {"clean": ("#F2F2F7", "#0B0B0D"), "larp": ("#EEF1F4", "#06080B"), "glass": ("#ECEEF2", "#0B0B0D")}
+# The status bar and the Android task switcher take the page's own colour in each style, and in
+# LARP that of the terminal.
+BAR_COLOURS = {"clean": ("#F2F2F7", "#0B0B0D"), "larp": ("#EEF1F4", "#06080B"), "glass": ("#ECEEF2", "#0B0B0D"),
+               "amber": ("#F4EDE0", "#0B0804"), "green": ("#ECF3EE", "#040A07"), "navy": ("#EBF0F9", "#050A18")}
+
+
+def bar_colours(look: dict) -> tuple[str, str]:
+    """(on a light page, on a dark one)."""
+    return BAR_COLOURS[look["term"] if look["style"] == "larp" and look["term"] in BAR_COLOURS else look["style"]]
+
+
+
 # Reset to default on Appearance: the look. Where the app opens and its Home Screen icon are left alone.
-RESET_KEYS = ("theme", "accent", "text", "motion", "style", "glass", "density")
+RESET_KEYS = ("theme", "accent", "text", "motion", "style", "glass", "density", "term", "face", "frame", "screen")
 APPEARANCE_MAX_AGE = 400 * 24 * 3600      # the longest a browser keeps a cookie
 
 
@@ -1131,7 +1161,7 @@ def appearance_summary(look: dict) -> str:
 
 templates.env.globals["appearance"] = appearance_of
 templates.env.globals["icon_file"] = icon_file
-templates.env.globals["bar_colours"] = BAR_COLOURS
+templates.env.globals["bar_colours"] = bar_colours
 
 
 def glass_light(shell_data: Optional[dict], me: Optional[auth.Viewer]) -> list[tuple[str, str]]:
@@ -1168,7 +1198,8 @@ def appearance_page(request: Request, saved: int = 0, db: Session = Depends(get_
         "shell": base, "title": "Appearance", "look": look, "saved": bool(saved), "detail": detail,
         "defaults": {key: allowed[0] for key, (_, allowed) in APPEARANCE.items()},
         "style_about": STYLE_ABOUT,
-        "themes": THEME_NAMES, "accents": ACCENT_NAMES, "text_sizes": TEXT_NAMES, "styles": STYLE_NAMES,
+        "terminal": (("term", "Colours", TERMS), ("face", "Letters", FACES), ("frame", "Frames", FRAMES), ("screen", "Background", SCREENS)),
+        "reset_keys": RESET_KEYS, "themes": THEME_NAMES, "accents": ACCENT_NAMES, "text_sizes": TEXT_NAMES, "styles": STYLE_NAMES,
         "bars": BAR_NAMES, "densities": DENSITY_NAMES, "starts": START_NAMES, "presets": PRESETS, "preset": preset,
         "icons": {key: (name, icon_file(key)) for key, name in ICON_NAMES.items()},
         "android_icon": android_icon_link(look["icon"]),
@@ -1179,11 +1210,12 @@ def appearance_page(request: Request, saved: int = 0, db: Session = Depends(get_
 def appearance_save(request: Request, theme: str = Form(""), accent: str = Form(""), text: str = Form(""),
                     motion: str = Form(""), style: str = Form(""), glass: str = Form(""),
                     density: str = Form(""), start: str = Form(""), icon: str = Form(""),
+                    term: str = Form(""), face: str = Form(""), frame: str = Form(""), screen: str = Form(""),
                     preset: str = Form(""), reset: str = Form("")):
     # Without JavaScript the form posts here; with it, app.js sets the same cookies as you tap.
     response = RedirectResponse("/appearance?saved=1", status_code=303)
     chosen = {"theme": theme, "accent": accent, "text": text, "motion": motion, "style": style, "glass": glass,
-              "density": density, "start": start, "icon": icon}
+              "density": density, "start": start, "icon": icon, "term": term, "face": face, "frame": frame, "screen": screen}
     if reset == "1":  # Reset to default: the look goes back to its first words; the first tab and icon stay
         chosen.update({key: APPEARANCE[key][1][0] for key in RESET_KEYS})
     elif preset in PRESETS:  # a preset button sends its name; its look wins over the radios sent with it
@@ -1415,7 +1447,8 @@ def widget_json(request: Request):
             if base is None:
                 return widget_answer({"error": "The battle is not set up yet."}, 503)
             detail = services.week_detail(db, base["data"], base["ctx"].current)
-            body = widget.payload(base, detail, player.id, widget_status(detail), datetime.now(timezone.utc))
+            own = Desk(db, base, player) if base["ctx"].rules.has("desk") or player.is_admin else None
+            body = widget.payload(base, detail, player.id, widget_status(detail), datetime.now(timezone.utc), own)
     except (DBAPIError, ConfigError):
         return widget_answer({"error": "The database did not answer. The widget tries again later."}, 503)
     return widget_answer(body)

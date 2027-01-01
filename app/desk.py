@@ -1,6 +1,6 @@
-"""The trading desk (the LARP style): everything it shows and every command it answers.
+"""The desk: what its widgets show, in every style (app/board.py says which ones a player has).
 
-Nothing here is invented. The tape, positions, limits and statistics are the player's saved
+app/terminal.py answers the command line from the same figures. Nothing here is invented. The tape, positions, limits and statistics are the player's saved
 orders, the clocks are the exchanges' published hours, the calendar is the official one the
 challenge rules use, the execution log is what the app wrote down when it happened, and the
 diagnostics are measured on the server as the page is made. The one simulation, the market
@@ -9,25 +9,24 @@ SIM on its face; nothing it does reaches this module or the database.
 """
 from __future__ import annotations
 
-import difflib
 import statistics
 import time
 from dataclasses import dataclass, field
 from datetime import date, datetime, time as clock_time, timedelta
 from decimal import Decimal
 from functools import cached_property
-from typing import Any, Callable, Iterator, Optional, Sequence
-from urllib.parse import urlencode
+from typing import Any, Iterator, Optional, Sequence
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
-from . import challenges, changes, extraction, finder, instruments, memory, present, rulebook, scoring, services
+from . import board, challenges, changes, extraction, instruments, memory, present, rulebook, scoring, services
 from .config import get_settings
 from .models import Capture, Challenge, Extraction, Player, StoredPicture, Submission, Trade, TradeChange, utcnow
 
 ZERO = Decimal(0)
+WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 STARTED = time.time()  # when this server process came up
 
 
@@ -109,24 +108,17 @@ def clocks(now: datetime, zone: str) -> list[Clock]:
     return out
 
 
+def changes(exchange: Exchange, now: datetime, count: int = 4) -> tuple[bool, list[datetime]]:
+    """Whether an exchange is open, and its next openings and closings in turn: what a phone's
+    widget needs to stay right between two readings."""
+    hours = list(_sessions(exchange, now.astimezone(ZoneInfo(exchange.zone)).date()))
+    ahead = sorted(moment for span in hours for moment in span if moment > now)
+    return any(start <= now < end for start, end in hours), ahead[:count]
+
+
 # ---------------------------------------------------------------------------
 # What a desk shows
 # ---------------------------------------------------------------------------
-
-PANES = {
-    "tape": ("Blotter", "Your last fills, newest first"),
-    "positions": ("Positions", "What is still open in your saved orders"),
-    "risk": ("Risk limits", "Each challenge you follow, against its limits"),
-    "feed": ("Market feed", "A simulated market around your last fill"),
-    "sessions": ("Sessions", "Which exchanges are open"),
-    "stats": ("Desk statistics", "Your closed trades in figures"),
-    "hours": ("P&L by hour", "When in the day you make and lose money"),
-    "log": ("Execution log", "What the app did, as it happened"),
-    "calendar": ("Calendar", "The next large US releases"),
-    "system": ("System", "The server, measured now"),
-}
-WIDE = ("tape", "log", "feed")  # panes that take two columns where there are three
-
 
 @dataclass
 class Print:
@@ -155,6 +147,36 @@ class Reading:
     name: str
     value: str
     state: str = "ok"  # ok | warn | bad
+
+
+@dataclass
+class Slice:
+    """The closed trades of one instrument, hour or weekday."""
+    name: str
+    net: Decimal = ZERO
+    count: int = 0
+    wins: int = 0
+    bar: Optional[dict] = None  # how far from the middle line (present.compare_bars)
+
+    @property
+    def rate(self) -> int:
+        return round(self.wins * 100 / self.count) if self.count else 0
+
+    def add(self, leg: Any) -> None:
+        self.net += leg.net
+        self.count += 1
+        self.wins += leg.net > 0
+
+
+@dataclass
+class DayCell:
+    """One day of the day map: how strong its colour is, from 1 to 3."""
+    day: date
+    money: Optional[Decimal]
+    count: int
+    tone: str = "none"  # pos | neg | busy | none
+    level: int = 0
+    ahead: bool = False
 
 
 @dataclass
@@ -246,6 +268,12 @@ class Desk:
     base: dict  # what every page has (main.shell)
     viewer: Any
     now: datetime = field(default_factory=utcnow)
+    first: str = "overview"  # the ready board of somebody who has not made their own
+
+    @cached_property
+    def items(self) -> list[board.Item]:
+        """The widgets on this player's board, in order."""
+        return board.load(self.db, self.player.id, self.first)
 
     @cached_property
     def player(self) -> Player:
@@ -262,6 +290,10 @@ class Desk:
     @cached_property
     def clocks(self) -> list[Clock]:
         return clocks(self.now, self.zone)
+
+    @property
+    def clock(self) -> str:
+        return self.now.astimezone(ZoneInfo(self.zone)).strftime("%H:%M:%S")
 
     @cached_property
     def minute(self) -> int:
@@ -324,15 +356,139 @@ class Desk:
                 slot[1] += 1
         return [(hour, slot[0], slot[1]) for hour, slot in sorted(out.items())]
 
-    @property
-    def hour_bars(self) -> list[dict]:
-        """The hours as bars around a middle line, for a 240 by 72 drawing."""
-        most = max((abs(v) for _, v, _ in self.hours), default=ZERO)
+    @cached_property
+    def weekdays(self) -> list[tuple[int, Decimal, int]]:
+        """(weekday from 0, P&L, trades): the day of the week a closed trade was opened on."""
+        out: dict[int, Slice] = {}
+        for leg in self.closed:
+            if not leg.trip.open_unknown:
+                out.setdefault(leg.opened.weekday(), Slice("")).add(leg)
+        return [(day, s.net, s.count) for day, s in sorted(out.items())]
+
+    def split(self, by: str) -> list[tuple[int, Decimal, int]]:
+        return self.weekdays if by == "weekday" else self.hours
+
+    @staticmethod
+    def slot(by: str, at: int) -> str:
+        return WEEKDAYS[at] if by == "weekday" else f"{at:02d}:00"
+
+    def time_bars(self, by: str = "hour") -> list[dict]:
+        """The hours or the weekdays as bars around a middle line, for a 240 by 72 drawing."""
+        found = self.split(by)
+        most = max((abs(v) for _, v, _ in found), default=ZERO)
         if not most:
             return []
-        return [{"x": hour * 10 + 1, "y": round(36 - float(v / most) * 33, 1) if v > 0 else 36,
+        width = 240 / 7 if by == "weekday" else 10
+        return [{"x": round(at * width + width * 0.1, 1), "w": round(width * 0.8, 1),
+                 "y": round(36 - float(v / most) * 33, 1) if v > 0 else 36,
                  "h": max(1.0, round(abs(float(v / most)) * 33, 1)), "tone": "pos" if v > 0 else "neg",
-                 "label": f"{hour:02d}:00, {present.money(v)}, {present.plural(n, 'trade')}"} for hour, v, n in self.hours]
+                 "label": f"{self.slot(by, at)}, {present.money(v)}, {present.plural(n, 'trade')}"} for at, v, n in found]
+
+    @cached_property
+    def closed(self) -> list[Any]:
+        """The closed trades, newest first."""
+        return sorted((leg for leg in self.rec.book.legs if leg.closed), key=lambda leg: leg.closed, reverse=True)
+
+    def trips(self, symbol: str = "", count: int = 12) -> list[Any]:
+        return [leg for leg in self.closed if symbol in instruments.bare(leg.trip.symbol)][:count]
+
+    def fills(self, symbol: str = "", count: int = 12) -> list[Print]:
+        return [p for p in self.prints if symbol in p.symbol][:count]
+
+    def fill_of(self, leg: Any) -> Optional[Trade]:
+        """The order that closed a trade, for the link to it."""
+        at = leg.trip.exit_fills[-1] if leg.trip.exit_fills else None
+        fills = self.rec.fills
+        return fills[at] if at is not None and at < len(fills) and fills[at].symbol == leg.trip.symbol else None
+
+    @property
+    def here(self) -> date:
+        """Today, on the clock of the charts."""
+        return self.now.astimezone(ZoneInfo(self.zone)).date()
+
+    def curve(self, span: str = "all") -> Optional[dict]:
+        """Closed P&L added up trade by trade: the walk of the largest drawdown, as a line."""
+        week = self.base["ctx"].current
+        since = {"week": week.week_start, "month": self.here - timedelta(days=30)}.get(span)
+        legs = [leg for leg in reversed(self.closed) if since is None or leg.closed.date() >= since]
+        if not legs:
+            return None
+        levels = [ZERO]
+        for leg in legs:
+            levels.append(levels[-1] + leg.net)
+        peak, fall = ZERO, ZERO
+        for level in levels:
+            peak = max(peak, level)
+            fall = max(fall, peak - level)
+        return {"drawing": present.equity_curve(ZERO, [leg.net for leg in legs], 320, 120), "levels": levels, "net": levels[-1],
+                "high": max(levels), "low": min(levels), "fall": fall, "count": len(legs), "since": legs[0].closed, "until": legs[-1].closed}
+
+    def symbols(self, by: str = "pnl", count: int = 6) -> list[Slice]:
+        out: dict[str, Slice] = {}
+        for leg in self.closed:
+            name = instruments.root(leg.trip.symbol) or instruments.bare(leg.trip.symbol)
+            out.setdefault(name, Slice(name)).add(leg)
+        order = {"trades": lambda s: (-s.count, -s.net), "rate": lambda s: (-s.rate, -s.count)}.get(by, lambda s: (-s.net, -s.count))
+        found = sorted(out.values(), key=order)[:count]
+        for s, bar in zip(found, present.compare_bars([s.net for s in found], 50)):
+            s.bar = bar
+        return found
+
+    def day_map(self, weeks: int = 8, show: str = "pnl") -> list[list[DayCell]]:
+        """The last weeks as columns of days, each as strong as it was large against the others."""
+        counts: dict[date, int] = {}
+        for leg in self.closed:
+            counts[leg.closed.date()] = counts.get(leg.closed.date(), 0) + 1
+        monday = self.here - timedelta(days=self.here.weekday())
+        first = monday - timedelta(weeks=weeks - 1)
+        weekend = any(d >= first and d.weekday() > 4 for d in counts)
+        inside = [d for d in counts if d >= first]
+        most = max((Decimal(counts[d]) if show == "trades" else abs(self.days[d]) for d in inside), default=ZERO)
+        out = []
+        for n in range(weeks):
+            column = []
+            for step in range(7 if weekend else 5):
+                day = first + timedelta(weeks=n, days=step)
+                cell = DayCell(day, self.days.get(day), counts.get(day, 0), ahead=day > self.here)
+                if cell.count and most:
+                    size = Decimal(cell.count) if show == "trades" else abs(cell.money)
+                    cell.level = min(3, 1 + int(size * 3 / most)) if size else 1
+                    cell.tone = "busy" if show == "trades" or not cell.money else "pos" if cell.money > 0 else "neg"
+                column.append(cell)
+            out.append(column)
+        return out
+
+    # ---- The battle -----------------------------------------------------------------------------
+
+    @cached_property
+    def week(self) -> services.WeekDetail:
+        return services.week_detail(self.db, self.base["data"], self.base["ctx"].current)
+
+    @property
+    def table(self) -> list[services.PlayerWeek]:
+        """This week's players, the best return first and those without one last."""
+        return sorted(self.week.players, key=lambda p: (p.ret.return_pct is None, -(p.ret.return_pct or ZERO)))
+
+    @property
+    def mine(self) -> Optional[Decimal]:
+        """The player's own return this week, as it is scored."""
+        return next((p.ret.return_pct for p in self.week.players if p.player.id == self.player.id), None)
+
+    @cached_property
+    def week_days(self) -> list[services.DayStatus]:
+        ctx = self.base["ctx"]
+        submission = self.db.scalar(select(Submission).where(Submission.player_id == self.player.id, Submission.week_id == ctx.current.id))
+        return services.player_days(self.db, self.player, ctx.current, submission, open_for_late=True)
+
+    def pictures(self, count: int = 6) -> list[Any]:
+        return memory.search(self.db, self.player.id, memory.Search(), private=True).items[:count]
+
+    def offers(self, show: str = "best", count: int = 5) -> list[challenges.Offer]:
+        """Plans the player's own trades suit, or would break: what /challenges/fit lists."""
+        found = challenges.fits(self.player)
+        if show == "worst":
+            return [o for o in reversed(found) if o.data["level"] == "poor"][:count]
+        return [o for o in found if o.data["level"] != "poor"][:count]
 
     # ---- Challenges ---------------------------------------------------------------------------
 
@@ -363,8 +519,15 @@ class Desk:
 
     # ---- What happened --------------------------------------------------------------------------
 
-    def events(self, limit: int = 40) -> list[Event]:
+    SOURCES = {"reading": ("INGEST", "READER"), "book": ("BOOK", "EDIT")}
+
+    def events(self, limit: int = 40, only: str = "all") -> list[Event]:
         """The app's own record of this player's data, newest first."""
+        if only in self.SOURCES:
+            return [e for e in self._events(limit) if e.source in self.SOURCES[only]][:limit]
+        return self._events(limit)
+
+    def _events(self, limit: int) -> list[Event]:
         db, me = self.db, self.player.id
         out: list[Event] = []
         captures = db.execute(
@@ -443,342 +606,3 @@ class Desk:
     @property
     def healthy(self) -> bool:
         return all(r.state != "bad" for r in self.system)
-
-
-# ---------------------------------------------------------------------------
-# The command line
-# ---------------------------------------------------------------------------
-
-@dataclass
-class Line:
-    text: str
-    tone: str = ""  # pos | neg | warn | dim | head
-    href: str = ""
-
-
-@dataclass
-class Answer:
-    lines: list[Line] = field(default_factory=list)
-    go: str = ""  # a page to open
-    set: dict[str, str] = field(default_factory=dict)  # a choice this device keeps
-
-    def say(self, text: str, tone: str = "", href: str = "") -> "Answer":
-        self.lines.append(Line(text, tone, href))
-        return self
-
-
-PAGES = {
-    "desk": "/desk", "week": "/", "submit": "/submit", "challenges": "/challenges", "firms": "/challenges/firms", "fit": "/challenges/fit", "breakdown": "/breakdown",
-    "history": "/history", "market": "/market", "days": "/days", "pictures": "/pictures", "changes": "/changes", "appearance": "/appearance", "you": "/settings",
-}
-SHORT = {"p": "pos", "positions": "pos", "f": "fills", "tape": "fills", "trades": "trips", "t": "trips", "limits": "risk", "r": "risk",
-         "status": "sys", "system": "sys", "diag": "sys", "sessions": "clock", "calendar": "cal", "news": "cal", "standings": "board",
-         "chal": "challenges", "challenge": "challenges", "home": "week", "settings": "you", "pics": "pictures", "h": "help", "?": "help",
-         "quit": "exit", "st": "stats", "firm": "firm", "open": "go", "cd": "go"}
-COMMANDS: dict[str, tuple[str, str]] = {
-    "pos": ("pos", "what is still open"),
-    "fills": ("fills [symbol] [n]", "your last fills"),
-    "trips": ("trips [symbol] [n]", "your last closed trades"),
-    "pnl": ("pnl", "closed P&L, day by day"),
-    "stats": ("stats", "expectancy, payoff, drawdown"),
-    "risk": ("risk", "room left in each challenge"),
-    "board": ("board", "the battle this week"),
-    "vote": ("vote", "which market counts, and the vote"),
-    "firm": ("firm <name or rule>", "prop firms by name or rule"),
-    "find": ("find <words>", "search your pictures"),
-    "order": ("order <id>", "open one order"),
-    "clock": ("clock", "which exchanges are open"),
-    "cal": ("cal", "the next large US releases"),
-    "log": ("log [n]", "what the app did"),
-    "sys": ("sys", "measure the server"),
-    "feed": ("feed on|off", "the simulated market"),
-    "go": ("go <page>", "open a page, or type its name"),
-    "clear": ("clear", "empty this window"),
-    "exit": ("exit", "leave the LARP style"),
-}
-MOST = 200  # characters of a command that are read
-
-
-def _table(rows: Sequence[Sequence[str]], right: Sequence[int] = ()) -> list[str]:
-    """Columns that line up in a monospaced face."""
-    widths = [max(len(row[i]) for row in rows) for i in range(len(rows[0]))]
-    return ["  ".join(cell.rjust(w) if i in right else cell.ljust(w) for i, (cell, w) in enumerate(zip(row, widths))).rstrip()
-            for row in rows]
-
-
-def _wanted(words: Sequence[str], most: int = 40) -> tuple[str, int]:
-    """The symbol and the count somebody typed, in either order."""
-    count = next((int(w) for w in words if w.isdigit() and len(w) < 4), 10)
-    symbol = next((w.upper() for w in words if not w.isdigit()), "")
-    return symbol, max(1, min(most, count))
-
-
-def _tone(value: Optional[Decimal]) -> str:
-    return "" if not value else "pos" if value > 0 else "neg"
-
-
-def run(desk: Desk, typed: str) -> Answer:
-    """Answer one command. Every command only reads, apart from the two that change this device's look."""
-    words = typed.strip()[:MOST].split()
-    if not words:
-        return Answer()
-    name = words[0].lower().lstrip("/")
-    name, rest = SHORT.get(name, name), words[1:]
-    if name == "go" and rest:
-        where = SHORT.get(rest[0].lower().strip("/"), rest[0].lower().strip("/"))
-        if where in PAGES:
-            return Answer(go=PAGES[where])
-        return Answer().say(f"No page called {rest[0]}.", "warn").say("Pages: " + ", ".join(PAGES), "dim")
-    if name in PAGES and not rest:
-        return Answer(go=PAGES[name])
-    answer = _ANSWERS.get(name)
-    if answer is None:
-        near = difflib.get_close_matches(name, [*COMMANDS, *PAGES], 1)
-        out = Answer().say(f"Unknown command: {words[0][:40]}", "warn")
-        return out.say(f"Did you mean {near[0]}?" if near else "Type help for the list.", "dim")
-    return answer(desk, rest)
-
-
-def _help(desk: Desk, rest: Sequence[str]) -> Answer:
-    out = Answer()
-    for line in _table([(usage, about) for usage, about in COMMANDS.values()]):
-        out.say(line)
-    return out.say("Pages: " + ", ".join(PAGES), "dim").say("Up arrow brings back the last command, Tab finishes a word.", "dim")
-
-
-def _pos(desk: Desk, rest: Sequence[str]) -> Answer:
-    if not desk.open_legs:
-        return Answer().say("Flat. Nothing is open in your saved orders.", "dim")
-    rows = [("SYMBOL", "SIDE", "QTY", "AVG", "OPENED")]
-    rows += [(instruments.bare(leg.trip.symbol), leg.trip.side.upper(), present.number(leg.trip.size), present.price(leg.trip.entry_price),
-              present.short_stamp(leg.opened)) for leg in desk.open_legs]
-    return _printed(_table(rows, right=(2, 3)))
-
-
-def _printed(lines: Sequence[str], tones: Sequence[str] = ()) -> Answer:
-    out = Answer().say(lines[0], "head")
-    for i, line in enumerate(lines[1:]):
-        out.say(line, tones[i] if i < len(tones) else "")
-    return out
-
-
-def _fills(desk: Desk, rest: Sequence[str]) -> Answer:
-    symbol, count = _wanted(rest)
-    found = [p for p in desk.prints if symbol in p.symbol][:count]
-    if not found:
-        return Answer().say(f"No fills{f' in {symbol}' if symbol else ''} saved yet.", "dim")
-    rows = [("TIME", "SIDE", "QTY", "SYMBOL", "PRICE", "P&L")]
-    rows += [(present.short_stamp(p.fill.closing_time), p.fill.side.upper(), present.number(p.fill.qty), p.symbol,
-              present.price(p.fill.fill_price), present.money(p.money) if p.money is not None else "") for p in found]
-    out = _printed(_table(rows, right=(2, 4, 5)), [_tone(p.money) for p in found])
-    for line, p in zip(out.lines[1:], found):
-        line.href = f"/orders/{p.fill.id}"
-    return out
-
-
-def _trips(desk: Desk, rest: Sequence[str]) -> Answer:
-    symbol, count = _wanted(rest)
-    done = sorted((leg for leg in desk.rec.book.legs if leg.closed and symbol in instruments.bare(leg.trip.symbol)),
-                  key=lambda leg: leg.closed, reverse=True)[:count]
-    if not done:
-        return Answer().say(f"No closed trades{f' in {symbol}' if symbol else ''} yet.", "dim")
-    rows = [("CLOSED", "SYMBOL", "SIDE", "QTY", "HELD", "P&L")]
-    rows += [(present.short_stamp(leg.closed), instruments.bare(leg.trip.symbol), leg.trip.side.upper(), present.number(leg.trip.peak),
-              present.hold(leg.trip.held), present.money(leg.net)) for leg in done]
-    return _printed(_table(rows, right=(3, 4, 5)), [_tone(leg.net) for leg in done])
-
-
-def _pnl(desk: Desk, rest: Sequence[str]) -> Answer:
-    days = list(desk.days.items())[-10:]
-    if not days:
-        return Answer().say("No closed trades yet.", "dim")
-    most = max(abs(v) for _, v in days) or Decimal(1)
-    rows = [("DAY", "P&L", "")] + [(present.day(d), present.money(v), "█" * max(1, int(abs(v) / most * 16)) if v else "") for d, v in days]
-    out = _printed(_table(rows, right=(1,)), [_tone(v) for _, v in days])
-    total = sum(desk.days.values(), ZERO)
-    return out.say(f"All saved days: {present.money(total)}", _tone(total))
-
-
-def _stats(desk: Desk, rest: Sequence[str]) -> Answer:
-    f = desk.figures
-    if f is None:
-        return Answer().say("No closed trades yet.", "dim")
-    out = Answer()
-    for name, value in stat_rows(f):
-        out.say(f"{name.ljust(20)}{value}")
-    return out
-
-
-def stat_rows(f: Figures) -> list[tuple[str, str]]:
-    few = f"needs {Figures.ENOUGH} trades"
-    return [
-        ("Closed trades", str(f.count)), ("Net", present.money(f.net)), ("Won", f"{f.wins} of {f.count}"),
-        ("Expectancy", f"{present.money(f.expectancy)} a trade"),
-        ("Deviation", present.money(f.deviation).lstrip("+") if f.deviation is not None else "needs 2 trades"),
-        ("Payoff", present.ratio(f.payoff) if f.payoff is not None else "needs a win and a loss"),
-        ("Profit factor", present.ratio(f.factor) if f.factor is not None else "needs a win and a loss"),
-        ("Largest drawdown", present.money(-f.drawdown) if f.drawdown else "none"),
-        ("Recovery factor", present.ratio(f.recovery) if f.recovery is not None else "no drawdown yet"),
-        ("Worst 1 in 20", present.money(f.var95) if f.var95 is not None else few),
-        ("Longest losing run", present.plural(f.losing_run, "trade") if f.losing_run else "none"),
-        ("Fees paid", rulebook.usd(f.fees)), ("Median hold", present.hold(f.held) if f.held is not None else "not in the pictures"),
-    ]
-
-
-def _risk(desk: Desk, rest: Sequence[str]) -> Answer:
-    if not desk.followed:
-        return Answer().say("You follow no challenge now.", "dim").say("Open challenges to pick one", href="/challenges")
-    out = Answer()
-    for view in desk.followed:
-        r = view.report
-        out.say(f"{view.title}, {view.subtitle}", "head", f"/challenges/{view.row.id}")
-        goal = r.needed or r.target
-        out.say(f"  P&L        {present.money(r.pnl)}" + (f" of {rulebook.usd(goal)}" if goal else ""), _tone(r.pnl))
-        if r.room is not None:
-            low = r.room_full and r.room < r.room_full / 4
-            out.say(f"  Room       {rulebook.usd(r.room)}" + (f" of {rulebook.usd(r.room_full)}" if r.room_full else ""), "warn" if low else "")
-        if r.day_room is not None:
-            out.say(f"  Today      {rulebook.usd(r.day_room)} may be lost")
-        for check in r.asks:
-            out.say(f"  Asks you   {check.name}", "warn")
-    return out
-
-
-def _board(desk: Desk, rest: Sequence[str]) -> Answer:
-    data, ctx = desk.base["data"], desk.base["ctx"]
-    detail = services.week_detail(desk.db, data, ctx.current)
-    rows = [("PLAYER", "THIS WEEK", "WON")]
-    ranked = sorted(detail.players, key=lambda p: (p.ret.return_pct is None, -(p.ret.return_pct or ZERO)))
-    rows += [(p.player.name[:18], present.pct(p.ret.return_pct) if p.ret.return_pct is not None else "not counted" if detail.void else "waiting",
-              str(data.summary.players[p.player.id].weeks_won)) for p in ranked]
-    return _printed(_table(rows, right=(1, 2)), [_tone(p.ret.return_pct) for p in ranked])
-
-
-def _vote(desk: Desk, rest: Sequence[str]) -> Answer:
-    official, vote = desk.base["market"], desk.base["vote"]
-    out = Answer().say(f"Week {desk.base['current_number']} scores {official.name if official else 'every market'}.", "head")
-    if vote is None:
-        return out.say("Voting is off.", "dim")
-    zone = services.app_tz()
-    if vote.state == "soon":
-        return out.say(f"Vote for week {vote.number} opens {present.weekday_time(vote.opens, zone, desk.now)}.", "dim")
-    rows = [("MARKET", "VOTES", "BY")] + [(c.market.name, str(c.count), ", ".join(p.name for p in c.players)) for c in vote.choices]
-    for i, line in enumerate(_table(rows, right=(1,))):
-        out.say(line, "head" if not i else "")
-    if vote.state == "open":
-        out.say(f"Week {vote.number}, open until {present.weekday_time(vote.closes, zone, desk.now)}. {len(vote.votes)} of {len(vote.voters)} voted.", "dim")
-    return out.say("Vote" if vote.owes(desk.viewer.id) else "The market page", "warn" if vote.owes(desk.viewer.id) else "", "/market")
-
-
-def _firms_by_rule(wanted: str) -> Answer:
-    """'firm no time limit 50k': the search of the Firms page, in lines."""
-    want = finder.wanted(wanted)
-    keys = finder.matches(want)
-    held = [plan for plan in finder.plans() if plan.key in keys]
-    if not held:
-        return Answer().say(f"No firm or rule matches {wanted[:40]}.", "warn").say("All of them", href="/challenges/firms")
-    by_firm: dict[str, list[finder.Plan]] = {}
-    for plan in held:
-        by_firm.setdefault(plan.firm.name, []).append(plan)
-    out = Answer().say(f"{present.plural(len(by_firm), 'firm')}, {present.plural(len(held), 'plan')}", "head")
-    for name, found in list(by_firm.items())[:12]:
-        out.say(f"{name[:26].ljust(26)}  {', '.join(p.program.name for p in found[:3])}", href=f"/challenges/firms/{found[0].firm.id}?plan={found[0].program.id}")
-    if len(by_firm) > 12:
-        out.say(f"{len(by_firm) - 12} more", href="/challenges/firms?" + urlencode({"q": wanted}))
-    return out
-
-
-def _firm(desk: Desk, rest: Sequence[str]) -> Answer:
-    wanted = " ".join(rest).lower()
-    if not wanted:
-        return Answer().say("Say which one: firm topstep", "warn").say("All of them", href="/challenges/firms")
-    squeeze: Callable[[str], str] = lambda s: "".join(c for c in s.lower() if c.isalnum())
-    found = [f for f in rulebook.firms().values() if squeeze(wanted) in squeeze(f.name) or squeeze(wanted) == f.id]
-    if not found:
-        other = next((f for f in rulebook.listed() if squeeze(wanted) in squeeze(f.name)), None)
-        if other:
-            return Answer().say(f"{other.name}: no rules on file.", "warn").say(other.why, "dim")
-        return _firms_by_rule(wanted)
-    out = Answer()
-    for firm in found[:3]:
-        out.say(firm.name, "head", f"/challenges/firms/{firm.id}")
-        for program in firm.programs[:8]:
-            sizes = [s.size for s in program.sizes]
-            span = rulebook.short_usd(min(sizes)) + (f" to {rulebook.short_usd(max(sizes))}" if len(set(sizes)) > 1 else "")
-            out.say(f"  {program.name[:26].ljust(26)}  {span}")
-    if len(found) > 3:
-        out.say(f"{len(found) - 3} more match. Type more of the name.", "dim")
-    return out
-
-
-def _find(desk: Desk, rest: Sequence[str]) -> Answer:
-    wanted = " ".join(rest)
-    page = memory.search(desk.db, desk.player.id, memory.Search(q=wanted), private=True)
-    if not page.items:
-        return Answer().say(f"No picture matches {wanted[:60]}." if wanted else "No pictures yet.", "dim")
-    out = Answer().say(present.plural(page.total, "picture"), "head")
-    for item in page.items[:12]:
-        picture = item.picture
-        out.say(f"#{picture.id}  {present.day(picture.day) if picture.day else 'no day'}  {item.title}", href=f"/pictures/{picture.id}")
-    return out
-
-
-def _order(desk: Desk, rest: Sequence[str]) -> Answer:
-    if not rest:
-        return Answer().say("Say which one: order 3973322525", "warn")
-    wanted = rest[0].lstrip("#")
-    found = [f for f in desk.rec.fills if f.order_id == wanted] or [f for f in desk.rec.fills if f.order_id and wanted in f.order_id]
-    if len(found) == 1:
-        return Answer(go=f"/orders/{found[0].id}")
-    if not found:
-        return Answer().say(f"None of your saved orders has the ID {wanted[:40]}.", "warn")
-    out = Answer().say(f"{len(found)} orders match", "head")
-    for f in found[:10]:
-        out.say(f"{f.order_id}  {instruments.bare(f.symbol)}  {present.short_stamp(f.closing_time)}", href=f"/orders/{f.id}")
-    return out
-
-
-def _clock(desk: Desk, rest: Sequence[str]) -> Answer:
-    rows = [("EXCHANGE", "LOCAL", "", "")]
-    rows += [(c.exchange.key, f"{c.local:%H:%M}", "OPEN" if c.open else "shut", ("closes in " if c.open else "opens in ") + c.left)
-             for c in desk.clocks]
-    return _printed(_table(rows), ["pos" if c.open else "dim" for c in desk.clocks]).say("Regular hours. Holidays are not in them.", "dim")
-
-
-def _cal(desk: Desk, rest: Sequence[str]) -> Answer:
-    coming = desk.releases(8)
-    if not coming:
-        return Answer().say("The calendar on file has no more dates.", "warn")
-    return _printed(_table([("WHEN", "WHAT", "IN")] + [(present.short_stamp(at), name, left) for at, name, left in coming]))
-
-
-def _log(desk: Desk, rest: Sequence[str]) -> Answer:
-    _, count = _wanted(rest)
-    zone = ZoneInfo(desk.zone)
-    out = Answer()
-    for e in desk.events(count):
-        out.say(f"{e.at.astimezone(zone):%m-%d %H:%M}  {e.source.ljust(6)}  {e.text}", e.tone, e.href)
-    return out if out.lines else out.say("Nothing yet. The log starts with your first upload.", "dim")
-
-
-def _sys(desk: Desk, rest: Sequence[str]) -> Answer:
-    out = Answer()
-    for r in desk.system:
-        out.say(f"{r.name.ljust(18)}{r.value}", {"ok": "", "warn": "warn", "bad": "neg"}[r.state])
-    return out
-
-
-def _feed(desk: Desk, rest: Sequence[str]) -> Answer:
-    word = (rest[0].lower() if rest else "")
-    if word not in ("on", "off"):
-        return Answer().say("feed on or feed off", "warn")
-    return Answer(set={"feed": word}).say(f"Simulated market {word}.", "dim")
-
-
-_ANSWERS: dict[str, Callable[[Desk, Sequence[str]], Answer]] = {
-    "help": _help, "pos": _pos, "fills": _fills, "trips": _trips, "pnl": _pnl, "stats": _stats, "risk": _risk, "board": _board, "vote": _vote,
-    "firm": _firm, "find": _find, "pictures": _find, "order": _order, "clock": _clock, "cal": _cal, "log": _log, "sys": _sys, "feed": _feed,
-    "go": lambda desk, rest: Answer().say("Say where: go week", "warn").say("Pages: " + ", ".join(PAGES), "dim"),
-    "clear": lambda desk, rest: Answer(),
-    "exit": lambda desk, rest: Answer(set={"style": ""}).say("Leaving the desk.", "dim"),
-}

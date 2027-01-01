@@ -4,7 +4,9 @@ A widget runs outside the browser, so it cannot use the sign-in cookie. Instead 
 widget key: with one tap from the Android app (connect_link, at the end of this file), made on
 the Widget page and pasted into the widget once, or written into the iPhone widget's script
 (ios_script: the free Scriptable app draws it; no Mac or App Store account needed). The key opens GET /widget.json and nothing else: this week's scores, never an upload, a
-confirmation or a setting. Like a sign-in token, only its SHA-256 is stored; it is
+confirmation or a setting. With the scores it carries what the phone's Desk, Markets and Fills
+widgets show of the player's own: the days sent, a few figures without money, the last orders, and
+when the exchanges open and close. Like a sign-in token, only its SHA-256 is stored; it is
 shown once, when it is made. One key per player: a new key replaces the old one.
 A new passcode or leaving the battle removes it (auth.sign_out_everywhere).
 
@@ -137,7 +139,32 @@ def _player_state(pw, accepts_submissions: bool) -> tuple[str, str]:
     return "none", "No result"
 
 
-def payload(base: dict, detail, viewer_id: int, status: str, now: datetime) -> dict:
+FILLS = 8  # as many of the last orders as the largest phone widget has lines
+
+
+def desk_part(desk) -> dict:
+    """What the phone's Desk, Markets and Fills widgets add to the scores, from the same desk as the
+    site's own (app/desk.py). Prices, never money made or lost: it lies open on a home screen."""
+    from .desk import EXCHANGES, changes
+
+    figures = desk.figures
+    sessions = []
+    for exchange in EXCHANGES:
+        is_open, ahead = changes(exchange, desk.now)
+        sessions.append({"key": exchange.key, "name": exchange.name, "open": is_open,
+                         "changes": [moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") for moment in ahead]})
+    return {
+        "days": [{"day": d.day.strftime("%a"), "state": "done" if d.done else "busy" if d.busy else d.state, "label": d.label}
+                 for d in desk.week_days if d.expected or d.uploads],
+        "trades": figures.count if figures else 0,
+        "won_pct": round(100 * figures.wins / figures.count) if figures else None,
+        "fills": [{"at": present.short_stamp(p.fill.closing_time), "side": p.fill.side or "", "qty": present.number(p.fill.qty),
+                   "symbol": p.symbol, "price": present.price(p.fill.fill_price)} for p in desk.fills(count=FILLS)],
+        "sessions": sessions,
+    }
+
+
+def payload(base: dict, detail, viewer_id: int, status: str, now: datetime, desk=None) -> dict:
     """This week as the widget shows it. Plain JSON: no money amounts, nothing to act on."""
     from . import services  # services imports the models and storage; keep this module light
 
@@ -175,6 +202,7 @@ def payload(base: dict, detail, viewer_id: int, status: str, now: datetime) -> d
         "players": players,
         "status": status,
         "updated_at": now.astimezone(timezone.utc).isoformat(timespec="seconds"),
+        **({"desk": desk_part(desk)} if desk is not None else {}),
     }
 
 

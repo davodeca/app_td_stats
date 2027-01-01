@@ -29,7 +29,7 @@ FEATURES: dict[str, tuple[str, str]] = {
     "challenge": ("Prop firm challenges", "The Challenge tab, the firm search and the comparisons."),
     "reviews": ("AI reviews", "Asking for a written review of a week or a breakdown. Ones already written stay."),
     "pictures": ("Picture library", "The page with every picture a player sent."),
-    "desk": ("Trading desk", "The desk and its command line in LARP."),
+    "desk": ("Desk", "The board of widgets, and the command line in LARP."),
     "feedback": ("Feedback", "Sending you feedback from the app."),
 }
 CORRECTIONS = {"open": "Players, while the week is open", "admin": "Only you"}

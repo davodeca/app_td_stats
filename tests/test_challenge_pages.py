@@ -267,7 +267,7 @@ def test_the_tabs_hold_the_challenge_and_the_person(site):
                       ("/history", "Week"), ("/settings", "You")):
         html = client.get(path).text
         nav = html.split('<nav class="subnav"', 1)[1].split("</nav>", 1)[0]
-        assert re.findall(r'class="tab-label">(\w+)<', nav) == ["Week", "Submit", "Challenge", "Breakdown", "You"]
+        assert re.findall(r'class="tab-label">(\w+)<', nav) == ["Desk", "Week", "Submit", "Challenge", "Breakdown", "You"]  # the Desk only on a computer
         here = re.search(r'aria-current="page">.*?tab-label">(\w+)<', nav, re.S)
         assert here and here.group(1) == tab, path
 

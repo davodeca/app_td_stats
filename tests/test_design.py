@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from app import present
+from app import main, present
 
 ROOT = Path(__file__).resolve().parent.parent
 CSS = (ROOT / "static" / "app.css").read_text(encoding="utf-8")
@@ -85,6 +85,30 @@ LARP_LIGHT_TOKENS = {
     "--p1": "#7F5510", "--p2": "#1A6188", "--p3": "#984522", "--p4": "#4A6214",
     "--info": "#006F85", "--warn": "#8A5300", "--warn-soft": "#FBEFD9", "--grid": "#E2E7EC",
 }
+# LARP's other terminals (Appearance): whose page, words and headings; gains, losses and the players
+# keep LARP's own colours in all of them.
+TERM_TOKENS = {
+    "amber": {"--bg": "#0B0804", "--surface": "#130E07", "--surface-2": "#19130A", "--surface-3": "#21190F", "--raised": "#37291A", "--border": "#281E12",
+            "--border-strong": "#40301D", "--text": "#FBE3BC", "--text-dim": "#B79B70", "--text-faint": "#453420", "--info": "#FFB454", "--warn": "#FF9466",
+            "--warn-soft": "#331A0E", "--grid": "#150F08"},
+    "green": {"--bg": "#040A07", "--surface": "#09120D", "--surface-2": "#0D1812", "--surface-3": "#122018", "--raised": "#22382B", "--border": "#15251B",
+            "--border-strong": "#22392B", "--text": "#D3F5DF", "--text-dim": "#7FAA90", "--text-faint": "#243C2E", "--info": "#7FE3A8", "--warn": "#F0C55A",
+            "--warn-soft": "#2A220A", "--grid": "#09130D"},
+    "navy": {"--bg": "#050A18", "--surface": "#0A1124", "--surface-2": "#0E172E", "--surface-3": "#14203D", "--raised": "#26375E", "--border": "#172443",
+            "--border-strong": "#273A62", "--text": "#E6EDFB", "--text-dim": "#94A5C8", "--text-faint": "#2B3D66", "--info": "#83B6FF", "--warn": "#FFC061",
+            "--warn-soft": "#2B200C", "--grid": "#0A1226"},
+}
+TERM_LIGHT_TOKENS = {
+    "amber": {"--bg": "#F4EDE0", "--surface": "#FFFBF2", "--surface-2": "#FAF3E6", "--surface-3": "#EEE4D2", "--raised": "#FFFFFF", "--border": "#E2D6BF",
+            "--border-strong": "#CDBD9F", "--text": "#23190B", "--text-dim": "#655439", "--text-faint": "#CDBD9F", "--info": "#7E4B00", "--warn": "#9A3412",
+            "--warn-soft": "#FBE6DB", "--grid": "#E9DFCC"},
+    "green": {"--bg": "#ECF3EE", "--surface": "#FBFEFC", "--surface-2": "#F3F9F5", "--surface-3": "#E2ECE5", "--raised": "#FFFFFF", "--border": "#D1DED5",
+            "--border-strong": "#B7C9BD", "--text": "#0B1911", "--text-dim": "#475C4F", "--text-faint": "#B7C9BD", "--info": "#0A6540", "--warn": "#7A5600",
+            "--warn-soft": "#F6EFD5", "--grid": "#DDE8E0"},
+    "navy": {"--bg": "#EBF0F9", "--surface": "#FFFFFF", "--surface-2": "#F4F7FC", "--surface-3": "#E3EAF6", "--raised": "#FFFFFF", "--border": "#D2DBEB",
+            "--border-strong": "#B9C6DE", "--text": "#0A142E", "--text-dim": "#485777", "--text-faint": "#B9C6DE", "--info": "#1B51AB", "--warn": "#8A5300",
+            "--warn-soft": "#FBEFD9", "--grid": "#DDE5F2"},
+}
 # Glass (app.css section 9), the default (2026-12-29): neutral greys, and the still light behind the
 # page in the two rivals' own colours (--lit-*, the bright shades in every mode). These solid
 # colours are what it falls back to; the see-through ones are mixed from them, and
@@ -135,6 +159,18 @@ def larp_blocks() -> tuple[str, str, list[str]]:
     return dark, black, light
 
 
+def term_blocks(name: str) -> tuple[str, list[str]]:
+    """One of LARP's other terminals: dark, and light twice (as chosen, and Match phone)."""
+    dark = re.search(rf':root\[data-style="larp"\]\[data-term="{name}"\], :root:not\(\[data-style="larp"\]\)\[data-term="{name}"\] \.is-term\s*\{{(.*?)\}}', CSS, re.S).group(1)
+    light = re.findall(rf':root\[data-style="larp"\]\[data-term="{name}"\]\[data-theme="(?:light|system)"\]\s*\{{(.*?)\}}', CSS, re.S)
+    return dark, light
+
+
+def lying_terminal() -> str:
+    """A widget shown as terminal output in a style that is not LARP."""
+    return re.search(r':root:not\(\[data-style="larp"\]\) \.is-term\s*\{(.*?)\}', CSS, re.S).group(1)
+
+
 def glass_blocks() -> tuple[str, str, list[str]]:
     """Glass on Graphite, on Pure black, and light (as chosen, and Match phone on a light phone)."""
     dark = re.search(r':root\[data-style="glass"\]\s*\{(.*?)\}', CSS, re.S).group(1)
@@ -165,7 +201,7 @@ def tokens(block: str | None = None) -> dict[str, str]:
     return dict(re.findall(r"(--[\w-]+):\s*(#[0-9A-Fa-f]{6})", root_block() if block is None else block))
 
 
-def palette(theme: str, accent: str, style: str = "clean") -> dict[str, str]:
+def palette(theme: str, accent: str, style: str = "clean", term: str = "slate") -> dict[str, str]:
     """The colours a page is drawn with in one theme, accent and style, the way the stylesheet maps them."""
     colours = dict(SPEC_TOKENS)
     colours.update({"black": BLACK_TOKENS, "light": LIGHT_TOKENS}.get(theme, {}))
@@ -174,6 +210,10 @@ def palette(theme: str, accent: str, style: str = "clean") -> dict[str, str]:
     if style == "larp":
         colours.update(LARP_TOKENS)
         colours.update({"black": LARP_BLACK_TOKENS, "light": LARP_LIGHT_TOKENS}.get(theme, {}))
+        if term != "slate":
+            colours.update((TERM_LIGHT_TOKENS if theme == "light" else TERM_TOKENS)[term])
+            if theme == "black":
+                colours["--bg"] = "#000000"
     if style == "glass":
         colours.update(GLASS_TOKENS)
         colours.update({"black": GLASS_BLACK_TOKENS, "light": GLASS_LIGHT_TOKENS}.get(theme, {}))
@@ -235,6 +275,17 @@ def test_each_theme_and_accent_is_exactly_its_palette():
     assert tokens(black) == LARP_BLACK_TOKENS
     assert len(light) == 2 and all(tokens(block) == LARP_LIGHT_TOKENS for block in light)
     assert '@media (prefers-color-scheme: light) {\n  :root[data-style="larp"][data-theme="system"]' in CSS
+    assert set(TERM_TOKENS) == set(TERM_LIGHT_TOKENS) == set(main.TERMS) - {"slate"}
+    for name in TERM_TOKENS:
+        dark, light = term_blocks(name)
+        assert tokens(dark) == TERM_TOKENS[name]
+        assert len(light) == 2 and all(tokens(block) == TERM_LIGHT_TOKENS[name] for block in light)
+        assert main.BAR_COLOURS[name] == (TERM_LIGHT_TOKENS[name]["--bg"], TERM_TOKENS[name]["--bg"])
+        art = tokens(re.search(rf"\.art-in-{name} \{{(.*?)\}}", CSS).group(1))
+        assert art == {"--sw-larp": TERM_TOKENS[name]["--bg"], "--sw-larp-card": TERM_TOKENS[name]["--surface"], "--sw-larp-edge": TERM_TOKENS[name]["--border-strong"],
+                       "--sw-larp-grid": TERM_TOKENS[name]["--surface-3"], "--sw-larp-cyan": TERM_TOKENS[name]["--info"]}
+    assert ':root[data-style="larp"][data-term][data-theme="black"] { --bg: #000000; }' in CSS
+    assert tokens(lying_terminal()) == LARP_TOKENS
     dark, black, light = glass_blocks()
     assert tokens(dark) == GLASS_TOKENS
     assert tokens(black) == GLASS_BLACK_TOKENS
@@ -252,6 +303,11 @@ def test_no_colour_outside_the_token_set():
     # longest first: Pure black's two lines are also the start of Glass's own black block
     blocks = [root_block(), black_block(), dark, black, glass_dark, glass_black]
     rest = rest.replace(":root[data-style=\"glass\"][data-accent=\"blue\"] { --a-hi: " + GLASS_OCEAN + "; }", "")
+    rest = rest.replace(':root[data-style="larp"][data-term][data-theme="black"] { --bg: #000000; }', "")
+    rest = re.sub(r"\.art-in-\w+ \{.*?\}", "", rest)
+    for name in TERM_TOKENS:
+        blocks += [term_blocks(name)[0], *term_blocks(name)[1]]
+    blocks.append(lying_terminal())
     for block in sorted(blocks + light_blocks() + list(accent_blocks().values()) + light + glass_light, key=len, reverse=True):
         rest = rest.replace(block, "")
     assert re.findall(r"#[0-9A-Fa-f]{3,8}\b", rest) == []
@@ -289,9 +345,10 @@ def test_grid_and_glass_only_where_a_person_chose_them():
 
 @pytest.mark.parametrize("theme", THEMES)
 @pytest.mark.parametrize("accent", ACCENTS)
-@pytest.mark.parametrize("style", STYLES)
+@pytest.mark.parametrize("style", (*STYLES, *(f"larp {name}" for name in TERM_TOKENS)))
 def test_all_text_colours_pass_4_5_to_1(theme, accent, style):
-    palette_ = palette(theme, accent, style)
+    style, _, term = style.partition(" ")
+    palette_ = palette(theme, accent, style, term or "slate")
     backgrounds = ("--bg", "--surface", "--surface-2", "--surface-3")
     for text in ("--text", "--text-dim", "--pos", "--neg", "--p1", "--p2", "--p3", "--p4", "--accent-text",
                  "--info", "--warn"):

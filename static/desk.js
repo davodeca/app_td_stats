@@ -1,7 +1,8 @@
-/* The desk (LARP only; templates/base.html adds this file in that style): the command line, the
-   session clocks, the link time and the simulated market. The commands are answered by the server
-   from saved data (app/desk.py). The market is made here, by chance, from the player's last fill:
-   it asks the server nothing and saves nothing. */
+/* The desk: the command line, the clocks, the board of widgets and the simulated market. LARP has
+   it on every page (templates/base.html); in the other styles the board brings it (app.js,
+   deskScript). The commands are answered by the server from saved data (app/terminal.py). The
+   market is made here, by chance, from the player's last fill: it asks the server nothing and
+   saves nothing. */
 (function () {
   "use strict";
 
@@ -47,6 +48,12 @@
     var words = (box.getAttribute("data-words") || "").split(" ");
     var kept = recall();
     var place = (kept.typed || []).length, unsent = "", busy = false;
+    var greeting = box.querySelector("[data-cli-greeting]");
+    if (greeting && !kept.started) {  // it starts up once a tab
+      if (!lessMotion()) greeting.classList.add("is-starting");
+      kept.started = true;
+      store(kept);
+    }
     (kept.lines || []).forEach(function (line) { draw(out, line); });
 
     function bottom() { out.scrollTop = out.scrollHeight; }
@@ -95,10 +102,13 @@
         .then(function (answer) {
           busy = false;
           (answer.lines || []).forEach(say);
+          if (answer.ms !== undefined) {
+            say({ t: "exit " + answer.status + ", " + answer.rows + (answer.rows === 1 ? " row, " : " rows, ") + answer.ms + " ms", c: "end" });
+          }
           store(kept);
           out.hidden = false;
           bottom();
-          if (answer.again) window.location.reload();
+          if (answer.again) again();
           else if (answer.go) visit(answer.go);
         })
         .catch(function () {
@@ -155,6 +165,12 @@
     link.remove();
   }
 
+  // The board changed, or a choice of this device did: the page as it is now.
+  function again() {
+    document.dispatchEvent(new CustomEvent("tb-board"));
+    window.location.reload();
+  }
+
   // "/" or Ctrl+K puts the cursor in the command line from anywhere on the page.
   document.addEventListener("keydown", function (event) {
     var at = event.target, writing = at && (/^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName) || at.isContentEditable);
@@ -173,6 +189,11 @@
     return hours ? hours + "h " + ("0" + (minutes % 60)).slice(-2) + "m" : minutes + "m";
   }
   function clocks() {
+    document.querySelectorAll("[data-now]").forEach(function (el) {
+      var now = new Date(), text;
+      try { text = now.toLocaleTimeString("en-GB", { timeZone: el.getAttribute("data-now"), hour12: false }); } catch (e) { text = now.toTimeString().slice(0, 8); }
+      el.textContent = text;
+    });
     document.querySelectorAll("[data-until]").forEach(function (el) {
       var text = wait(new Date(el.getAttribute("data-until")) - Date.now());
       if (el.textContent !== text) el.textContent = text;
@@ -189,7 +210,241 @@
     box.hidden = false;
   }
 
-  /* ---- 3. The simulated market. An order book of ten prices a side: orders are added and taken
+  /* ---- 3. The board: each change is a small form that works on its own. Here the same form is sent
+     without leaving the page, and a widget can be dragged by its grip. ---- */
+  var lastMove = Date.now(), REST = 30 * 60000;  // half an hour without a touch: the widgets rest too
+  ["pointerdown", "keydown", "scroll"].forEach(function (kind) {
+    document.addEventListener(kind, function () { lastMove = Date.now(); }, { passive: true, capture: true });
+  });
+  function awake() { return document.visibilityState === "visible" && Date.now() - lastMove < REST; }
+
+  // The server's answer is the whole page; only the board in it is taken over.
+  function take(html, from) {
+    var board = document.querySelector("[data-board]");
+    var fresh = new window.DOMParser().parseFromString(html, "text/html").querySelector("[data-board]");
+    if (!board || !fresh) throw new Error("not the board");
+    var open = Array.prototype.map.call(board.querySelectorAll("details[data-keep][open]"), function (d) { return d.getAttribute("data-keep"); });
+    var at = window.scrollY, was = from && from.closest("[data-widget]"), top = was && was.getBoundingClientRect().top;
+    board.innerHTML = fresh.innerHTML;
+    open.forEach(function (name) {
+      var box = board.querySelector('details[data-keep="' + name + '"]');
+      if (box) box.open = true;
+    });
+    // What was touched stays under the finger, and keeps the focus.
+    var now = was && document.getElementById(was.id);
+    window.scrollTo(0, now ? at + now.getBoundingClientRect().top - top : at);
+    var name = from && from.getAttribute("name"), value = from && from.getAttribute("value");
+    if (value === "remove") { name = "do"; value = "undo"; now = null; }  // the next key press must not remove another
+    var again = name && (now || board).querySelector('[name="' + name + '"][value="' + value + '"]:not(:disabled)');
+    if (again && from.offsetParent === null) again.focus({ preventScroll: true });
+    document.dispatchEvent(new CustomEvent("tb-board"));
+    setUp();
+  }
+  function send(body, from) {
+    var board = document.querySelector("[data-board]");
+    board.setAttribute("aria-busy", "true");
+    return window.fetch("/desk/board", { method: "POST", body: body, credentials: "same-origin", headers: { "X-Page-Swap": "1" } })
+      .then(function (response) { return response.text(); })
+      .then(function (html) { take(html, from); })
+      .catch(function () { window.location.reload(); })  // signed out, or no connection: the page says which
+      .then(function () { board.removeAttribute("aria-busy"); });
+  }
+
+  function boardForms() {
+    document.querySelectorAll("form[data-board-form]").forEach(function (form) {
+      form.addEventListener("submit", function (event) {
+        var pressed = event.submitter || form.querySelector("[type=submit]");
+        event.preventDefault();
+        event.stopPropagation();  // app.js would mark the button busy and wait for a new page
+        var body = new URLSearchParams(new FormData(form));
+        if (pressed && pressed.name) body.set(pressed.name, pressed.value);
+        send(body, pressed);
+      });
+    });
+    document.querySelectorAll("form[data-note]").forEach(function (form) {
+      var said = form.querySelector("[data-note-said]"), timer = 0;
+      function keep() {
+        window.clearTimeout(timer);
+        timer = 0;
+        said.textContent = "Saving";
+        window.fetch("/desk/board", { method: "POST", body: new URLSearchParams(new FormData(form)), credentials: "same-origin", headers: { "X-Page-Swap": "1" } })
+          .then(function (response) { said.textContent = response.ok && response.url.indexOf("/login") < 0 ? "Saved" : "Not saved"; document.dispatchEvent(new CustomEvent("tb-board")); })
+          .catch(function () { said.textContent = "Not saved. Check the connection."; });
+      }
+      form.querySelector("button").hidden = true;  // it saves itself a moment after the last letter
+      form.addEventListener("submit", function (event) { event.preventDefault(); event.stopPropagation(); keep(); });
+      form.addEventListener("input", function () { said.textContent = ""; window.clearTimeout(timer); timer = window.setTimeout(keep, 900); });
+      form.addEventListener("focusout", function () { if (timer) keep(); });
+    });
+  }
+
+  /* Dragging: the widget changes place as the pointer passes the others, which slide aside. */
+  function dragging() {
+    var grid = document.querySelector("[data-editing] [data-board-grid]");
+    if (!grid || !window.PointerEvent) return;
+    grid.querySelectorAll("[data-grip]").forEach(function (grip) {
+      grip.addEventListener("pointerdown", function (event) {
+        if (event.button || !event.isPrimary) return;
+        event.preventDefault();
+        var mine = grip.closest("[data-widget]"), start = places(), y = event.clientY, x = event.clientX, roll = 0, lately = 0;
+        function places() { return Array.prototype.slice.call(grid.querySelectorAll("[data-widget]")); }
+        // The others move round the one being dragged: taken out of the page itself, it would lose the pointer.
+        function put(other, after) {
+          var next = after ? mine.nextElementSibling : other, mark = after ? mine : mine.nextSibling, one;
+          do {
+            one = next;
+            next = one.nextElementSibling;
+            grid.insertBefore(one, mark);
+          } while (after ? one !== other : next !== mine);
+        }
+        function over() {
+          if (Date.now() - lately < 140) return;  // let the last change settle before the next one
+          var under = document.elementFromPoint(x, y), other = under && under.closest && under.closest("[data-widget]");
+          if (!other || other === mine || !grid.contains(other)) return;
+          var after = !!(mine.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING);
+          var me = mine.getBoundingClientRect(), box = other.getBoundingClientRect();
+          // Past its middle, so two widgets of different sizes never swap back and forth under a still finger.
+          var beside = Math.min(me.bottom, box.bottom) - Math.max(me.top, box.top) > Math.min(me.height, box.height) / 2;
+          var past = beside ? x - (box.left + box.right) / 2 : y - (box.top + box.bottom) / 2;
+          if (after ? past < 0 : past > 0) return;
+          var was = places().map(function (w) { return [w, w.getBoundingClientRect()]; });
+          put(other, after);
+          lately = Date.now();
+          if (lessMotion()) return;
+          was.forEach(function (pair) {
+            var now = pair[0].getBoundingClientRect(), dx = pair[1].left - now.left, dy = pair[1].top - now.top;
+            if (pair[0] !== mine && pair[0].animate && (dx || dy)) {
+              pair[0].animate([{ transform: "translate(" + dx + "px, " + dy + "px)" }, { transform: "none" }], { duration: 180, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
+            }
+          });
+        }
+        function move(event) { x = event.clientX; y = event.clientY; over(); }
+        function near() {  // close to an edge, the page rolls
+          var edge = 90, by = y < edge ? y - edge : y > window.innerHeight - edge ? y - window.innerHeight + edge : 0;
+          if (by) { window.scrollBy(0, by / 6); over(); }
+          roll = window.requestAnimationFrame(near);
+        }
+        function stop(event) {
+          window.cancelAnimationFrame(roll);
+          grip.removeEventListener("pointermove", move);
+          grip.removeEventListener("pointerup", stop);
+          grip.removeEventListener("pointercancel", stop);
+          mine.classList.remove("is-moving");
+          document.documentElement.classList.remove("is-dragging");
+          var now = places(), to = now.indexOf(mine);
+          if (start.indexOf(mine) === to) return;
+          var body = new URLSearchParams();
+          body.set("do", "place");
+          body.set("id", mine.getAttribute("data-widget"));
+          body.set("to", to);
+          send(body, grip);
+        }
+        grip.setPointerCapture(event.pointerId);
+        mine.classList.add("is-moving");
+        document.documentElement.classList.add("is-dragging");
+        grip.addEventListener("pointermove", move);
+        grip.addEventListener("pointerup", stop);
+        grip.addEventListener("pointercancel", stop);
+        roll = window.requestAnimationFrame(near);
+      });
+    });
+  }
+
+  /* A widget that refreshes itself is drawn again by the server, while somebody is looking. */
+  var due = {};
+  window.setInterval(function () {
+    if (!awake()) return;
+    document.querySelectorAll("[data-widget][data-every]").forEach(function (old) {
+      var every = parseInt(old.getAttribute("data-every"), 10) * 1000, id = old.getAttribute("data-widget");
+      if (!due[id]) due[id] = Date.now() + every;
+      if (Date.now() < due[id] || old.contains(document.activeElement)) return;
+      due[id] = Date.now() + every;
+      window.fetch("/desk/widget/" + id, { credentials: "same-origin", headers: { "X-Page-Swap": "1" } }).then(function (response) {
+        if (!response.ok || response.redirected) throw new Error("gone");
+        return response.text();
+      }).then(function (html) {
+        var fresh = new window.DOMParser().parseFromString(html, "text/html").querySelector("[data-widget]");
+        if (!fresh || !document.body.contains(old)) return;
+        var list = old.querySelector(".term, .table-scroll, .exec-log"), at = list ? list.scrollTop : 0;
+        fresh = document.importNode(fresh, true);
+        old.replaceWith(fresh);
+        list = fresh.querySelector(".term, .table-scroll, .exec-log");
+        if (list) list.scrollTop = at;
+        clocks();
+      }).catch(function () { /* the next turn asks again */ });
+    });
+  }, 1000);
+
+  /* The position size, as you type: the same sum as app/terminal.py `sized`. */
+  function usd(value) { return "$" + value.toLocaleString("en-US", { minimumFractionDigits: value % 1 ? 2 : 0, maximumFractionDigits: 2 }); }
+  function sizers() {
+    document.querySelectorAll("[data-sizer]").forEach(function (form) {
+      var part = function (name) { return form.querySelector("[data-sizer-" + name + "]"); };
+      function number(name) { return parseFloat(part(name).value.replace(/\s/g, "").replace(/,(?=\d{3}(\D|$))/g, "").replace(",", ".")); }
+      function sum() {
+        var pick = part("symbol").selectedOptions[0], whole = pick.hasAttribute("data-whole");
+        var one = number("stop") * parseFloat(pick.getAttribute("data-point")), most = number("balance") * number("risk") / 100;
+        var good = one > 0 && most > 0 && isFinite(one) && isFinite(most);
+        var size = good ? Math.floor(most / one * (whole ? 1 : 100) + 1e-9) / (whole ? 1 : 100) : 0;
+        part("size").textContent = good ? size.toLocaleString("en-US") : "0";
+        part("unit").textContent = pick.value;
+        part("says").textContent = !good ? "Fill in the stop, the risk and the balance" : size ? usd(size * one) + " at risk, " + usd(one) + " each" : "One already risks " + usd(one);
+      }
+      form.addEventListener("submit", function (event) { event.preventDefault(); event.stopPropagation(); });
+      form.addEventListener("input", sum);
+      form.addEventListener("change", sum);
+    });
+  }
+
+  /* Connection: one small request every few seconds to an address that does nothing else. */
+  function pings() {
+    document.querySelectorAll("[data-ping]").forEach(function (box) {
+      if (box.pinging) return;
+      box.pinging = true;
+      var every = parseInt(box.getAttribute("data-ping"), 10) * 1000, times = [], lost = 0, count = 0;
+      var out = box.querySelector("[data-ping-lines]") || (box.hasAttribute("data-ping-lines") ? box : null);
+      function said() {
+        var good = times.filter(function (t) { return t !== null; });
+        var middle = good.length ? Math.round(good.reduce(function (a, b) { return a + b; }, 0) / good.length) : 0;
+        return good.length ? "min " + Math.min.apply(null, good) + ", mean " + middle + ", max " + Math.max.apply(null, good) + " ms" + (lost ? ", " + lost + " lost" : "") : "No answer";
+      }
+      function show(ms) {
+        count += 1;
+        times.push(ms);
+        if (ms === null) lost += 1;
+        if (times.length > 24) times.shift();
+        if (out) {
+          var wait = out.querySelector("[data-ping-wait]");
+          if (wait) wait.remove();
+          draw(out, ms === null ? { t: "seq=" + count + " no answer", c: "neg" } : { t: "seq=" + count + " status=200 time=" + ms + " ms", c: ms > 800 ? "warn" : "" });
+          while (out.childElementCount > 14) out.removeChild(out.firstElementChild);
+          return;
+        }
+        var bars = box.querySelector("[data-ping-bars]"), top = Math.max.apply(null, times.concat([120]));
+        box.querySelector("[data-ping-now]").textContent = ms === null ? "–" : ms;
+        box.querySelector("[data-ping-said]").textContent = said();
+        bars.textContent = "";
+        times.forEach(function (t, i) {
+          var bar = document.createElementNS("http://www.w3.org/2000/svg", "rect"), high = t === null ? 32 : Math.max(2, t / top * 32);
+          bar.setAttribute("x", i * 5); bar.setAttribute("width", 3.5); bar.setAttribute("y", 32 - high); bar.setAttribute("height", high);
+          if (t === null) bar.setAttribute("class", "is-lost"); else if (t > 800) bar.setAttribute("class", "is-slow");
+          bars.appendChild(bar);
+        });
+      }
+      function ask() {
+        if (!document.body.contains(box)) { window.clearInterval(timer); return; }
+        if (!awake()) return;
+        var began = performance.now();
+        window.fetch("/healthz", { cache: "no-store", credentials: "omit" }).then(function (response) {
+          show(response.ok ? Math.max(1, Math.round(performance.now() - began)) : null);
+        }).catch(function () { show(null); });
+      }
+      var timer = window.setInterval(ask, every);
+      ask();
+    });
+  }
+
+  /* ---- 4. The simulated market. An order book of ten prices a side: orders are added and taken
      back at random, market orders eat the best price, and the price moves when a level runs out.
      That is what gives the tape bursts, quiet spells and a price that walks the way a real one
      does. A weak pull keeps it near the fill it started from. ---- */
@@ -360,7 +615,13 @@
     document.addEventListener("visibilitychange", run);
     button.hidden = false;
     ticket.hidden = false;
-    button.addEventListener("click", function () { on = !on; run(); });
+    button.addEventListener("click", function () {
+      on = !on;
+      box.setAttribute("data-feed", on ? "on" : "off");
+      document.cookie = "tb-feed=" + (on ? "on" : "off") + "; Max-Age=" + 400 * 24 * 3600 + "; Path=/; SameSite=Lax" + (window.location.protocol === "https:" ? "; Secure" : "");
+      document.dispatchEvent(new CustomEvent("tb-board"));
+      run();
+    });
     pick.addEventListener("change", function () { market = new Market(pick.selectedOptions[0]); show(); });
     ticket.addEventListener("click", function (event) {
       var order = event.target.closest && event.target.closest("[data-feed-order]");
@@ -377,9 +638,15 @@
     commandLine();
     clocks();
     link();
+    boardForms();
+    dragging();
+    sizers();
+    pings();
     marketFeed();
   }
   window.tbDesk = setUp;  // app.js calls it for the first page and for every page swapped in after it
-  window.setInterval(function () { if (document.visibilityState === "visible") clocks(); }, 15000);
+  window.setInterval(function () {  // a clock with seconds is in the strip; without it the minutes are enough
+    if (document.visibilityState === "visible" && (document.querySelector("[data-now]") || new Date().getSeconds() % 15 === 0)) clocks();
+  }, 1000);
   document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") clocks(); });
 })();

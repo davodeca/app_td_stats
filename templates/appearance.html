@@ -4,8 +4,9 @@
 {# The choices about the person or how the app opens, folded away until wanted: opened at once
    when one of them is not the default, so a choice made there is never hidden. #}
 {% set advanced = ('glass', 'density', 'text', 'motion', 'start', 'icon') %}
+{% set arts = {'standard': 'art-glass-dark', 'mist': 'art-glass-light', 'solid': 'art-clean-dark', 'paper': 'art-clean-light', 'terminal': 'art-larp-black', 'console': 'art-larp-light',
+               'amber': 'art-larp-dark art-in-amber', 'phosphor': 'art-larp-dark art-in-green', 'floor': 'art-larp-dark art-in-navy'} %}
 {% set changed = namespace(any=false) %}{% for key in advanced %}{% if look[key] != defaults[key] %}{% set changed.any = true %}{% endif %}{% endfor %}
-{% set reset_look = ['theme', 'accent', 'text', 'motion', 'style', 'glass', 'density'] %}
 {% block content %}
 <div class="page-head">
   <h1 class="page-title">Appearance</h1>
@@ -65,6 +66,22 @@
       <p class="list-foot">Glass takes its light from the two players' colours. Every style has a light and a dark mode, and keeps gains green, losses red and each player's own colour. LARP also adds the <a class="link" href="/desk">Desk</a>, where you choose its panes.</p>
     </fieldset>
 
+    {# Only LARP has these. Choosing the style draws the page again, so they come and go with it. #}
+    {% if look.style == 'larp' %}
+    <div class="setting-group">
+      {% for key, title, choices in terminal %}
+      <fieldset class="setting">
+        <legend class="setting-title">{{ title }}</legend>
+        <div class="seg seg-choice">
+          {% for value, label in choices.items() %}
+          <label class="seg-item"><input type="radio" name="{{ key }}" value="{{ value }}"{% if look[key] == value %} checked{% endif %}>{% if key == 'term' %}<span class="mode-dot mode-dot-term{% if value != 'slate' %} {{ {'amber': 'art-in-amber', 'green': 'art-in-green', 'navy': 'art-in-navy'}[value] }}{% endif %}" aria-hidden="true"></span>{% endif %}{{ label }}</label>
+          {% endfor %}
+        </div>
+      </fieldset>
+      {% endfor %}
+    </div>
+    {% endif %}
+
     <fieldset class="setting">
       <legend class="setting-title">Theme</legend>
       <div class="seg seg-choice">
@@ -93,9 +110,8 @@
       <legend class="setting-title">Ready-made looks</legend>
       <div class="look-grid">
         {% for value, p in presets.items() %}
-        {% set art = {'standard': 'glass-dark', 'mist': 'glass-light', 'solid': 'clean-dark', 'paper': 'clean-light', 'terminal': 'larp-black', 'console': 'larp-light'}[value] %}
         <button class="look-card" type="submit" name="preset" value="{{ value }}" data-preset data-look="{% for k, v in p.look.items() %}{{ k }}:{{ v }}{% if not loop.last %} {% endif %}{% endfor %}" aria-pressed="{{ 'true' if preset == value else 'false' }}">
-          <span class="art art-{{ art }}" aria-hidden="true"><span class="art-bar"></span><span class="art-card art-hero"><span class="art-line art-short"></span><span class="art-figs"><span class="art-fig"></span><span class="art-fig art-fig-neg"></span></span></span><span class="art-card art-low"><span class="art-line"></span></span><span class="art-tabs"></span></span>
+          <span class="art {{ arts[value] }}" aria-hidden="true"><span class="art-bar"></span><span class="art-card art-hero"><span class="art-line art-short"></span><span class="art-figs"><span class="art-fig"></span><span class="art-fig art-fig-neg"></span></span></span><span class="art-card art-low"><span class="art-line"></span></span><span class="art-tabs"></span></span>
           <span class="look-name">{{ p.label }}</span>
           <span class="look-about">{{ p.about }}</span>
         </button>
@@ -176,7 +192,7 @@
 
     <div class="setting-save">
       <button class="btn btn-primary" type="submit" data-appearance-save>Save</button>
-      <button class="btn" type="submit" name="reset" value="1" data-reset data-look="{% for key in reset_look %}{{ key }}:{{ defaults[key] }}{% if not loop.last %} {% endif %}{% endfor %}">Reset to default</button>
+      <button class="btn" type="submit" name="reset" value="1" data-reset data-look="{% for key in reset_keys %}{{ key }}:{{ defaults[key] }}{% if not loop.last %} {% endif %}{% endfor %}">Reset to default</button>
       <span class="field-hint" data-appearance-status role="status"></span>
     </div>
     <p class="list-foot">Reset puts the look back to Clean on Graphite with the Ocean accent at the standard size. Where the app opens and its icon stay as they are.</p>

@@ -693,3 +693,13 @@ class FilmView(Base):
     reached: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # percent of the film
     first_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     last_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Board(Base):
+    """One player's desk: its widgets in order, and the board before the last change (app/board.py)."""
+
+    __tablename__ = "boards"
+    player_id: Mapped[int] = mapped_column(ForeignKey("players.id", ondelete="CASCADE"), primary_key=True, autoincrement=False)
+    widgets: Mapped[list] = mapped_column(JSON, default=list)
+    before: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

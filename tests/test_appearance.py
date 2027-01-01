@@ -28,14 +28,16 @@ def signed_in(viewer: Viewer):
 def test_only_known_words_leave_the_cookie():
     # The value is written into an attribute of <html>: anything else falls back to the default.
     default = {"theme": "dark", "accent": "blue", "text": "standard", "motion": "system", "style": "glass",
-               "glass": "solid", "density": "comfortable", "start": "week", "icon": "graphite"}
+               "glass": "solid", "density": "comfortable", "start": "week", "icon": "graphite",
+               "term": "slate", "face": "mono", "frame": "panes", "screen": "grid"}
     assert appearance_of(SimpleNamespace(cookies={})) == default
     chosen = {"tb-theme": "black", "tb-accent": "violet", "tb-text": "larger", "tb-motion": "reduced",
               "tb-style": "larp", "tb-glass": "glass", "tb-density": "compact", "tb-start": "submit",
-              "tb-icon": "mono"}
+              "tb-icon": "mono", "tb-term": "amber", "tb-face": "mixed", "tb-frame": "boxes", "tb-screen": "scan"}
     assert appearance_of(SimpleNamespace(cookies=chosen)) == {
         "theme": "black", "accent": "violet", "text": "larger", "motion": "reduced", "style": "larp",
-        "glass": "glass", "density": "compact", "start": "submit", "icon": "mono"}
+        "glass": "glass", "density": "compact", "start": "submit", "icon": "mono",
+        "term": "amber", "face": "mixed", "frame": "boxes", "screen": "scan"}
     assert appearance_of(SimpleNamespace(cookies={"tb-theme": "system"}))["theme"] == "system"
     for bad in ('light" onload="x', "Light", "", "dark ", "<script>", "red", "LARP", "week/../admin"):
         cookies = {name: bad for name, _ in main.APPEARANCE.values()}
@@ -130,11 +132,12 @@ def test_a_preset_sets_its_whole_look_and_leaves_the_rest():
                                                   "accent": "green"})
         cookies = {c.split("=")[0]: c.split("=")[1].split(";")[0] for c in saved.headers.get_list("set-cookie")}
         assert cookies == {"tb-theme": "black", "tb-style": "larp", "tb-glass": "solid", "tb-density": "compact",
-                           "tb-accent": "green"}
+                           "tb-accent": "green", "tb-term": "slate", "tb-face": "mixed", "tb-frame": "panes", "tb-screen": "grid"}
         first = main.PRESETS["standard"]["look"]  # what a new device gets is a ready-made look too
         assert first == {key: main.APPEARANCE[key][1][0] for key in first}
         for name, preset in main.PRESETS.items():
-            assert set(preset["look"]) == {"theme", "style", "glass", "density"}, name
+            terminal = {"term", "face", "frame", "screen"} if preset["look"]["style"] == "larp" else set()
+            assert set(preset["look"]) == {"theme", "style", "glass", "density"} | terminal, name
             for key, value in preset["look"].items():
                 assert value in main.APPEARANCE[key][1], (name, key)
     finally:
@@ -170,6 +173,10 @@ def test_the_page_carries_every_choice_on_html():
         html = client.get("/install").text
         assert 'data-style="larp" data-glass="glass" data-density="compact"' in html
         assert '<meta name="theme-color" content="#EEF1F4">' in html   # LARP's own light page colour
+        client.cookies.set("tb-term", "amber")
+        html = client.get("/install").text
+        assert 'data-term="amber" data-face="mono" data-frame="panes" data-screen="grid"' in html
+        assert '<meta name="theme-color" content="#F4EDE0">' in html   # and that of its amber monitor
     finally:
         app.dependency_overrides.clear()
 
@@ -204,11 +211,12 @@ def test_reset_puts_the_look_back_and_leaves_the_first_tab_and_icon():
         cookies = {c.split("=")[0]: c.split("=")[1].split(";")[0] for c in saved.headers.get_list("set-cookie")}
         assert cookies == {"tb-theme": "dark", "tb-accent": "blue", "tb-text": "standard", "tb-motion": "system",
                            "tb-style": "glass", "tb-glass": "solid", "tb-density": "comfortable",
-                           "tb-start": "history", "tb-icon": "mono"}
+                           "tb-start": "history", "tb-icon": "mono",
+                           "tb-term": "slate", "tb-face": "mono", "tb-frame": "panes", "tb-screen": "grid"}
         # The page needs the database (scripts/check_pages.py renders it); the button is in its template.
         page = Path("templates/appearance.html").read_text(encoding="utf-8")
-        assert 'name="reset" value="1" data-reset' in page and "reset_look" in page
-        assert set(main.RESET_KEYS) == {"theme", "accent", "text", "motion", "style", "glass", "density"}
+        assert 'name="reset" value="1" data-reset' in page and "reset_keys" in page
+        assert set(main.RESET_KEYS) == {"theme", "accent", "text", "motion", "style", "glass", "density", "term", "face", "frame", "screen"}
     finally:
         app.dependency_overrides.clear()
 

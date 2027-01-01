@@ -1521,6 +1521,10 @@ a.profile { text-decoration: none; }
 .art-larp-dark .art-tabs::before, .art-larp-black .art-tabs::before, .art-larp-light .art-tabs::before,
 .art-larp-dark .art-bar::before, .art-larp-black .art-bar::before, .art-larp-light .art-bar::before { border-radius: 0; }
 .art-larp-dark .art-tabs::before, .art-larp-black .art-tabs::before, .art-larp-light .art-tabs::before { top: 0; height: 8%; }
+/* The same picture in the other terminals' colours. */
+.art-in-amber { --sw-larp: #0B0804; --sw-larp-card: #130E07; --sw-larp-edge: #40301D; --sw-larp-grid: #21190F; --sw-larp-cyan: #FFB454; }
+.art-in-green { --sw-larp: #040A07; --sw-larp-card: #09120D; --sw-larp-edge: #22392B; --sw-larp-grid: #122018; --sw-larp-cyan: #7FE3A8; }
+.art-in-navy { --sw-larp: #050A18; --sw-larp-card: #0A1124; --sw-larp-edge: #273A62; --sw-larp-grid: #14203D; --sw-larp-cyan: #83B6FF; }
 .art-glass-dark { background: var(--sw-glass); }
 .art-glass-light { background: var(--sw-glass-light); }
 .art-glass-dark .art-bar, .art-glass-light .art-bar { background: none; border: 0; }
@@ -1533,6 +1537,7 @@ a.profile { text-decoration: none; }
 
 /* Theme: a word and a dot of its page colour, on the phone's own segmented control. */
 .mode-dot { flex: none; position: relative; width: 12px; height: 12px; overflow: hidden; border-radius: 50%; background: var(--sw-graphite); box-shadow: inset 0 0 0 1px var(--border-strong); }
+.mode-dot-term { border-radius: 3px; background: var(--sw-larp); box-shadow: inset 0 0 0 1px var(--sw-larp-edge), inset 0 -5px 0 var(--sw-larp-cyan); }
 .mode-dot-black { background: var(--sw-black); }
 .mode-dot-light { background: var(--sw-light); }
 .mode-dot-system::after { content: ""; position: absolute; inset: 0 0 0 50%; background: var(--sw-light); }
@@ -2749,12 +2754,88 @@ main { view-transition-name: page; }
     --grid: #E2E7EC;
   }
 }
+/* A widget shown as terminal output (the Desk, in any style) is a dark terminal lying on the page,
+   with LARP's own colours: every word inside it follows, links too. */
+:root:not([data-style="larp"]) .is-term {
+  --bg: #06080B; --surface: #0C1116; --surface-2: #10161C; --surface-3: #161D25; --raised: #26303B;
+  --border: #1B232C; --border-strong: #2A3540;
+  --text: #E6EDF3; --text-dim: #8E9BA9; --text-faint: #2E3A46;
+  --pos: #2EE6A0; --pos-soft: #082519; --neg: #FF6B80; --neg-soft: #2C0C14;
+  --info: #4FC8DD; --warn: #FFB547; --warn-soft: #2A1E08;
+  --grid: #0D1218;
+  --accent-text: var(--a-hi); --accent-soft: var(--a-tint-d);
+  color: var(--text);
+}
+/* The other terminals (Appearance, Terminal, or `term amber`): an old amber monitor, green
+   phosphor, a trading floor's navy. Each has its page, its words and its headings; gains, losses
+   and the players keep their colours, so a figure means the same in all of them. */
+:root[data-style="larp"][data-term="amber"], :root:not([data-style="larp"])[data-term="amber"] .is-term {
+  --bg: #0B0804; --surface: #130E07; --surface-2: #19130A; --surface-3: #21190F; --raised: #37291A;
+  --border: #281E12; --border-strong: #40301D;
+  --text: #FBE3BC; --text-dim: #B79B70; --text-faint: #453420;
+  --info: #FFB454; --warn: #FF9466; --warn-soft: #331A0E; --grid: #150F08;
+}
+:root[data-style="larp"][data-term="amber"][data-theme="light"] {
+  --bg: #F4EDE0; --surface: #FFFBF2; --surface-2: #FAF3E6; --surface-3: #EEE4D2; --raised: #FFFFFF;
+  --border: #E2D6BF; --border-strong: #CDBD9F;
+  --text: #23190B; --text-dim: #655439; --text-faint: #CDBD9F;
+  --info: #7E4B00; --warn: #9A3412; --warn-soft: #FBE6DB; --grid: #E9DFCC;
+}
+@media (prefers-color-scheme: light) {
+  :root[data-style="larp"][data-term="amber"][data-theme="system"] {
+    --bg: #F4EDE0; --surface: #FFFBF2; --surface-2: #FAF3E6; --surface-3: #EEE4D2; --raised: #FFFFFF;
+    --border: #E2D6BF; --border-strong: #CDBD9F;
+    --text: #23190B; --text-dim: #655439; --text-faint: #CDBD9F;
+    --info: #7E4B00; --warn: #9A3412; --warn-soft: #FBE6DB; --grid: #E9DFCC;
+  }
+}
+:root[data-style="larp"][data-term="green"], :root:not([data-style="larp"])[data-term="green"] .is-term {
+  --bg: #040A07; --surface: #09120D; --surface-2: #0D1812; --surface-3: #122018; --raised: #22382B;
+  --border: #15251B; --border-strong: #22392B;
+  --text: #D3F5DF; --text-dim: #7FAA90; --text-faint: #243C2E;
+  --info: #7FE3A8; --warn: #F0C55A; --warn-soft: #2A220A; --grid: #09130D;
+}
+:root[data-style="larp"][data-term="green"][data-theme="light"] {
+  --bg: #ECF3EE; --surface: #FBFEFC; --surface-2: #F3F9F5; --surface-3: #E2ECE5; --raised: #FFFFFF;
+  --border: #D1DED5; --border-strong: #B7C9BD;
+  --text: #0B1911; --text-dim: #475C4F; --text-faint: #B7C9BD;
+  --info: #0A6540; --warn: #7A5600; --warn-soft: #F6EFD5; --grid: #DDE8E0;
+}
+@media (prefers-color-scheme: light) {
+  :root[data-style="larp"][data-term="green"][data-theme="system"] {
+    --bg: #ECF3EE; --surface: #FBFEFC; --surface-2: #F3F9F5; --surface-3: #E2ECE5; --raised: #FFFFFF;
+    --border: #D1DED5; --border-strong: #B7C9BD;
+    --text: #0B1911; --text-dim: #475C4F; --text-faint: #B7C9BD;
+    --info: #0A6540; --warn: #7A5600; --warn-soft: #F6EFD5; --grid: #DDE8E0;
+  }
+}
+:root[data-style="larp"][data-term="navy"], :root:not([data-style="larp"])[data-term="navy"] .is-term {
+  --bg: #050A18; --surface: #0A1124; --surface-2: #0E172E; --surface-3: #14203D; --raised: #26375E;
+  --border: #172443; --border-strong: #273A62;
+  --text: #E6EDFB; --text-dim: #94A5C8; --text-faint: #2B3D66;
+  --info: #83B6FF; --warn: #FFC061; --warn-soft: #2B200C; --grid: #0A1226;
+}
+:root[data-style="larp"][data-term="navy"][data-theme="light"] {
+  --bg: #EBF0F9; --surface: #FFFFFF; --surface-2: #F4F7FC; --surface-3: #E3EAF6; --raised: #FFFFFF;
+  --border: #D2DBEB; --border-strong: #B9C6DE;
+  --text: #0A142E; --text-dim: #485777; --text-faint: #B9C6DE;
+  --info: #1B51AB; --warn: #8A5300; --warn-soft: #FBEFD9; --grid: #DDE5F2;
+}
+@media (prefers-color-scheme: light) {
+  :root[data-style="larp"][data-term="navy"][data-theme="system"] {
+    --bg: #EBF0F9; --surface: #FFFFFF; --surface-2: #F4F7FC; --surface-3: #E3EAF6; --raised: #FFFFFF;
+    --border: #D2DBEB; --border-strong: #B9C6DE;
+    --text: #0A142E; --text-dim: #485777; --text-faint: #B9C6DE;
+    --info: #1B51AB; --warn: #8A5300; --warn-soft: #FBEFD9; --grid: #DDE5F2;
+  }
+}
+:root[data-style="larp"][data-term][data-theme="black"] { --bg: #000000; }
 @media (max-width: 760px) {
   :root[data-style="larp"] { --gutter: 10px; --pad-x: 12px; --pad-y: 10px; --bar-h: 44px; --gap: 8px; }
 }
 /* The grid: two hairlines every 28px, on the whole canvas (a short page too), drawn once and
    scrolled with the page (never fixed, which would repaint on every frame of a scroll). */
-html[data-style="larp"], :root[data-style="larp"] body {
+html[data-style="larp"][data-screen="grid"], :root[data-style="larp"][data-screen="grid"] body {
   background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
   background-size: 28px 28px;
 }
@@ -2767,7 +2848,25 @@ html[data-style="larp"], :root[data-style="larp"] body {
   background-image: linear-gradient(var(--sw-larp-grid-light) 1px, transparent 1px), linear-gradient(90deg, var(--sw-larp-grid-light) 1px, transparent 1px);
   background-size: 10px 10px;
 }
+/* Scan lines: one still layer over everything, a hairline of the page's own colour every third
+   row, faint enough to read through. */
+:root[data-style="larp"][data-screen="scan"] body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: repeating-linear-gradient(var(--bg) 0 1px, transparent 1px 3px);
+  opacity: 0.2;
+  pointer-events: none;
+}
 :root[data-style="larp"] body { font-size: 0.875rem; line-height: 1.45; }
+/* Letters: one face for everything, the way a terminal has it, or words in the system's own face
+   with only figures and labels in mono. A mono letter is wider and its x-height larger, so the
+   size steps down by one pixel and the lines move a little apart. */
+:root[data-style="larp"][data-face="mono"] { --sans: var(--mono); }
+:root[data-style="larp"][data-face="mono"] body { font-size: 0.8125rem; line-height: 1.55; font-variant-ligatures: none; font-variant-numeric: tabular-nums slashed-zero; }
+:root[data-style="larp"][data-face="mono"] :is(.list-row, .sb-lead, .field label, .empty-title) { font-size: 0.875rem; }
+:root[data-style="larp"][data-face="mono"] :is(p, li, dd) { letter-spacing: -0.01em; }
 
 /* Panels: a fine outline, square corners, and a tick of cyan at the top left corner. */
 :root[data-style="larp"] :is(.section, .scoreboard, .list, .tile, .table-scroll, .profile, .insight-card, .feedback-item,
@@ -2787,11 +2886,24 @@ html[data-style="larp"], :root[data-style="larp"] body {
   pointer-events: none;
 }
 :root[data-style="larp"] .notice { box-shadow: inset 2px 0 0 var(--edge), inset 0 0 0 1px var(--border-strong); }
+/* What the system says starts with its status, as a service log does. */
+:root[data-style="larp"] :is(.notice, .app-notice)::before {
+  content: "[INFO]";
+  content: "[INFO]" / "";
+  display: block;
+  color: var(--info);
+  font: 600 0.6875rem/1.5 var(--mono);
+  letter-spacing: 0.04em;
+}
+:root[data-style="larp"] .notice-ok::before { content: "[ OK ]"; content: "[ OK ]" / ""; color: var(--pos); }
+:root[data-style="larp"] .notice-error::before { content: "[FAIL]"; content: "[FAIL]" / ""; color: var(--neg); }
+:root[data-style="larp"] :is(.notice-warn, .notice-late, .app-notice.is-warn)::before { content: "[WARN]"; content: "[WARN]" / ""; color: var(--warn); }
 :root[data-style="larp"] :is(.panel, .insight-card) { box-shadow: inset 2px 0 0 var(--pc), inset 0 0 0 1px var(--border-strong); }
 
 /* Every panel opens with a title strip: a small uppercase label on the panel's second grey. */
 :root[data-style="larp"] .section > .section-head:first-child,
-:root[data-style="larp"] .section > .report-head:first-child {
+:root[data-style="larp"] .section > .report-head:first-child,
+:root[data-style="larp"] .widget-body > .widget-head {
   margin: calc(-1 * var(--pad-y)) calc(-1 * var(--pad-x)) 12px;
   padding: 8px var(--pad-x) 8px calc(var(--pad-x) + 4px);
   min-height: 36px;
@@ -2817,6 +2929,38 @@ html[data-style="larp"], :root[data-style="larp"] body {
   letter-spacing: 0.02em;
 }
 :root[data-style="larp"] :is(.list-title, .tile dt, .sb-score-label) { font-size: 0.6875rem; letter-spacing: 0.08em; text-transform: uppercase; }
+
+/* Frames: a strip with the title (Panes, above), the title set into the outline the way a text
+   interface draws it (Boxes), or no box at all, only a line with the title on it (Lines). */
+:root[data-style="larp"][data-frame="boxes"] .section { padding-top: 18px; background: none; }
+:root[data-style="larp"][data-frame="boxes"] .section:has(> .section-head:first-child, > .report-head:first-child, > .widget-body > .widget-head) { margin-top: 20px; }
+:root[data-style="larp"][data-frame="boxes"] .desk-grid > .section, :root[data-style="larp"][data-frame="boxes"] .desk-module > .section { margin-top: 8px; }
+:root[data-style="larp"][data-frame="boxes"] .section > :is(.section-head, .report-head):first-child, :root[data-style="larp"][data-frame="boxes"] .widget-body > .widget-head {
+  width: max-content;
+  max-width: 100%;
+  min-height: 0;
+  margin: calc(-18px - 0.6rem) 0 10px -6px;
+  padding: 0 8px 0 6px;
+  background: var(--bg);
+  border: 0;
+}
+:root[data-style="larp"][data-frame="boxes"] :is(.section, .scoreboard)::after { display: none; }
+:root[data-style="larp"][data-frame="rules"] .section {
+  padding-left: 0;
+  padding-right: 0;
+  background: none;
+  border-top: 1px solid var(--info);
+  border-radius: 0;
+  box-shadow: none;
+}
+:root[data-style="larp"][data-frame="rules"] .section > :is(.section-head, .report-head):first-child, :root[data-style="larp"][data-frame="rules"] .widget-body > .widget-head {
+  min-height: 0;
+  margin: 0 0 10px;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+:root[data-style="larp"][data-frame="rules"] :is(.section, .scoreboard)::after { display: none; }
 
 /* Figures and labels in the terminal's own face. */
 :root[data-style="larp"] :is(.page-title, .sb-title, .tb-brand, .tb-record, .tb-week, .num, .badge, .chip, .state-chip,
@@ -2991,9 +3135,9 @@ html[data-style="larp"], :root[data-style="larp"] body {
   :root[data-style="larp"] { --page: 1600px; }
 }
 
-/* ---- LARP: the desk (templates/_desk.html). A strip of live facts under the top bar, a command
-   line at the foot of every page (on a phone it opens from the strip, under the top bar, where the
-   keyboard cannot cover it), and panes. Only LARP pages carry this markup. ---- */
+/* ---- The desk (templates/_desk.html): a board of widgets in every style. LARP adds a strip of
+   live facts under the top bar and a command line at the foot of every page; on a phone that opens
+   from the strip, under the top bar, where the keyboard cannot cover it. ---- */
 .desk-strip {
   display: flex;
   align-items: center;
@@ -3033,8 +3177,10 @@ html[data-style="larp"], :root[data-style="larp"] body {
 .cli-form { display: flex; align-items: center; gap: 8px; height: 40px; max-width: var(--page); margin: 0 auto; padding: 0 max(var(--gutter), env(safe-area-inset-right)) 0 max(var(--gutter), env(safe-area-inset-left)); }
 .cli-mark { flex: none; max-width: 45%; overflow: hidden; color: var(--text-dim); font-size: 0.8125rem; text-overflow: ellipsis; white-space: nowrap; }
 .cli-who { color: var(--pos); }
+.cli-sign::before { content: " $"; content: " $" / ""; color: var(--accent-text); }
 .cli-in { flex: 1; min-width: 0; height: 100%; padding: 0; background: none; border: 0; color: var(--text); font: 400 max(16px, 1rem)/1.2 var(--mono); }
 .cli-in::placeholder { color: var(--text-dim); opacity: 1; }
+@media (hover: hover) and (pointer: fine) { .cli-in { font-size: 0.8125rem; } }   /* 16px is for phones, which zoom in on less */
 .cli:focus-within { border-top-color: var(--accent-text); }
 .cli-out {
   max-width: var(--page);
@@ -3055,10 +3201,23 @@ html[data-style="larp"], :root[data-style="larp"] body {
 .cli-line.is-warn { color: var(--warn); white-space: pre-wrap; }
 .cli-line.is-pos { color: var(--pos); }
 .cli-line.is-neg { color: var(--neg); }
-.cli.is-pane { position: static; margin-top: 14px; border: 1px solid var(--border-strong); border-radius: var(--radius); }
-.cli.is-pane .cli-form { max-width: none; padding: 0 var(--pad-x); border-top: 1px solid var(--border); }
-.tape-time > span { white-space: nowrap; }
-.cli.is-pane .cli-out { max-width: none; min-height: 4.75rem; max-height: 24rem; padding: 10px var(--pad-x); }   /* as tall as what it has said */
+/* On the board the command line is a widget of its own, edge to edge in its panel. */
+.cli.is-pane { position: static; display: flex; flex: 1; flex-direction: column; background: none; border: 0; }
+[data-kind="cli"]:not(:has(.widget-tools)) { padding: 0; overflow: hidden; }
+.cli.is-pane .cli-form { flex: none; width: 100%; max-width: none; margin: 0; padding: 0 var(--pad-x); border-top: 1px solid var(--border); }
+.cli-in { caret-color: var(--accent-text); }
+/* The first time in a tab it starts up line by line (static/desk.js); each line is a real check. */
+.is-starting > .cli-line { animation: line-in 1ms both; }
+.is-starting > .cli-line:nth-child(2) { animation-delay: 90ms; }
+.is-starting > .cli-line:nth-child(3) { animation-delay: 150ms; }
+.is-starting > .cli-line:nth-child(4) { animation-delay: 230ms; }
+.is-starting > .cli-line:nth-child(5) { animation-delay: 280ms; }
+.is-starting > .cli-line:nth-child(6) { animation-delay: 360ms; }
+.is-starting > .cli-line:nth-child(7) { animation-delay: 410ms; }
+.is-starting > .cli-line:nth-child(n + 8) { animation-delay: 480ms; }
+@keyframes line-in { from { opacity: 0; } }
+.tape-time { white-space: nowrap; }
+.cli.is-pane .cli-out { flex: 1; width: 100%; max-width: none; min-height: 4.75rem; max-height: 24rem; padding: 10px var(--pad-x); }   /* as tall as what it has said */
 @media (min-width: 761px) {
   :root[data-style="larp"] { --tabbar-h: 41px; }
   :root[data-style="larp"] .wrap { padding-bottom: calc(var(--tabbar-h) + 40px); }
@@ -3074,27 +3233,142 @@ html[data-style="larp"], :root[data-style="larp"] body {
   .cli-line { font-size: 0.6875rem; }
   .cli-path { display: none; }
   .cli.is-pane .cli-out { min-height: 4rem; max-height: 46vh; max-height: 46svh; }
-  .tape-time > span { display: block; }
-  :root[data-style="larp"] .subnav .tab-desk { display: none; }
+  .subnav .tab-desk { display: none; }
 }
 
-/* Panes: three columns on a desk, two on a tablet, one on a phone. The wide ones take two. */
-.desk-grid, .desk-module { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); margin-top: var(--gap); }
+/* The board: widgets in the player's own order, in rows that always fill the width. Small is a
+   third, medium a half, large the whole row; what is left over in a row is shared out. On a phone
+   a widget is a row of its own, except the tiny ones, which stand two by two. Widgets in one row
+   are as tall as the tallest; a long list scrolls inside its own. */
+.desk-module { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); margin-top: var(--gap); }
 .desk-pane { min-width: 0; margin-top: 0; }
+.desk-grid { display: flex; flex-wrap: wrap; gap: var(--gap); margin-top: var(--gap); }
+.widget { display: flex; flex: 1 1 100%; flex-direction: column; scroll-margin-top: calc(var(--bar-h) + 56px); }
+.widget.is-tiny { flex-basis: calc((100% - var(--gap)) / 2 - 1px); }
+.widget-body { container: widget / inline-size; display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
+.widget-body > :is(.table-scroll, .exec-log, .term) { flex: 1 1 auto; max-height: 24rem; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+.size-l .widget-body > :is(.table-scroll, .exec-log, .term) { max-height: 32rem; }
+.widget .table thead th { position: sticky; top: 0; z-index: 1; }
+/* A narrow widget keeps what is asked most: when, what, how many, how much. The order's own page has the rest. */
+@container widget (max-width: 640px) { .col-wider { display: none; } }
+@container widget (max-width: 480px) { .col-wide { display: none; } }
+@container widget (max-width: 440px) {
+  .tape-day { display: none; }
+  .widget .table :is(th, td) { padding-left: 5px; padding-right: 5px; }
+}
 @media (min-width: 761px) {
-  .desk-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: dense; }
-  .desk-grid > .is-wide { grid-column: span 2; }
   .desk-module:has(> :nth-child(2)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .widget.size-s { flex-basis: calc((100% - var(--gap)) / 2 - 1px); }
 }
-@media (min-width: 1200px) {
-  .desk-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (min-width: 1000px) {
+  .widget.size-s { flex-basis: calc((100% - 2 * var(--gap)) / 3 - 1px); max-width: calc((100% - var(--gap)) / 2); }
+  .widget.size-m { flex-basis: calc((100% - var(--gap)) / 2 - 1px); }
 }
+.desk-module > .widget { max-width: none; }
+
+.widget-head { align-items: baseline; }
+.widget-every { margin-left: auto; color: var(--text-dim); font-size: 0.6875rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.widget-figure { font-size: 1.75rem; font-weight: 600; line-height: 1.2; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.widget-unit { color: var(--text-dim); font-size: 0.875rem; font-weight: 500; letter-spacing: 0; }
+.widget-line { margin-top: 4px; font-size: 0.875rem; line-height: 1.45; font-variant-numeric: tabular-nums; }
+.widget-body > .gauge { margin: 10px 0 4px; }
+.widget-body > p:last-child:not(:first-child) { margin-top: auto; padding-top: 10px; }
+.widget-curve { flex: 1; min-height: 112px; }
+.widget-curve.is-up { --pc: var(--pos); }
+.widget-curve.is-down { --pc: var(--neg); }
+.figure-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 14px; margin-top: 12px; }
+@container widget (max-width: 320px) { .figure-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.figure-row dt { color: var(--text-dim); font-size: 0.75rem; }
+.figure-row dd { font-size: 0.875rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* The day map: a column a week, Monday on top. The square says gained or lost and, by how full it
+   is, how much; the words come with a hover and below. */
+.heat { display: flex; gap: 4px; }
+.heat-names, .heat-week { display: grid; flex: 1; grid-auto-rows: 1fr; gap: 4px; min-width: 0; }
+.heat-names { flex: none; width: 1.5rem; }
+.heat-names span { align-self: center; color: var(--text-dim); font-size: 0.6875rem; line-height: 1; }
+.heat-day { min-height: 16px; border-radius: var(--radius-xs); background: var(--surface-3); }
+.heat-ahead { background: none; box-shadow: inset 0 0 0 1px var(--border); }
+.heat-pos { background: var(--pos); }
+.heat-neg { background: var(--neg); }
+.heat-busy { background: var(--accent-text); }
+.heat-1 { opacity: 0.38; }
+.heat-2 { opacity: 0.66; }
+
+/* A list with a bar and a figure a row (By symbol), or only words and a figure (Firms for you). */
+.slice-list, .table-list { display: grid; gap: 10px; }
+.slice-list li { display: grid; grid-template-columns: minmax(0, 6rem) minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; }
+.slice-list.is-plain li, .table-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 2px 12px; }
+.slice-name { overflow: hidden; font-size: 0.875rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.slice-money { font-size: 0.875rem; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.slice-sub { grid-column: 1 / -1; color: var(--text-dim); font-size: 0.75rem; }
+.table-list li { padding-left: 10px; box-shadow: inset 2px 0 0 var(--pc); }
+.widget .day-list { grid-template-columns: repeat(auto-fit, minmax(2.25rem, 1fr)); gap: 4px; margin-top: 12px; }
+
+.sizer { display: grid; align-content: start; }
+.sizer-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+.sizer-fields .field { display: grid; gap: 4px; }
+.sizer-fields .field > span:first-child { color: var(--text-dim); font-size: 0.75rem; }
+.sizer-fields :is(.input, .select, .select select) { width: 100%; min-width: 0; }
+.note-form { display: flex; flex: 1; flex-direction: column; gap: 8px; }
+.note-text { flex: 1; width: 100%; min-height: 7rem; resize: vertical; }
+.note-foot { display: flex; align-items: center; gap: 10px; }
+.ping-bars { display: block; width: 100%; height: 32px; margin: 10px 0 4px; }
+.ping-bars rect { fill: var(--pos); }
+.ping-bars .is-slow { fill: var(--warn); }
+.ping-bars .is-lost { fill: var(--neg); }
+
+/* Terminal output: the command, its answer, the status it ended with. */
+.term { min-height: 4rem; padding: 2px 0; font-family: var(--mono); font-variant-numeric: tabular-nums slashed-zero; font-variant-ligatures: none; }
+.term > .cli-line.is-cmd:first-child { margin-top: 0; }
+.cli-line.is-end { margin-top: 2px; color: var(--text-dim); }
+.cli-line.is-wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+:root[data-style="larp"] .widget .table-scroll { border: 0; background: none; box-shadow: none; }
+:root[data-style="larp"][data-frame="boxes"] .desk-grid > [data-kind="cli"]:not(:has(.widget-tools)) { padding-top: 0; }
+@media (min-width: 761px) { .widget.size-s .cli-line { font-size: 0.71875rem; } }
+:root:not([data-style="larp"]) .widget.is-term { background: var(--surface); box-shadow: inset 0 0 0 1px var(--border-strong); }
+:root:not([data-style="larp"]) .is-term .label { color: var(--info); font: 600 0.75rem/1.4 var(--mono); }
+
+/* Editing: every widget wears its controls. What it shows steps back, and on a phone steps aside,
+   so moving one past another is a short way. */
+.desk-edit { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.desk-looks { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.widget-tools { display: grid; gap: 8px; }
+.widget-bar { display: flex; align-items: center; gap: 2px; }
+.widget-grip { display: grid; flex: none; place-items: center; width: 40px; height: 44px; margin-left: -10px; color: var(--text-dim); cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; }
+.widget-name { flex: 1; min-width: 0; overflow: hidden; font-size: 0.9375rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.widget-name .dim { font-size: 0.8125rem; font-weight: 400; }
+.tool { display: grid; flex: none; place-items: center; width: 44px; height: 44px; padding: 0; background: none; border: 0; border-radius: var(--radius-sm); color: var(--text); cursor: pointer; }
+.tool:disabled { color: var(--border-strong); cursor: default; }
+.tool:active:not(:disabled) { background: var(--surface-3); }
+.tool-remove { margin-right: -12px; }
+.tool-icon { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.widget-sizes .seg { display: flex; }
+.widget-sizes .seg-item { flex: 1; min-height: 36px; border: 0; background: none; cursor: pointer; font-family: var(--sans); }
+.widget-sizes .seg-item[aria-pressed="true"] { background: var(--raised); color: var(--text); box-shadow: 0 1px 3px var(--shadow); }
+.widget-options > summary { display: inline-flex; align-items: center; min-height: 40px; color: var(--accent-text); cursor: pointer; font-size: 0.875rem; font-weight: 600; list-style: none; }
+.widget-options > summary::-webkit-details-marker { display: none; }
+.widget-options .form { display: grid; gap: 12px; margin-top: 4px; }
+.widget.is-moving { position: relative; z-index: 2; outline: 2px solid var(--accent-text); outline-offset: -1px; }
+.is-dragging, .is-dragging * { cursor: grabbing !important; }
+[data-editing] .widget-body { max-height: 11rem; margin-top: 12px; overflow: hidden; opacity: 0.45; pointer-events: none; }
+@media (max-width: 760px) {
+  [data-editing] .widget.is-tiny { flex-basis: 100%; }
+  [data-editing] .widget-body { display: none; }
+  .desk-looks { margin-left: 0; }
+}
+.shelf-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); gap: 0 24px; }
+.shelf-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 12px; padding: 10px 0; border-top: 1px solid var(--border); }
+.shelf-name { font-size: 0.875rem; font-weight: 600; }
+.shelf-about { grid-column: 1; color: var(--text-dim); font-size: 0.8125rem; }
+.shelf-item form { grid-column: 2; grid-row: 1 / span 2; }
+.page-act { margin-left: auto; }
+.to-desk { margin-top: var(--gap); }
+@media (min-width: 761px) { .to-desk { display: none; } }   /* it is a tab there */
 .pane-flat { font: 500 1.5rem/1.3 var(--mono); }
 .chip-sim { background: var(--warn-soft); color: var(--warn); font-family: var(--mono); }
-.tape-side { font-family: var(--mono); }
 .tape-side.is-buy { color: var(--pos); }
 .tape-side.is-sell { color: var(--neg); }
-.pane-tape .table-scroll, .pane-battle .table-scroll { max-height: 24rem; overflow: auto; }
 
 .limit-list { display: grid; gap: 16px; }
 .limit-name { display: inline-flex; align-items: center; min-height: 32px; color: var(--accent-text); font-weight: 600; text-decoration: none; }
@@ -3104,12 +3378,12 @@ html[data-style="larp"], :root[data-style="larp"] body {
 .limits dd { font-size: 0.8125rem; text-align: right; }
 .limits .gauge { grid-column: 1 / -1; height: 4px; margin-top: 5px; border-radius: 0; }
 
-.clock-list { display: grid; gap: 10px; }
-.clock { display: grid; grid-template-columns: 3.25rem minmax(0, 1fr) auto auto; align-items: baseline; gap: 3px 10px; font-size: 0.8125rem; }
-.clock-key { color: var(--text); font-family: var(--mono); font-weight: 600; }
+.clock-list { display: grid; grid-template-columns: 3.25rem minmax(0, 1fr) auto auto; gap: 10px; }
+.clock { display: grid; grid-column: 1 / -1; grid-template-columns: 3.25rem minmax(0, 1fr) auto auto; grid-template-columns: subgrid; align-items: baseline; gap: 3px 10px; font-size: 0.8125rem; }
+.clock-key { color: var(--text); font-weight: 600; }
 .clock-name { overflow: hidden; color: var(--text-dim); text-overflow: ellipsis; white-space: nowrap; }
-.clock-time { font-family: var(--mono); font-variant-numeric: tabular-nums slashed-zero; }
-.clock-state { min-width: 2.6rem; color: var(--text-dim); font-family: var(--mono); text-align: right; }
+.clock-time { font-variant-numeric: tabular-nums slashed-zero; }
+.clock-state { min-width: 2.6rem; color: var(--text-dim); text-align: right; }
 .clock.is-open .clock-state { color: var(--pos); }
 .clock-day { grid-column: 1 / 3; align-self: center; display: block; width: 100%; height: 6px; }
 .clock-track { fill: var(--surface-3); }
@@ -3128,10 +3402,18 @@ html[data-style="larp"], :root[data-style="larp"] body {
 .hour-zero { fill: var(--border-strong); }
 .hour-pos { fill: var(--pos); }
 .hour-neg { fill: var(--neg); }
+.hour-axis.is-even span { flex: 1; text-align: center; }
 .hour-axis { display: flex; justify-content: space-between; margin-top: 4px; color: var(--text-dim); font: 400 0.6875rem/1.3 var(--mono); }
 
-.exec-log { display: grid; max-height: 24rem; overflow: auto; font: 400 0.75rem/1.5 var(--mono); }
+.exec-log { display: grid; align-content: start; font: 400 0.75rem/1.5 var(--mono); font-variant-numeric: tabular-nums slashed-zero; }
 .exec-log li { display: grid; grid-template-columns: auto 3.6rem minmax(0, 1fr); gap: 0 10px; padding: 3px 0; }
+.log-level { display: none; color: var(--text-dim); }
+.log-level.is-warn { color: var(--warn); }
+.log-level.is-neg { color: var(--neg); }
+@media (min-width: 761px) {
+  :root[data-style="larp"] .exec-log li { grid-template-columns: auto 2.2rem 3.6rem minmax(0, 1fr); }
+  :root[data-style="larp"] .log-level { display: inline; }
+}
 .log-time { color: var(--text-dim); white-space: nowrap; }
 .log-source { color: var(--info); }
 .log-text { overflow-wrap: anywhere; color: var(--text); text-decoration: none; }
@@ -3176,9 +3458,13 @@ html[data-style="larp"], :root[data-style="larp"] body {
 .feed-ticket { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
 .feed-ticket[hidden] { display: none; }
 .feed-pos { margin-left: auto; color: var(--text-dim); font: 400 0.8125rem/1.3 var(--mono); font-variant-numeric: tabular-nums; }
+/* One of its three parts alone (the widget's own option), or all three side by side when it is large. */
+.feed:is(.is-chart, .is-book, .is-prints) .feed-body { grid-template-columns: minmax(0, 1fr); }
+.feed.is-chart :is(.feed-book, .feed-prints), .feed.is-book :is(.feed-chart, .feed-prints), .feed.is-prints :is(.feed-chart, .feed-book) { display: none; }
+.feed.is-chart .feed-chart { height: 200px; }
 @media (min-width: 1000px) {
-  .is-wide .feed-body { grid-template-columns: minmax(0, 1fr) 11rem 12.5rem; }
-  .is-wide .feed-chart { grid-column: auto; height: 266px; }
+  .size-l .feed.is-all .feed-body { grid-template-columns: minmax(0, 1fr) 11rem 12.5rem; }
+  .size-l .feed.is-all .feed-chart { grid-column: auto; height: 266px; }
 }
 @media (max-width: 420px) {
   .print-time { display: none; }

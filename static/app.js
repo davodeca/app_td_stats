@@ -522,8 +522,10 @@
       // The status bar takes the page's own colour in each style (app/main.py BAR_COLOURS agrees).
       var root = document.documentElement;
       var theme = root.getAttribute("data-theme");
-      var BARS = { clean: ["#F2F2F7", "#0B0B0D"], larp: ["#EEF1F4", "#06080B"], glass: ["#ECEEF2", "#0B0B0D"] };
-      var bar = BARS[root.getAttribute("data-style")] || BARS.glass;
+      var BARS = { clean: ["#F2F2F7", "#0B0B0D"], larp: ["#EEF1F4", "#06080B"], glass: ["#ECEEF2", "#0B0B0D"],
+        amber: ["#F4EDE0", "#0B0804"], green: ["#ECF3EE", "#040A07"], navy: ["#EBF0F9", "#050A18"] };
+      var style = root.getAttribute("data-style");
+      var bar = (style === "larp" && BARS[root.getAttribute("data-term")]) || BARS[style] || BARS.glass;
       var lightBar = bar[0], darkBar = bar[1];
       var head = document.head;
       head.querySelectorAll('meta[name="theme-color"]').forEach(function (m) { m.remove(); });
@@ -540,7 +542,7 @@
         head.appendChild(meta);
       });
     }
-    var CHOICES = ["theme", "accent", "text", "motion", "style", "glass", "density", "start", "icon"];
+    var CHOICES = ["theme", "accent", "text", "motion", "style", "glass", "density", "start", "icon", "term", "face", "frame", "screen"];
     // LARP is more than colours: its command line, strip and panes come with the page (and
     // static/desk.js with its head), so going to it or from it loads the page once more.
     var drawnFor = document.documentElement.getAttribute("data-style");
@@ -1390,7 +1392,21 @@
     });
   }
 
+  // The desk's own script (static/desk.js) comes with every page in LARP; in the other styles a
+  // board brings it, so no other page pays for it.
+  function deskScript() {
+    if (window.tbDesk) { window.tbDesk(); return; }
+    var board = document.querySelector("[data-board][data-js]");
+    if (!board || document.querySelector("script[data-desk-part]")) return;
+    var part = document.createElement("script");
+    part.setAttribute("data-desk-part", "");
+    part.src = board.getAttribute("data-js");
+    part.addEventListener("load", function () { if (window.tbDesk) window.tbDesk(); });
+    document.head.appendChild(part);
+  }
+
   document.addEventListener("tb-film", function () { soft.cache = {}; });  // pages kept in memory still held the film
+  document.addEventListener("tb-board", function () { soft.cache = {}; });  // or the board before a change
 
   function setUpPage(swapped) {
     if (swapped) {
@@ -1415,7 +1431,7 @@
     compareBar();
     autoForms();
     if (soft.on) warmTabs();
-    if (window.tbDesk) window.tbDesk();  // static/desk.js, in LARP
+    deskScript();
   }
 
   glassFor();  // before the first paint of a slow page, not after it

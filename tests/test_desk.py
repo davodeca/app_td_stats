@@ -1,9 +1,11 @@
-"""The desk (LARP): the clocks, the figures, every command and every page's own pane.
+"""The desk: the clocks, the figures, every command and LARP's own pane on each page.
+The widgets and what may be done to a board are in tests/test_board.py.
 
 The orders are the recorded History pictures, saved through the real upload and confirm code.
 """
 from __future__ import annotations
 
+import json
 import re
 import shutil
 import subprocess
@@ -13,7 +15,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from app import desk, main
+from app import desk, main, terminal, widget
 from app.models import Player, Trade
 from tests.test_challenge import SOFIA, trade
 from tests.test_daily import confirm, upload
@@ -96,7 +98,7 @@ def test_the_statistics_of_a_few_trades():
 def test_a_ratio_without_a_loss_is_not_made_up():
     f = desk.figures(ledger_of([trade(1, 300)]).legs)
     assert f.payoff is None and f.factor is None and f.deviation is None and f.recovery is None
-    assert ("Profit factor", "needs a win and a loss") in desk.stat_rows(f)
+    assert ("Profit factor", "needs a win and a loss") in terminal.stat_rows(f)
 
 
 @pytest.mark.parametrize("symbol, price, tick, places", [
@@ -116,14 +118,16 @@ def test_the_feed_moves_in_the_instruments_own_steps(symbol, price, tick, places
 def test_every_command_answers(desked):
     client, _ = desked
     listed = said(ask(client, "help"))
-    for name, (usage, _) in desk.COMMANDS.items():
-        assert usage in listed
+    for name, command in terminal.COMMANDS.items():
+        assert name in listed and command.about in listed, name
+        assert said(ask(client, f"help {name}")).startswith("usage: " + command.usage) or command.usage in said(ask(client, f"help {name}")), name
         if name == "exit":  # the last word: tested on its own below
             continue
         answer = ask(client, name)
         assert answer["lines"] or answer["go"] or name == "clear", name
-        assert not re.search(r"\bNone\b|Traceback|Decimal\(", said(answer)), name
-    for name, path in desk.PAGES.items():
+        assert answer["status"] in (0, 1, 2) and answer["ms"] >= 0, name
+        assert not re.search(r"\bNone\b|Traceback|Decimal\(|Undefined", said(answer)), name
+    for name, path in terminal.PAGES.items():
         assert ask(client, name)["go"] == path and ask(client, f"go {name}")["go"] == path
         assert client.get(path).status_code == 200, path
 
@@ -139,7 +143,7 @@ def test_the_answers_are_the_saved_orders(desked, made):
     assert len(ask(client, "fills tsla 40")["lines"]) == tsla + 1 == len(ask(client, "f 40 TSLA")["lines"])
     assert ask(client, f"order {order.order_id}")["go"] == f"/orders/{order.id}"
     assert "no" in said(ask(client, "order 999999999999")).lower() or "None of" in said(ask(client, "order 999999999999"))
-    assert ask(client, "find tsla")["lines"][1]["h"].startswith("/pictures/")
+    assert next(line["h"] for line in ask(client, "find tsla")["lines"] if line["h"]).startswith("/pictures/")
     assert "reconciled" in said(ask(client, "log 40"))
 
 
@@ -147,7 +151,8 @@ def test_what_is_not_a_command_is_said_plainly(desked):
     client, _ = desked
     assert "Did you mean fills?" in said(ask(client, "filz"))
     assert ask(client, "   ")["lines"] == []
-    assert "Unknown command: <script>alert(1)</script>" in said(ask(client, "<script>alert(1)</script>"))  # text, never markup
+    wrong = ask(client, "<script>alert(1)</script>")
+    assert "<script>alert(1)</script>: command not found" in said(wrong) and wrong["status"] == 127  # text, never markup
     page = client.get("/desk", params={"q": "<script>alert(1)</script>"}).text
     assert "<script>alert(1)" not in page and "&lt;script&gt;alert(1)" in page
     assert ask(client, "fills " + "9" * 5000)["lines"]
@@ -161,6 +166,10 @@ def test_the_command_line_works_without_javascript(desked):
     assert "EXCHANGE" in client.get("/desk?q=clock").text
     there = client.get("/desk?q=week", follow_redirects=False)
     assert there.status_code == 303 and there.headers["location"] == "/"
+    before = re.findall(r'data-kind="(\w+)"', client.get("/desk").text)
+    for typed in ("layout risk", "rm 1", "add note", "exit", "feed off"):  # a link never changes anything
+        assert client.get("/desk", params={"q": typed}).status_code == 200
+    assert re.findall(r'data-kind="(\w+)"', client.get("/desk").text) == before and client.cookies.get("tb-feed") is None
 
 
 def test_leaving_and_the_feed_are_this_devices_choices(desked):
@@ -170,8 +179,7 @@ def test_leaving_and_the_feed_are_this_devices_choices(desked):
     assert ask(client, "exit")["again"]
     page = client.get("/").text
     assert "desk-strip" not in page and "desk.js" not in page
-    assert "The desk is off" in said(ask(client, "pos"))
-    assert "Turn on LARP" in client.get("/desk").text
+    assert client.cookies.get("tb-style", domain="testserver.local") == "glass" and "data-board" in client.get("/desk").text  # the board stays
 
 
 def test_a_player_only_sees_their_own_desk(desked):
@@ -187,14 +195,14 @@ def test_a_player_only_sees_their_own_desk(desked):
 # ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("path, panes", [
-    ("/", ["battle", "sessions"]), ("/submit", ["ingest"]), ("/challenges", ["risk", "calendar"]), ("/breakdown", ["stats", "hours"]),
+    ("/", ["battle", "sessions"]), ("/submit", ["log"]), ("/challenges", ["risk", "calendar"]), ("/breakdown", ["stats", "hours"]),
     ("/settings", ["system", "log"]), ("/pictures", ["system", "log"]), ("/history", ["battle"]), ("/appearance", []),
 ])
 def test_each_tab_carries_the_panes_that_belong_to_it(desked, path, panes):
     client, _ = desked
     page = client.get(path).text
     assert "desk-strip" in page and "data-cli" in page and "/static/desk.js" in page
-    assert re.findall(r'section desk-pane pane-(\w+)', page)[:len(panes)] == panes
+    assert re.findall(r'data-kind="(\w+)"', page)[:len(panes)] == panes
     if not panes:
         assert "desk-pane" not in page
 
@@ -204,23 +212,9 @@ def test_the_other_styles_pay_nothing_for_it(site):
     for style in ("clean", "glass"):
         client.cookies.set("tb-style", style)
         page = client.get("/").text
-        assert "desk" not in re.sub(r"(?s)<nav.*?</nav>", "", page).lower().replace("home-dash", "")
-
-
-def test_a_player_arranges_the_desk(desked):
-    client, _ = desked
-    whole = re.findall(r'section desk-pane pane-(\w+)', client.get("/desk").text)
-    assert whole == list(desk.PANES)
-    client.post("/desk/arrange", data={"show": ["tape", "risk", "log"], "up": "log", "feed": "on"})
-    assert re.findall(r'section desk-pane pane-(\w+)', client.get("/desk").text) == ["tape", "log", "risk"]
-    client.post("/desk/arrange", data={"show": ["tape", "nonsense"], "down": "tape"})
-    assert re.findall(r'section desk-pane pane-(\w+)', client.get("/desk").text) == ["tape"]
-    client.post("/desk/arrange", data={})
-    assert "desk-pane" not in client.get("/desk").text
-    client.post("/desk/arrange", data={"reset": "1"})
-    assert re.findall(r'section desk-pane pane-(\w+)', client.get("/desk").text) == whole
-    client.cookies.set("tb-panes", "tape.<b>.log.tape")
-    assert re.findall(r'section desk-pane pane-(\w+)', client.get("/desk").text) == ["tape", "log"]
+        for part in ("desk-strip", "data-cli", "desk.js", "desk-pane"):
+            assert part not in page
+        assert 'class="list to-desk"' in page  # one link, for a phone
 
 
 def test_an_empty_desk_says_what_it_waits_for(site):
@@ -235,7 +229,7 @@ def test_an_empty_desk_says_what_it_waits_for(site):
 def test_the_simulated_market_says_so_and_asks_nothing(desked):
     client, _ = desked
     page = client.get("/desk").text
-    assert re.search(r'pane-feed.*?chip-sim">SIM<', page, re.S) and "practice orders are never saved" in page
+    assert re.search(r'data-kind="feed".*?chip-sim">SIM<', page, re.S) and "practice orders are never saved" in page
     script = (main.STATIC_DIR / "desk.js").read_text(encoding="utf-8")
     market = script[script.index("function Market("):script.index("function setUp()")]
     assert "fetch" not in market and "XMLHttpRequest" not in market
@@ -246,3 +240,45 @@ def test_the_simulated_market_behaves_like_one():
     done = subprocess.run(["node", str(main.BASE_DIR / "tests" / "js" / "desk_market.js"), str(main.STATIC_DIR / "desk.js")],
                           capture_output=True, text=True, timeout=60)
     assert done.returncode == 0, done.stdout + done.stderr
+
+
+# ---------------------------------------------------------------------------
+# The phone's widgets read the same desk
+# ---------------------------------------------------------------------------
+
+def test_an_exchange_says_when_it_next_opens_and_closes():
+    nyse = next(e for e in desk.EXCHANGES if e.key == "NYSE")
+    is_open, ahead = desk.changes(nyse, datetime(2026, 12, 29, 15, 0, tzinfo=UTC))  # Tuesday 10:00 in New York
+    assert is_open and [m.astimezone(UTC).strftime("%d %H:%M") for m in ahead] == ["29 21:00", "30 14:30", "30 21:00", "31 14:30"]
+    is_open, ahead = desk.changes(nyse, datetime(2027, 1, 2, 12, 0, tzinfo=UTC))  # a Saturday
+    assert not is_open and ahead[0].astimezone(UTC).strftime("%d %H:%M") == "04 14:30" and len(ahead) == 4
+    for exchange in desk.EXCHANGES:  # the same answer as the site's own clock
+        now = datetime(2026, 12, 29, 2, 40, tzinfo=UTC)
+        clock = next(c for c in desk.clocks(now, "Europe/Sofia") if c.exchange is exchange)
+        assert (clock.open, clock.until) == (desk.changes(exchange, now)[0], desk.changes(exchange, now)[1][0]), exchange.key
+
+
+def test_the_phone_gets_the_players_own_desk_without_money(desked, made, monkeypatch):
+    client, _ = desked
+    monkeypatch.setattr(main, "new_session", made)
+    with made() as db:
+        keys = {name: widget.create(db, number) for name, number in (("ann", 1), ("sam", 2))}
+
+    def read(name):
+        answer = client.get("/widget.json", headers={"Authorization": f"Bearer {keys[name]}"})
+        assert answer.status_code == 200
+        return answer.json()
+
+    body = read("ann")
+    mine = body["desk"]
+    assert [f["symbol"] for f in mine["fills"]] == [p for p in re.findall(r">(AAPL|TSLA|MSFT)</a>", client.get("/desk").text)][:len(mine["fills"])]
+    assert set(mine["fills"][0]) == {"at", "side", "qty", "symbol", "price"} and mine["fills"][0]["side"] in ("buy", "sell")
+    assert f"{mine['won_pct'] * mine['trades'] // 100} of {mine['trades']}" in said(ask(client, "stats"))  # the same figures
+    assert {d["state"] for d in mine["days"]} <= {"done", "busy", "open", "missing", "missed", "upcoming", "rest"} and len(mine["days"]) >= 5
+    assert [s["key"] for s in mine["sessions"]] == [e.key for e in desk.EXCHANGES] and all(len(s["changes"]) == 4 for s in mine["sessions"])
+    for amount in ("100244", "100,244", "369.00", "244.00", "pnl", "equity"):
+        assert amount not in json.dumps(mine)
+    assert read("sam")["desk"]["fills"] == [] and read("sam")["desk"]["won_pct"] is None
+    with made() as db:
+        main.control.set_app(db, db.get(main.Player, 1), {"off": ["desk"]}, {k: main.APPEARANCE[k][1] for k in main.control.LOOK_KEYS})
+    assert "desk" not in read("sam") and "desk" in read("ann")  # the admin keeps every part

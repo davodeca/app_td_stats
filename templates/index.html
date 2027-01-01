@@ -70,5 +70,9 @@
   {% endif %}
 </section>
 </div>
+{# A phone's tab bar has no room for the Desk; in LARP the strip under the top bar opens it. #}
+{% if has_part(me, shell, 'desk') and not desk_of(request, shell) %}
+<div class="list to-desk"><a class="list-row" href="/desk"><span class="list-label">Desk</span><span class="list-value">Your widgets</span><svg class="list-chevron" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M9 5l7 7-7 7"/></svg></a></div>
+{% endif %}
 {% if challenge %}{{ sheet(challenge) }}{% endif %}
 {% endblock %}

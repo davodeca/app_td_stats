@@ -313,16 +313,28 @@ order is dropped for it. **Changes** on a week lists every edit, addition and re
 values from before; **Undo** puts them back. After any of them the week is
 checked again from its orders.
 
-## The trading desk (LARP)
+## The desk
 
-Picking LARP on Appearance adds a **Desk** tab, a status strip under the top bar,
-panes on the other tabs and a command line on every page (`help` lists the
-commands; `/` or Ctrl+K opens it). Everything on it is the player's saved data,
-the exchanges' published hours, or measured on the server as the page is made.
-The one simulation is the market feed: it runs in the browser
-(`static/desk.js`), starts from your last fill, is labelled SIM, and neither
-asks nor saves anything. Turn it off with `feed off`, or choose and order the
-panes under **Arrange the desk**.
+**Desk** is a player's own board of widgets, in every style: a tab on a computer,
+a row under You and a link on the home page on a phone. **Edit** adds, removes,
+drags, resizes and sets up widgets, one change at a time, each with an undo; a
+ready board can replace the lot. The board is saved per player (`boards`,
+migration 0017), so it is the same on every device. What each widget is, the
+sizes it comes in and what can be chosen on it is one table, `app/board.py`;
+how it is drawn is `templates/_desk.html`. Most widgets have two presentations,
+a panel and terminal output, chosen per widget or for all of them.
+
+A widget's terminal output is the answer of a real command (`app/terminal.py`),
+so both presentations read the same data. Everything shown is the player's saved
+data, the exchanges' published hours, or measured as the page is made; the
+connection widget times requests to `/healthz`. The one simulation is the market
+feed: it runs in the browser (`static/desk.js`), starts from your last fill, is
+labelled SIM, and neither asks nor saves anything (`feed off` stops it). A
+command in a link or in a "Watch a command" widget can only read.
+
+LARP adds a status strip, panes on the other tabs and a command line on every
+page (`help` lists the commands; `/` or Ctrl+K opens it). Appearance has its four
+settings: terminal (slate, amber, green, navy), typeface, frames and screen.
 
 ## How wrong numbers get caught
 
@@ -423,7 +435,7 @@ app/            config, db, models, storage, quality, video, gemini,
                 auth, doctor, present, widget, push, awake, activity, main
                 rulebook, challenge, advice, challenges, challenge_pages (prop firms)
                 memory, changes, edits, picture_pages (pictures, corrections)
-                desk, desk_pages (LARP)    firms/  the firms' rules, one JSON each
+                desk, board, terminal, desk_pages (the desk)    firms/  the firms' rules, one JSON each
                 films, film_scripts, film_pages, narrator (the introduction, short films)
 templates/      Jinja2 pages          static/     app.css, app.js, sw.js, manifest, icons
 android/        the Android app and its home-screen widget (Kotlin, Glance)

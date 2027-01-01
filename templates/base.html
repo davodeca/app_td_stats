@@ -1,5 +1,5 @@
 {% set device_look = appearance(request) %}{% set desk = desk_of(request, shell) if me else none %}<!doctype html>
-<html lang="en" data-theme="{{ device_look.theme }}" data-accent="{{ device_look.accent }}" data-text="{{ device_look.text }}" data-motion="{{ device_look.motion }}" data-style="{{ device_look.style }}" data-glass="{{ device_look.glass }}" data-density="{{ device_look.density }}" data-start="{{ device_look.start }}" data-icon="{{ device_look.icon }}"{% for side, token in glass_light(shell, me) %} data-{{ side }}="{{ token }}"{% endfor %}>
+<html lang="en" data-theme="{{ device_look.theme }}" data-accent="{{ device_look.accent }}" data-text="{{ device_look.text }}" data-motion="{{ device_look.motion }}" data-style="{{ device_look.style }}" data-glass="{{ device_look.glass }}" data-density="{{ device_look.density }}" data-start="{{ device_look.start }}" data-icon="{{ device_look.icon }}" data-term="{{ device_look.term }}" data-face="{{ device_look.face }}" data-frame="{{ device_look.frame }}" data-screen="{{ device_look.screen }}"{% for side, token in glass_light(shell, me) %} data-{{ side }}="{{ token }}"{% endfor %}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
@@ -14,7 +14,7 @@
 {% endif %}
 <meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
 {# The status bar takes the page's own colour in each style (app/main.py BAR_COLOURS). app.js keeps it in step. #}
-{% set light_bar, dark_bar = bar_colours[device_look.style] %}
+{% set light_bar, dark_bar = bar_colours(device_look) %}
 {% if device_look.theme == 'light' %}
 <meta name="theme-color" content="{{ light_bar }}">
 {% elif device_look.theme == 'system' %}
@@ -93,7 +93,7 @@
     {% endif %}
   </div>
 </header>
-{% if desk %}{% from "_desk.html" import strip, cli, module with context %}{{ strip(desk, desk_page) }}{% endif %}
+{% if desk %}{% from "_desk.html" import strip, cli, module with context %}{{ strip(desk, desk_cli) }}{% endif %}
 <div class="wrap">
   {% if me %}
   <nav class="subnav" aria-label="Pages">
@@ -104,8 +104,8 @@
       ('breakdown', '/breakdown', 'Breakdown', 'M4 20h16M7 16v-4M12 16V7M17 16v-7'),
     ] %}
     {% set tabs = tabs + [('settings', '/settings', 'You', 'M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4.5 20a7.5 7.5 0 0 1 15 0')] %}
-    {# The desk is a tab only in LARP, and only where the tabs have the room; a phone opens it from the strip. #}
-    {% if desk %}{% set tabs = [('desk', '/desk', 'Desk', 'M4 5h16v11H4zM8 20h8M12 16v4M7.5 8.5l2 2-2 2M12 12.5h3.5')] + tabs %}{% endif %}
+    {# The desk is a tab where the tabs have the room. A phone opens it from This week, or from the strip in LARP. #}
+    {% if has_part(me, shell, 'desk') %}{% set tabs = [('desk', '/desk', 'Desk', 'M4 5h16v11H4zM8 20h8M12 16v4M7.5 8.5l2 2-2 2M12 12.5h3.5')] + tabs %}{% endif %}
     {% for key, href, label, icon in tabs if not (key == 'submit' and me.view_only) and (key != 'challenge' or has_part(me, shell, 'challenge')) %}
     <a href="{{ href }}"{% if key == 'desk' %} class="tab-desk"{% endif %}{% if nav == key %} aria-current="page"{% endif %}>
       <span class="tab-ink" aria-hidden="true"></span>
@@ -129,7 +129,7 @@
   {% if desk and not desk_page and not no_module %}{{ module(desk, nav) }}{% endif %}
   </main>
 </div>
-{% if desk and not desk_page %}{{ cli(desk, request.url.path) }}{% endif %}
+{% if desk and not desk_cli %}{{ cli(desk, request.url.path) }}{% endif %}
 {# One thing at a time: the introduction before the vote, a short film about something new after it. #}
 {% set film = due_film(request, shell, me) %}
 {% set asked = none if film and film.kind == 'intro' else ask_vote(request, shell, me) %}
