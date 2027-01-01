@@ -187,26 +187,39 @@ closes on Monday at 09:00, in the server's time zone (`APP_TIMEZONE`), so every 
 
 ## What the admin controls
 
-Everything is in the app, under You, "Running the battle". Every one of these routes checks the
-admin on the server, writes the change with its reason to the record (`admin_log`) and to the log.
+Everything starts at Control (`/control`), a tab only the admin has: what is going on this week, a
+box that finds a control by name, and every control as a row that says what it is set to and opens
+in place. Every one of these routes checks the admin on the server, writes the change with its
+reason to the record (`admin_log`) and to the log.
 
-- **App** (`/admin/app`): a message on top of everyone's pages until they close it (with an end time
-  and an alert if wanted); uploads open or paused for everyone; how long a finished week still takes
-  days (a week, three days, a day, not at all); who corrects saved orders; when the trade breakdown
-  opens; which parts players have (prop challenges, AI reviews, picture library, trading desk,
-  feedback); the shared Gemini and Groq readings a day; the hours alerts are sent in; the look of a
-  device that has not chosen one; the names of the battle and the season.
-- **Weeks** (`/admin/weeks`): leave a week out of the scores with a reason (balances still move on),
-  count it again, open one week for late days until a time, remind whoever has not finished, clear a
-  player's week (its orders are written to the change log first, its pictures stay in the library).
-- **A player** (`/admin/players/<id>`, from the Players page): pause their uploads with a reason they
-  read, start balance, colour, a message to their devices, where they are signed in, sign them out,
-  disconnect their widget, alerts or own AI keys.
-- **Record** (`/admin/record`): every change so far, and the server's last 200 events.
+- **The app**: open, or closed to everyone but the admin with a note they read; a message on top of
+  everyone's pages (with an end time and an alert if wanted); which parts players have (prop
+  challenges, AI reviews, picture library, desk, feedback); the look a new device starts with, or one
+  style, theme and accent for everyone; the names of the battle and the season; see the app as a
+  player for up to an hour (a cookie only the admin's sign-in honours; nothing is sent meanwhile).
+- **Sending trades**: uploads open or paused; pictures in one upload, recordings or not; how long a
+  finished week still takes days; who corrects saved orders.
+- **Scores**: what a win takes, from this week on (a number of trades, of days traded, and whether
+  the best of the others wins when someone never sends); the season table by total return or by weeks
+  won; the market vote.
+- **AI and alerts**: each shared reader on or off and its readings a day; when the trade breakdown
+  opens; which automatic alerts go out, in which hours, and how long before the end the last call is.
+- **Data**: every trade as a table for a spreadsheet (`/control/trades.csv`; text that starts like a
+  formula is defused), a full backup, and clearing all weeks.
+- **Weeks** (`/admin/weeks`): say who won a finished week, or nobody; add points to a return or take
+  some; leave a week out of the scores (balances still move on), count it again, open one week for
+  late days until a time, remind whoever has not finished, clear a player's week (its orders are
+  written to the change log first, its pictures stay in the library). Players read every reason.
+- **A player** (`/admin/players/<id>`): which parts of the app and whether a vote they have, pause
+  their uploads with a reason they read, start balance, colour, a message to their devices, where
+  they are signed in, sign them out, disconnect their widget, alerts or own AI keys.
+- **Record** (`/admin/record`): every change so far, and the server's last 200 events. A change made
+  on Control can be undone there until the same thing is changed again.
 
-The rules sit in `app/control.py` (pure, stored as rows of `settings`), the pages in
-`app/control_pages.py`. With nothing changed the app behaves exactly as it did before them. A part
-that is off refuses typed addresses too, except the admin's own.
+The rules sit in `app/control.py` (pure, stored as rows of `settings`, so there is no migration to
+roll back), the pages in `app/control_room.py` (Control) and `app/control_pages.py` (weeks, a player,
+the record). With nothing changed the app behaves exactly as it did before them. A part that is off
+refuses typed addresses too, except the admin's own.
 
 ## The introduction and the short films
 
@@ -214,8 +227,10 @@ A film (`films`, `app/films.py`) is a list of scenes: the words on the screen, t
 one drawing of `static/films/art.svg`, a red or a dark ground, and how the music stands.
 `static/film.js` plays it over the page from one clock, so it can be paused, moved through and read
 with captions; with less motion set, the pictures fade instead of moving. Three come with the app
-(`app/film_scripts.py`, installed by `app.seed`): the introduction, up from the start, and two short
-ones about new features, as drafts.
+(`app/film_scripts.py`, installed by `app.seed`): the introduction "How it works", 42 seconds that
+say which tab to press and what to do there, up from the start, and two short ones about new
+features, as drafts. When a later version of the app brings a better script, it takes the place of
+the old one only where the admin never changed it (`films.renew`).
 
 - **Who sees what.** The introduction is for accounts made after it came (or for everyone, if the
   admin says so). A short film is a card, once, for accounts older than it. Only one thing asks at a
@@ -225,8 +240,13 @@ ones about new features, as drafts.
 - **Admin, Intro** (`/admin/intro`): put up, stop, schedule from and until, for whom, who has seen
   it and how far, show it again to everyone or to one player, change words and scenes, copy, delete,
   put back as it came, record the narrator, or use an MP4 of your own instead of the scenes.
-- **Sound.** The music is original, made by `scripts/make_film_music.py` (numpy, no samples). The
-  narrator is a ready-made voice of Google's speech model, not a copy of anyone's. "Record" on the
+- **Music** (on a film's page): one original piece in two parts, a heavy one and a fast one, that
+  change on a cut of the film (`scripts/make_film_track.py`, numpy, no samples); or one that follows
+  each scene (`scripts/make_film_music.py`); or two songs of the admin's own, 25 MB each at most.
+  `app/soundtrack.py` listens for the strongest stretch of each, plays both of them whole and mixes
+  the change; a typed moment ("1:05") overrules it. Players get the mix, never the songs. Whoever
+  uploads a song needs the right to use it.
+- **Voice.** The narrator is a ready-made voice of Google's speech model, not a copy of anyone's. "Record" on the
   film's page needs `GEMINI_API_KEY` and one request of its free daily limit; only the lines of the
   script are sent. Without a recording the captions carry the film.
 - Everyone finds the films again under You, Help, Films.
@@ -442,7 +462,8 @@ app/            config, db, models, storage, quality, video, gemini,
                 rulebook, challenge, advice, challenges, challenge_pages (prop firms)
                 memory, changes, edits, picture_pages (pictures, corrections)
                 desk, board, terminal, desk_pages (the desk)    firms/  the firms' rules, one JSON each
-                films, film_scripts, film_pages, narrator (the introduction, short films)
+                films, film_scripts, film_pages, narrator, soundtrack (the introduction, short films)
+                control, options, control_room, control_pages (what the admin controls)
 templates/      Jinja2 pages          static/     app.css, app.js, sw.js, manifest, icons
 android/        the Android app and its home-screen widget (Kotlin, Glance)
 migrations/     Alembic               scripts/    dev database, icons, e2e run, page check, start.sh

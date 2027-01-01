@@ -5,14 +5,15 @@
 {# The admin's own page: what is going on, then every control with what it is set to. A control opens in
    place; one that needs a page of its own is a row with an arrow. app.js section 18 filters them by name. #}
 {% set states = {'done': 'Saved', 'part': 'No equity yet', 'draft': 'Waiting to be checked', 'none': 'Nothing yet'} %}
+{% macro now(value) %}{% if value %}<span class="list-value{% if value|string|length < 16 %} is-short{% endif %}">{{ value }}</span>{% endif %}{% endmacro %}
 {% macro ctl(key, label, value, symbol, find='') %}
 <li data-find="{{ (label ~ ' ' ~ value ~ ' ' ~ find)|lower }}"><details class="ctl" id="{{ key }}"{% if open == key %} open{% endif %}>
-  <summary class="list-row">{{ icon(symbol) }}<span class="list-label">{{ label }}</span><span class="list-value">{{ value }}</span>{{ icon('forward', 'list-chevron', 16) }}</summary>
+  <summary class="list-row">{{ icon(symbol) }}<span class="list-label">{{ label }}</span>{{ now(value) }}{{ icon('forward', 'list-chevron', 16) }}</summary>
   <div class="ctl-body">{% if open == key %}{{ said(note) }}{% endif %}{{ caller() }}</div>
 </details></li>
 {% endmacro %}
 {% macro go(href, label, value, symbol, find='') %}
-<li data-find="{{ (label ~ ' ' ~ value ~ ' ' ~ find)|lower }}"><a class="list-row" href="{{ href }}">{{ icon(symbol) }}<span class="list-label">{{ label }}</span>{% if value %}<span class="list-value">{{ value }}</span>{% endif %}{{ icon('forward', 'list-chevron', 16) }}</a></li>
+<li data-find="{{ (label ~ ' ' ~ value ~ ' ' ~ find)|lower }}"><a class="list-row" href="{{ href }}">{{ icon(symbol) }}<span class="list-label">{{ label }}</span>{{ now(value) }}{{ icon('forward', 'list-chevron', 16) }}</a></li>
 {% endmacro %}
 {% macro setting(what) %}<form class="form is-wide" method="post" action="/control/set"><input type="hidden" name="what" value="{{ what }}">{{ caller() }}<div><button class="btn btn-primary" type="submit">Save</button></div></form>{% endmacro %}
 {% macro hour(name, value, label, first, last) %}
@@ -27,6 +28,7 @@
 
 <section class="section" aria-labelledby="now-title">
   <div class="section-head"><h2 class="label" id="now-title">Week {{ shell.current_number }} now</h2><a class="page-link link" href="/admin/weeks">All weeks</a></div>
+  <div class="now-grid">
   <ul class="fact-rows now-rows">
     {% for e in entries %}
     <li class="pc-{{ fmt.player_token(e.player.accent_color) }}"><a class="who-name" href="/admin/players/{{ e.player.id }}">{{ e.player.name }}</a>
@@ -38,8 +40,9 @@
     {% if shell.vote %}<li><span>Market vote</span><a class="link" href="/admin/market">{{ 'A tie to settle' if shell.tied else shell.vote.votes|length ~ ' of ' ~ shell.vote.voters|length ~ ' voted' }}</a></li>
     {% elif shell.tied %}<li><span>Market vote</span><a class="link" href="/admin/market">A tie to settle</a></li>{% endif %}
     <li><span>Feedback</span>{% if unhandled %}<a class="link" href="/admin#feedback">{{ unhandled }} to look at</a>{% else %}<span class="dim">All seen to</span>{% endif %}</li>
-    <li><span>Readings left today</span><a class="link" href="/status">{% for name, left, cap in budget %}{{ name }} {{ left }}{% if not loop.last %}, {% endif %}{% else %}Every reader is off{% endfor %}</a></li>
+    <li><span>Readings left</span><a class="link" href="/status">{% for name, left, cap in budget %}{{ name }} {{ left }}{% if not loop.last %}, {% endif %}{% else %}Every reader is off{% endfor %}</a></li>
   </ul>
+  </div>
   {% if unsent %}<form class="form-line" method="post" action="/admin/weeks/remind"><input type="hidden" name="week" value="{{ shell.ctx.current.week_start }}"><input type="hidden" name="from" value="control">{% if unsent|length == 1 %}<input type="hidden" name="player" value="{{ unsent[0].player.id }}">{% endif %}
     <button class="btn" type="submit">Remind {{ unsent[0].player.name if unsent|length == 1 else 'everyone missing' }}</button></form>{% endif %}
 </section>
@@ -135,7 +138,7 @@
     {% endfor %}
     <p class="field-hint">Gemini writes the reviews and breakdowns too. Players' own keys always work.</p>
   {% endcall %}{% endcall %}
-  {% call ctl('breakdown', 'Trade breakdown opens', opens[set.breakdown], 'breakdown', 'friday insight') %}{% call setting('breakdown') %}{{ picker('breakdown', set.breakdown, 'The trade breakdown opens', opens) }}{% endcall %}{% endcall %}
+  {% call ctl('breakdown', 'Trade breakdown opens', 'Friday' if set.breakdown == 'friday' else 'Any time', 'breakdown', 'friday insight') %}{% call setting('breakdown') %}{{ picker('breakdown', set.breakdown, 'The trade breakdown opens', opens) }}{% endcall %}{% endcall %}
   {% call ctl('alerts', 'Automatic alerts', count_of(set.alerts_off, alerts|length), 'bell', 'notifications push hours ' ~ alerts.values()|join(' ')) %}{% call setting('alerts') %}
     <div class="chip-checks">{% for key, name in alerts.items() %}<label class="chip-check" title="{{ alert_words[key][1] }}"><input type="checkbox" name="on" value="{{ key }}"{% if key not in set.alerts_off %} checked{% endif %}><span>{{ name }}</span></label>{% endfor %}</div>
     <div class="field-pair is-even">{{ hour('alerts_from', set.alerts_from, 'Not before', 0, 23) }}{{ hour('alerts_to', set.alerts_to, 'Not after', 1, 24) }}</div>
@@ -146,12 +149,12 @@
 <section class="list-group" aria-labelledby="g-data"><h2 class="list-title" id="g-data">Records and data</h2><ul class="list">
   {{ go('/admin/record', 'Record of changes', '', 'record', 'undo history log') }}
   {{ go('/status', 'Status', '', 'pulse', 'database storage health server') }}
-  {% call ctl('download', 'Download', '', 'forward', 'backup export csv excel spreadsheet json') %}
+  {% call ctl('download', 'Download', '', 'download', 'backup export csv excel spreadsheet json') %}
     <p><a class="btn" href="/control/trades.csv" download>Every trade, for a spreadsheet</a></p>
     <p><a class="btn" href="/admin/backup" download>A full backup</a></p>
     <p class="field-hint">The backup is one JSON file, without passcodes and pictures.</p>
   {% endcall %}
-  {% call ctl('clear', 'Clear all weeks', '', 'back', 'reset start over delete season') %}
+  {% call ctl('clear', 'Clear all weeks', '', 'bin', 'reset start over delete season') %}
     <p class="dim">Deletes {{ fmt.plural(sent, 'upload') }} across {{ fmt.plural(shell.current_number, 'week') }} with everything made from them. Players and passcodes stay, and this week becomes week 1. This cannot be undone: download a backup first.</p>
     <form class="form is-wide" method="post" action="/admin/reset">
       <label class="field"><span class="label">Type {{ reset_word }} to confirm</span><input class="input" name="confirm" required autocomplete="off" autocapitalize="characters" spellcheck="false"></label>

@@ -136,7 +136,8 @@ def rules(db: Session) -> Rules:
 
 
 def clean(text: str, most: int) -> str:
-    return " ".join(text.split())[:most]
+    """One line of typed text. A zero character, which the database refuses, is left out."""
+    return " ".join(text.replace("\0", "").split())[:most]
 
 
 # ---------------------------------------------------------------------------
@@ -185,7 +186,7 @@ def undoable(line: AdminLog) -> bool:
 
 def undo(db: Session, admin: Player, line_id: int, looks: Mapping[str, tuple[str, ...]]) -> str:
     """Put the options of one line back to what they were before it, unless they moved on since."""
-    line = db.get(AdminLog, line_id)
+    line = db.get(AdminLog, line_id) if 0 < line_id < 2 ** 31 else None
     if line is None or not undoable(line):
         raise ControlError("That line of the record cannot be undone.")
     now = rules(db).app
@@ -283,7 +284,7 @@ def rename(db: Session, admin: Player, battle: Battle, season: Season, battle_na
 # ---------------------------------------------------------------------------
 
 def post_notice(db: Session, admin: Player, text: str, tone: str, until: Optional[datetime], now: datetime) -> dict:
-    text = " ".join(text.split())
+    text = clean(text, 10 * MAX_NOTICE)
     if not text:
         raise ControlError("Write the message first.")
     if len(text) > MAX_NOTICE:

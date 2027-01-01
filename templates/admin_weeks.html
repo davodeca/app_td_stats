@@ -10,7 +10,7 @@
     <span class="week-edit-now">{% if r.void %}Does not count{% elif r.current %}This week{% elif r.own %}Open again{% elif r.open %}Takes late days{% elif r.winner %}{{ r.winner.name }} won{% elif r.named %}No winner{% else %}Closed{% endif %}</span></summary>
   {% if r.void %}<p class="dim">Left out: {{ r.void }}</p>{% endif %}
   {% if r.named and not r.void %}<p class="dim">You decided who won: {{ r.named.reason }}</p>{% endif %}
-  {% for who, points, why in r.points %}<p class="dim">{{ who.name }}: {{ fmt.signed(points) }} points from you, {{ why }}</p>{% endfor %}
+  {% for who, points, why in r.points %}<p class="dim">{{ who.name }}, {{ fmt.signed(points) }} points from you: {{ why }}</p>{% endfor %}
   <ul class="who-rows">
     {% for e in r.entries %}
     <li class="who-row pc-{{ fmt.player_token(e.player.accent_color) }}">

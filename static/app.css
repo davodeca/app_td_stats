@@ -2057,8 +2057,8 @@ td.is-out { color: var(--text-dim); text-decoration: line-through; }
 .admin-seg > .seg-item { flex: none; scroll-snap-align: center; }
 /* Control: what is going on now, a box that finds a control by name, then every control as a row
    that says what it is set to and opens in place. From a computer's width up, in two columns. */
-.now-rows { max-width: 680px; }
-.now-rows + .now-rows { margin-top: 6px; border-top: 1px solid var(--border); }
+.now-rows + .now-rows { border-top: 1px solid var(--border); }
+.now-rows > li > :last-child { text-align: right; }
 .now-rows .who-name { color: var(--pc); font-weight: 600; text-decoration: none; }
 .ctl-find { display: block; max-width: 680px; margin-top: 24px; }
 .ctl-none { padding: 14px 16px 0; }
@@ -2066,12 +2066,16 @@ td.is-out { color: var(--text-dim); text-decoration: line-through; }
 .ctl > summary { list-style: none; }
 .ctl > summary::-webkit-details-marker { display: none; }
 .list > li + li > .ctl > .list-row::before { content: ""; position: absolute; top: 0; left: 52px; right: 0; border-top: 1px solid var(--border); }
+/* A short state ("None", "All on") is always whole: the control's name takes a second line before it. */
+.ctl-grid .list-label { flex-shrink: 1; }
+.ctl-grid .list-value.is-short { flex-shrink: 0; }
 .ctl .list-chevron { transition: transform 180ms var(--ease); }
 .ctl[open] > summary .list-chevron { transform: rotate(90deg); }
 .ctl-body { display: grid; gap: 14px; padding: 4px 16px 18px 52px; }
 .ctl-body > :is(p, form, .notice) { margin: 0; }
+.ctl-body .check { gap: 10px; color: var(--text); font-size: var(--fs-row); }
 .ctl-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 12rem); align-items: start; gap: 6px 14px; }
-.ctl-pair > .check { min-height: 44px; margin-top: 20px; color: var(--text); font-size: var(--fs-body); }
+.ctl-pair > .check { min-height: 44px; margin-top: 20px; }
 .input-points { max-width: 8rem; }
 .stone-act { grid-column: 1 / -1; }
 /* The admin's message, on top of every page until it is closed. */
@@ -2528,7 +2532,9 @@ tr.is-deleted .cell.is-flagged { box-shadow: none; }
   .sb-lead { font-size: var(--fs-sub); }
   .appearance-layout { grid-template-columns: minmax(0, 1fr) minmax(340px, 400px); align-items: start; gap: 40px; }
   .appearance-layout .preview { position: sticky; top: calc(var(--bar-h) + var(--nav-h) + env(safe-area-inset-top) + 16px); order: 2; }
-  .ctl-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--gap); align-items: start; }
+  .ctl-grid, .now-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--gap); align-items: start; }
+  .now-grid { column-gap: 48px; }
+  .now-rows + .now-rows { border-top: 0; }
 }
 /* A large screen: wider still, so a breakdown's panels and tables get the room, not empty margins. */
 @media (min-width: 1441px) {
@@ -2576,7 +2582,7 @@ tr.is-deleted .cell.is-flagged { box-shadow: none; }
     z-index: 10;
     display: grid;
     grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);   /* four tabs for a player, five for the admin */
+    grid-auto-columns: minmax(min-content, 1fr);   /* even, until six on a small phone: then the longer words get more */
     gap: 0;
     width: auto;
     max-width: none;

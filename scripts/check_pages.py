@@ -912,7 +912,7 @@ def run_variant(variant: str, out: Path | None, force: bool) -> int:
     for path in ("/control", "/control/trades.csv", "/admin/weeks", "/admin/record", f"/admin/players/{second.id}"):
         must(rival.get(path).status_code == 403, f"a player should not open {path}")
     must(rival.post("/control/set", data={"what": "open", "state": "closed"}).status_code == 403, "a player should not change the app")
-    snap("control", "/control", expect=["Only you see this page", "{p1}", "{p2}", "Feedback", "Readings left today", "Open to players",
+    snap("control", "/control", expect=["Only you see this page", "{p1}", "{p2}", "Feedback", "Readings left", "Open to players",
                                         "Message to everyone", "Parts players have", "See it as a player", "In one upload", "What a win takes",
                                         "Season table goes by", "Picture readers", "Automatic alerts", "Record of changes", "Clear all weeks"])
     for what in ("open", "message", "parts", "look", "names", "as-player", "uploads", "limits", "late", "corrections", "needs", "rank", "readers",

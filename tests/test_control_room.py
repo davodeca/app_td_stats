@@ -404,3 +404,62 @@ def test_the_table_of_trades_has_every_order_once(site, made, clock):
     assert rows[0] == list(control_room.COLUMNS) and len(rows) == 1 + 2 + 4 + 4
     assert {row[0] for row in rows[1:]} == {"Ann", "Sam", "Eve"} and any(row[3] == "'=cmd" for row in rows)
     assert {row[15] for row in rows[1:]} == {"yes"}
+
+
+# ---------------------------------------------------------------------------
+# Nonsense
+# ---------------------------------------------------------------------------
+
+NONSENSE = ["", " ", "-1", "1e400", "NaN", "Infinity", "9" * 60, "x" * 3000, "\x00", "٣", "1,5", "<script>", "2026-13-45", "../../etc"]
+
+
+@pytest.mark.parametrize("bad", NONSENSE)
+def test_nonsense_in_any_form_is_an_answer_and_never_a_crash(site, made, clock, bad):
+    client, who = site
+    with made() as db:
+        week_one(db, clock)
+    who["is"] = ANN
+    fields = ("state", "closed_note", "uploads", "uploads_note", "pictures_max", "late_days", "corrections", "rank", "breakdown", "on",
+              "readings_gemini", "alerts_from", "alerts_to", "closing_hours", "trades", "days", "missing", "style", "theme", "accent")
+    for what in [*control_room.SETS, "needs", bad]:
+        assert client.post("/control/set", data={"what": what, **{field: bad for field in fields}}).status_code == 303, what
+        assert client.get("/control", params={"open": what}).status_code == 200
+    with made() as db:  # whatever was taken is a value the app knows
+        now = control.rules(db).app
+        assert now["late_days"] == (3 if bad == "٣" else 7) and now["rank"] == "return" and now["closing_hours"] in control.CLOSING_HOURS and 0 <= now["pictures_max"] <= control.MAX_PICTURES
+        assert now["look"] == {} and set(now["off"]) <= set(control.FEATURES)
+    week = str(WEEK_START)
+    for path, form in [("/control/names", {"battle": bad, "season": bad}), ("/control/notice", {"text": bad, "tone": bad, "day": bad, "at": bad}),
+                       ("/admin/weeks/winner", {"week": week, "player": bad or "x", "reason": bad}),
+                       ("/admin/weeks/points", {"week": week, "player": "2", "points": bad, "reason": "x"}),
+                       ("/admin/players/2/parts", {"on": bad})]:
+        assert client.post(path, data=form).status_code == 303, path
+    for path, form in [("/admin/weeks/winner", {"week": bad, "player": "2"}), ("/admin/weeks/points", {"week": bad, "player": bad}), ("/admin/record/undo", {"line": bad})]:
+        assert client.post(path, data=form).status_code in (303, 400, 404, 422), path
+    assert client.get("/admin/weeks").status_code == 200 and client.get("/control").status_code == 200
+
+
+def test_every_admin_route_there_is_refuses_a_player(site, clock):
+    """Walks the app's own list of routes, so a page added later cannot be forgotten."""
+    client, who = site
+    who["is"] = SAM
+    tried = 0
+    routers = (main.app, main.control_pages.router, control_room.router, main.market_pages.router, main.film_pages.router, main.picture_pages.router)
+    for route in (r for router in routers for r in router.routes):
+        path = getattr(route, "path", "")
+        if not path.startswith(("/admin", "/control")) or path == "/control/as-player/stop":
+            continue
+        address = path
+        for name, value in (("{player_id:int}", "2"), ("{player_id}", "2"), ("{film_id:int}", "1"), ("{feedback_id}", "1"), ("{entry_id}", "1"), ("{action}", "up")):
+            address = address.replace(name, value)
+        assert "{" not in address, path
+        needed = [p for p in route.dependant.body_params if p.field_info.is_required()]  # a whole form, so that only the admin check is left to refuse it
+        files = {p.alias: ("a.bin", b"x") for p in needed if "UploadFile" in str(p.field_info.annotation)}
+        form = {p.alias: "1" for p in needed if p.alias not in files}
+        for method in route.methods - {"HEAD"}:
+            answer = client.request(method, address, **({"data": form, "files": files or None} if method == "POST" else {}))
+            tried += 1
+            if method == "GET" and answer.status_code == 303:  # a form's address: the page it leads to says no
+                answer = client.get(answer.headers["location"].split("#")[0])
+            assert answer.status_code == 403, (method, path, answer.status_code)
+    assert tried > 60
