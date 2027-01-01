@@ -239,7 +239,7 @@ def served(monkeypatch):
     monkeypatch.setattr(services, "app_tz", lambda: SOFIA)
     monkeypatch.setattr(main.services, "today", lambda: date(2026, 12, 13))
     monkeypatch.setattr(main.widget, "player_for", lambda db, token, monday: sam if token == GOOD else None)
-    monkeypatch.setattr(main, "shell", lambda db: base)
+    monkeypatch.setattr(main, "shell", lambda db: {**base, "vote": None})
     monkeypatch.setattr(main.services, "week_detail", lambda db, data, week: detail)
     monkeypatch.setattr(main.widget, "throttle", auth.Throttle(limit=3, window=60))
     return TestClient(main.app)
@@ -860,7 +860,9 @@ def test_the_app_switches_its_icon_from_the_sites_link():
         xml = (ANDROID / "res" / "mipmap-anydpi-v26" / f"{mipmap}.xml").read_text(encoding="utf-8")
         assert f"@drawable/ic_fg_{style}" in xml and "@drawable/ic_launcher_mono" in xml, style
     shortcuts = (ANDROID / "res" / "xml" / "shortcuts.xml").read_text(encoding="utf-8")
-    assert shortcuts.count('android:targetClass="com.tradebattle.app.SiteActivity"') == 3
+    assert shortcuts.count('android:targetClass="com.tradebattle.app.SiteActivity"') == 4
+    for name in re.findall(r'android:icon="@mipmap/(\w+)"', shortcuts):
+        assert f"@drawable/{name}" in (ANDROID / "res" / "mipmap-anydpi-v26" / f"{name}.xml").read_text(encoding="utf-8")
     strings = (ANDROID / "res" / "values" / "strings.xml").read_text(encoding="utf-8")
     assert '<string name="start_url" translatable="false">https://tradebattle-4c7k.onrender.com/start</string>' in strings
     assert 'android:value="@string/start_url"' in manifest

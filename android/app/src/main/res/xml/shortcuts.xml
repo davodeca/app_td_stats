@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Long-press the app icon: the same three shortcuts as static/manifest.json, each opening
+<!-- Long-press the app icon: the same four shortcuts as static/manifest.json, each opening
      its page in the app. tests/test_widget.py checks the paths match the manifest. -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@mipmap/sc_submit"
         android:shortcutId="submit"
         android:shortcutLongLabel="@string/shortcut_submit_long"
         android:shortcutShortLabel="@string/shortcut_submit_short">
@@ -14,7 +14,7 @@
             android:targetPackage="com.tradebattle.app" />
     </shortcut>
     <shortcut
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@mipmap/sc_week"
         android:shortcutId="week"
         android:shortcutLongLabel="@string/shortcut_week_long"
         android:shortcutShortLabel="@string/shortcut_week_short">
@@ -25,13 +25,24 @@
             android:targetPackage="com.tradebattle.app" />
     </shortcut>
     <shortcut
-        android:icon="@mipmap/ic_launcher"
-        android:shortcutId="history"
-        android:shortcutLongLabel="@string/shortcut_history_long"
-        android:shortcutShortLabel="@string/shortcut_history_short">
+        android:icon="@mipmap/sc_challenge"
+        android:shortcutId="challenge"
+        android:shortcutLongLabel="@string/shortcut_challenge_long"
+        android:shortcutShortLabel="@string/shortcut_challenge_short">
         <intent
             android:action="android.intent.action.VIEW"
-            android:data="https://tradebattle-4c7k.onrender.com/history"
+            android:data="https://tradebattle-4c7k.onrender.com/challenges"
+            android:targetClass="com.tradebattle.app.SiteActivity"
+            android:targetPackage="com.tradebattle.app" />
+    </shortcut>
+    <shortcut
+        android:icon="@mipmap/sc_vote"
+        android:shortcutId="vote"
+        android:shortcutLongLabel="@string/shortcut_vote_long"
+        android:shortcutShortLabel="@string/shortcut_vote_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://tradebattle-4c7k.onrender.com/market"
             android:targetClass="com.tradebattle.app.SiteActivity"
             android:targetPackage="com.tradebattle.app" />
     </shortcut>

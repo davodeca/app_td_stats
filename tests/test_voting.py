@@ -673,3 +673,16 @@ def test_a_player_suggests_a_market_and_the_admin_answers(site, made, clock):
         assert now["ideas"] == [] and "crypto" in now["ballot"] and len(now["ballot"]) == 4
     client.post("/admin/market/idea", data={"name": "Uranium", "do": "no"})
     assert "gone" in client.get("/admin/market").text
+
+
+def test_a_widget_says_that_a_vote_waits_for_its_owner(site, made, clock, monkeypatch):
+    client, _ = site
+    monkeypatch.setattr(main, "new_session", made)
+    monkeypatch.setattr(main.widget, "player_for", lambda db, token, week_start: by_name(db, "Sam"))
+    status = lambda: client.get("/widget.json", headers={"Authorization": "Bearer tbw_" + "k" * 43}).json()["status"]
+    with made() as db:
+        look(db)
+        db.commit()
+    assert status().startswith("Vote for week 2, until ") and "09:00" in status()
+    client.post("/market/vote", data={"week": str(NEXT), "market": "gold"})
+    assert not status().startswith("Vote")

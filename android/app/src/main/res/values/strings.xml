@@ -12,13 +12,15 @@
     <string name="widget_name">This week</string>
     <string name="widget_description">Each player\'s return this week, who leads, and the time left to Sunday\'s close.</string>
 
-    <!-- Long-press shortcuts: the same three as the web app's manifest (static/manifest.json). -->
+    <!-- Long-press shortcuts: the same four as the web app's manifest (static/manifest.json). -->
     <string name="shortcut_submit_short">Submit</string>
     <string name="shortcut_submit_long">Submit your week</string>
     <string name="shortcut_week_short">This week</string>
     <string name="shortcut_week_long">This week\'s scores</string>
-    <string name="shortcut_history_short">History</string>
-    <string name="shortcut_history_long">Past weeks</string>
+    <string name="shortcut_challenge_short">Challenge</string>
+    <string name="shortcut_challenge_long">Your prop firm challenge</string>
+    <string name="shortcut_vote_short">Vote</string>
+    <string name="shortcut_vote_long">Vote for the market</string>
 
     <!-- Changing the launcher icon (IconActivity.kt); the names match the site's Appearance page. -->
     <string name="icon_graphite">Graphite</string>

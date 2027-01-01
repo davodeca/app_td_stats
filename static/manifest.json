@@ -54,9 +54,21 @@
       ]
     },
     {
-      "name": "Past weeks",
-      "short_name": "History",
-      "url": "/history",
+      "name": "Your prop firm challenge",
+      "short_name": "Challenge",
+      "url": "/challenges",
+      "icons": [
+        {
+          "src": "/static/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Vote for the market",
+      "short_name": "Vote",
+      "url": "/market",
       "icons": [
         {
           "src": "/static/icons/icon-192.png",

@@ -53,10 +53,11 @@ def test_manifest_share_target_matches_the_route():
     target = manifest["share_target"]
     assert (target["action"], target["method"], target["enctype"]) == ("/share", "POST", "multipart/form-data")
     assert [f["name"] for f in target["params"]["files"]] == ["files"]
-    routes = {(route.path, method) for route in web.app.routes for method in getattr(route, "methods", ())}
+    every = [*web.app.routes, *web.challenge_pages.router.routes, *web.market_pages.router.routes]
+    routes = {(route.path, method) for route in every if hasattr(route, "path") for method in getattr(route, "methods", ())}
     assert ("/share", "POST") in routes and ("/install", "GET") in routes
     # Long-press shortcuts on the home-screen icon (Android): pages that only show, never change things.
-    assert [shortcut["url"] for shortcut in manifest["shortcuts"]] == ["/submit", "/", "/history"]
+    assert [shortcut["url"] for shortcut in manifest["shortcuts"]] == ["/submit", "/", "/challenges", "/market"]
     assert all((shortcut["url"], "GET") in routes and shortcut["short_name"] for shortcut in manifest["shortcuts"])
     assert "/install" in web.OPEN_PATHS
 

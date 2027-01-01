@@ -1529,7 +1529,10 @@ def widget_json(request: Request):
                 return widget_answer({"error": "The app is closed for now."}, 503)
             detail = services.week_detail(db, base["data"], base["ctx"].current)
             own = Desk(db, base, player) if base["ctx"].rules.has("desk", player.id) or player.is_admin else None
-            body = widget.payload(base, detail, player.id, widget_status(detail), datetime.now(timezone.utc), own)
+            vote, status = base["vote"], widget_status(detail)
+            if vote is not None and vote.owes(player.id):  # theirs to do, so it stands in for who leads
+                status = f"Vote for week {vote.number}, until {present.weekday_time(vote.closes, services.app_tz(), services.now())}"
+            body = widget.payload(base, detail, player.id, status, datetime.now(timezone.utc), own)
     except (DBAPIError, ConfigError):
         return widget_answer({"error": "The database did not answer. The widget tries again later."}, 503)
     return widget_answer(body)

@@ -8,8 +8,8 @@ A web app cannot put a widget on a phone's home screen, so this is a small nativ
 - **The widget** (Jetpack Glance) shows this week: each player's return in their colour,
   who leads, the time left to Sunday's close and the scoreboard's status line. It reads
   `GET /widget.json` about every 30 minutes. A tap opens the app.
-- **Shortcuts.** Long-press the app icon: Submit your week, This week, History, the same
-  three as the web app's manifest, each opening its page in the app.
+- **Shortcuts.** Long-press the app icon: Submit, This week, Challenge, Vote, the same four as
+  the web app's manifest, each with the site's own drawing and opening its page in the app.
 - **Where it opens** (1.5). The app opens `/start`, which the site sends on to the tab chosen
   under Settings, Appearance, Opens on. Install 1.5 only once the site has `/start` (the
   overnight branch merged and deployed); on an older site the app opens on "Not found".
@@ -50,6 +50,9 @@ A web app cannot put a widget on a phone's home screen, so this is a small nativ
   screen changes every widget or **This one only**. Needs the server's `desk` part: install it
   after the site has it. Glance draws at most ten children in a row or column and drops the rest
   without a word, so long lists sit in a column of their own.
+- **Version 12** (2.0). The long-press shortcuts are Submit, This week, Challenge and Vote, each with
+  its own icon. Everything else that is new in 2.0 comes from the site: the film, the Admin page, and
+  on the widgets a line that says a market vote waits for you (the `status` of `/widget.json`).
 - **Alerts** (1.5). The site's push alerts (Settings, Alerts) show as this app's notifications and
   open in it: Chrome hands them over through the browser helper's `DelegationService`, with the
   small icon `ic_notification`. Android 13 and later ask for the permission when the person taps
