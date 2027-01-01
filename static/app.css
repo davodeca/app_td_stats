@@ -1811,7 +1811,7 @@ main > .meters { padding: var(--pad-y) var(--pad-x); margin: var(--gap) 0 0; bac
 .rank-name { font-weight: 600; line-height: var(--lh-row); }
 .rank-about { margin-bottom: 8px; color: var(--text-dim); font-size: var(--fs-small); line-height: var(--lh-row); }
 .rank-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 5px 0; border-top: 1px solid var(--border); font-size: var(--fs-row); line-height: var(--lh-row); }
-.rank-firm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rank-firm { min-width: 0; overflow-wrap: anywhere; }
 .rank-fig { flex: none; font-variant-numeric: tabular-nums; font-weight: 600; }
 .how { margin: -4px 0 8px; }
 .how p { max-width: 72ch; font-size: var(--fs-row); }
@@ -3072,6 +3072,8 @@ html[data-style="larp"][data-screen="grid"], :root[data-style="larp"][data-scree
 :root[data-style="larp"] .topbar { border-bottom-color: var(--border-strong); }
 :root[data-style="larp"] .tb-brand::before { border-radius: 0; width: 10px; height: 10px; }
 :root[data-style="larp"] .tb-battle { font-size: var(--fs-small); letter-spacing: var(--ls-caps); text-transform: uppercase; }
+@media (max-width: 960px) { :root[data-style="larp"] :is(.tb-season, .tb-dates) { display: none; } }
+@media (min-width: 641px) { :root[data-style="larp"] .tb-battle { flex: none; } }  /* the path beside it gives way */
 /* On a phone the terminal's wide face would cut the name short ("TRADEBAT…"): keep the caps, drop the tracking. */
 @media (max-width: 480px) {
   :root[data-style="larp"] .tb-battle { font-size: var(--fs-note); letter-spacing: 0; }
@@ -3135,7 +3137,7 @@ html[data-style="larp"][data-screen="grid"], :root[data-style="larp"][data-scree
 :root[data-style="larp"] .term-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 :root[data-style="larp"] .page-title .term-label { letter-spacing: var(--ls-mono); }
 @media (min-width: 761px) {
-  :root[data-style="larp"] .tb-path { display: inline; color: var(--text-dim); font-size: var(--fs-note); letter-spacing: 0; text-transform: none; }
+  :root[data-style="larp"] .tb-path { display: inline; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-dim); font-size: var(--fs-note); letter-spacing: 0; text-transform: none; }
 }
 
 /* The day picker, the days and History's week cards: square cells, mono figures, hairlines. */
